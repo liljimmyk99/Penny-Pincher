@@ -320,3 +320,9 @@ Rules:
   - **Reading:** use the streaming `Rows` iterator with `RawCellValue: true`, one `Columns` call per row (it is single-pass), and always set `UnzipSizeLimit` and `UnzipXMLSizeLimit` (`docs/security.md`).
   - **Rejected:** `tealeg/xlsx` and similar readers (no data validation or streaming writer, so the template and export would need a second library).
 
+
+- **Hosting on the Mac mini, a shared home server** (decided 2026-12-04; why each change was needed: `docs/shared-host.md`)
+  - **Penny Pincher runs on the owner's Mac mini next to Plate Pusher, at `https://macmini/penny-pincher/`, on the home network only.** The host's edge proxy (Caddy, `/opt/stacks/edge`, outside this repo) owns ports 80/443 on the LAN IP, terminates TLS with its internal CA, strips the path and forwards to this stack's proxy on `127.0.0.1:${PROXY_PORT}`. On that host, `COMPOSE_FILE` adds `docker-compose.prod.yml` (database, Caddy data and `.env` on the encrypted `/srv`) and `docker-compose.edge.yml` (sub-path build, plain-HTTP proxy on loopback).
+  - **The app's own proxy stays in the chain**, so the security headers, CSP, filtered access log and `/v1` routing stay defined and tested here. The web app builds for a sub-path from `BASE_PATH` (default `/`, so dev, e2e and single-app hosts are unchanged).
+  - **Accepted:** one origin shared with Plate Pusher (shared browser storage; the CSP is what keeps another app's script out), and the per-IP rate limits seeing one address for the whole home network. **Revisit** with a hostname per app (for example Tailscale Services) if the mini serves anything beyond these two apps, or anyone outside the household.
+  - **Rejected:** a port per app (`macmini:8443`), which keeps origins apart but was not the address the owner wanted; publishing each app's proxy on its own LAN port, which Docker would open past `ufw`.

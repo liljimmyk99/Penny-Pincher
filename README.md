@@ -42,6 +42,7 @@ docker compose exec api /api user add --username <you> --role admin
 It prompts twice for a password (at least 12 characters, not echoed). Then sign in at `https://localhost:8443` (or your domain). Add everyone else from the admin panel's **Users** tab, which sets their initial password. A forgotten password is reset there (**Reset password**) or with `docker compose exec api /api user set-password --username <name>`.
 
 - Upgrading a server that used Firebase sign-in: follow the one-time [migration runbook](docs/security.md#moving-from-firebase-to-passwords-one-time).
+- Serving it next to other apps on a shared home server (the Mac mini), and why each infrastructure change was needed: [docs/shared-host.md](docs/shared-host.md).
 - Serving it on a tailnet-only host: [docs/tailscale.md](docs/tailscale.md).
 - Running the API and web app natively for development (it creates a local `demo` admin for you): [docs/running-locally.md](docs/running-locally.md).
 

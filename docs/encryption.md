@@ -1,6 +1,6 @@
 # Encryption at rest and in transit
 
-Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Do the server setup below **before** the first deployment (issue #42).
+Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Why the shared-host layout looks the way it does: `docs/shared-host.md`. Do the server setup below **before** the first deployment (issue #42).
 
 ## What is covered
 

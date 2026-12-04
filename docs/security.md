@@ -66,6 +66,8 @@ See `docs/encryption.md` for details and the server runbook.
 |---|---|
 | HTTPS only through Caddy with automatic certificates. HTTP redirects to HTTPS. HSTS for one year (not for `localhost`). | `deploy/Caddyfile` |
 | `api` and `web` ports are only `expose`d on Docker's internal network. Only the proxy publishes 80/443. | `docker-compose.yml` |
+| **Published ports never skip the firewall:** Docker's own firewall rules bypass `ufw`, so the proxy's ports are bound to one address: the LAN IP on a home-LAN host (`docker-compose.lan.yml`), or `127.0.0.1` behind a shared host's edge proxy (`docker-compose.edge.yml`). | `docker-compose.lan.yml`, `docker-compose.edge.yml` |
+| **Shared host (the Mac mini):** the host's edge proxy terminates TLS with its own internal CA and forwards plain HTTP to this proxy on loopback; this proxy still adds every header below. Connections by IP have no SNI, so Caddy uses `default_sni`. Why each change was needed: `docs/shared-host.md`. | `deploy/Caddyfile`, `docs/shared-host.md` |
 | Every outbound connection uses TLS (the backup bucket). Plain HTTP to the bucket is refused unless `APP_TEST_MODE=1`. | `backend/internal/config/config.go` |
 | **Mac app (#44):** the server address must be `https`; plain `http` is accepted only for `localhost` and loopback addresses, for development. App Transport Security enforces HTTPS too, with one exception, `NSAllowsLocalNetworking`, which allows plain HTTP only to local names (a dev API on `localhost`). The app is sandboxed (outgoing network and files the user picks only) with the hardened runtime. | `mac/PennyPincher/Sources/Models/AppConfig.swift`, `mac/Project.swift`, `mac/PennyPincher/PennyPincher.entitlements` |
 | The database, Caddy's certificates, `.env` and `secrets/` live on a LUKS2 volume that is unlocked by hand after each reboot. | `docs/encryption.md` |
@@ -107,7 +109,7 @@ The public proxy adds these to every response, from the web app and the API alik
 | Caddy caps `/v1/*` bodies at 12 MiB as a backstop, so the API's JSON 413 is what clients normally see. | `deploy/Caddyfile` |
 | **Slow clients at the edge:** Caddy times out request headers after 10 s and bodies after 2 min, and closes idle connections after 2 min. It has no write timeout, so long streams keep working. | `deploy/Caddyfile` |
 | **Slow clients at the API:** besides `ReadHeaderTimeout`, `ReadTimeout` and `IdleTimeout` are 2 min. There is no server-wide `WriteTimeout`: each response gets a 30 s write deadline through `http.ResponseController`, except the streaming routes (import progress over SSE, backup download, export), which clear both deadlines. | `backend/cmd/api/main.go`, `backend/internal/http/limits.go` |
-| **Per-IP rate limit, before the token is verified:** a token bucket of 20 requests a second, burst 40. A flood of bad tokens is refused without verifying them. The client IP is the address Caddy appends to `X-Forwarded-For`; that is trusted only because the API port is never published. | `backend/internal/http/limits.go` |
+| **Per-IP rate limit, before the token is verified:** a token bucket of 20 requests a second, burst 40. A flood of bad tokens is refused without verifying them. The client IP is the address Caddy appends to `X-Forwarded-For`; that is trusted only because the API port is never published. Behind a shared host's edge proxy that address is the Docker gateway for every device, so the limit applies to the whole home network at once (`docs/shared-host.md`). | `backend/internal/http/limits.go` |
 | **Per-user rate limit, after auth:** 10 requests a second, burst 60, plus 5 in a row then one every 10 s on expensive routes (back up now, import upload, export). One user's burst never affects another. | `backend/internal/http/limits.go` |
 | Over a limit, the API answers `429 rate_limited` with `Retry-After` in seconds, and the web shows "Too many requests, try again in a moment". Buckets live in memory (one process) and idle ones are evicted after 10 minutes. | `backend/internal/ratelimit`, `web/src/api/errors.ts` |
 | The per-IP, per-user and per-username sign-in limits can be overridden with `RATE_LIMIT_PER_IP` / `RATE_LIMIT_PER_USER` / `RATE_LIMIT_LOGIN` (`rate/burst`). Production leaves them unset. Only the e2e stack raises them, because all its tests come from one address. | `backend/internal/config`, `e2e/compose.yml` |
@@ -128,7 +130,7 @@ The public proxy adds these to every response, from the web app and the API alik
 #### Patching
 
 - **Dependabot PRs:** review and merge them weekly once CI is green. Merge a security update (CI's `security` job failing on master, or a Dependabot security alert) within a few days.
-- **Redeploy** after merging updates that change what runs: Go modules, web runtime packages, Dockerfiles or the Caddy tag. On the server, in `/srv/penny-pincher/app`: `git pull`, then `docker compose build --pull && docker compose up -d` (`--pull` fetches patched base images; the profile comes from `COMPOSE_PROFILES` in `.env`). Updates to tests, dev tools or CI need no redeploy.
+- **Redeploy** after merging updates that change what runs: Go modules, web runtime packages, Dockerfiles or the Caddy tag. On the server, in `/opt/stacks/penny-pincher`: `git pull`, then `docker compose build --pull && docker compose up -d` (`--pull` fetches patched base images; the profile comes from `COMPOSE_PROFILES` in `.env`). Updates to tests, dev tools or CI need no redeploy.
 - **When a `.trivyignore.yaml` entry expires,** CI fails again. Bump the image if a fixed release exists; otherwise re-check that the finding still doesn't reach us, and extend the date.
 - **Server OS:** unattended-upgrades installs security updates daily, with automatic reboots off (`docs/encryption.md`). Once a month, or when a kernel or `libc` update is waiting (`/var/run/reboot-required` exists), SSH in, run `sudo apt update && sudo apt full-upgrade`, reboot, and then run the unlock script from `docs/encryption.md` ("After every reboot"). The app is down until it is unlocked.
 
@@ -167,7 +169,7 @@ Every M6 issue is done in the code. Before the first deployment (#42), set up [a
 
 ### Lock someone out now
 
-Use this when an account is compromised, a device is lost, or someone should no longer have access. Both steps work at once; their data stays in the database. On the server in `/srv/penny-pincher/app`:
+Use this when an account is compromised, a device is lost, or someone should no longer have access. Both steps work at once; their data stays in the database. On the server in `/opt/stacks/penny-pincher`:
 
 1. **Sign them out everywhere but keep the account** (a lost device): 
    ```bash
@@ -192,7 +194,7 @@ Chosen in #110: two checks, both of which notify the admin without any new servi
 1. **Uptime monitor on `https://<domain>/healthz`.** Any external uptime service (for example UptimeRobot or Better Stack) checking every 5 minutes and emailing the admin when it fails. This also catches the app being down after a reboot, until the volume is unlocked (`docs/encryption.md`). `/healthz` is public and shows no data.
 2. **Hourly security check** (`deploy/security-alert.sh`). It counts the last hour's `auth_failure` and `admin_action` lines in the API log and sends one notification when there are 20 or more failed sign-ins (`AUTH_FAILURE_THRESHOLD`) or any admin action at all (only the owner is an admin, so an action they didn't take means the account is compromised). The message holds counts only. `ALERT_URL` is any URL that notifies you on a plain-text POST, for example a private [ntfy](https://ntfy.sh) topic with a long random name. In the crontab of a user that can run Docker (`crontab -e`):
    ```
-   0 * * * * ALERT_URL=https://ntfy.sh/<private-topic> /srv/penny-pincher/app/deploy/security-alert.sh
+   0 * * * * ALERT_URL=https://ntfy.sh/<private-topic> /opt/stacks/penny-pincher/deploy/security-alert.sh
    ```
    Check it once: run the script with `AUTH_FAILURE_THRESHOLD=0` and confirm the notification arrives.
 
@@ -200,7 +202,7 @@ To read the events by hand: `docker compose logs --since 24h api | grep '"event"
 
 ### Moving from Firebase to passwords (one time)
 
-For a server that ran a release from before #182, when users signed in with Firebase. Migration `0003` keeps every user and all their data, but gives each user the username `user-<id>` (ids start at 1, so the owner is usually `user-1`) and a password that never matches. Nobody can sign in until step 4. Usernames can't be changed in v1, so the placeholder stays. On the server in `/srv/penny-pincher/app`:
+For a server that ran a release from before #182, when users signed in with Firebase. Migration `0003` keeps every user and all their data, but gives each user the username `user-<id>` (ids start at 1, so the owner is usually `user-1`) and a password that never matches. Nobody can sign in until step 4. Usernames can't be changed in v1, so the placeholder stays. On the server in `/opt/stacks/penny-pincher`:
 
 1. **Back up first**, and keep the file until the new release is verified. Rollback needs it, because `0003` rebuilds the `users` table and the old release can't read the new one:
    ```bash
@@ -343,16 +345,18 @@ Run these after setup and after any server change, and record the date in #42.
 - **SSH:** `ssh -o PubkeyAuthentication=no pp@<server>` is refused with `Permission denied (publickey)`, and `ssh root@<server>` is refused. `sudo sshd -T | grep -Ei 'passwordauthentication|permitrootlogin'` shows `no` for both.
 - **fail2ban:** `sudo fail2ban-client status sshd` shows the jail running.
 - **Updates:** `sudo unattended-upgrade --dry-run` runs without errors, and `apt-config dump | grep Automatic-Reboot` shows `"false"`.
-- **Containers:** in `/srv/penny-pincher/app`, `docker compose ps` shows only the proxy with published ports, and `docker inspect $(docker compose ps -q) --format '{{.Name}} ro={{.HostConfig.ReadonlyRootfs}} {{.HostConfig.SecurityOpt}} drop={{.HostConfig.CapDrop}} add={{.HostConfig.CapAdd}} mem={{.HostConfig.Memory}} pids={{.HostConfig.PidsLimit}}'` shows every container read-only, with `no-new-privileges`, `ALL` dropped and limits set.
+- **Containers:** in `/opt/stacks/penny-pincher`, `docker compose ps` shows only the proxy with published ports, and `docker inspect $(docker compose ps -q) --format '{{.Name}} ro={{.HostConfig.ReadonlyRootfs}} {{.HostConfig.SecurityOpt}} drop={{.HostConfig.CapDrop}} add={{.HostConfig.CapAdd}} mem={{.HostConfig.Memory}} pids={{.HostConfig.PidsLimit}}'` shows every container read-only, with `no-new-privileges`, `ALL` dropped and limits set.
 - **Provider MFA:** sign out of the provider's console and back in; it asks for the second factor.
 
 ## Accepted risks
 
-- **No in-app MFA in v1 (item 21).** A reused or phished password still gives access to that user's data. The 12-character minimum, argon2id hashing, login rate limits and lock-out, and the server being reachable only over Tailscale reduce the risk; in-app TOTP is v2 (AGENTS.md §10).
+- **No in-app MFA in v1 (item 21).** A reused or phished password still gives access to that user's data. The 12-character minimum, argon2id hashing, login rate limits and lock-out, and the server being reachable only over Tailscale or the home network reduce the risk; in-app TOTP is v2 (AGENTS.md §10).
 
 - **DDoS (item 61).** One server with no CDN. A large network flood will take the app down. At this scale that is acceptable, and the data stays safe.
 - **`/healthz` is public** and shows the version and uptime, because the admin status and container health checks read it (AGENTS.md §6.12). It shows no data.
 - **CVE-2026-78661 in Caddy's bundled `golang.org/x/net/html`** (a denial of service on crafted HTML). Caddy 2.11.9, the latest release, still bundles the affected version. Our Caddy serves static files and proxies requests; it never parses HTML, so the code isn't reached. Ignored in `.trivyignore.yaml` until 2026-12-07, then re-checked.
+- **One origin shared with Plate Pusher on the Mac mini.** Both apps are served from `https://macmini` under their own paths, so they share browser storage and the CSP's `'self'`. A script running in either app could read the other's session token; the CSP's ban on inline and third-party script is what prevents that. Revisit with a hostname per app (AGENTS.md §10, `docs/shared-host.md`).
+- **Container logs on the unencrypted OS disk** on the shared host. Acceptable because they carry only ids, IPs and paths, never financial data (`docs/encryption.md`).
 - **A running, unlocked server** is not protected from someone with root, or from a VPS provider reading memory (`docs/encryption.md`).
 
 ## Audit scorecard (2026-11-06)
