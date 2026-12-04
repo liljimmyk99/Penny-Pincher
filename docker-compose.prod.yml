@@ -1,6 +1,8 @@
-# Production host layout (docs/encryption.md). Everything lives on the
-# encrypted /srv/penny-pincher mount. Turn it on with COMPOSE_FILE in .env:
+# Production host layout (docs/encryption.md). The database, Caddy's
+# certificates and .env live on the encrypted /srv/penny-pincher folder.
+# Turn it on with COMPOSE_FILE in .env:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+# On a home-LAN host (the Mac mini) add docker-compose.lan.yml as well.
 #
 # The checkout's .env must be a symlink to /srv/penny-pincher/.env, so that
 # Compose's ${VAR} interpolation in docker-compose.yml (BACKUP_*, DOMAIN, ...)
@@ -12,3 +14,10 @@ services:
       # Replaces the api-data volume (same container path). spend.db lives
       # here; the folder must be owned by uid 65532, the image's nonroot user.
       - /srv/penny-pincher/data:/data
+
+  proxy:
+    volumes:
+      # Replaces the caddy-data volume (same container path), so certificates
+      # and Caddy's own CA keys stay encrypted. The proxy runs as root inside
+      # its container; create the folder with mode 700.
+      - /srv/penny-pincher/caddy:/data

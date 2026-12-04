@@ -165,7 +165,7 @@ Rules:
 ## 8. Non-functional requirements
 
 - HTTPS only, via reverse proxy with automatic certificates, with HSTS. Every connection that leaves the server (the backup bucket) uses TLS. On a tailnet-only host the certificate comes from `tailscale serve` or a DNS challenge instead of a public HTTP challenge (§10, #182).
-- **Data encrypted at rest:** the database, Docker's data, `.env` and secrets live on an encrypted volume; plaintext backup snapshots never touch disk. See section 10 and `docs/encryption.md`.
+- **Data encrypted at rest:** the database, Caddy's certificates, `.env` and secrets live on an encrypted volume; plaintext backup snapshots never touch disk. See section 10 and `docs/encryption.md`.
 - Token verification on every API request; all data access scoped by `user_id`
 - Account admin tasks in v1 (list users, add users, password resets) are done in the admin panel or the `api user` CLI. Passwords are stored only as argon2id hashes, and never logged. Expose a `/healthz` endpoint for app status, which the admin panel also reads.
 - Backups: weekly (Sundays) and monthly (the 1st) snapshots of the SQLite database, encrypted, stored off the server. Keep the last 8 weekly and 12 monthly. Admins can also start one manually from the admin panel. Restore must be tested.
@@ -273,7 +273,7 @@ Rules:
   - **Excel files** (import template, problem rows, and export) are read and written by one Go library; which one is the open decision below.
 
 - **Encryption at rest and in transit** (decided 2026-11-06; runbook: `docs/encryption.md`)
-  - **At rest: a LUKS2 volume on the Linux server**, holding Docker's `data-root` (so the `api-data` volume, container layers, logs and Caddy's TLS keys) and the app checkout with `.env` and `secrets/`. It is **unlocked by hand over SSH after each reboot** (an unlock script); it is not in `fstab`/`crypttab`, and Docker stays disabled at boot so nothing starts before it is unlocked. The app is down after a reboot until then; automatic reboots after updates are off. Swap is off or encrypted.
+  - **At rest: a LUKS2 volume on the Linux server**, mounted at `/srv` on a shared host and holding `/srv/penny-pincher` (the database, Caddy's TLS keys, `.env` and `secrets/`). It is **unlocked by hand over SSH after each reboot** (the host's `srv-unlock` script); it is not in `fstab`/`crypttab`. Docker starts at boot but the app doesn't: its `.env` link is dangling and `/srv` is immutable until unlocked. Container logs and image layers stay on the OS disk, so logs must never carry financial data (updated 2026-12-04 for the shared Mac mini host). The app is down after a reboot until then; automatic reboots after updates are off. Swap is off or encrypted.
   - **Rejected:** SQLCipher (needs CGO, which reverses the `modernc.org/sqlite` decision, and its key would sit in `.env` on the same server); provider-managed volume encryption alone (the provider holds the key); encrypting columns in the app (breaks the SQL aggregations).
   - **Backup temp files:** the API's `/tmp` is a `tmpfs`, so the plaintext `VACUUM INTO` copy lives only in memory before `age` encrypts it.
   - **In transit:** Caddy terminates TLS and sends `Strict-Transport-Security: max-age=31536000` (not for `localhost`, and without `includeSubDomains`). Caddy talks to `api` and `web` over plain HTTP on Docker's internal network; their ports are never published. The API refuses `BACKUP_S3_INSECURE=1` unless `APP_TEST_MODE=1`, which only the e2e stack sets.
