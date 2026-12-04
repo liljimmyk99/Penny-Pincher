@@ -9,6 +9,10 @@
 # internal CA; browsers warn until that root is trusted (docs/encryption.md).
 services:
   proxy:
+    environment:
+      # Caddy needs an email to parse, but an IP address gets its certificate
+      # from Caddy's internal CA, so this one is never sent anywhere.
+      ACME_EMAIL: ${ACME_EMAIL:-admin@localhost}
     ports: !override
       - "${LAN_IP:?set LAN_IP in .env}:80:80"
       - "${LAN_IP:?set LAN_IP in .env}:443:443"
