@@ -15,7 +15,8 @@ x-hardening: &hardening
 
 # Logs rotate (#110): Docker's json-file driver keeps at most 5 files of 10 MB
 # per container, so logs can't fill the disk. They live under Docker's
-# data-root, on the encrypted volume (docs/encryption.md).
+# data-root on the OS disk, which is not encrypted, so nothing here may log
+# financial data (docs/encryption.md).
 x-logging: &logging
   driver: json-file
   options:

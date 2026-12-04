@@ -1,0 +1,22 @@
+# Shared host with an edge proxy in front (the Mac mini): several apps on one
+# origin, each under its own path, e.g. https://macmini/penny-pincher/.
+# The edge proxy terminates HTTPS and strips the path; this stack's own proxy
+# keeps the app's security headers and API routing, but serves plain HTTP on
+# 127.0.0.1 only. Use with the prod file instead of docker-compose.lan.yml:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml:docker-compose.edge.yml
+#   BASE_PATH=/penny-pincher/
+#   DOMAIN=:80
+#   PROXY_PORT=8280
+services:
+  web:
+    build:
+      args:
+        # The web app is built to live under this path (web/vite.config.ts).
+        BASE_PATH: ${BASE_PATH:?set BASE_PATH in .env, e.g. /penny-pincher/}
+
+  proxy:
+    environment:
+      # Caddy needs an email to parse; with DOMAIN=:80 there is no certificate.
+      ACME_EMAIL: ${ACME_EMAIL:-admin@localhost}
+    ports: !override
+      - "127.0.0.1:${PROXY_PORT:-8280}:80"
