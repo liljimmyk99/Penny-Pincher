@@ -4,7 +4,9 @@ WORKDIR /src
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY . .
-RUN npm run build
+# "/" unless the stack serves the app under a sub-path (BASE_PATH in compose).
+ARG BASE_PATH=/
+RUN BASE_PATH="$BASE_PATH" npm run build
 
 # Static files served by a tiny Caddy; the public reverse proxy forwards non-API paths here.
 FROM caddy:2.11-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
