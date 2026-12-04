@@ -8,9 +8,9 @@ The server is reached over Tailscale with no port open on the router, so Let's E
 2. On the server, make the certificate files in a folder Caddy can read:
 
    ```bash
-   sudo mkdir -p /srv/pp/certs
-   sudo tailscale cert --cert-file /srv/pp/certs/cert.pem --key-file /srv/pp/certs/key.pem <host>.<tailnet>.ts.net
-   sudo chmod 700 /srv/pp/certs && sudo chmod 600 /srv/pp/certs/key.pem
+   sudo mkdir -p /srv/penny-pincher/certs
+   sudo tailscale cert --cert-file /srv/penny-pincher/certs/cert.pem --key-file /srv/penny-pincher/certs/key.pem <host>.<tailnet>.ts.net
+   sudo chmod 700 /srv/penny-pincher/certs && sudo chmod 600 /srv/penny-pincher/certs/key.pem
    ```
 
    The folder belongs on the encrypted volume (`docs/encryption.md`). The proxy runs as root inside its container, so a root-owned `0600` key is readable to it.
@@ -19,10 +19,10 @@ The server is reached over Tailscale with no port open on the router, so Let's E
    ```
    COMPOSE_PROFILES=prod
    DOMAIN=<host>.<tailnet>.ts.net
-   TLS_DIR=/srv/pp/certs
+   TLS_DIR=/srv/penny-pincher/certs
    ```
 
-   and create `/srv/pp/certs/tls.caddy` with one line, which Caddy imports:
+   and create `/srv/penny-pincher/certs/tls.caddy` with one line, which Caddy imports:
 
    ```
    tls /certs/cert.pem /certs/key.pem
@@ -35,7 +35,7 @@ The server is reached over Tailscale with no port open on the router, so Let's E
 Tailscale certificates last about 90 days. Renew with a weekly cron job, then reload Caddy:
 
 ```bash
-sudo tailscale cert --cert-file /srv/pp/certs/cert.pem --key-file /srv/pp/certs/key.pem <host>.<tailnet>.ts.net \
+sudo tailscale cert --cert-file /srv/penny-pincher/certs/cert.pem --key-file /srv/penny-pincher/certs/key.pem <host>.<tailnet>.ts.net \
   && docker compose exec proxy caddy reload --config /etc/caddy/Caddyfile
 ```
 

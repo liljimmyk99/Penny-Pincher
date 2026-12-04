@@ -128,7 +128,7 @@ The public proxy adds these to every response, from the web app and the API alik
 #### Patching
 
 - **Dependabot PRs:** review and merge them weekly once CI is green. Merge a security update (CI's `security` job failing on master, or a Dependabot security alert) within a few days.
-- **Redeploy** after merging updates that change what runs: Go modules, web runtime packages, Dockerfiles or the Caddy tag. On the server, in `/srv/pp/app`: `git pull`, then `docker compose build --pull && docker compose up -d` (`--pull` fetches patched base images; the profile comes from `COMPOSE_PROFILES` in `.env`). Updates to tests, dev tools or CI need no redeploy.
+- **Redeploy** after merging updates that change what runs: Go modules, web runtime packages, Dockerfiles or the Caddy tag. On the server, in `/srv/penny-pincher/app`: `git pull`, then `docker compose build --pull && docker compose up -d` (`--pull` fetches patched base images; the profile comes from `COMPOSE_PROFILES` in `.env`). Updates to tests, dev tools or CI need no redeploy.
 - **When a `.trivyignore.yaml` entry expires,** CI fails again. Bump the image if a fixed release exists; otherwise re-check that the finding still doesn't reach us, and extend the date.
 - **Server OS:** unattended-upgrades installs security updates daily, with automatic reboots off (`docs/encryption.md`). Once a month, or when a kernel or `libc` update is waiting (`/var/run/reboot-required` exists), SSH in, run `sudo apt update && sudo apt full-upgrade`, reboot, and then run the unlock script from `docs/encryption.md` ("After every reboot"). The app is down until it is unlocked.
 
@@ -151,7 +151,7 @@ The public proxy adds these to every response, from the web app and the API alik
 |---|---|
 | The API image is `distroless/static`, running as the `nonroot` user, with a static Go binary (no shell or package manager). | `backend/Dockerfile` |
 | The internal web Caddy has its admin API off, no directory listing, and serves static files only. It runs as a non-root user (uid 10001) on `:8080`. | `web/Caddyfile`, `web/Dockerfile` |
-| **Every container is locked down (#109):** `no-new-privileges`, all Linux capabilities dropped (the public proxy gets back only `NET_BIND_SERVICE`, to bind 80/443), and a read-only root filesystem. They write only where they must: the API to its `api-data` volume and a memory-only `/tmp`; the proxy to its certificate volume (`/data`) and a `tmpfs` `/config`; the web Caddy to `tmpfs` only. A bug in one container can't install tools, change its own binaries or gain privileges. | `docker-compose.yml`, mirrored in `e2e/compose.yml` (so e2e tests the locked-down stack) |
+| **Every container is locked down (#109):** `no-new-privileges`, all Linux capabilities dropped (the public proxy gets back only `NET_BIND_SERVICE`, to bind 80/443), and a read-only root filesystem. They write only where they must: the API to its data folder (the `api-data` volume, or in production `/srv/penny-pincher/data` on the encrypted mount, bind-mounted by `docker-compose.prod.yml`) and a memory-only `/tmp`; the proxy to its certificate volume (`/data`) and a `tmpfs` `/config`; the web Caddy to `tmpfs` only. A bug in one container can't install tools, change its own binaries or gain privileges. | `docker-compose.yml` (+ `docker-compose.prod.yml` on the server), mirrored in `e2e/compose.yml` (so e2e tests the locked-down stack) |
 | **Memory and process limits** on every container (API 768 MB, which includes the backup copy in `/tmp`; proxy 256 MB; web 128 MB; 128–256 processes), so a runaway or fork-bombed container can't starve the host. | `docker-compose.yml` |
 | Only the proxy publishes ports (80/443 in prod, 8080/8443 in dev). The host firewall, SSH and brute-force protection are in the server runbook below. | `docker-compose.yml`, [Server hardening](#server-hardening-one-time-setup) |
 | The API server has a 5-second `ReadHeaderTimeout` against slow-header attacks. | `backend/cmd/api/main.go` |
@@ -167,7 +167,7 @@ Every M6 issue is done in the code. Before the first deployment (#42), set up [a
 
 ### Lock someone out now
 
-Use this when an account is compromised, a device is lost, or someone should no longer have access. Both steps work at once; their data stays in the database. On the server in `/srv/pp/app`:
+Use this when an account is compromised, a device is lost, or someone should no longer have access. Both steps work at once; their data stays in the database. On the server in `/srv/penny-pincher/app`:
 
 1. **Sign them out everywhere but keep the account** (a lost device): 
    ```bash
@@ -192,7 +192,7 @@ Chosen in #110: two checks, both of which notify the admin without any new servi
 1. **Uptime monitor on `https://<domain>/healthz`.** Any external uptime service (for example UptimeRobot or Better Stack) checking every 5 minutes and emailing the admin when it fails. This also catches the app being down after a reboot, until the volume is unlocked (`docs/encryption.md`). `/healthz` is public and shows no data.
 2. **Hourly security check** (`deploy/security-alert.sh`). It counts the last hour's `auth_failure` and `admin_action` lines in the API log and sends one notification when there are 20 or more failed sign-ins (`AUTH_FAILURE_THRESHOLD`) or any admin action at all (only the owner is an admin, so an action they didn't take means the account is compromised). The message holds counts only. `ALERT_URL` is any URL that notifies you on a plain-text POST, for example a private [ntfy](https://ntfy.sh) topic with a long random name. In the crontab of a user that can run Docker (`crontab -e`):
    ```
-   0 * * * * ALERT_URL=https://ntfy.sh/<private-topic> /srv/pp/app/deploy/security-alert.sh
+   0 * * * * ALERT_URL=https://ntfy.sh/<private-topic> /srv/penny-pincher/app/deploy/security-alert.sh
    ```
    Check it once: run the script with `AUTH_FAILURE_THRESHOLD=0` and confirm the notification arrives.
 
@@ -200,7 +200,7 @@ To read the events by hand: `docker compose logs --since 24h api | grep '"event"
 
 ### Moving from Firebase to passwords (one time)
 
-For a server that ran a release from before #182, when users signed in with Firebase. Migration `0003` keeps every user and all their data, but gives each user the username `user-<id>` (ids start at 1, so the owner is usually `user-1`) and a password that never matches. Nobody can sign in until step 4. Usernames can't be changed in v1, so the placeholder stays. On the server in `/srv/pp/app`:
+For a server that ran a release from before #182, when users signed in with Firebase. Migration `0003` keeps every user and all their data, but gives each user the username `user-<id>` (ids start at 1, so the owner is usually `user-1`) and a password that never matches. Nobody can sign in until step 4. Usernames can't be changed in v1, so the placeholder stays. On the server in `/srv/penny-pincher/app`:
 
 1. **Back up first**, and keep the file until the new release is verified. Rollback needs it, because `0003` rebuilds the `users` table and the old release can't read the new one:
    ```bash
@@ -343,7 +343,7 @@ Run these after setup and after any server change, and record the date in #42.
 - **SSH:** `ssh -o PubkeyAuthentication=no pp@<server>` is refused with `Permission denied (publickey)`, and `ssh root@<server>` is refused. `sudo sshd -T | grep -Ei 'passwordauthentication|permitrootlogin'` shows `no` for both.
 - **fail2ban:** `sudo fail2ban-client status sshd` shows the jail running.
 - **Updates:** `sudo unattended-upgrade --dry-run` runs without errors, and `apt-config dump | grep Automatic-Reboot` shows `"false"`.
-- **Containers:** in `/srv/pp/app`, `docker compose ps` shows only the proxy with published ports, and `docker inspect $(docker compose ps -q) --format '{{.Name}} ro={{.HostConfig.ReadonlyRootfs}} {{.HostConfig.SecurityOpt}} drop={{.HostConfig.CapDrop}} add={{.HostConfig.CapAdd}} mem={{.HostConfig.Memory}} pids={{.HostConfig.PidsLimit}}'` shows every container read-only, with `no-new-privileges`, `ALL` dropped and limits set.
+- **Containers:** in `/srv/penny-pincher/app`, `docker compose ps` shows only the proxy with published ports, and `docker inspect $(docker compose ps -q) --format '{{.Name}} ro={{.HostConfig.ReadonlyRootfs}} {{.HostConfig.SecurityOpt}} drop={{.HostConfig.CapDrop}} add={{.HostConfig.CapAdd}} mem={{.HostConfig.Memory}} pids={{.HostConfig.PidsLimit}}'` shows every container read-only, with `no-new-privileges`, `ALL` dropped and limits set.
 - **Provider MFA:** sign out of the provider's console and back in; it asks for the second factor.
 
 ## Accepted risks

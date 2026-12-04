@@ -5,7 +5,7 @@
 # admin, so an action they didn't take means the account is compromised).
 #
 # Run from cron on the server, as a user that can run docker:
-#   0 * * * * ALERT_URL=https://ntfy.sh/<private-topic> /srv/pp/app/deploy/security-alert.sh
+#   0 * * * * ALERT_URL=https://ntfy.sh/<private-topic> /srv/penny-pincher/app/deploy/security-alert.sh
 #
 # ALERT_URL is any URL that notifies you when it receives a POST with a plain
 # text body. The message holds only counts, never data from the log lines.

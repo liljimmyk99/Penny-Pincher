@@ -15,9 +15,9 @@ docker compose up
   ```bash
   curl -k https://localhost:8443/healthz
   ```
-- **Production** (`COMPOSE_PROFILES=prod`): set `DOMAIN` and `ACME_EMAIL` in `.env`, point DNS at the server, and open ports 80/443. Caddy obtains and renews certificates automatically.
+- **Production** (`COMPOSE_PROFILES=prod`): set `DOMAIN` and `ACME_EMAIL` in `.env`, point DNS at the server, and open ports 80/443. Caddy obtains and renews certificates automatically. On the server, also set `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml`, which keeps the database and `.env` on the encrypted `/srv/penny-pincher` mount ([docs/encryption.md](docs/encryption.md)).
 
-The SQLite file lives on the `api-data` volume; certificates on `caddy-data`/`caddy-dev-data`. The `api` service is built from `backend/`. The `web` service is built from `web/` (static files served by Caddy); the proxy sends `/v1/*` and `/healthz` to the API and everything else to the web app.
+The SQLite file lives on the `api-data` volume (in production, `/srv/penny-pincher/data`); certificates on `caddy-data`/`caddy-dev-data`. The `api` service is built from `backend/`. The `web` service is built from `web/` (static files served by Caddy); the proxy sends `/v1/*` and `/healthz` to the API and everything else to the web app.
 
 ## Running locally without the live service
 

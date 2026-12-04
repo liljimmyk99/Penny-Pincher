@@ -1,0 +1,14 @@
+# Production host layout (docs/encryption.md). Everything lives on the
+# encrypted /srv/penny-pincher mount. Turn it on with COMPOSE_FILE in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+#
+# The checkout's .env must be a symlink to /srv/penny-pincher/.env, so that
+# Compose's ${VAR} interpolation in docker-compose.yml (BACKUP_*, DOMAIN, ...)
+# reads the same values; those `environment:` entries win over env_file.
+services:
+  api:
+    env_file: /srv/penny-pincher/.env
+    volumes:
+      # Replaces the api-data volume (same container path). spend.db lives
+      # here; the folder must be owned by uid 65532, the image's nonroot user.
+      - /srv/penny-pincher/data:/data

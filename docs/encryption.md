@@ -50,7 +50,7 @@ sudo mkfs.ext4 -L ppdata /dev/mapper/ppdata
 ```
 
 ```bash
-sudo mkdir -p /srv/pp && sudo mount /dev/mapper/ppdata /srv/pp
+sudo mkdir -p /srv/penny-pincher && sudo mount /dev/mapper/ppdata /srv/penny-pincher
 ```
 
 Do **not** add the volume to `/etc/fstab` or `/etc/crypttab` for automatic mounting. A VPS has no console to type a passphrase at boot, so boot would hang; you unlock it over SSH instead (step 5).
@@ -64,28 +64,58 @@ sudo systemctl disable --now docker.service docker.socket
 ```
 
 ```bash
-sudo mkdir -p /srv/pp/docker /etc/docker
+sudo mkdir -p /srv/penny-pincher/docker /etc/docker
 ```
 
 Create `/etc/docker/daemon.json` with:
 
 ```json
-{ "data-root": "/srv/pp/docker" }
+{ "data-root": "/srv/penny-pincher/docker" }
 ```
 
-If Docker already has data under `/var/lib/docker` you want to keep, copy it with `sudo rsync -aHAX /var/lib/docker/ /srv/pp/docker/` before starting Docker. A fresh server has nothing to keep.
+If Docker already has data under `/var/lib/docker` you want to keep, copy it with `sudo rsync -aHAX /var/lib/docker/ /srv/penny-pincher/docker/` before starting Docker. A fresh server has nothing to keep.
 
 ### 3. Put the app checkout on the volume
 
 ```bash
-sudo mkdir -p /srv/pp/app && sudo chown "$USER" /srv/pp/app
+sudo mkdir -p /srv/penny-pincher/app && sudo chown "$USER" /srv/penny-pincher/app
 ```
 
 ```bash
-git clone https://github.com/liljimmyk99/Penny-Pincher.git /srv/pp/app
+git clone https://github.com/liljimmyk99/Penny-Pincher.git /srv/penny-pincher/app
 ```
 
-Create `/srv/pp/app/.env` there (never anywhere else on the server). On a tailnet host, keep the certificate folder on this volume too (`docs/tailscale.md`). Sign-in needs no key or service account.
+Create the real `.env` at `/srv/penny-pincher/.env` (never anywhere else on the server), with `COMPOSE_PROFILES=prod` and the production override turned on:
+
+```
+COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+```
+
+Then link the checkout's `.env` to it, so Compose's own `${VAR}` lookups read the same values as the container's `env_file` (`docker-compose.prod.yml`), and every `docker compose …` command in these docs works from the checkout:
+
+```bash
+ln -s /srv/penny-pincher/.env /srv/penny-pincher/app/.env
+```
+
+Create the database folder, owned by the API image's nonroot user (uid 65532). `docker-compose.prod.yml` bind-mounts it at `/data` in place of the `api-data` volume:
+
+```bash
+sudo install -d -o 65532 -g 65532 -m 700 /srv/penny-pincher/data
+```
+
+**Moving from the `api-data` volume** (only if this server already ran the stack without the override): stop the API, copy the volume's files across with ownership kept, then start the stack with the override.
+
+```bash
+cd /srv/penny-pincher/app && docker compose stop api
+```
+
+```bash
+sudo cp -a "$(docker volume inspect -f '{{.Mountpoint}}' app_api-data)/." /srv/penny-pincher/data/
+```
+
+(The volume name is `<project>_api-data`; `docker volume ls` shows it.) Run `docker compose up -d`, check that sign-in shows your data, and only then remove the old volume with `docker volume rm`.
+
+On a tailnet host, keep the certificate folder on this volume too (`docs/tailscale.md`). Sign-in needs no key or service account.
 
 ### 4. Swap
 
@@ -100,9 +130,9 @@ Find the volume's UUID with `sudo blkid /dev/sdX` (the `TYPE="crypto_LUKS"` line
 # Unlocks the encrypted volume and starts the app. Run after every reboot.
 set -eu
 cryptsetup open /dev/disk/by-uuid/PUT-UUID-HERE ppdata
-mount /dev/mapper/ppdata /srv/pp
+mount /dev/mapper/ppdata /srv/penny-pincher
 systemctl start docker.service
-cd /srv/pp/app && docker compose up -d
+cd /srv/penny-pincher/app && docker compose up -d
 ```
 
 ```bash
@@ -131,7 +161,7 @@ Run these once after setup, and the reboot check again after any server change.
 sudo reboot
 ```
 
-After it comes back, `ls /srv/pp` is empty and `systemctl is-active docker` says `inactive`. Run the unlock script; the app comes back with its data.
+After it comes back, `ls /srv/penny-pincher` is empty and `systemctl is-active docker` says `inactive`. Run the unlock script; the app comes back with its data.
 
 **Docker is on the volume:**
 
@@ -139,7 +169,7 @@ After it comes back, `ls /srv/pp` is empty and `systemctl is-active docker` says
 docker info -f '{{.DockerRootDir}}'
 ```
 
-prints `/srv/pp/docker`.
+prints `/srv/penny-pincher/docker`.
 
 **Volume is encrypted:**
 
