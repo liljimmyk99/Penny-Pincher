@@ -2,10 +2,11 @@
 	# ACME_EMAIL is only meaningful in prod; the default keeps dev parsing.
 	email {$ACME_EMAIL:admin@localhost}
 
-	# Clients send no SNI when they connect by IP address (a home-LAN host with
-	# DOMAIN set to its LAN IP), so Caddy would not know which certificate to
-	# present and would abort the handshake. Fall back to DOMAIN's certificate.
-	default_sni {$DOMAIN}
+	# Clients send no SNI when they connect by IP address (a home-LAN host
+	# reached at its LAN IP), so Caddy would not know which certificate to
+	# present and would abort the handshake. docker-compose.lan.yml sets
+	# DEFAULT_SNI to the LAN IP; elsewhere clients always send a name.
+	default_sni {$DEFAULT_SNI:localhost}
 
 	# On localhost Caddy's internal CA would install its root into the
 	# container's own trust store, which is pointless and fails on the

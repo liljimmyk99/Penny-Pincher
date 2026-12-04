@@ -5,6 +5,8 @@
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml:docker-compose.lan.yml
 #   LAN_IP=192.168.1.x
 #   DOMAIN=192.168.1.x
+# DOMAIN can list several names, so the app also answers on the host's name:
+#   DOMAIN="macmini, 192.168.1.x"
 # With an IP address as DOMAIN, Caddy issues the certificate from its own
 # internal CA; browsers warn until that root is trusted (docs/encryption.md).
 services:
@@ -13,6 +15,8 @@ services:
       # Caddy needs an email to parse, but an IP address gets its certificate
       # from Caddy's internal CA, so this one is never sent anywhere.
       ACME_EMAIL: ${ACME_EMAIL:-admin@localhost}
+      # Certificate for clients that connect by IP and send no server name.
+      DEFAULT_SNI: ${LAN_IP:?set LAN_IP in .env}
     ports: !override
       - "${LAN_IP:?set LAN_IP in .env}:80:80"
       - "${LAN_IP:?set LAN_IP in .env}:443:443"
