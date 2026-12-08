@@ -34,7 +34,7 @@ const SCREENS: Record<string, ReactElement> = {
 /** The signed-in app (AuthGate has already loaded `/v1/me`). */
 export function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AppRoutes />
     </BrowserRouter>
   );

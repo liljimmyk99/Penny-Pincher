@@ -1,6 +1,6 @@
 # Encryption at rest and in transit
 
-Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Do the server setup below **before** the first deployment (issue #42).
+Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Why the shared-host layout looks the way it does: `docs/shared-host.md`. Do the server setup below **before** the first deployment (issue #42).
 
 ## What is covered
 
@@ -8,7 +8,7 @@ Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Do the server setu
 
 | Hop | How |
 |---|---|
-| Browser / Mac app → Caddy | HTTPS with a Let's Encrypt certificate. Plain HTTP is redirected to HTTPS, and HSTS (`max-age` one year) stops browsers from trying HTTP again. |
+| Browser / Mac app → Caddy | HTTPS with a Let's Encrypt certificate, or one from Caddy's internal CA on a home-LAN host. Plain HTTP is redirected to HTTPS, and HSTS (`max-age` one year) stops browsers from trying HTTP again. |
 | Caddy → `api` / `web` containers | Plain HTTP on Docker's internal network, inside the same host. Those ports are `expose`d only, never published. |
 | API → backup bucket | HTTPS. The API refuses `BACKUP_S3_INSECURE=1` unless `APP_TEST_MODE=1`, which only the e2e stack sets. Snapshots are also `age`-encrypted before upload. |
 | Backup download from the admin panel | HTTPS, and the file is still `age`-encrypted. |
@@ -17,109 +17,140 @@ Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Do the server setu
 
 | Data | How |
 |---|---|
-| SQLite database, `-wal` / `-shm` files | Encrypted LUKS volume (below). |
-| Docker's everything else: container layers, logs, Caddy's TLS keys | The same LUKS volume (Docker's `data-root` lives on it). |
-| `.env`, and the Tailscale certificate folder (`TLS_DIR`) on a tailnet host | The same LUKS volume (the repo checkout lives on it). |
+| SQLite database, `-wal` / `-shm` files | Encrypted LUKS volume at `/srv`, in `/srv/penny-pincher/data` (below). |
+| Caddy's certificates and its internal CA keys | The same volume, in `/srv/penny-pincher/caddy`. |
+| `.env`, and the Tailscale certificate folder (`TLS_DIR`) on a tailnet host | The same volume. The checkout's `.env` is a symlink to `/srv/penny-pincher/.env`. |
+| Container logs and image layers | Docker's default data-root on the OS disk, **not encrypted**. They hold no financial data: the API logs only ids, IPs and paths, and Caddy's access log drops query strings, tokens, cookies and the Referer (`docs/security.md`). |
+| The code checkout (`/opt/stacks/penny-pincher`) | The OS disk. It is the public repo plus the `.env` symlink; nothing secret. |
 | Plaintext snapshot during a backup | `tmpfs` (memory only) at the API's `/tmp`, so it never touches disk. |
 | Off-server backups | `age`-encrypted to a public key; see `docs/backups.md`. |
 
-**What this protects, and what it doesn't.** LUKS protects the data when the server is off or the volume is detached: a stolen or discarded disk, a provider's disk snapshot, a volume moved to another machine. It does not protect a running, unlocked server from someone with root access, or (on a VPS) from the provider reading the VM's memory. Nothing does: the API needs the plaintext to work.
+**What this protects, and what it doesn't.** LUKS protects the data when the server is off or the disk is removed: a stolen or discarded disk, a disk snapshot, a disk moved to another machine. It does not protect a running, unlocked server from someone with root access. Nothing does: the API needs the plaintext to work.
+
+## Server layout
+
+The server is a shared host (the Mac mini, Ubuntu Server) that runs several apps, each as its own Compose stack:
+
+- **One LUKS2 data partition mounted at `/srv`**, with a folder per app: `/srv/penny-pincher`, `/srv/plate-pusher`, and so on. Databases, `.env` files and certificates go there.
+- **Stack checkouts in `/opt/stacks/<app>/`** on the OS disk, so Dockge lists them.
+- **Docker starts at boot**; the apps don't. Each app's `.env` symlink points at nothing until `/srv` is unlocked, and `/srv` is made immutable while nothing is mounted on it, so a container Docker restarts at boot can't create an empty database on the unencrypted disk.
+- **One unlock script, `/usr/local/sbin/srv-unlock`**, opens the volume, mounts it at `/srv`, then runs `docker compose up -d` in each app's stack folder.
 
 ## One-time server setup (Linux)
 
-Written for Debian or Ubuntu; other distributions differ only in package names. Run as a user with `sudo`. Do the server hardening in `docs/security.md` (non-root sudo user, key-only SSH, firewall, fail2ban, unattended upgrades) first or alongside. Use a separate disk for the encrypted volume: a block volume attached to the VPS, or a second disk or partition on a home server. Below it is `/dev/sdX`; **check the name with `lsblk` first**, because `luksFormat` wipes the device.
+Written for Ubuntu Server. Run as a user with `sudo`. Do the server hardening in `docs/security.md` first or alongside. Below the data partition is `/dev/sdX`; **check the name with `lsblk` first**, because `luksFormat` wipes it.
 
-### 1. Create and open the encrypted volume
+### 1. Create, open and mount the encrypted volume
 
-```bash
-sudo apt install cryptsetup
-```
+Make the mount point immutable while nothing is mounted on it, then encrypt, open, format and mount the partition:
 
 ```bash
+sudo apt install -y cryptsetup
+sudo chattr +i /srv
 sudo cryptsetup luksFormat --type luks2 /dev/sdX
+sudo cryptsetup open /dev/sdX srvdata
+sudo mkfs.ext4 -L srvdata /dev/mapper/srvdata
+sudo mount /dev/mapper/srvdata /srv
 ```
 
 Choose a long passphrase and store it in your password manager. Without it the data is gone (off-server backups are then the only copy).
 
-```bash
-sudo cryptsetup open /dev/sdX ppdata
-```
+Do **not** add the volume to `/etc/fstab` or `/etc/crypttab`. You unlock it over SSH instead (step 5).
+
+### 2. Install Docker
+
+Install Docker Engine from Docker's apt repository (docs.docker.com/engine/install), not the snap. Leave it enabled at boot with its default data-root.
+
+### 3. The app's folders and `.env`
+
+Clone the repo to its stack folder:
 
 ```bash
-sudo mkfs.ext4 -L ppdata /dev/mapper/ppdata
+sudo mkdir -p /opt/stacks/penny-pincher && sudo chown "$USER" /opt/stacks/penny-pincher
+git clone https://github.com/liljimmyk99/Penny-Pincher.git /opt/stacks/penny-pincher
+```
+
+Create the data folders on the volume. The database folder is owned by the API image's nonroot user (uid 65532); `docker-compose.prod.yml` bind-mounts it at `/data` in place of the `api-data` volume, and Caddy's folder in place of `caddy-data`:
+
+```bash
+sudo install -d -m 755 /srv/penny-pincher
+sudo install -d -o 65532 -g 65532 -m 700 /srv/penny-pincher/data
+sudo install -d -m 700 /srv/penny-pincher/caddy
+```
+
+Create the real `.env` at `/srv/penny-pincher/.env` (never anywhere else on the server), mode `600`, with `COMPOSE_PROFILES=prod` and the production override on. On a home-LAN host such as the Mac mini, also bind the proxy to the server's LAN address and use that address as `DOMAIN`:
+
+```
+COMPOSE_PROFILES=prod
+COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml:docker-compose.lan.yml
+LAN_IP=192.168.1.x
+DOMAIN=192.168.1.x
+```
+
+`docker-compose.lan.yml` publishes 80 and 443 on `LAN_IP` only. Docker writes its own firewall rules, so a port published on every interface would skip ufw. With an IP address as `DOMAIN`, Caddy issues the certificate from its internal CA; browsers warn until you trust its root (`/srv/penny-pincher/caddy/caddy/pki/authorities/local/root.crt`). A host with a public domain leaves out the LAN file and `LAN_IP`.
+
+On a shared host where an edge proxy serves several apps on one origin, each under its own path (the Mac mini: `https://macmini/penny-pincher/`), use `docker-compose.edge.yml` instead of the LAN file, with `BASE_PATH=/penny-pincher/`, `DOMAIN=:80` and `PROXY_PORT=8280`. The web app is then built for that path, and this stack's proxy keeps the security headers but serves plain HTTP on `127.0.0.1:8280`. The edge proxy terminates HTTPS, strips the path and forwards to it; its certificate store belongs on the encrypted volume too. The apps on that origin share browser storage, so each keeps its own keys (`penny-pincher.session-token`, `pp.theme`).
+
+Then link the checkout's `.env` to it, so Compose's own `${VAR}` lookups read the same values as the container's `env_file`, and every `docker compose …` command in these docs works from the checkout:
+
+```bash
+sudo touch /srv/penny-pincher/.env && sudo chown "$USER" /srv/penny-pincher/.env && chmod 600 /srv/penny-pincher/.env
+ln -s /srv/penny-pincher/.env /opt/stacks/penny-pincher/.env
+```
+
+While `/srv` is locked the link points at nothing, so the app can't start.
+
+**Moving from the `api-data` volume** (only if this server already ran the stack without the override): stop the API, copy the volume's files across with ownership kept, then start the stack with the override.
+
+```bash
+cd /opt/stacks/penny-pincher && docker compose stop api
 ```
 
 ```bash
-sudo mkdir -p /srv/pp && sudo mount /dev/mapper/ppdata /srv/pp
+sudo cp -a "$(docker volume inspect -f '{{.Mountpoint}}' penny-pincher_api-data)/." /srv/penny-pincher/data/
 ```
 
-Do **not** add the volume to `/etc/fstab` or `/etc/crypttab` for automatic mounting. A VPS has no console to type a passphrase at boot, so boot would hang; you unlock it over SSH instead (step 5).
+(The volume name is `<project>_api-data`; `docker volume ls` shows it.) Run `docker compose up -d`, check that sign-in shows your data, and only then remove the old volume with `docker volume rm`.
 
-### 2. Keep Docker off until the volume is unlocked
-
-Install Docker Engine (docs.docker.com/engine/install), then:
-
-```bash
-sudo systemctl disable --now docker.service docker.socket
-```
-
-```bash
-sudo mkdir -p /srv/pp/docker /etc/docker
-```
-
-Create `/etc/docker/daemon.json` with:
-
-```json
-{ "data-root": "/srv/pp/docker" }
-```
-
-If Docker already has data under `/var/lib/docker` you want to keep, copy it with `sudo rsync -aHAX /var/lib/docker/ /srv/pp/docker/` before starting Docker. A fresh server has nothing to keep.
-
-### 3. Put the app checkout on the volume
-
-```bash
-sudo mkdir -p /srv/pp/app && sudo chown "$USER" /srv/pp/app
-```
-
-```bash
-git clone https://github.com/liljimmyk99/Penny-Pincher.git /srv/pp/app
-```
-
-Create `/srv/pp/app/.env` there (never anywhere else on the server). On a tailnet host, keep the certificate folder on this volume too (`docs/tailscale.md`). Sign-in needs no key or service account.
+On a tailnet host, keep the certificate folder on this volume too (`docs/tailscale.md`).
 
 ### 4. Swap
 
-Plaintext from memory can be written to swap. Check with `swapon --show`. If it lists anything, either turn swap off (`sudo swapoff -a` and remove its line from `/etc/fstab`) or encrypt it with a random key at each boot (a `swap` line in `/etc/crypttab` with `/dev/urandom` as the key). Many VPS images have no swap.
+Plaintext from memory can be written to swap. Check with `swapon --show`. If it lists anything, either turn swap off (`sudo swapoff -a` and remove its line from `/etc/fstab`) or encrypt it with a random key at each boot (a `swap` line in `/etc/crypttab` with `/dev/urandom` as the key).
 
 ### 5. Unlock script
 
-Find the volume's UUID with `sudo blkid /dev/sdX` (the `TYPE="crypto_LUKS"` line), then create `/usr/local/sbin/pp-unlock`:
+The host has one unlock script for every app, `/usr/local/sbin/srv-unlock`. Find the partition's UUID with `sudo blkid /dev/sdX` (the `TYPE="crypto_LUKS"` line). Adding an app is one more name in `APPS`:
 
 ```sh
 #!/bin/sh
-# Unlocks the encrypted volume and starts the app. Run after every reboot.
+# Unlocks /srv and starts every app in APPS. Run after every reboot.
 set -eu
-cryptsetup open /dev/disk/by-uuid/PUT-UUID-HERE ppdata
-mount /dev/mapper/ppdata /srv/pp
-systemctl start docker.service
-cd /srv/pp/app && docker compose up -d
+APPS="penny-pincher plate-pusher"
+cryptsetup open /dev/disk/by-uuid/PUT-UUID-HERE srvdata
+mount /dev/mapper/srvdata /srv
+for app in $APPS; do
+  (cd "/opt/stacks/$app" && docker compose up -d)
+done
 ```
 
 ```bash
-sudo chmod 700 /usr/local/sbin/pp-unlock
+sudo chmod 700 /usr/local/sbin/srv-unlock
 ```
+
+It doesn't start or stop Docker, which is already running.
 
 ### 6. Reboots
 
-The app is down after every reboot until you run the unlock script. Turn off automatic reboots after updates, so that happens only when you choose to: in `/etc/apt/apt.conf.d/50unattended-upgrades` set `Unattended-Upgrade::Automatic-Reboot "false";`.
+The app is down after every reboot until you run the unlock script. Turn off automatic reboots after updates, so that happens only when you choose to: in `/etc/apt/apt.conf.d/50unattended-upgrades` set `Unattended-Upgrade::Automatic-Reboot "false";` (Ubuntu's default).
 
 ## After every reboot
 
 ```bash
-ssh <server> sudo /usr/local/sbin/pp-unlock
+ssh <server> sudo /usr/local/sbin/srv-unlock
 ```
 
-It asks for the LUKS passphrase, then starts Docker and the stack.
+It asks for the LUKS passphrase, then starts every app's stack.
 
 ## Checks
 
@@ -131,20 +162,20 @@ Run these once after setup, and the reboot check again after any server change.
 sudo reboot
 ```
 
-After it comes back, `ls /srv/pp` is empty and `systemctl is-active docker` says `inactive`. Run the unlock script; the app comes back with its data.
+After it comes back, `findmnt /srv` prints nothing, `ls /opt/stacks/penny-pincher/.env` reports a broken link target, and `docker compose ps` in the checkout lists nothing running, while `systemctl is-active docker` says `active`. Run the unlock script; the app comes back with its data.
 
-**Docker is on the volume:**
+**Nothing lands on the bare mount point:**
 
 ```bash
-docker info -f '{{.DockerRootDir}}'
+lsattr -d /srv
 ```
 
-prints `/srv/pp/docker`.
+run while `/srv` is locked shows the `i` flag.
 
 **Volume is encrypted:**
 
 ```bash
-sudo cryptsetup status ppdata
+sudo cryptsetup status srvdata
 ```
 
 shows `type: LUKS2` and an `aes-xts` cipher.
@@ -171,13 +202,13 @@ curl -sI "https://$DOMAIN/healthz" | grep -i strict-transport-security
 
 shows `max-age=31536000`.
 
-**Only Caddy is reachable from outside:**
+**Only Caddy is reachable, and only where intended:**
 
 ```bash
 docker compose ps --format '{{.Service}} {{.Ports}}'
 ```
 
-shows published ports (`0.0.0.0:...->`) only for `proxy`.
+shows published ports only for `proxy`: bound to `LAN_IP` on a home-LAN host (never `0.0.0.0`), or `0.0.0.0:80` and `:443` on a public host.
 
 Record the date each check last passed here.
 

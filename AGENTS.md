@@ -165,7 +165,7 @@ Rules:
 ## 8. Non-functional requirements
 
 - HTTPS only, via reverse proxy with automatic certificates, with HSTS. Every connection that leaves the server (the backup bucket) uses TLS. On a tailnet-only host the certificate comes from `tailscale serve` or a DNS challenge instead of a public HTTP challenge (§10, #182).
-- **Data encrypted at rest:** the database, Docker's data, `.env` and secrets live on an encrypted volume; plaintext backup snapshots never touch disk. See section 10 and `docs/encryption.md`.
+- **Data encrypted at rest:** the database, Caddy's certificates, `.env` and secrets live on an encrypted volume; plaintext backup snapshots never touch disk. See section 10 and `docs/encryption.md`.
 - Token verification on every API request; all data access scoped by `user_id`
 - Account admin tasks in v1 (list users, add users, password resets) are done in the admin panel or the `api user` CLI. Passwords are stored only as argon2id hashes, and never logged. Expose a `/healthz` endpoint for app status, which the admin panel also reads.
 - Backups: weekly (Sundays) and monthly (the 1st) snapshots of the SQLite database, encrypted, stored off the server. Keep the last 8 weekly and 12 monthly. Admins can also start one manually from the admin panel. Restore must be tested.
@@ -273,7 +273,7 @@ Rules:
   - **Excel files** (import template, problem rows, and export) are read and written by one Go library; which one is the open decision below.
 
 - **Encryption at rest and in transit** (decided 2026-11-06; runbook: `docs/encryption.md`)
-  - **At rest: a LUKS2 volume on the Linux server**, holding Docker's `data-root` (so the `api-data` volume, container layers, logs and Caddy's TLS keys) and the app checkout with `.env` and `secrets/`. It is **unlocked by hand over SSH after each reboot** (an unlock script); it is not in `fstab`/`crypttab`, and Docker stays disabled at boot so nothing starts before it is unlocked. The app is down after a reboot until then; automatic reboots after updates are off. Swap is off or encrypted.
+  - **At rest: a LUKS2 volume on the Linux server**, mounted at `/srv` on a shared host and holding `/srv/penny-pincher` (the database, Caddy's TLS keys, `.env` and `secrets/`). It is **unlocked by hand over SSH after each reboot** (the host's `srv-unlock` script); it is not in `fstab`/`crypttab`. Docker starts at boot but the app doesn't: its `.env` link is dangling and `/srv` is immutable until unlocked. Container logs and image layers stay on the OS disk, so logs must never carry financial data (updated 2026-12-04 for the shared Mac mini host). The app is down after a reboot until then; automatic reboots after updates are off. Swap is off or encrypted.
   - **Rejected:** SQLCipher (needs CGO, which reverses the `modernc.org/sqlite` decision, and its key would sit in `.env` on the same server); provider-managed volume encryption alone (the provider holds the key); encrypting columns in the app (breaks the SQL aggregations).
   - **Backup temp files:** the API's `/tmp` is a `tmpfs`, so the plaintext `VACUUM INTO` copy lives only in memory before `age` encrypts it.
   - **In transit:** Caddy terminates TLS and sends `Strict-Transport-Security: max-age=31536000` (not for `localhost`, and without `includeSubDomains`). Caddy talks to `api` and `web` over plain HTTP on Docker's internal network; their ports are never published. The API refuses `BACKUP_S3_INSECURE=1` unless `APP_TEST_MODE=1`, which only the e2e stack sets.
@@ -320,3 +320,9 @@ Rules:
   - **Reading:** use the streaming `Rows` iterator with `RawCellValue: true`, one `Columns` call per row (it is single-pass), and always set `UnzipSizeLimit` and `UnzipXMLSizeLimit` (`docs/security.md`).
   - **Rejected:** `tealeg/xlsx` and similar readers (no data validation or streaming writer, so the template and export would need a second library).
 
+
+- **Hosting on the Mac mini, a shared home server** (decided 2026-12-04; why each change was needed: `docs/shared-host.md`)
+  - **Penny Pincher runs on the owner's Mac mini next to Plate Pusher, at `https://macmini/penny-pincher/`, on the home network only.** The host's edge proxy (Caddy, `/opt/stacks/edge`, outside this repo) owns ports 80/443 on the LAN IP, terminates TLS with its internal CA, strips the path and forwards to this stack's proxy on `127.0.0.1:${PROXY_PORT}`. On that host, `COMPOSE_FILE` adds `docker-compose.prod.yml` (database, Caddy data and `.env` on the encrypted `/srv`) and `docker-compose.edge.yml` (sub-path build, plain-HTTP proxy on loopback).
+  - **The app's own proxy stays in the chain**, so the security headers, CSP, filtered access log and `/v1` routing stay defined and tested here. The web app builds for a sub-path from `BASE_PATH` (default `/`, so dev, e2e and single-app hosts are unchanged).
+  - **Accepted:** one origin shared with Plate Pusher (shared browser storage; the CSP is what keeps another app's script out), and the per-IP rate limits seeing one address for the whole home network. **Revisit** with a hostname per app (for example Tailscale Services) if the mini serves anything beyond these two apps, or anyone outside the household.
+  - **Rejected:** a port per app (`macmini:8443`), which keeps origins apart but was not the address the owner wanted; publishing each app's proxy on its own LAN port, which Docker would open past `ufw`.
