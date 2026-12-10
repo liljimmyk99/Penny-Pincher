@@ -3,7 +3,7 @@
  * every kind of overlay in both themes, keyboard-only use with a visible focus ring,
  * 44px touch targets, reflow at 200% zoom and phone width, and reduced motion.
  */
-import type { Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, signIn, submitSignIn, test } from "../support/fixtures";
 import { expectAccessible, expectDark, type AxeOptions } from "../support/a11y";
 import { todayIn } from "../support/dates";
@@ -336,6 +336,22 @@ test.describe("reflow", () => {
       }
     });
   }
+
+  test("the sidebar's wordmark is shown in full, on desktop and in the phone sheet (#242)", async ({ signedIn: page }) => {
+    const nameIsWhole = (scope: Locator) =>
+      scope.locator("[data-slot=brand] > span").last().evaluate((el) => el.scrollWidth <= el.clientWidth);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const sidebar = page.locator("[data-sidebar=sidebar]").first();
+    await expect(sidebar.getByText("Penny Pincher")).toBeVisible();
+    expect(await nameIsWhole(sidebar), "desktop sidebar wordmark is truncated").toBe(true);
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByText("Penny Pincher")).toBeVisible();
+    expect(await nameIsWhole(sheet), "phone sheet wordmark is truncated").toBe(true);
+  });
 
   test("at phone width the sidebar is a sheet that works with the keyboard", async ({ page }) => {
     const { account, api } = await seededAdmin("sheet");
