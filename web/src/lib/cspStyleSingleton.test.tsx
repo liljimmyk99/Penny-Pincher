@@ -48,7 +48,9 @@ test("leaves stylesheets other code adopted in place", () => {
 });
 
 test("does nothing where constructed stylesheets aren't supported", () => {
-  delete (document as unknown as { adoptedStyleSheets?: unknown }).adoptedStyleSheets;
+  // jsdom 31 defines adoptedStyleSheets on Document.prototype, so deleting the own
+  // property no longer hides it; taking CSSStyleSheet away is what canAdopt() checks.
+  vi.stubGlobal("CSSStyleSheet", undefined);
   const Style = styleSingleton();
   const { unmount } = render(<Style styles="body { overflow: hidden; }" />);
   expect(document.querySelectorAll("style")).toHaveLength(0);
