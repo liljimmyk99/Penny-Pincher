@@ -33,7 +33,8 @@ export function AppSidebar() {
     <Sidebar collapsible="icon" className="border-sidebar-border">
       <SidebarHeader
         className={cn(
-          "flex-row items-center gap-1 pt-6 pr-3.5 pb-0 pl-5",
+          // pr-2 and no gap leave the 16px wordmark room beside the 44px toggle in the 232px sidebar (#242).
+          "flex-row items-center gap-0 pt-6 pr-2 pb-0 pl-5",
           "group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-3.5 group-data-[collapsible=icon]:px-4",
         )}
       >
