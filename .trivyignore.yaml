@@ -4,9 +4,11 @@
 vulnerabilities:
   # golang.org/x/net/html DoS on crafted HTML. Caddy 2.11.9 (latest) still bundles
   # x/net v0.60.0. Our Caddy serves static files and proxies; it never parses HTML.
+  # Re-checked 2026-12-09: still no release with the fix (only Caddy's master has
+  # x/net v0.62.0), so renewed for a month.
   # Drop this once a Caddy release ships x/net >= 0.62.0 and Dependabot bumps it.
   - id: CVE-2026-78661
     paths:
       - usr/bin/caddy
-    expired_at: 2026-12-07
+    expired_at: 2027-01-07
     statement: Caddy serves static files and proxies only; x/net/html is not reached.
