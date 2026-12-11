@@ -16,6 +16,12 @@ struct SettingsDetail: View {
                     if let preferences = viewModel.preferences { PreferencesSectionView(viewModel: preferences) }
                 case .categories:
                     if let categories = viewModel.categories { CategoriesView(viewModel: categories) }
+                case .merchants:
+                    if let merchants = viewModel.merchants { MerchantsSectionView(viewModel: merchants) }
+                case .templates:
+                    if let templates = viewModel.templates { TemplatesSectionView(viewModel: templates) }
+                case .data:
+                    if let data = viewModel.data { DataSectionView(viewModel: data) }
                 case .layout:
                     if let layout = viewModel.layout { LayoutSectionView(viewModel: layout) }
                 case .server:

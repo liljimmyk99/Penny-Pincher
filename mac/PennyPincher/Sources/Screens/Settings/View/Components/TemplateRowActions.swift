@@ -1,0 +1,34 @@
+import SwiftUI
+
+/// Set default (not on the default one), Rename and Delete (at once, with Undo after).
+struct TemplateRowActions: View {
+    let row: TemplateSettingsRow
+    let isBusy: Bool
+    let onSetDefault: (String) -> Void
+    let onRename: (String) -> Void
+    let onDelete: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Spacer(minLength: 0)
+            if !row.isDefault {
+                Button("settings.templates.setDefault", systemImage: "star", action: setDefault)
+                    .accessibilityLabel(Text("settings.templates.setDefault.accessibility \(row.name)"))
+            }
+            Button(String(localized: "settings.templates.rename.accessibility \(row.name)"), systemImage: "pencil",
+                   action: rename)
+                .labelStyle(.iconOnly)
+                .help(Text("settings.templates.rename"))
+            Button(String(localized: "settings.templates.delete.accessibility \(row.name)"), systemImage: "trash",
+                   role: .destructive, action: delete)
+                .labelStyle(.iconOnly)
+                .help(Text("settings.templates.delete.help"))
+        }
+        .buttonStyle(.borderless)
+        .disabled(isBusy)
+    }
+
+    private func setDefault() { onSetDefault(row.id) }
+    private func rename() { onRename(row.id) }
+    private func delete() { onDelete(row.id) }
+}

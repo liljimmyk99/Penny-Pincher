@@ -108,8 +108,8 @@ final class MainViewModel {
         await workspace.preferences.recordLastViewed(month)
     }
 
-    /// What the Settings window uses for Account and Layout.
-    var settingsAPI: SettingsAPI { api }
+    /// What the Settings window's sections use.
+    var settingsAPI: LedgerAPI { api }
 
     // MARK: Screens
 

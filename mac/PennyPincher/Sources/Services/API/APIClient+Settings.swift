@@ -30,6 +30,15 @@ extension APIClient: SettingsAPI {
             Preferences(try await client.updatePreferences(body: .json(update.schema)).ok.body.json)
         }
     }
+
+    func deleteAllData(confirm: String) async throws(APIError) -> DeleteAllDataResult {
+        try await perform {
+            let body = try await client.deleteAllData(body: .json(.init(confirm: confirm))).ok.body.json
+            return DeleteAllDataResult(expenses: body.expenses, incomeEntries: body.incomeEntries,
+                                       templates: body.templates, merchants: body.merchants,
+                                       savedTrends: body.savedTrends, imports: body.imports)
+        }
+    }
 }
 
 extension UserSession {

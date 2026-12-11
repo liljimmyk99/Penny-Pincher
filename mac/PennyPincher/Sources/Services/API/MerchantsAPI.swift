@@ -1,0 +1,11 @@
+/// Settings › Merchants: the searchable list with entry counts, rename and
+/// merge. A protocol so view models can be tested without a server.
+protocol MerchantsAPI: Sendable {
+    /// Every merchant whose name contains `search` (case-insensitively; all of
+    /// them when it is empty), sorted by name, each with its entry count.
+    func merchantList(search: String) async throws(APIError) -> [MerchantSummary]
+    /// `name_taken` when another merchant has the name: merge them instead.
+    func renameMerchant(id: String, name: String) async throws(APIError) -> Merchant
+    /// The first id is kept and renamed to `name`; the others' entries move to it.
+    func mergeMerchants(ids: [String], name: String) async throws(APIError) -> MerchantMergeResult
+}

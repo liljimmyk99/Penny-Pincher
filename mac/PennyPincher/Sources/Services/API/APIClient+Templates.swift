@@ -17,8 +17,18 @@ extension APIClient: TemplatesAPI {
         }
     }
 
+    func setDefaultTemplate(id: String) async throws(APIError) -> Template {
+        try await perform {
+            Template(try await client.renameTemplate(path: .init(id: id), body: .json(.init(isDefault: true))).ok.body.json)
+        }
+    }
+
     func deleteTemplate(id: String) async throws(APIError) {
         try await perform { _ = try await client.deleteTemplate(path: .init(id: id)).noContent }
+    }
+
+    func restoreTemplate(id: String) async throws(APIError) -> Template {
+        try await perform { Template(try await client.restoreTemplate(path: .init(id: id)).ok.body.json) }
     }
 
     func createExpenseItem(templateID: String, _ draft: TemplateExpenseItemDraft) async throws(APIError) -> TemplateExpenseItem {
@@ -92,7 +102,7 @@ extension APIClient: TemplatesAPI {
 extension TemplateSummary {
     init(_ schema: Components.Schemas.TemplateSummary) {
         self.init(id: schema.id, name: schema.name, expenseItemCount: schema.expenseItemCount,
-                  incomeItemCount: schema.incomeItemCount)
+                  incomeItemCount: schema.incomeItemCount, isDefault: schema.isDefault, updatedAt: schema.updatedAt)
     }
 }
 

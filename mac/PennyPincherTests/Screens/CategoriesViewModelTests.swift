@@ -34,7 +34,11 @@ struct CategoriesViewModelTests {
         let other = viewModel.categoryRows[3]
         #expect(other.isLocked && !other.canDelete && other.badges == [.locked])
         #expect(!viewModel.categoryRows[0].canMoveUp && viewModel.categoryRows[2].canMoveUp)
-        #expect(!viewModel.categoryRows[2].canMoveDown)
+        // "Other" moves like any category; only the "Other" income source keeps its place.
+        #expect(viewModel.categoryRows[2].canMoveDown && other.canMoveUp && !other.canMoveDown && !other.isPinned)
+        #expect(other.lockedHelp != nil)
+        #expect(viewModel.categoryRows[0].swatch == .saving && other.swatch == .color(nil))
+        #expect(viewModel.sourceRows[2].isPinned && viewModel.sourceRows[2].swatch == nil)
 
         let job = viewModel.sourceRows[0]
         #expect(job.columns == ["4", "$4,000.00", "$15.32", "23.4%"])
@@ -82,7 +86,7 @@ struct CategoriesViewModelTests {
 
         viewModel.requestDelete(.category, Fixture.food.id)
         let request = try #require(viewModel.pendingDelete)
-        #expect(request.message == "12 expenses ($345.00) move to Other. Templates that use it switch to Other.")
+        #expect(request.message == "12 expenses ($345.00) move to Other. Templates that use Food switch to Other too, and saved trends for it are removed.")
         #expect(request.confirmTitle == "Delete and move to Other")
 
         await viewModel.confirmDelete()
@@ -104,20 +108,70 @@ struct CategoriesViewModelTests {
         #expect(api.calls.contains("deleteIncomeSource:s-gig"))
     }
 
-    @Test("Reordering keeps Other in place and saves the whole order")
+    @Test("Reordering moves \"Other\" too and saves the whole order")
     func reorder() async {
         let viewModel = await loaded()
-        // Drag Saving below Other: it lands last among the movable rows, Other stays last.
+        // Drag Saving below Other: Other is a category like the rest, so Saving lands last.
         await viewModel.move(.category, from: IndexSet(integer: 0), to: 4)
-        #expect(api.with { $0.reorders.last } == ["c-food", "c-fun", "c-saving", "c-other"])
+        #expect(api.with { $0.reorders.last } == ["c-food", "c-fun", "c-other", "c-saving"])
 
-        await viewModel.move(.category, "c-saving", by: -1)
-        #expect(viewModel.categories.map(\.id) == ["c-food", "c-saving", "c-fun", "c-other"])
+        await viewModel.move(.category, "c-other", by: -2)
+        #expect(viewModel.categories.map(\.id) == ["c-other", "c-food", "c-fun", "c-saving"])
 
         // Moving past the ends does nothing.
         let calls = api.calls.count
-        await viewModel.move(.category, "c-food", by: -1)
+        await viewModel.move(.category, "c-other", by: -1)
         #expect(api.calls.count == calls)
+    }
+
+    @Test("The \"Other\" income source keeps its place")
+    func otherSourcePinned() async {
+        let viewModel = await loaded()
+        await viewModel.move(.source, Fixture.otherSource.id, by: -1)
+        #expect(api.with { $0.reorders }.isEmpty)
+        await viewModel.move(.source, from: IndexSet(integer: 2), to: 0)
+        #expect(api.with { $0.reorders }.isEmpty)
+    }
+
+    @Test("\"Other\" can be recoloured; Saving keeps its own colour; a refusal puts the colour back")
+    func recolor() async {
+        let viewModel = await loaded()
+        viewModel.openColorPicker(Fixture.other.id)
+        #expect(viewModel.colorPickerFor == Fixture.other.id)
+        await viewModel.recolor(Fixture.other.id, to: "#2DD4BF")
+        #expect(viewModel.colorPickerFor == nil)
+        #expect(api.calls.contains("recolorCategory:c-other"))
+        #expect(viewModel.categories.last?.color == "#2DD4BF")
+        #expect(viewModel.colorLabel(Fixture.other.id) == "Colour for Other: Teal")
+
+        // Picking the colour it already has sends nothing.
+        let calls = api.calls.count
+        await viewModel.recolor(Fixture.other.id, to: "#2dd4bf")
+        #expect(api.calls.count == calls)
+
+        viewModel.openColorPicker(Fixture.saving.id)
+        #expect(viewModel.colorPickerFor == nil)
+        await viewModel.recolor(Fixture.saving.id, to: "#FBBF24")
+        #expect(!api.calls.contains("recolorCategory:c-saving"))
+
+        // Automatic clears it; a failure puts the old colour back.
+        api.with { $0.failures["recolorCategory:c-food"] = .network() }
+        await viewModel.recolor(Fixture.food.id, to: "#FB7185")
+        #expect(viewModel.categories[1].color == nil)
+        #expect(viewModel.errorMessage?.hasPrefix("Couldn’t save the colour.") == true)
+        await viewModel.recolor(Fixture.other.id, to: nil)
+        #expect(api.with { $0.recolors.last?.color } == .some(nil))
+    }
+
+    @Test("\"Other\" can't be renamed or deleted")
+    func otherLocked() async {
+        let viewModel = await loaded()
+        viewModel.beginRename(.category, Fixture.other.id)
+        #expect(viewModel.renaming == nil)
+        viewModel.requestDelete(.category, Fixture.other.id)
+        #expect(viewModel.pendingDelete == nil)
+        let other = viewModel.categoryRows[3]
+        #expect(other.isLocked && !other.canDelete)
     }
 
     @Test("A failed reorder puts the old order back")

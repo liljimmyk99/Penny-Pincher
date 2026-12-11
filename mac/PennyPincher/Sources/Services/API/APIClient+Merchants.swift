@@ -1,0 +1,42 @@
+extension APIClient: MerchantsAPI {
+    /// The largest page the API serves.
+    private static let merchantPage = 1000
+
+    func merchantList(search: String) async throws(APIError) -> [MerchantSummary] {
+        let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        var items: [MerchantSummary] = []
+        var cursor: String?
+        repeat {
+            let page = cursor
+            let body = try await perform {
+                try await client.listMerchants(query: .init(
+                    q: text.isEmpty ? nil : text, match: .contains, includeCounts: true,
+                    limit: Self.merchantPage, cursor: page
+                )).ok.body.json
+            }
+            items += body.items.map(MerchantSummary.init)
+            cursor = body.nextCursor
+        } while cursor != nil
+        return items
+    }
+
+    func renameMerchant(id: String, name: String) async throws(APIError) -> Merchant {
+        try await perform {
+            Merchant(try await client.renameMerchant(path: .init(id: id), body: .json(.init(name: name))).ok.body.json)
+        }
+    }
+
+    func mergeMerchants(ids: [String], name: String) async throws(APIError) -> MerchantMergeResult {
+        try await perform {
+            let body = try await client.mergeMerchants(body: .json(.init(ids: ids, name: .init(value1: name)))).ok.body.json
+            return MerchantMergeResult(merchant: Merchant(body.merchant), entriesChanged: body.entriesChanged,
+                                       savedTrendsChanged: body.savedTrendsChanged)
+        }
+    }
+}
+
+extension MerchantSummary {
+    init(_ schema: Components.Schemas.Merchant) {
+        self.init(id: schema.id, name: schema.name, entryCount: schema.entryCount ?? 0)
+    }
+}

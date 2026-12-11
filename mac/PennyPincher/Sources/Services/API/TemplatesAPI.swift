@@ -6,8 +6,13 @@ protocol TemplatesAPI: Sendable {
     func template(id: String) async throws(APIError) -> Template
     func createTemplate(name: String) async throws(APIError) -> Template
     func renameTemplate(id: String, name: String) async throws(APIError) -> Template
-    /// Entries already copied into months stay.
+    /// Clears the flag on every other template, so exactly one is the default.
+    func setDefaultTemplate(id: String) async throws(APIError) -> Template
+    /// Entries already copied into months stay. The API keeps it hidden for a
+    /// while so it can be restored (Undo).
     func deleteTemplate(id: String) async throws(APIError)
+    /// Undo a delete; `restore_expired` once the window has passed.
+    func restoreTemplate(id: String) async throws(APIError) -> Template
 
     func createExpenseItem(templateID: String, _ draft: TemplateExpenseItemDraft) async throws(APIError) -> TemplateExpenseItem
     func updateExpenseItem(templateID: String, itemID: String, _ draft: TemplateExpenseItemDraft) async throws(APIError) -> TemplateExpenseItem

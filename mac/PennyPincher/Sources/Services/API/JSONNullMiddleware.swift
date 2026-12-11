@@ -10,7 +10,7 @@ import OpenAPIRuntime
 struct JSONNullMiddleware: ClientMiddleware {
     /// Not a value anyone can type: it starts with a NUL character.
     static let marker = "\u{0}null\u{0}"
-    static let operations: Set<String> = ["updateMe", "updatePreferences"]
+    static let operations: Set<String> = ["updateMe", "updatePreferences", "updateCategory"]
     private static let maxBody = 64 * 1024
 
     func intercept(
