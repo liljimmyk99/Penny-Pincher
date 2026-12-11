@@ -49,7 +49,7 @@ migrations/       numbered SQL migrations
   - A source with no entries can be deleted; its template items move to "Other" in the same transaction.
   - Sources have a `sort_order`.
   - Test every path.
-- **Merchants:** expenses and template expense items reference a `merchants` row. Creating or editing an expense with a merchant name looks the name up case-insensitively for that user and creates it if missing. Autocomplete is a prefix search on that table.
+- **Merchants:** expenses and template expense items reference a `merchants` row. Creating or editing an expense with a merchant name looks the name up case-insensitively for that user and creates it if missing. Autocomplete is a prefix search on that table. Settings (#252) lists them with `match=contains` and `include_counts=true` (expenses and refunds, all time). Rename refuses a name another merchant has (`409 name_taken`, case-insensitive; a case-only change of its own name is fine). Merge, in one transaction, repoints every expense, refund, template expense item and saved trend to the first id, deletes the others, then renames the kept one (last, so a merged name in another case is free); totals never change.
 - **Refunds:**
   - A refund counts in the month of **its own date**, in its own category, even when the original was in an earlier month. Summaries and trends subtract it there.
   - Several refunds may point at the same expense (partial refunds). Do not store a "net" on the original.

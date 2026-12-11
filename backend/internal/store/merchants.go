@@ -12,27 +12,46 @@ import (
 type Merchant struct {
 	ID   int64
 	Name string
+	// EntryCount is how many expenses and refunds use the merchant, all
+	// time. Filled only when ListOptions.IncludeCounts is set.
+	EntryCount int
 }
+
+// ListOptions narrow and enrich Merchants.List.
+type ListOptions struct {
+	// Query keeps names matching it, case-insensitively: a prefix
+	// (autocomplete) unless Contains is set.
+	Query    string
+	Contains bool
+	// IncludeCounts fills EntryCount.
+	IncludeCounts bool
+}
+
+// ErrMergeNeedsTwo: a merge names fewer than two distinct merchants.
+var ErrMergeNeedsTwo = errors.New("merge needs two merchants")
 
 // Merchants reads the merchants table. Merchants are created implicitly when
 // an expense (or template item) names one that does not exist yet. Every
 // method is scoped to the given user.
 type Merchants struct{ DB *sql.DB }
 
-// List returns the user's merchants sorted by name (case-insensitively). A
-// non-empty prefix keeps only names starting with it, matched
-// case-insensitively. It returns at most limit rows, and a cursor for the next
-// page ("" on the last one).
-func (m Merchants) List(ctx context.Context, userID int64, prefix string, page Page) ([]Merchant, string, error) {
+// List returns the user's merchants sorted by name (case-insensitively),
+// filtered and counted as opts asks. It returns at most limit rows, and a
+// cursor for the next page ("" on the last one).
+func (m Merchants) List(ctx context.Context, userID int64, opts ListOptions, page Page) ([]Merchant, string, error) {
 	limit, err := page.limit()
 	if err != nil {
 		return nil, "", err
 	}
-	where := []string{"user_id = ?"}
+	where := []string{"m.user_id = ?"}
 	args := []any{userID}
-	if prefix != "" {
-		where = append(where, `name LIKE ? ESCAPE '\'`)
-		args = append(args, escapeLike(prefix)+"%")
+	if opts.Query != "" {
+		pattern := escapeLike(opts.Query) + "%"
+		if opts.Contains {
+			pattern = "%" + pattern
+		}
+		where = append(where, `m.name LIKE ? ESCAPE '\'`)
+		args = append(args, pattern)
 	}
 	if page.Cursor != "" {
 		parts, err := decodeCursor(page.Cursor, 1)
@@ -40,12 +59,17 @@ func (m Merchants) List(ctx context.Context, userID int64, prefix string, page P
 			return nil, "", err
 		}
 		// name is COLLATE NOCASE and unique per user, so it alone is a stable key.
-		where = append(where, "name > ?")
+		where = append(where, "m.name > ?")
 		args = append(args, parts[0])
 	}
 	args = append(args, limit+1)
+	count := "0"
+	if opts.IncludeCounts {
+		count = `(SELECT count(*) FROM expenses e WHERE e.user_id = m.user_id AND e.merchant_id = m.id)`
+	}
 	rows, err := m.DB.QueryContext(ctx,
-		`SELECT id, name FROM merchants WHERE `+strings.Join(where, " AND ")+` ORDER BY name, id LIMIT ?`, args...)
+		`SELECT m.id, m.name, `+count+` FROM merchants m WHERE `+strings.Join(where, " AND ")+
+			` ORDER BY m.name, m.id LIMIT ?`, args...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -53,7 +77,7 @@ func (m Merchants) List(ctx context.Context, userID int64, prefix string, page P
 	out := []Merchant{}
 	for rows.Next() {
 		var mer Merchant
-		if err := rows.Scan(&mer.ID, &mer.Name); err != nil {
+		if err := rows.Scan(&mer.ID, &mer.Name, &mer.EntryCount); err != nil {
 			return nil, "", err
 		}
 		out = append(out, mer)
@@ -67,6 +91,149 @@ func (m Merchants) List(ctx context.Context, userID int64, prefix string, page P
 		next = encodeCursor(out[limit-1].Name)
 	}
 	return out, next, nil
+}
+
+// Rename gives one of the user's merchants a new name. A name another of
+// their merchants has (case-insensitively) is ErrNameTaken: merge instead.
+// Changing only the case of its own name is allowed.
+func (m Merchants) Rename(ctx context.Context, userID, id int64, name string) (Merchant, error) {
+	name, err := cleanMerchantName(name, "name")
+	if err != nil {
+		return Merchant{}, err
+	}
+	tx, err := m.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Merchant{}, err
+	}
+	defer tx.Rollback()
+	if err := checkMerchants(ctx, tx, userID, []int64{id}); err != nil {
+		return Merchant{}, err
+	}
+	if err := nameFree(ctx, tx, userID, name, []int64{id}); err != nil {
+		return Merchant{}, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE merchants SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND user_id = ?`,
+		name, id, userID); err != nil {
+		return Merchant{}, mapConstraint(err)
+	}
+	return Merchant{ID: id, Name: name}, tx.Commit()
+}
+
+// MergeResult is what a merge changed.
+type MergeResult struct {
+	Merchant           Merchant
+	EntriesChanged     int64
+	SavedTrendsChanged int64
+}
+
+// Merge folds the user's merchants ids[1:] into ids[0] in one transaction:
+// every expense, refund, template expense item and saved trend that uses one
+// of them moves to the kept merchant, which is renamed to name, and the
+// others are deleted. Totals are unchanged. name may be any of the merged
+// names (in any case) or a new one no other merchant has (else ErrNameTaken).
+func (m Merchants) Merge(ctx context.Context, userID int64, ids []int64, name string) (MergeResult, error) {
+	seen := map[int64]bool{}
+	var uniq []int64
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			uniq = append(uniq, id)
+		}
+	}
+	if len(uniq) < 2 {
+		return MergeResult{}, ErrMergeNeedsTwo
+	}
+	name, err := cleanMerchantName(name, "name")
+	if err != nil {
+		return MergeResult{}, err
+	}
+	tx, err := m.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return MergeResult{}, err
+	}
+	defer tx.Rollback()
+	if err := checkMerchants(ctx, tx, userID, uniq); err != nil {
+		return MergeResult{}, err
+	}
+	if err := nameFree(ctx, tx, userID, name, uniq); err != nil {
+		return MergeResult{}, err
+	}
+	keep, merged := uniq[0], uniq[1:]
+	in, inArgs := inList(merged)
+	var res MergeResult
+	for _, u := range []struct {
+		table string
+		n     *int64
+	}{
+		{"expenses", &res.EntriesChanged},
+		{"template_expense_items", nil},
+		{"saved_trends", &res.SavedTrendsChanged},
+	} {
+		r, err := tx.ExecContext(ctx,
+			`UPDATE `+u.table+` SET merchant_id = ? WHERE user_id = ? AND merchant_id IN `+in,
+			append([]any{keep, userID}, inArgs...)...)
+		if err != nil {
+			return MergeResult{}, err
+		}
+		if u.n != nil {
+			if *u.n, err = r.RowsAffected(); err != nil {
+				return MergeResult{}, err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM merchants WHERE user_id = ? AND id IN `+in, append([]any{userID}, inArgs...)...); err != nil {
+		return MergeResult{}, err
+	}
+	// Renamed last, so a merged merchant's name (in another case) is free.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE merchants SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND user_id = ?`,
+		name, keep, userID); err != nil {
+		return MergeResult{}, mapConstraint(err)
+	}
+	res.Merchant = Merchant{ID: keep, Name: name}
+	return res, tx.Commit()
+}
+
+// checkMerchants returns ErrNotFound unless every id is one of the user's
+// merchants.
+func checkMerchants(ctx context.Context, q querier, userID int64, ids []int64) error {
+	in, args := inList(ids)
+	var n int
+	if err := q.QueryRowContext(ctx,
+		`SELECT count(*) FROM merchants WHERE user_id = ? AND id IN `+in, append([]any{userID}, args...)...).Scan(&n); err != nil {
+		return err
+	}
+	if n != len(ids) {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// nameFree returns ErrNameTaken when a merchant of the user other than those
+// in except already has name (case-insensitively).
+func nameFree(ctx context.Context, q querier, userID int64, name string, except []int64) error {
+	in, args := inList(except)
+	var taken bool
+	if err := q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM merchants WHERE user_id = ? AND name = ? AND id NOT IN `+in+`)`,
+		append([]any{userID, name}, args...)...).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return ErrNameTaken
+	}
+	return nil
+}
+
+// inList returns "(?, ?, …)" and its arguments for ids.
+func inList(ids []int64) (string, []any) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return "(" + strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ") + ")", args
 }
 
 // cleanMerchantName trims a merchant name and checks the spec's 1–100
