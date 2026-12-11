@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"io/fs"
 	"testing"
+
+	"github.com/liljimmyk99/penny-pincher/backend/migrations"
 )
 
 func TestPragmas(t *testing.T) {
@@ -35,8 +38,12 @@ func TestMigrateIdempotent(t *testing.T) {
 	if err := Migrate(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
+	files, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != 3 {
+	if err := db.QueryRow(`SELECT count(*) FROM schema_migrations`).Scan(&n); err != nil || n != len(files) {
 		t.Fatalf("applied = %d, %v", n, err)
 	}
 }

@@ -38,6 +38,7 @@ type Server struct {
 	runner        *importrun.Runner
 	backups       Backups
 	sessions      store.Sessions
+	preferences   store.UserPreferences
 	hasher        *auth.Hasher
 	lim           *limiters
 	now           func() time.Time
@@ -96,6 +97,7 @@ func NewRouter(d Deps) http.Handler {
 		runner:        d.ImportRunner,
 		backups:       d.Backups,
 		sessions:      store.Sessions{DB: d.Data, Now: d.Now},
+		preferences:   store.UserPreferences{DB: d.Data},
 		hasher:        d.Hasher,
 		lim:           lim,
 		now:           d.Now,

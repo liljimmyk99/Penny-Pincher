@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Role values match the users.role CHECK constraint.
@@ -216,4 +217,58 @@ func SetPassword(ctx context.Context, db *sql.DB, userID int64, hash string, mus
 		return err
 	}
 	return tx.Commit()
+}
+
+// ProfilePatch is a change to the user's own display name or email (Settings
+// › Account). A Set flag says the field is being changed; a nil value with it
+// clears the field.
+type ProfilePatch struct {
+	SetDisplayName bool
+	DisplayName    *string
+	SetEmail       bool
+	Email          *string
+}
+
+// UpdateProfile changes the user's display name and/or email and returns the
+// account. The username and role are never changed here.
+func UpdateProfile(ctx context.Context, db *sql.DB, userID int64, p ProfilePatch) (UserAuth, error) {
+	sets := []string{}
+	args := []any{}
+	if p.SetDisplayName {
+		var v *string
+		if p.DisplayName != nil {
+			s := strings.TrimSpace(*p.DisplayName)
+			if s == "" {
+				return UserAuth{}, invalid("display_name", "must not be empty")
+			}
+			if utf8.RuneCountInString(s) > 100 {
+				return UserAuth{}, invalid("display_name", "must be at most 100 characters")
+			}
+			v = &s
+		}
+		sets, args = append(sets, "display_name = ?"), append(args, v)
+	}
+	if p.SetEmail {
+		var v *string
+		if p.Email != nil {
+			s := strings.TrimSpace(*p.Email)
+			if s == "" || len(s) > 254 {
+				return UserAuth{}, invalid("email", "must be an email address of at most 254 characters")
+			}
+			v = &s
+		}
+		sets, args = append(sets, "email = ?"), append(args, v)
+	}
+	if len(sets) == 0 {
+		return UserAuth{}, invalid("body", "must change display_name or email")
+	}
+	sets, args = append(sets, "updated_at = ?"), append(args, formatTS(time.Now()))
+	res, err := db.ExecContext(ctx, `UPDATE users SET `+strings.Join(sets, ", ")+` WHERE id = ?`, append(args, userID)...)
+	if err != nil {
+		return UserAuth{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return UserAuth{}, ErrNoUser
+	}
+	return FindUserByID(ctx, db, userID)
 }

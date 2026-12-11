@@ -13,9 +13,6 @@ func TestSettingsRoutesNotImplementedYet(t *testing.T) {
 	a := newTestAPI(t)
 	tmpl := a.createTemplate(tokMember, "Settings month")
 	for _, c := range []struct{ method, path, body string }{
-		{"PATCH", "/v1/me", `{"display_name":"Someone"}`},
-		{"GET", "/v1/me/preferences", ""},
-		{"PATCH", "/v1/me/preferences", `{"week_start":"monday"}`},
 		{"DELETE", "/v1/me/data", `{"confirm":"DELETE"}`},
 		{"GET", "/v1/sessions", ""},
 		{"DELETE", "/v1/sessions?others=true", ""},
