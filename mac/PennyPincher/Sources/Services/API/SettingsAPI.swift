@@ -12,4 +12,8 @@ protocol SettingsAPI: Sendable {
     func preferences() async throws(APIError) -> Preferences
     /// Sends only the fields being changed; answers every preference.
     func updatePreferences(_ update: PreferencesUpdate) async throws(APIError) -> Preferences
+    /// Danger zone: `confirm` must be exactly `DELETE` (else `confirmation_required`);
+    /// `import_in_progress` while an import runs. Keeps the login, categories,
+    /// income sources and settings.
+    func deleteAllData(confirm: String) async throws(APIError) -> DeleteAllDataResult
 }

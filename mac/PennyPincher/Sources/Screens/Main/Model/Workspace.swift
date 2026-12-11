@@ -47,4 +47,26 @@ final class Workspace {
             }
         }
     }
+
+    // MARK: Changes made in Settings
+
+    /// A merchant renamed or merged: entry lists show the new names.
+    func merchantsChanged() async {
+        await transactions.reload()
+    }
+
+    /// A template renamed, made the default, deleted or restored.
+    func templatesChanged() async {
+        await templates.load()
+        await summary.reload()
+    }
+
+    /// Delete all data or an undone import: every screen that shows entries reloads.
+    func dataChanged() async {
+        await summary.reload()
+        await transactions.reload()
+        await templates.load()
+        await yearly.load()
+        await importer.load()
+    }
 }

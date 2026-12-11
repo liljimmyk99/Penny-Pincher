@@ -7,6 +7,8 @@ struct PreviewLedgerAPI: LedgerAPI {
     var month = "2026-10"
     /// No saved trends, for the empty Trends preview.
     var emptyTrends = false
+    /// No merchants and no templates, for the Settings lists' empty states.
+    var emptyLists = false
 
     private var failure: APIError { APIError.network() }
 
@@ -186,9 +188,11 @@ struct PreviewLedgerAPI: LedgerAPI {
 
     func templates() async throws(APIError) -> [TemplateSummary] {
         if failing { throw failure }
-        return templateList.map {
-            TemplateSummary(id: $0.id, name: $0.name, expenseItemCount: $0.expenseItems.count,
-                            incomeItemCount: $0.incomeItems.count)
+        if emptyLists { return [] }
+        return templateList.enumerated().map { index, template in
+            TemplateSummary(id: template.id, name: template.name, expenseItemCount: template.expenseItems.count,
+                            incomeItemCount: template.incomeItems.count, isDefault: index == 0,
+                            updatedAt: Date(timeIntervalSince1970: 1_791_000_000 - Double(index) * 864_000))
         }
     }
 

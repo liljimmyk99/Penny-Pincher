@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Categories & sources: two reorderable lists with inline rename and delete.
+/// Settings › Categories & income: two reorderable lists with colours (categories),
+/// inline rename and delete.
 struct CategoriesView: View {
     @Bindable var viewModel: CategoriesViewModel
     @FocusState var renameFocused: Bool
@@ -9,6 +10,9 @@ struct CategoriesView: View {
         Group {
             if let message = viewModel.phase.errorMessage {
                 LoadFailedView(message: message, onRetry: retry)
+            } else if viewModel.phase == .loaded && viewModel.categories.isEmpty && viewModel.sources.isEmpty {
+                ContentUnavailableView("categories.empty.title", systemImage: "tag",
+                                       description: Text("categories.empty.detail"))
             } else if viewModel.phase == .loading {
                 ProgressView("common.loading")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -26,6 +30,10 @@ struct CategoriesView: View {
                                 renameText: $viewModel.renameText,
                                 renameError: viewModel.renameError,
                                 renameFocused: $renameFocused,
+                                colorLabel: viewModel.colorLabel(row.id),
+                                colorPickerPresented: colorPickerPresented(row.id),
+                                onOpenColor: openColorPicker,
+                                onPickColor: recolor,
                                 onRename: renameCategory,
                                 onDelete: deleteCategory,
                                 onMoveUp: moveCategoryUp,
@@ -33,7 +41,7 @@ struct CategoriesView: View {
                                 onCommitRename: commitRename,
                                 onCancelRename: cancelRename
                             )
-                            .moveDisabled(row.isLocked)
+                            .moveDisabled(row.isPinned)
                         }
                         .onMove(perform: moveCategories)
                         AddItemField(placeholder: "categories.add.placeholder", buttonTitle: "categories.add.button",
@@ -60,7 +68,7 @@ struct CategoriesView: View {
                                 onCommitRename: commitRename,
                                 onCancelRename: cancelRename
                             )
-                            .moveDisabled(row.isLocked)
+                            .moveDisabled(row.isPinned)
                         }
                         .onMove(perform: moveSources)
                         AddItemField(placeholder: "sources.add.placeholder", buttonTitle: "sources.add.button",

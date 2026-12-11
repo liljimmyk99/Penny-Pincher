@@ -6,6 +6,8 @@ protocol CategoriesAPI: Sendable {
     func categoryStats(year: Int) async throws(APIError) -> [CategoryStats]
     func createCategory(name: String) async throws(APIError) -> ExpenseCategory
     func renameCategory(id: String, name: String) async throws(APIError) -> ExpenseCategory
+    /// `#RRGGBB`, or nil for the automatic colour. Allowed on "Other" too.
+    func recolorCategory(id: String, color: String?) async throws(APIError) -> ExpenseCategory
     /// Moves its expenses and template items to "Other" in the same transaction.
     func deleteCategory(id: String) async throws(APIError)
     /// `ids` lists every category once, "Other" included.

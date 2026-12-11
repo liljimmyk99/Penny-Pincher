@@ -21,6 +21,14 @@ extension APIClient: CategoriesAPI {
         }
     }
 
+    func recolorCategory(id: String, color: String?) async throws(APIError) -> ExpenseCategory {
+        // A nil colour must be sent as `null` to clear it (JSONNullMiddleware).
+        let body = Components.Schemas.CategoryUpdate(color: color ?? JSONNullMiddleware.marker)
+        return try await perform {
+            ExpenseCategory(try await client.updateCategory(path: .init(id: id), body: .json(body)).ok.body.json)
+        }
+    }
+
     func deleteCategory(id: String) async throws(APIError) {
         try await perform { _ = try await client.deleteCategory(path: .init(id: id)).noContent }
     }

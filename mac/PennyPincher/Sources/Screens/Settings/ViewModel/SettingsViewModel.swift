@@ -9,19 +9,24 @@ import Observation
 final class SettingsViewModel {
     @ObservationIgnored private let session: SessionService?
     @ObservationIgnored private let main: MainViewModel?
-    @ObservationIgnored private let api: SettingsAPI?
+    @ObservationIgnored private let api: LedgerAPI?
+    @ObservationIgnored private let saver: FileSaver
     @ObservationIgnored private var cachedAccount: AccountSettingsViewModel?
     @ObservationIgnored private var cachedLayout: LayoutSettingsViewModel?
     @ObservationIgnored private var cachedPreferences: PreferencesSettingsViewModel?
+    @ObservationIgnored private var cachedMerchants: MerchantsSettingsViewModel?
+    @ObservationIgnored private var cachedTemplates: TemplatesSettingsViewModel?
+    @ObservationIgnored private var cachedData: DataSettingsViewModel?
     let navigator: SettingsNavigator
     let server: ServerSettingsViewModel
     let sections = SettingsSection.allCases
 
-    init(session: SessionService?, main: MainViewModel?, api: SettingsAPI?,
-         navigator: SettingsNavigator, server: ServerSettingsViewModel) {
+    init(session: SessionService?, main: MainViewModel?, api: LedgerAPI?,
+         navigator: SettingsNavigator, server: ServerSettingsViewModel, saver: FileSaver = .savePanel) {
         self.session = session
         self.main = main
         self.api = api
+        self.saver = saver
         self.navigator = navigator
         self.server = server
     }
@@ -68,6 +73,45 @@ final class SettingsViewModel {
     }
 
     var categories: CategoriesViewModel? { main?.workspace?.categories }
+
+    var merchants: MerchantsSettingsViewModel? {
+        guard let api, let workspace = main?.workspace else { return nil }
+        if let cachedMerchants, cachedMerchants.accountID == workspace.accountID { return cachedMerchants }
+        let created = MerchantsSettingsViewModel(api: api, accountID: workspace.accountID)
+        created.onChange = { [weak workspace] in
+            Task { await workspace?.merchantsChanged() }
+        }
+        cachedMerchants = created
+        return created
+    }
+
+    var templates: TemplatesSettingsViewModel? {
+        guard let api, let workspace = main?.workspace else { return nil }
+        if let cachedTemplates, cachedTemplates.accountID == workspace.accountID { return cachedTemplates }
+        let created = TemplatesSettingsViewModel(api: api, accountID: workspace.accountID)
+        created.onChange = { [weak workspace] in
+            Task { await workspace?.templatesChanged() }
+        }
+        created.openEditor = { [weak main] in main?.selection = .templates }
+        cachedTemplates = created
+        return created
+    }
+
+    var data: DataSettingsViewModel? {
+        guard let api, let workspace = main?.workspace else { return nil }
+        if let cachedData, cachedData.accountID == workspace.accountID { return cachedData }
+        let created = DataSettingsViewModel(api: api, accountID: workspace.accountID,
+                                            exporter: ExportViewModel(api: api, saver: saver),
+                                            importer: workspace.importer)
+        created.openImport = { [weak main] in main?.importTransactions() }
+        created.onDataDeleted = { [weak self, weak workspace] in
+            await workspace?.dataChanged()
+            await self?.cachedTemplates?.load()
+            await self?.cachedMerchants?.load()
+        }
+        cachedData = created
+        return created
+    }
 
     /// The window opened: check the server, so an offline banner shows at once.
     func appeared() async {

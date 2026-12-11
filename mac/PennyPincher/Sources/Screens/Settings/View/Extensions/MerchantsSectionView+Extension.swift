@@ -1,0 +1,47 @@
+import SwiftUI
+
+extension MerchantsSectionView {
+    func searchChanged() async {
+        await viewModel.searchChanged()
+    }
+
+    func retry() {
+        Task { await viewModel.load() }
+    }
+
+    func rename(_ id: String) {
+        viewModel.beginRename(id)
+    }
+
+    func renameSelected() {
+        viewModel.renameSelected()
+    }
+
+    func renameEdited() {
+        viewModel.renameEdited()
+    }
+
+    func commitRename() {
+        Task { await viewModel.commitRename() }
+    }
+
+    func cancelRename() {
+        viewModel.cancelRename()
+    }
+
+    func beginMerge() {
+        viewModel.beginMerge()
+    }
+
+    func confirmMerge() {
+        Task { await viewModel.confirmMerge() }
+    }
+
+    func cancelMerge() {
+        viewModel.cancelMerge()
+    }
+
+    func dismissMessages() {
+        viewModel.dismissMessages()
+    }
+}

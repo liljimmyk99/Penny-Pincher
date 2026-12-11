@@ -21,6 +21,51 @@ import SwiftUI
     SettingsView(viewModel: PreviewData.settings(.categories))
 }
 
+#Preview("Categories & income · load failed", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.categories, failing: true))
+}
+
+#Preview("Merchants", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.merchants))
+}
+
+#Preview("Merchants · none yet", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.merchants, empty: true))
+}
+
+#Preview("Merchants · load failed", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.merchants, failing: true))
+}
+
+#Preview("Merge merchants", traits: .dark) {
+    MergeMerchantsSheet(viewModel: PreviewData.merging(), onMerge: {}, onCancel: {})
+}
+
+#Preview("Templates", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.templates))
+}
+
+#Preview("Templates · none yet", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.templates, empty: true))
+}
+
+#Preview("Templates · load failed", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.templates, failing: true))
+}
+
+#Preview("Data", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.data))
+}
+
+#Preview("Data · history failed", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.data, failing: true))
+}
+
+#Preview("Delete all data", traits: .dark) {
+    DeleteAllDataSheet(text: .constant("DELE"), error: nil, isDeleting: false, canDelete: false,
+                       onEdited: {}, onDelete: {}, onCancel: {})
+}
+
 #Preview("Layout", traits: .dark) {
     SettingsView(viewModel: PreviewData.settings(.layout))
 }

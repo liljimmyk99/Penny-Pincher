@@ -47,6 +47,15 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var sessions: [UserSession] = []
         var preferences = Preferences.defaults
         var preferenceUpdates: [PreferencesUpdate] = []
+        var recolors: [(id: String, color: String?)] = []
+        /// Settings › Merchants: the list with counts, the searches sent and the merges.
+        var merchantSummaries: [MerchantSummary] = []
+        var merchantSearches: [String] = []
+        var merges: [(ids: [String], name: String)] = []
+        var defaultTemplateID: String?
+        /// Deleted templates waiting for Undo.
+        var deletedTemplates: [Template] = []
+        var deleteAllConfirms: [String] = []
     }
 
     func with<T>(_ body: (inout State) -> T) -> T { lock.withLock { body(&state) } }
@@ -88,6 +97,16 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         return with { state in
             let index = state.categories.firstIndex { $0.id == id }!
             state.categories[index].name = name
+            return state.categories[index]
+        }
+    }
+
+    func recolorCategory(id: String, color: String?) async throws(APIError) -> ExpenseCategory {
+        try record("recolorCategory:\(id)")
+        return with { state in
+            state.recolors.append((id, color))
+            let index = state.categories.firstIndex { $0.id == id }!
+            state.categories[index].color = color
             return state.categories[index]
         }
     }
@@ -262,7 +281,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         return with { state in
             state.templates.sorted { $0.name < $1.name }.map {
                 TemplateSummary(id: $0.id, name: $0.name, expenseItemCount: $0.expenseItems.count,
-                                incomeItemCount: $0.incomeItems.count)
+                                incomeItemCount: $0.incomeItems.count, isDefault: $0.id == state.defaultTemplateID)
             }
         }
     }
@@ -291,9 +310,32 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         }
     }
 
+    func setDefaultTemplate(id: String) async throws(APIError) -> Template {
+        try record("setDefaultTemplate:\(id)")
+        return with { state in
+            state.defaultTemplateID = id
+            return state.templates.first { $0.id == id }!
+        }
+    }
+
     func deleteTemplate(id: String) async throws(APIError) {
         try record("deleteTemplate:\(id)")
-        with { $0.templates.removeAll { $0.id == id } }
+        with { state in
+            state.deletedTemplates += state.templates.filter { $0.id == id }
+            state.templates.removeAll { $0.id == id }
+        }
+    }
+
+    func restoreTemplate(id: String) async throws(APIError) -> Template {
+        try record("restoreTemplate:\(id)")
+        let restored: Template? = with { state in
+            guard let index = state.deletedTemplates.firstIndex(where: { $0.id == id }) else { return nil }
+            let template = state.deletedTemplates.remove(at: index)
+            state.templates.append(template)
+            return template
+        }
+        guard let restored else { throw APIError.code("not_found", status: 404) }
+        return restored
     }
 
     func createExpenseItem(templateID: String, _ draft: TemplateExpenseItemDraft) async throws(APIError) -> TemplateExpenseItem {
@@ -598,6 +640,49 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         }
     }
 
+    // MARK: Merchants
+
+    func merchantList(search: String) async throws(APIError) -> [MerchantSummary] {
+        try record("merchantList:\(search)")
+        return with { state in
+            state.merchantSearches.append(search)
+            let text = search.trimmingCharacters(in: .whitespaces).lowercased()
+            return state.merchantSummaries
+                .filter { text.isEmpty || $0.name.lowercased().contains(text) }
+                .sorted { $0.name.lowercased() < $1.name.lowercased() }
+        }
+    }
+
+    /// Like the API: another merchant's name (case-insensitively) is `name_taken`.
+    func renameMerchant(id: String, name: String) async throws(APIError) -> Merchant {
+        try record("renameMerchant:\(id):\(name)")
+        let renamed: Merchant? = with { state in
+            guard !state.merchantSummaries.contains(where: { $0.id != id && $0.name.lowercased() == name.lowercased() }),
+                  let index = state.merchantSummaries.firstIndex(where: { $0.id == id }) else { return nil }
+            state.merchantSummaries[index].name = name
+            return Merchant(id: id, name: name)
+        }
+        guard let renamed else { throw APIError.code("name_taken", status: 409) }
+        return renamed
+    }
+
+    /// Like the API: the first id is kept and takes the others' entries.
+    func mergeMerchants(ids: [String], name: String) async throws(APIError) -> MerchantMergeResult {
+        try record("mergeMerchants")
+        guard ids.count >= 2 else { throw APIError.code("merge_needs_two", status: 400) }
+        return with { state in
+            state.merges.append((ids, name))
+            let others = state.merchantSummaries.filter { ids.dropFirst().contains($0.id) }
+            let moved = others.reduce(0) { $0 + $1.entryCount }
+            state.merchantSummaries.removeAll { ids.dropFirst().contains($0.id) }
+            let index = state.merchantSummaries.firstIndex { $0.id == ids[0] }!
+            state.merchantSummaries[index].name = name
+            state.merchantSummaries[index].entryCount += moved
+            return MerchantMergeResult(merchant: Merchant(id: ids[0], name: name), entriesChanged: moved,
+                                       savedTrendsChanged: 0)
+        }
+    }
+
     // MARK: Settings
 
     func updateMe(_ changes: AccountChanges) async throws(APIError) -> Account {
@@ -632,6 +717,25 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
     func preferences() async throws(APIError) -> Preferences {
         try record("preferences")
         return with { $0.preferences }
+    }
+
+    /// Like the API: only exactly `DELETE` deletes.
+    func deleteAllData(confirm: String) async throws(APIError) -> DeleteAllDataResult {
+        try record("deleteAllData")
+        guard confirm == "DELETE" else { throw APIError.code("confirmation_required", status: 400) }
+        return with { state in
+            state.deleteAllConfirms.append(confirm)
+            let result = DeleteAllDataResult(expenses: state.expenses.count, incomeEntries: state.income.count,
+                                             templates: state.templates.count, merchants: state.merchantSummaries.count,
+                                             savedTrends: state.savedTrends.count, imports: state.importHistory.count)
+            state.expenses = []
+            state.income = []
+            state.templates = []
+            state.merchantSummaries = []
+            state.savedTrends = []
+            state.importHistory = []
+            return result
+        }
     }
 
     func updatePreferences(_ update: PreferencesUpdate) async throws(APIError) -> Preferences {

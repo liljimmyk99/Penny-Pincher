@@ -1,0 +1,135 @@
+import Foundation
+import Testing
+@testable import PennyPincher
+
+@MainActor
+@Suite("Settings › Merchants")
+struct MerchantsSettingsViewModelTests {
+    let api = Fixture.ledger { state in
+        state.merchantSummaries = [
+            MerchantSummary(id: "m-store", name: "Corner Store", entryCount: 12),
+            MerchantSummary(id: "m-store2", name: "corner str", entryCount: 3),
+            MerchantSummary(id: "m-cafe", name: "Cafe", entryCount: 1),
+        ]
+    }
+
+    private func loaded() async -> MerchantsSettingsViewModel {
+        let viewModel = MerchantsSettingsViewModel(api: api, accountID: "u1", debounce: .zero)
+        await viewModel.searchChanged()
+        return viewModel
+    }
+
+    @Test("Loads every merchant with its entry count, then searches what was typed")
+    func search() async {
+        let viewModel = await loaded()
+        #expect(viewModel.phase == .loaded)
+        #expect(viewModel.merchants.map(\.name) == ["Cafe", "Corner Store", "corner str"])
+        #expect(MerchantsSettingsViewModel.entriesText(1) == "1 entry")
+        #expect(MerchantsSettingsViewModel.entriesText(12) == "12 entries")
+
+        viewModel.search = " corner "
+        await viewModel.searchChanged()
+        #expect(api.with { $0.merchantSearches } == ["", "corner"])
+        #expect(viewModel.merchants.count == 2)
+
+        // The same search again sends nothing.
+        await viewModel.searchChanged()
+        #expect(api.with { $0.merchantSearches }.count == 2)
+
+        viewModel.search = "zzz"
+        await viewModel.searchChanged()
+        #expect(viewModel.noMatches && !viewModel.isEmpty)
+    }
+
+    @Test("No merchants at all is the empty state; a failure is the error state")
+    func emptyAndFailed() async {
+        api.with { $0.merchantSummaries = [] }
+        let viewModel = await loaded()
+        #expect(viewModel.isEmpty)
+
+        api.with { $0.failures["merchantList:"] = .network() }
+        await viewModel.load()
+        #expect(viewModel.phase.errorMessage?.hasPrefix("Couldn’t load merchants.") == true)
+    }
+
+    @Test("Renaming to another merchant's name says to merge instead")
+    func rename() async {
+        let viewModel = await loaded()
+        viewModel.beginRename("m-cafe")
+        #expect(viewModel.showsRename && viewModel.renameText == "Cafe")
+
+        viewModel.renameText = "  "
+        await viewModel.commitRename()
+        #expect(viewModel.renameError == "Enter a name.")
+
+        viewModel.renameText = "CORNER STORE"
+        await viewModel.commitRename()
+        #expect(viewModel.renameError == "Another merchant already has this name. Select both and merge them instead.")
+        #expect(viewModel.showsRename)
+
+        viewModel.renameText = "Coffee Bar"
+        await viewModel.commitRename()
+        #expect(!viewModel.showsRename)
+        #expect(api.calls.contains("renameMerchant:m-cafe:Coffee Bar"))
+        #expect(viewModel.merchants.contains { $0.name == "Coffee Bar" })
+        #expect(viewModel.statusMessage == "Renamed to “Coffee Bar”.")
+    }
+
+    @Test("Merging needs two; the confirmation counts the entries that change and keeps the most used by default")
+    func merge() async throws {
+        let viewModel = await loaded()
+        viewModel.selection = ["m-store"]
+        #expect(!viewModel.canMerge)
+        viewModel.beginMerge()
+        #expect(!viewModel.showsMerge)
+
+        viewModel.selection = ["m-store", "m-store2", "m-cafe"]
+        #expect(viewModel.mergeButtonTitle == "Merge 3")
+        viewModel.beginMerge()
+        #expect(viewModel.showsMerge)
+        #expect(viewModel.mergeChoice == .existing("m-store"))
+        #expect(viewModel.mergeChangeCount == 4)
+        #expect(viewModel.mergeSummary == "4 entries will change to “Corner Store”.")
+        #expect(viewModel.mergeTitle == "Merge 3 merchants")
+
+        viewModel.mergeChoice = .existing("m-cafe")
+        #expect(viewModel.mergeChangeCount == 15)
+
+        viewModel.mergeChoice = .newName
+        #expect(!viewModel.canConfirmMerge)
+        viewModel.mergeNewName = " Corner Shop "
+        #expect(viewModel.canConfirmMerge)
+        await viewModel.confirmMerge()
+
+        let merge = try #require(api.with { $0.merges.last })
+        // The most used merchant's row is kept and renamed.
+        #expect(merge.ids.first == "m-store")
+        #expect(Set(merge.ids) == ["m-store", "m-store2", "m-cafe"])
+        #expect(merge.name == "Corner Shop")
+        #expect(!viewModel.showsMerge && viewModel.selection.isEmpty)
+        #expect(viewModel.merchants.map(\.name) == ["Corner Shop"])
+        #expect(viewModel.statusMessage == "Merged 3 merchants into “Corner Shop”. 4 entries changed.")
+    }
+
+    @Test("A selection hidden by a new search still merges")
+    func selectionAcrossSearches() async {
+        let viewModel = await loaded()
+        viewModel.selection = ["m-cafe"]
+        viewModel.search = "corner"
+        await viewModel.searchChanged()
+        viewModel.selection.insert("m-store")
+        #expect(viewModel.chosen.map(\.name) == ["Cafe", "Corner Store"])
+        #expect(viewModel.canMerge)
+    }
+
+    @Test("A refused merge keeps the sheet open with the reason")
+    func mergeRefused() async {
+        let viewModel = await loaded()
+        viewModel.selection = ["m-store", "m-cafe"]
+        viewModel.beginMerge()
+        api.with { $0.failures["mergeMerchants"] = .code("name_taken", status: 409) }
+        await viewModel.confirmMerge()
+        #expect(viewModel.showsMerge)
+        #expect(viewModel.mergeError?.hasPrefix("Another merchant already has this name.") == true)
+    }
+}

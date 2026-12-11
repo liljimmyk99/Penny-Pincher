@@ -47,6 +47,19 @@ extension CategoriesView {
         Binding(get: { viewModel.pendingDelete != nil }, set: { if !$0 { viewModel.pendingDelete = nil } })
     }
 
+    func openColorPicker(_ id: String) {
+        viewModel.openColorPicker(id)
+    }
+
+    func recolor(_ id: String, _ color: String?) {
+        Task { await viewModel.recolor(id, to: color) }
+    }
+
+    func colorPickerPresented(_ id: String) -> Binding<Bool> {
+        Binding(get: { viewModel.colorPickerPresented(id) },
+                set: { if !$0 && viewModel.colorPickerFor == id { viewModel.colorPickerFor = nil } })
+    }
+
     func moveCategories(from source: IndexSet, to destination: Int) {
         Task { await viewModel.move(.category, from: source, to: destination) }
     }

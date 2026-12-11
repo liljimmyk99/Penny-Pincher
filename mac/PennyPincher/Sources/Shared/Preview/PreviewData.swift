@@ -119,14 +119,26 @@ enum PreviewData {
     }
 
     static func settings(_ section: SettingsSection = .account, signedIn: Bool = true, reachable: Bool = true,
-                         failing: Bool = false) -> SettingsViewModel {
+                         failing: Bool = false, empty: Bool = false) -> SettingsViewModel {
         let session = session(signedIn ? .signedIn : .signedOut)
-        let main = MainViewModel(session: session, api: PreviewLedgerAPI(failing: failing), adminURL: adminURL,
+        let api = PreviewLedgerAPI(failing: failing, emptyLists: empty)
+        let main = MainViewModel(session: session, api: api, adminURL: adminURL,
                                  defaults: defaults, openURL: { _ in })
         let navigator = SettingsNavigator()
         navigator.section = section
-        return SettingsViewModel(session: session, main: main, api: PreviewLedgerAPI(failing: failing),
+        return SettingsViewModel(session: session, main: main, api: api,
                                  navigator: navigator, server: server(reachable: reachable))
+    }
+
+    /// The merge sheet with two spellings selected.
+    static func merging() -> MerchantsSettingsViewModel {
+        let viewModel = MerchantsSettingsViewModel(api: PreviewLedgerAPI(), accountID: member.id)
+        Task {
+            await viewModel.load()
+            viewModel.selection = ["m3", "m4"]
+            viewModel.beginMerge()
+        }
+        return viewModel
     }
 
     static func accountSettings(failing: Bool = false) -> AccountSettingsViewModel {

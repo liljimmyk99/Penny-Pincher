@@ -1,0 +1,262 @@
+import Foundation
+import Observation
+
+/// Settings › Merchants (root §6.15): a searchable list with entry counts,
+/// rename, and merging two or more into one name. The selection is kept across
+/// searches, so spellings found by different searches can be merged together.
+@MainActor
+@Observable
+final class MerchantsSettingsViewModel {
+    @ObservationIgnored private let api: MerchantsAPI
+    @ObservationIgnored private let debounce: Duration
+    let accountID: String
+    /// Merchant names show on other screens: the window reloads them after a change.
+    @ObservationIgnored var onChange: () -> Void = {}
+
+    private(set) var phase: LoadPhase = .loading
+    private(set) var merchants: [MerchantSummary] = []
+    var search = ""
+    /// The search the list shows (nil before the first load).
+    private(set) var loadedSearch: String?
+    /// The table's selection, by id.
+    var selection: Set<String> = []
+    /// Every merchant seen, so a selected one hidden by the search keeps its name and count.
+    private var known: [String: MerchantSummary] = [:]
+
+    private(set) var isWorking = false
+    private(set) var errorMessage: String?
+    private(set) var statusMessage: String?
+
+    // Rename
+    private(set) var renameTarget: MerchantSummary?
+    var renameText = ""
+    private(set) var renameError: String?
+
+    // Merge
+    var showsMerge = false
+    var mergeChoice = MergeChoice.newName
+    var mergeNewName = ""
+    private(set) var mergeError: String?
+
+    init(api: MerchantsAPI, accountID: String, debounce: Duration = .milliseconds(250)) {
+        self.api = api
+        self.accountID = accountID
+        self.debounce = debounce
+    }
+
+    // MARK: Loading and search
+
+    private var trimmedSearch: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Runs on appear and whenever the search changes (the view cancels the
+    /// previous run): the first load is immediate, later ones wait for typing to pause.
+    func searchChanged() async {
+        if loadedSearch != nil {
+            guard trimmedSearch != loadedSearch else { return }
+            try? await Task.sleep(for: debounce)
+            guard !Task.isCancelled else { return }
+        }
+        await load()
+    }
+
+    func load() async {
+        if merchants.isEmpty { phase = .loading }
+        let text = trimmedSearch
+        do throws(APIError) {
+            let list = try await api.merchantList(search: text)
+            merchants = list
+            for merchant in list { known[merchant.id] = merchant }
+            loadedSearch = text
+            phase = .loaded
+        } catch {
+            phase = .failed(String(localized: "merchants.error.load \(error.message)"))
+        }
+    }
+
+    /// No merchants at all (not just none matching the search).
+    var isEmpty: Bool { phase == .loaded && merchants.isEmpty && (loadedSearch ?? "").isEmpty }
+    /// The search found nothing.
+    var noMatches: Bool { phase == .loaded && merchants.isEmpty && !(loadedSearch ?? "").isEmpty }
+
+    static func entriesText(_ count: Int) -> String {
+        String(localized: "merchants.entries \(count)")
+    }
+
+    // MARK: Selection
+
+    /// The selected merchants with their latest names and counts, by name.
+    var chosen: [MerchantSummary] {
+        selection.compactMap { known[$0] }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    var canMerge: Bool { chosen.count >= 2 && phase == .loaded && !isWorking }
+
+    var mergeButtonTitle: String {
+        chosen.count >= 2 ? String(localized: "merchants.merge.count \(chosen.count)") : String(localized: "merchants.merge")
+    }
+
+    var selectedText: String? {
+        selection.isEmpty ? nil : String(localized: "merchants.selected \(selection.count)")
+    }
+
+    func clearSelection() {
+        selection = []
+    }
+
+    // MARK: Rename
+
+    var showsRename: Bool {
+        get { renameTarget != nil }
+        set { if !newValue { cancelRename() } }
+    }
+
+    var renameTitle: String {
+        String(localized: "merchants.rename.title \(renameTarget?.name ?? "")")
+    }
+
+    /// The row's Rename (or the selected row's, from the toolbar).
+    func beginRename(_ id: String) {
+        guard let merchant = known[id] ?? merchants.first(where: { $0.id == id }) else { return }
+        renameTarget = merchant
+        renameText = merchant.name
+        renameError = nil
+    }
+
+    var canRenameSelection: Bool { selection.count == 1 && !isWorking }
+
+    /// The toolbar's Rename: the one selected merchant.
+    func renameSelected() {
+        guard canRenameSelection, let id = selection.first else { return }
+        beginRename(id)
+    }
+
+    func renameEdited() {
+        renameError = nil
+    }
+
+    func cancelRename() {
+        renameTarget = nil
+        renameError = nil
+    }
+
+    func commitRename() async {
+        guard let target = renameTarget, !isWorking else { return }
+        let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let problem = Self.nameProblem(name) {
+            renameError = problem
+            return
+        }
+        guard name != target.name else {
+            cancelRename()
+            return
+        }
+        isWorking = true
+        defer { isWorking = false }
+        do throws(APIError) {
+            _ = try await api.renameMerchant(id: target.id, name: name)
+            renameTarget = nil
+            statusMessage = String(localized: "merchants.renamed \(name)")
+            errorMessage = nil
+            await load()
+            onChange()
+        } catch {
+            renameError = error.code == "name_taken" ? String(localized: "merchants.error.nameTaken") : error.message
+        }
+    }
+
+    // MARK: Merge
+
+    /// Opens the merge sheet, keeping the name of the merchant with the most entries.
+    func beginMerge() {
+        guard canMerge, let most = mostUsed else { return }
+        mergeChoice = .existing(most.id)
+        mergeNewName = ""
+        mergeError = nil
+        showsMerge = true
+    }
+
+    func cancelMerge() {
+        showsMerge = false
+        mergeError = nil
+    }
+
+    private var mostUsed: MerchantSummary? {
+        chosen.max { $0.entryCount < $1.entryCount }
+    }
+
+    /// The merchant whose row is kept: the chosen name's, or for a new name the most used.
+    var mergeKeptID: String? {
+        switch mergeChoice {
+        case .existing(let id): id
+        case .newName: mostUsed?.id
+        }
+    }
+
+    var mergeKeptName: String {
+        switch mergeChoice {
+        case .existing(let id): known[id]?.name ?? ""
+        case .newName: mergeNewName.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    /// Entries that change merchant: every selected merchant's but the kept one's.
+    var mergeChangeCount: Int {
+        chosen.filter { $0.id != mergeKeptID }.reduce(0) { $0 + $1.entryCount }
+    }
+
+    var mergeOptions: [MergeOption] {
+        chosen.map { MergeOption(id: $0.id, label: String(localized: "merchants.merge.option \($0.name) \(Self.entriesText($0.entryCount))")) }
+    }
+
+    var mergeTitle: String { String(localized: "merchants.merge.title \(chosen.count)") }
+
+    var mergeDetail: String {
+        String(localized: "merchants.merge.detail \(chosen.map(\.name).formatted(.list(type: .and)))")
+    }
+
+    /// What the confirmation says will happen.
+    var mergeSummary: String {
+        mergeKeptName.isEmpty ? String(localized: "merchants.merge.needsName")
+            : String(localized: "merchants.merge.summary \(Self.entriesText(mergeChangeCount)) \(mergeKeptName)")
+    }
+
+    var canConfirmMerge: Bool {
+        chosen.count >= 2 && Self.nameProblem(mergeKeptName) == nil && !isWorking
+    }
+
+    func mergeEdited() {
+        mergeError = nil
+    }
+
+    func confirmMerge() async {
+        let chosen = chosen
+        guard canConfirmMerge, let keptID = mergeKeptID else { return }
+        let ids = [keptID] + chosen.map(\.id).filter { $0 != keptID }
+        let name = mergeKeptName
+        isWorking = true
+        defer { isWorking = false }
+        do throws(APIError) {
+            let result = try await api.mergeMerchants(ids: ids, name: name)
+            showsMerge = false
+            selection = []
+            for id in ids.dropFirst() { known[id] = nil }
+            statusMessage = String(localized: "merchants.merged \(ids.count) \(result.merchant.name) \(Self.entriesText(result.entriesChanged))")
+            errorMessage = nil
+            await load()
+            onChange()
+        } catch {
+            mergeError = error.code == "name_taken" ? String(localized: "merchants.error.mergeNameTaken") : error.message
+        }
+    }
+
+    func dismissMessages() {
+        errorMessage = nil
+        statusMessage = nil
+    }
+
+    static func nameProblem(_ name: String) -> String? {
+        if name.isEmpty { return String(localized: "categories.error.nameRequired") }
+        if name.count > FieldLimits.name { return String(localized: "categories.error.nameTooLong \(FieldLimits.name)") }
+        return nil
+    }
+}

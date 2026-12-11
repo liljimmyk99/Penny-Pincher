@@ -1,9 +1,10 @@
 import Foundation
 import Observation
 
-/// Categories & sources (web/AGENTS.md): reorder by drag or from the keyboard,
-/// rename inline, add, and delete with a confirmation. "Other" is locked in
-/// both lists; a source with entries can only be renamed.
+/// Settings › Categories & income (web/AGENTS.md): reorder by drag or from the
+/// keyboard, rename inline, recolour, add, and delete with a confirmation.
+/// "Other" can't be renamed or deleted in either list; the "Other" category can
+/// still be recoloured and moved. A source with entries can only be renamed.
 @MainActor
 @Observable
 final class CategoriesViewModel {
@@ -30,6 +31,8 @@ final class CategoriesViewModel {
     /// A brief confirmation, such as what a delete moved to Other.
     private(set) var statusMessage: String?
     private(set) var isSaving = false
+    /// The category whose colour palette is open.
+    var colorPickerFor: String?
 
     let year: Int
     @ObservationIgnored private let api: CategoriesAPI
@@ -63,20 +66,22 @@ final class CategoriesViewModel {
     var eyebrow: String { String(localized: "categories.eyebrow \(String(year))") }
 
     var categoryRows: [ManagedRow] {
-        let movable = categories.filter { !$0.isProtected }
-        return categories.map { category in
+        // Every category moves, "Other" included (it only can't be renamed or deleted).
+        categories.enumerated().map { index, category in
             let stats = categoryStats[category.id]
-            let index = movable.firstIndex(of: category)
             return ManagedRow(
                 id: category.id,
                 name: category.name,
                 columns: [String(stats?.entryCount ?? 0), Money.format(stats?.yearTotalCents ?? 0)],
                 badges: [RowBadge.saving].filter { _ in category.isSaving } + [RowBadge.locked].filter { _ in category.isProtected },
                 isLocked: category.isProtected,
+                lockedHelp: category.isProtected ? "categories.locked.category" : nil,
+                isPinned: false,
                 canDelete: !category.isProtected,
                 deleteHelp: nil,
-                canMoveUp: index.map { $0 > 0 } ?? false,
-                canMoveDown: index.map { $0 < movable.count - 1 } ?? false
+                canMoveUp: index > 0,
+                canMoveDown: index < categories.count - 1,
+                swatch: category.isSaving ? .saving : .color(category.color)
             )
         }
     }
@@ -99,10 +104,13 @@ final class CategoriesViewModel {
                 ],
                 badges: source.isProtected ? [.locked] : [],
                 isLocked: source.isProtected,
+                lockedHelp: source.isProtected ? "sources.locked" : nil,
+                isPinned: source.isProtected,
                 canDelete: canDelete,
                 deleteHelp: canDelete || source.isProtected ? nil : "sources.delete.hasEntries",
                 canMoveUp: index.map { $0 > 0 } ?? false,
-                canMoveDown: index.map { $0 < movable.count - 1 } ?? false
+                canMoveDown: index.map { $0 < movable.count - 1 } ?? false,
+                swatch: nil
             )
         }
     }
@@ -153,6 +161,38 @@ final class CategoriesViewModel {
             renameError = error.message
         }
     }
+
+    // MARK: Colour
+
+    func openColorPicker(_ id: String) {
+        guard let category = categories.first(where: { $0.id == id }), !category.isSaving else { return }
+        colorPickerFor = id
+    }
+
+    /// Saves a palette colour, or nil (automatic), at once; a failure puts the old one back.
+    /// "Other" may be recoloured; Saving always keeps its own colour.
+    func recolor(_ id: String, to color: String?) async {
+        colorPickerFor = nil
+        guard let index = categories.firstIndex(where: { $0.id == id }), !categories[index].isSaving,
+              categories[index].color?.lowercased() != color?.lowercased() else { return }
+        let previous = categories[index]
+        categories[index].color = color
+        do throws(APIError) {
+            let updated = try await api.recolorCategory(id: id, color: color)
+            if let at = categories.firstIndex(where: { $0.id == id }) { categories[at] = updated }
+            errorMessage = nil
+        } catch {
+            if let at = categories.firstIndex(where: { $0.id == id }) { categories[at] = previous }
+            errorMessage = String(localized: "categories.error.color \(error.message)")
+        }
+    }
+
+    func colorLabel(_ id: String) -> String {
+        let category = categories.first { $0.id == id }
+        return String(localized: "categories.color.accessibility \(category?.name ?? "") \(CategoryColor.name(of: category?.color))")
+    }
+
+    func colorPickerPresented(_ id: String) -> Bool { colorPickerFor == id }
 
     // MARK: Add
 
@@ -210,7 +250,7 @@ final class CategoriesViewModel {
             pendingDelete = DeleteRequest(
                 item: ManagedItemID(kind: .category, id: id),
                 title: String(localized: "categories.delete.title \(category.name)"),
-                message: moves + " " + String(localized: "categories.delete.templates"),
+                message: moves + " " + String(localized: "categories.delete.templates \(category.name)"),
                 confirmTitle: String(localized: "categories.delete.confirm")
             )
         case .source:
@@ -272,7 +312,7 @@ final class CategoriesViewModel {
 
     private func items(_ kind: ManagedKind) -> [Reorder.Item] {
         switch kind {
-        case .category: categories.map { Reorder.Item(id: $0.id, locked: $0.isProtected) }
+        case .category: categories.map { Reorder.Item(id: $0.id, locked: false) }
         case .source: sources.map { Reorder.Item(id: $0.id, locked: $0.isProtected) }
         }
     }

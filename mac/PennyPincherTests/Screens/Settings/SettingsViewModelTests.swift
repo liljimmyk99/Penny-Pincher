@@ -20,9 +20,9 @@ struct SettingsViewModelTests {
     @Test("Sections in order, with Categories & income in Settings")
     func sections() async {
         let (viewModel, _, _) = await make()
-        #expect(viewModel.sections == [.account, .preferences, .categories, .layout, .server])
+        #expect(viewModel.sections == [.account, .preferences, .categories, .merchants, .templates, .data, .layout, .server])
         #expect(viewModel.sections.map { String(localized: $0.title) }
-            == ["Account", "Preferences", "Categories & income", "Layout", "Server"])
+            == ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Layout", "Server"])
         #expect(!SidebarItem.allCases.map(\.rawValue).contains("categories"))
     }
 
@@ -46,6 +46,13 @@ struct SettingsViewModelTests {
         #expect(viewModel.preferences != nil)
         #expect(viewModel.preferences === viewModel.preferences)
         #expect(viewModel.categories != nil)
+        let merchants = viewModel.merchants
+        #expect(merchants != nil && viewModel.merchants === merchants)
+        let templates = viewModel.templates
+        #expect(templates != nil && viewModel.templates === templates)
+        let data = viewModel.data
+        #expect(data != nil && viewModel.data === data)
+        #expect(data?.importer === viewModel.data?.importer)
     }
 
     @Test("The selection follows the navigator")

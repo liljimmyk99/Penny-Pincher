@@ -1,9 +1,15 @@
+import Foundation
+
 /// A template in the list (`TemplateSummary`): items are fetched with one template.
 struct TemplateSummary: Identifiable, Equatable, Hashable, Sendable {
     var id: String
     var name: String
     var expenseItemCount: Int
     var incomeItemCount: Int
+    /// The template an empty month offers first; exactly one is the default.
+    var isDefault = false
+    /// The last edit, items included.
+    var updatedAt = Date(timeIntervalSince1970: 0)
 
     var itemCount: Int { expenseItemCount + incomeItemCount }
 }
