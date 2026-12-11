@@ -6,7 +6,9 @@ RUN npm ci
 COPY . .
 # "/" unless the stack serves the app under a sub-path (BASE_PATH in compose).
 ARG BASE_PATH=/
-RUN BASE_PATH="$BASE_PATH" npm run build
+# Shown in Settings › Server; the same build arg the API's image takes.
+ARG VERSION=dev
+RUN BASE_PATH="$BASE_PATH" VITE_APP_VERSION="$VERSION" npm run build
 
 # Static files served by a tiny Caddy; the public reverse proxy forwards non-API paths here.
 FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0

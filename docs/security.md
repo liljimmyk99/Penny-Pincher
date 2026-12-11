@@ -56,7 +56,7 @@ The design doesn't try to protect a running, unlocked server from someone who al
 | Server-side limits: names ≤ 100 characters, notes ≤ 500, trend text bounded, batches ≤ 200 items, pages ≤ 1000 rows. Pagination cursors are decoded and validated. | `backend/internal/store`, `backend/internal/http/expenses.go` |
 | Money is integer cents everywhere. Derived values (refund type, tax rate) are computed, never accepted from clients. | AGENTS.md §5 |
 | **No code-execution paths:** the backend doesn't use `os/exec`, server-side templates, XML, `gob` or redirects. JSON is decoded into typed structs only. The server never fetches a URL that came from a user (no SSRF). | `backend/` |
-| **XSS:** React escapes all output, and there is no `dangerouslySetInnerHTML`, `eval` or `postMessage`. `localStorage` holds UI preferences (sidebar, welcome dismissed) and the session token (above), never financial data. The Content-Security-Policy (below) is a second layer if an escaping bug ever lands. | `web/src/` |
+| **XSS:** React escapes all output, and there is no `dangerouslySetInnerHTML`, `eval` or `postMessage`. `localStorage` holds UI preferences (welcome dismissed) and the session token (above), never financial data. The Content-Security-Policy (below) is a second layer if an escaping bug ever lands. | `web/src/` |
 
 ### Transport and data at rest
 

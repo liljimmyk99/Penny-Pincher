@@ -1,4 +1,4 @@
-import type { Schemas } from "../api";
+import { DEFAULT_PREFERENCES, type Schemas } from "../api";
 
 /** A month with nothing in it, as `GET /v1/summaries/monthly/{month}` returns it. */
 export function emptySummary(month: string): Schemas["MonthlySummary"] {
@@ -22,6 +22,8 @@ export function shellFetch(me: unknown) {
   return async (req: Request): Promise<Response> => {
     const path = new URL(req.url).pathname;
     if (path === "/v1/me") return Response.json(me);
+    if (path === "/v1/me/preferences") return Response.json(DEFAULT_PREFERENCES);
+    if (path === "/healthz") return Response.json({ status: "ok", version: "test", uptime_seconds: 60 });
     if (path === "/v1/admin/status") return Response.json(adminStatus());
     const month = /^\/v1\/summaries\/monthly\/(.+)$/.exec(path)?.[1];
     if (month) return Response.json(emptySummary(month));

@@ -3,10 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
-import { useMe } from "../api";
+import { usePreferences } from "../api";
 import { Brand } from "../components/Brand";
 import { SETTINGS_PATH } from "./navigation";
-import { readSidebarCollapsed, writeSidebarCollapsed } from "./sidebarPreference";
 import { ImportBanner } from "./importBanner/ImportBanner";
 import { AppSidebar } from "./Sidebar";
 
@@ -15,15 +14,11 @@ import { AppSidebar } from "./Sidebar";
  * collapsed, a sheet below 768px) plus fluid main content.
  */
 export function AppShell() {
-  const userId = useMe().data?.id ?? "";
-  const [collapsed, setCollapsed] = useState(() => readSidebarCollapsed(userId));
+  const [collapsed, setCollapsed] = useStartCollapsed();
   const mainRef = useMainFocusOnNavigation();
   useSettingsShortcut();
 
-  const onOpenChange = (open: boolean) => {
-    setCollapsed(!open);
-    writeSidebarCollapsed(userId, !open);
-  };
+  const onOpenChange = (open: boolean) => setCollapsed(!open);
 
   return (
     <SidebarProvider open={!collapsed} onOpenChange={onOpenChange}>
@@ -50,6 +45,22 @@ export function AppShell() {
       <Toaster />
     </SidebarProvider>
   );
+}
+
+/**
+ * Whether the sidebar is collapsed. Each load starts from Settings › Layout's
+ * "Start with nav collapsed" (`nav_collapsed`, stored on the server, #255),
+ * applied once when the preferences arrive unless the chevron was used first.
+ * After that the chevron collapses and expands for this visit only.
+ */
+function useStartCollapsed(): [boolean, (collapsed: boolean) => void] {
+  const preferences = usePreferences();
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const [initial, setInitial] = useState<boolean | null>(null);
+  const loaded = preferences.data?.nav_collapsed;
+  // Take the saved value the first time it is known (a render-time update, not an effect).
+  if (initial === null && loaded !== undefined) setInitial(loaded === true);
+  return [chosen ?? initial ?? false, setChosen];
 }
 
 /** Below 768px: the brand and the button that opens the navigation sheet. */

@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { ApiProvider, createApiClient, meQueryKey, type Schemas } from "../api";
+import { ApiProvider, createApiClient, DEFAULT_PREFERENCES, meQueryKey, preferencesQueryKey, type Schemas } from "../api";
 import { AppRoutes } from "../App";
 import { createSession } from "../auth";
 import { SessionProvider } from "../auth/SessionProvider";
@@ -29,7 +29,11 @@ const NAV_ORDER = [
   "Import",
 ];
 
-function renderShell({ me = member, path = "/" }: { me?: Schemas["Me"]; path?: string } = {}) {
+function renderShell({
+  me = member,
+  path = "/",
+  preferences,
+}: { me?: Schemas["Me"]; path?: string; preferences?: Partial<Schemas["Preferences"]> } = {}) {
   const auth = fakeAuth("test-token");
   const session = createSession(auth);
   const api = createApiClient({
@@ -41,6 +45,7 @@ function renderShell({ me = member, path = "/" }: { me?: Schemas["Me"]; path?: s
   // AuthGate has loaded /v1/me before the shell renders.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(meQueryKey, me);
+  if (preferences) queryClient.setQueryData(preferencesQueryKey, { ...DEFAULT_PREFERENCES, ...preferences });
 
   const ui = (
     <SessionProvider session={session}>
@@ -98,8 +103,8 @@ describe("sidebar navigation", () => {
 });
 
 describe("collapsing the sidebar", () => {
-  it("collapses by keyboard, keeps link names, and remembers the choice", async () => {
-    const { user, remount } = renderShell();
+  it("collapses by keyboard and keeps link names, for this visit only", async () => {
+    const { user, remount } = renderShell({ preferences: { nav_collapsed: false } });
     const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
 
@@ -111,23 +116,21 @@ describe("collapsing the sidebar", () => {
     expect(expand).toHaveFocus();
     for (const name of NAV_ORDER) expect(within(nav()).getByRole("link", { name })).toBeInTheDocument();
 
-    remount();
-    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
-    expect(document.cookie).toBe(""); // the preference is in localStorage, per user; no cookie
-
-    await user.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    // The next load starts from the saved preference again; nothing is kept in the browser.
     remount();
     expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
+    expect(document.cookie).toBe("");
+    expect(window.localStorage.length).toBe(0);
   });
 
-  it("remembers the choice per user", async () => {
-    const { user, unmount } = renderShell({ me: member });
-    await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    unmount();
+  it("starts collapsed when Start with nav collapsed is on", async () => {
+    renderShell({ preferences: { nav_collapsed: true } });
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
+  });
 
-    // Another user on the same browser starts expanded.
-    renderShell({ me: admin });
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
+  it("applies the preference once it loads", async () => {
+    renderShell(); // preferences come from the server (defaults: expanded)
+    await waitFor(() => expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument());
   });
 });
 

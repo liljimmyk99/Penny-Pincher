@@ -25,9 +25,8 @@ import {
 
 /*
  * App-wide rules (#172, web/AGENTS.md "Layout and navigation"):
- * - No cookie and no ⌘B shortcut. The collapsed state is a per-user UI
- *   preference kept by the caller (shell/sidebarPreference.ts), which controls
- *   `open` / `onOpenChange`.
+ * - No cookie and no ⌘B shortcut. The caller (AppShell) controls `open` /
+ *   `onOpenChange`, starting from the user's `nav_collapsed` preference (#255).
  * - 232px wide, a 76px icon rail when collapsed (our sizes, not shadcn's).
  * - Menu buttons are 44px (our touch target), 14px/500, muted until hovered;
  *   the current page is the sidebar-accent pill. Collapsed, the label is
