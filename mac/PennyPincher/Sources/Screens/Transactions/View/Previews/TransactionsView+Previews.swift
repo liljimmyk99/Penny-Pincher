@@ -1,22 +1,14 @@
 #if DEBUG
 import SwiftUI
 
-#Preview("Month") {
+#Preview("Month", traits: .dark) {
     NavigationStack {
         TransactionsView(viewModel: PreviewData.transactions())
     }
     .frame(width: 1100, height: 760)
 }
 
-#Preview("Month · Dark") {
-    NavigationStack {
-        TransactionsView(viewModel: PreviewData.transactions())
-    }
-    .frame(width: 1100, height: 760)
-    .preferredColorScheme(.dark)
-}
-
-#Preview("Load failed") {
+#Preview("Load failed", traits: .dark) {
     NavigationStack {
         TransactionsView(viewModel: PreviewData.transactions(failing: true))
     }

@@ -1,22 +1,14 @@
 #if DEBUG
 import SwiftUI
 
-#Preview("Loaded") {
+#Preview("Loaded", traits: .dark) {
     NavigationStack {
         CategoriesView(viewModel: PreviewData.categories())
     }
     .frame(width: 900, height: 700)
 }
 
-#Preview("Loaded · Dark") {
-    NavigationStack {
-        CategoriesView(viewModel: PreviewData.categories())
-    }
-    .frame(width: 900, height: 700)
-    .preferredColorScheme(.dark)
-}
-
-#Preview("Load failed") {
+#Preview("Load failed", traits: .dark) {
     NavigationStack {
         CategoriesView(viewModel: PreviewData.categories(failing: true))
     }

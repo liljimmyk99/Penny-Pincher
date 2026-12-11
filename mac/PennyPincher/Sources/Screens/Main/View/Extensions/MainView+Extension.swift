@@ -1,4 +1,15 @@
+import SwiftUI
+
 extension MainView {
+    func applyStartPreferences() async {
+        await viewModel.applyStartPreferences()
+    }
+
+    /// Summary asked for a Settings section: bring the Settings window up.
+    func showSettings() {
+        openSettings()
+    }
+
     func importTransactions() {
         viewModel.importTransactions()
     }

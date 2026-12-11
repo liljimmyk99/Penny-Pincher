@@ -6,15 +6,13 @@ import Observation
 @Observable
 final class RootViewModel {
     @ObservationIgnored private let setup: AppSetup
-    @ObservationIgnored private let appearance: AppearanceService
     /// One sign-in form per signed-out stretch, so typing survives re-renders
     /// and a later sign-out starts with a clean form.
     @ObservationIgnored private var signIn: SignInViewModel?
     @ObservationIgnored private var changePassword: ChangePasswordViewModel?
 
-    init(setup: AppSetup, appearance: AppearanceService) {
+    init(setup: AppSetup) {
         self.setup = setup
-        self.appearance = appearance
     }
 
     var content: RootContent {
@@ -33,11 +31,6 @@ final class RootViewModel {
             case .signedIn: return .signedIn(main)
             }
         }
-    }
-
-    /// The window opened: apply the stored appearance.
-    func appeared() {
-        appearance.apply()
     }
 
     func retryAccount() {

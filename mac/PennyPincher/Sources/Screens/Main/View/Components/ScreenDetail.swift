@@ -19,8 +19,6 @@ struct ScreenDetail: View {
             TransactionsView(viewModel: workspace.transactions)
         case (.templates, .some(let workspace)):
             TemplatesView(viewModel: workspace.templates)
-        case (.categories, .some(let workspace)):
-            CategoriesView(viewModel: workspace.categories)
         case (.importData, .some(let workspace)):
             ImportView(viewModel: workspace.importer)
         default:

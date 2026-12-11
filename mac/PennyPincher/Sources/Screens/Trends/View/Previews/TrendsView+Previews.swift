@@ -1,51 +1,35 @@
 #if DEBUG
 import SwiftUI
 
-#Preview("Custom trends") {
+#Preview("Custom trends", traits: .dark) {
     NavigationStack {
         TrendsView(viewModel: PreviewData.trends())
     }
     .frame(width: 1100, height: 820)
 }
 
-#Preview("Custom trends · Dark") {
-    NavigationStack {
-        TrendsView(viewModel: PreviewData.trends())
-    }
-    .frame(width: 1100, height: 820)
-    .preferredColorScheme(.dark)
-}
-
-#Preview("No saved trends") {
+#Preview("No saved trends", traits: .dark) {
     NavigationStack {
         TrendsView(viewModel: PreviewData.trends(empty: true))
     }
     .frame(width: 900, height: 500)
 }
 
-#Preview("By category") {
+#Preview("By category", traits: .dark) {
     NavigationStack {
         TrendsView(viewModel: PreviewData.trends(.byCategory))
     }
     .frame(width: 1100, height: 1000)
 }
 
-#Preview("By category · Dark") {
-    NavigationStack {
-        TrendsView(viewModel: PreviewData.trends(.byCategory))
-    }
-    .frame(width: 1100, height: 1000)
-    .preferredColorScheme(.dark)
-}
-
-#Preview("Load failed") {
+#Preview("Load failed", traits: .dark) {
     NavigationStack {
         TrendsView(viewModel: PreviewData.trends(failing: true))
     }
     .frame(width: 800, height: 500)
 }
 
-#Preview("New trend") {
+#Preview("New trend", traits: .dark) {
     NewTrendSheet(viewModel: PreviewData.newTrend(), onSave: {}, onCancel: {})
 }
 #endif

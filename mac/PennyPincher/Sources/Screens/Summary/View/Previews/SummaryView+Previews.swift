@@ -1,22 +1,14 @@
 #if DEBUG
 import SwiftUI
 
-#Preview("Month") {
+#Preview("Month", traits: .dark) {
     NavigationStack {
         SummaryView(viewModel: PreviewData.summary())
     }
     .frame(width: 1000, height: 820)
 }
 
-#Preview("Month · Dark") {
-    NavigationStack {
-        SummaryView(viewModel: PreviewData.summary())
-    }
-    .frame(width: 1000, height: 820)
-    .preferredColorScheme(.dark)
-}
-
-#Preview("Donut") {
+#Preview("Donut", traits: .dark) {
     let viewModel = PreviewData.summary()
     viewModel.chartMode = .donut
     return NavigationStack {
@@ -25,7 +17,7 @@ import SwiftUI
     .frame(width: 1000, height: 820)
 }
 
-#Preview("Load failed") {
+#Preview("Load failed", traits: .dark) {
     NavigationStack {
         SummaryView(viewModel: PreviewData.summary(failing: true))
     }

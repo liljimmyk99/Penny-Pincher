@@ -65,6 +65,20 @@ final class SessionService {
         Task { await auth.signOut() }
     }
 
+    /// Signs out and waits until the token is forgotten and the server told
+    /// (best effort): used before switching to another server.
+    func signOutAndWait() async {
+        generation += 1
+        phase = .signedOut(nil)
+        await auth.signOut()
+    }
+
+    /// Settings › Account saved a new display name or email.
+    func updateAccount(_ account: Account) {
+        guard case .signedIn(let current) = phase, current.id == account.id else { return }
+        phase = .signedIn(account)
+    }
+
     /// The API refused this session. Several requests can fail at once; the
     /// first one decides.
     func end(_ error: APIError) {

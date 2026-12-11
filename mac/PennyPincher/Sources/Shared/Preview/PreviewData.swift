@@ -31,12 +31,11 @@ enum PreviewData {
 
     static func root(_ start: Start, answer: PreviewAccountAPI.Answer = .account(member)) -> RootViewModel {
         let session = session(start, answer: answer)
-        return RootViewModel(setup: .ready(session: session, main: mainViewModel(session)),
-                             appearance: AppearanceService(defaults: defaults))
+        return RootViewModel(setup: .ready(session: session, main: mainViewModel(session)))
     }
 
     static func misconfiguredRoot() -> RootViewModel {
-        RootViewModel(setup: .misconfigured(.missing("PP_SERVER_URL")), appearance: AppearanceService(defaults: defaults))
+        RootViewModel(setup: .misconfigured(.missing("PP_SERVER_URL")))
     }
 
     /// A sign-in form, optionally reached through a sign-out with a notice
@@ -110,8 +109,28 @@ enum PreviewData {
         TemplatesViewModel(api: PreviewLedgerAPI(failing: failing), month: "2026-10")
     }
 
-    static func settings() -> SettingsViewModel {
-        SettingsViewModel(appearance: AppearanceService(defaults: defaults))
+    static let serverURL = URL(string: "https://spend.example.com")!
+
+    static func server(reachable: Bool = true) -> ServerSettingsViewModel {
+        let server = ServerSettingsViewModel(serverURL: serverURL, health: PreviewHealthChecker(reachable: reachable),
+                                             appVersion: "0.1.0 (1)")
+        Task { await server.check() }
+        return server
+    }
+
+    static func settings(_ section: SettingsSection = .account, signedIn: Bool = true, reachable: Bool = true,
+                         failing: Bool = false) -> SettingsViewModel {
+        let session = session(signedIn ? .signedIn : .signedOut)
+        let main = MainViewModel(session: session, api: PreviewLedgerAPI(failing: failing), adminURL: adminURL,
+                                 defaults: defaults, openURL: { _ in })
+        let navigator = SettingsNavigator()
+        navigator.section = section
+        return SettingsViewModel(session: session, main: main, api: PreviewLedgerAPI(failing: failing),
+                                 navigator: navigator, server: server(reachable: reachable))
+    }
+
+    static func accountSettings(failing: Bool = false) -> AccountSettingsViewModel {
+        AccountSettingsViewModel(session: session(.signedIn), api: PreviewLedgerAPI(failing: failing))
     }
 
     private static func mainViewModel(_ session: SessionService) -> MainViewModel {

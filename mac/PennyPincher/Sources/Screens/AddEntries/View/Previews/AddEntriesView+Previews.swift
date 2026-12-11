@@ -1,22 +1,14 @@
 #if DEBUG
 import SwiftUI
 
-#Preview("Batch") {
+#Preview("Batch", traits: .dark) {
     NavigationStack {
         AddEntriesView(viewModel: PreviewData.addEntries())
     }
     .frame(width: 1100, height: 760)
 }
 
-#Preview("Batch · Dark") {
-    NavigationStack {
-        AddEntriesView(viewModel: PreviewData.addEntries())
-    }
-    .frame(width: 1100, height: 760)
-    .preferredColorScheme(.dark)
-}
-
-#Preview("Load failed") {
+#Preview("Load failed", traits: .dark) {
     NavigationStack {
         AddEntriesView(viewModel: PreviewData.addEntries(failing: true))
     }

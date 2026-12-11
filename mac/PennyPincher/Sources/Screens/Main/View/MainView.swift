@@ -3,6 +3,7 @@ import SwiftUI
 /// The signed-in window: sidebar plus the selected screen.
 struct MainView: View {
     @Bindable var viewModel: MainViewModel
+    @Environment(\.openSettings) var openSettings
 
     var body: some View {
         NavigationSplitView(columnVisibility: $viewModel.columnVisibility) {
@@ -28,7 +29,9 @@ struct MainView: View {
                     }
                 }
                 .task(resumeImport)
+                .task(id: viewModel.account?.id, applyStartPreferences)
         }
+        .onChange(of: viewModel.navigator.openRequests, showSettings)
         .sheet(isPresented: $viewModel.showsExport) {
             ExportSheet(viewModel: viewModel.exporter, onExport: export, onCancel: closeExport)
         }

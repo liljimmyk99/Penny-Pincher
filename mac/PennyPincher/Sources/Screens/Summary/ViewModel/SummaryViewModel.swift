@@ -30,6 +30,8 @@ final class SummaryViewModel {
 
     /// Set by the window: another screen to show (Add entries, Categories, …).
     @ObservationIgnored var navigate: @MainActor (SidebarItem) -> Void = { _ in }
+    /// Opens Settings › Categories & income (the welcome checklist's first step).
+    @ObservationIgnored var openCategories: @MainActor () -> Void = {}
     /// Set by the window: Transactions narrowed to the unconfirmed entries.
     @ObservationIgnored var review: @MainActor () -> Void = {}
 
@@ -283,7 +285,7 @@ final class SummaryViewModel {
         case .categories:
             categoriesChecked = true
             defaults.set(true, forKey: Self.categoriesCheckedKey)
-            navigate(.categories)
+            openCategories()
         case .template:
             navigate(.templates)
         case .entry:
