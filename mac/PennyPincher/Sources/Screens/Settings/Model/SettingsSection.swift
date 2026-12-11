@@ -9,6 +9,8 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Sendable {
     case templates
     case data
     case layout
+    /// Mac only, kept on this Mac (#262).
+    case macApp
     case server
 
     var id: String { rawValue }
@@ -22,6 +24,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .templates: "settings.section.templates"
         case .data: "settings.section.data"
         case .layout: "settings.section.layout"
+        case .macApp: "settings.section.macApp"
         case .server: "settings.section.server"
         }
     }
@@ -35,10 +38,11 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .templates: "doc.on.doc"
         case .data: "externaldrive"
         case .layout: "sidebar.left"
+        case .macApp: "macwindow"
         case .server: "server.rack"
         }
     }
 
-    /// Everything but Server reads the signed-in person's data.
-    var needsSignIn: Bool { self != .server }
+    /// Server and Mac app work signed out; the rest read the signed-in person's data.
+    var needsSignIn: Bool { self != .server && self != .macApp }
 }

@@ -141,6 +141,37 @@ enum PreviewData {
         return viewModel
     }
 
+    /// Settings › Mac app, kept apart from the app's own `UserDefaults`.
+    static func macAppSettings(loginItem: LoginItemStatus = .disabled, quickAdd: Bool = true,
+                               shortcut: KeyShortcut? = KeyShortcut(keyCode: 49, modifiers: [.control, .option], key: "Space"))
+        -> MacAppSettingsViewModel {
+        let settings = MacAppSettings(defaults: UserDefaults(suiteName: "penny-pincher-previews-mac") ?? .standard,
+                                      loginItem: PreviewLoginItem(status: loginItem))
+        settings.quickAddEnabled = quickAdd
+        settings.shortcut = shortcut
+        return MacAppSettingsViewModel(settings: settings)
+    }
+
+    static func macAppSettingsWindow(loginItem: LoginItemStatus = .disabled, signedIn: Bool = true) -> SettingsViewModel {
+        let session = session(signedIn ? .signedIn : .signedOut)
+        let main = MainViewModel(session: session, api: PreviewLedgerAPI(), adminURL: adminURL,
+                                 defaults: defaults, openURL: { _ in })
+        let navigator = SettingsNavigator()
+        navigator.section = .macApp
+        return SettingsViewModel(session: session, main: main, api: PreviewLedgerAPI(), navigator: navigator,
+                                 server: server(), macApp: macAppSettings(loginItem: loginItem))
+    }
+
+    enum QuickAddState { case form, signedOut, offline }
+
+    static func quickAdd(_ state: QuickAddState = .form) -> QuickAddViewModel {
+        let api = PreviewLedgerAPI(failing: state == .offline)
+        let target = QuickAddTarget(accountID: member.id, api: api, onSaved: {})
+        let viewModel = QuickAddViewModel(target: { state == .signedOut ? nil : target }, today: { "2026-10-14" })
+        Task { await viewModel.appeared() }
+        return viewModel
+    }
+
     static func accountSettings(failing: Bool = false) -> AccountSettingsViewModel {
         AccountSettingsViewModel(session: session(.signedIn), api: PreviewLedgerAPI(failing: failing))
     }

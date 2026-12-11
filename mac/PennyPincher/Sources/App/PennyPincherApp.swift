@@ -6,6 +6,15 @@ struct PennyPincherApp: App {
     /// nil under unit tests, which run inside the app.
     @State private var container: AppContainer? = AppContainer.isRunningTests ? nil : AppContainer.live()
 
+    /// Shown while Settings › Mac app's switch is on; removing the item from
+    /// the menu bar (⌘-drag) turns the switch off.
+    private var quickAddInserted: Binding<Bool> {
+        Binding(
+            get: { container?.macApp.quickAddEnabled ?? false },
+            set: { container?.macApp.quickAddEnabled = $0 }
+        )
+    }
+
     var body: some Scene {
         Window("app.name", id: "main") {
             if let container {
@@ -20,5 +29,16 @@ struct PennyPincherApp: App {
                 SettingsView(viewModel: container.settings)
             }
         }
+
+        // Settings › Mac app's "Menu bar quick add" (#262); the global shortcut
+        // opens the same form in a panel (App/QuickAddPanel.swift).
+        MenuBarExtra(isInserted: quickAddInserted) {
+            if let container {
+                QuickAddView(viewModel: container.quickAdd)
+            }
+        } label: {
+            Label("quickAdd.menuBar", systemImage: "dollarsign.circle")
+        }
+        .menuBarExtraStyle(.window)
     }
 }

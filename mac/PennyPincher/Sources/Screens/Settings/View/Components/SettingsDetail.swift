@@ -24,6 +24,8 @@ struct SettingsDetail: View {
                     if let data = viewModel.data { DataSectionView(viewModel: data) }
                 case .layout:
                     if let layout = viewModel.layout { LayoutSectionView(viewModel: layout) }
+                case .macApp:
+                    if let macApp = viewModel.macApp { MacAppSectionView(viewModel: macApp) }
                 case .server:
                     ServerSectionView(viewModel: viewModel.server)
                 }
