@@ -16,14 +16,19 @@ final class ScriptedTransport: ClientTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var replies: [Reply]
     private var _requests: [HTTPRequest] = []
+    private var _bodies: [Data?] = []
 
     init(_ replies: [Reply]) { self.replies = replies }
 
     var requests: [HTTPRequest] { lock.withLock { _requests } }
+    /// Each request's body as sent, in order.
+    var bodies: [Data?] { lock.withLock { _bodies } }
 
     func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+        let sent: Data? = if let body { try await Data(collecting: body, upTo: 1 << 20) } else { nil }
         let reply: Reply = lock.withLock {
             _requests.append(request)
+            _bodies.append(sent)
             return replies.isEmpty ? Reply(status: 500, json: nil) : replies.removeFirst()
         }
         var response = HTTPResponse(status: .init(code: reply.status))

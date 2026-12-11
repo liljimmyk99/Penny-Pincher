@@ -1,0 +1,27 @@
+import SwiftUI
+
+/// The selected Settings section, or a sign-in hint for one that needs an account.
+struct SettingsDetail: View {
+    let viewModel: SettingsViewModel
+
+    var body: some View {
+        Group {
+            if viewModel.isLocked(viewModel.detailSection) {
+                SignInRequiredView()
+            } else {
+                switch viewModel.detailSection {
+                case .account:
+                    if let account = viewModel.account { AccountSectionView(viewModel: account) }
+                case .categories:
+                    if let categories = viewModel.categories { CategoriesView(viewModel: categories) }
+                case .layout:
+                    if let layout = viewModel.layout { LayoutSectionView(viewModel: layout) }
+                case .server:
+                    ServerSectionView(viewModel: viewModel.server)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .navigationTitle(Text(viewModel.detailSection.title))
+    }
+}

@@ -42,6 +42,11 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var importHistory: [ImportSummary] = []
         var importFile = ExportFile(data: Data([0x50, 0x4B]), fileName: "template.xlsx")
         var uploadedFiles: [(name: String, size: Int)] = []
+        var account = Account.member
+        var accountChanges: [AccountChanges] = []
+        var sessions: [UserSession] = []
+        var preferences = Preferences.defaults
+        var preferenceUpdates: [PreferencesUpdate] = []
     }
 
     func with<T>(_ body: (inout State) -> T) -> T { lock.withLock { body(&state) } }
@@ -590,6 +595,51 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
             state.importDetail.summary.status = .undone
             state.importDetail.summary.entriesImported = 0
             return state.importDetail
+        }
+    }
+
+    // MARK: Settings
+
+    func updateMe(_ changes: AccountChanges) async throws(APIError) -> Account {
+        try record("updateMe")
+        return with {
+            $0.accountChanges.append(changes)
+            if let name = changes.displayName { $0.account.displayName = name }
+            if let email = changes.email { $0.account.email = email }
+            return $0.account
+        }
+    }
+
+    func sessions() async throws(APIError) -> [UserSession] {
+        try record("sessions")
+        return with { $0.sessions }
+    }
+
+    func revokeSession(id: String) async throws(APIError) {
+        try record("revokeSession:\(id)")
+        with { $0.sessions.removeAll { $0.id == id } }
+    }
+
+    func revokeOtherSessions() async throws(APIError) -> Int {
+        try record("revokeOtherSessions")
+        return with {
+            let others = $0.sessions.filter { !$0.isCurrent }.count
+            $0.sessions.removeAll { !$0.isCurrent }
+            return others
+        }
+    }
+
+    func preferences() async throws(APIError) -> Preferences {
+        try record("preferences")
+        return with { $0.preferences }
+    }
+
+    func updatePreferences(_ update: PreferencesUpdate) async throws(APIError) -> Preferences {
+        try record("updatePreferences")
+        return with {
+            $0.preferenceUpdates.append(update)
+            $0.preferences = $0.preferences.applying(update)
+            return $0.preferences
         }
     }
 }

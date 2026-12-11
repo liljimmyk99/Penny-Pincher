@@ -1,19 +1,32 @@
 import Foundation
+import Observation
 
 /// The composition root: builds the services and the long-lived view models
-/// once, from the Info.plist config (Config/*.xcconfig).
+/// from the Info.plist config (Config/*.xcconfig) and the server address saved
+/// in Settings › Server. Changing that address signs out and builds them again.
 @MainActor
+@Observable
 final class AppContainer {
-    let setup: AppSetup
-    let appearance: AppearanceService
-    let root: RootViewModel
-    let settings: SettingsViewModel
+    private(set) var setup: AppSetup
+    private(set) var root: RootViewModel
+    private(set) var settings: SettingsViewModel
+    @ObservationIgnored let navigator: SettingsNavigator
+    @ObservationIgnored let server: ServerSettingsViewModel
+    @ObservationIgnored private let info: [String: Any]
+    @ObservationIgnored private let store: ServerURLStore
 
-    init(setup: AppSetup, appearance: AppearanceService) {
+    init(info: [String: Any], store: ServerURLStore, health: HealthChecking) {
+        self.info = info
+        self.store = store
+        let navigator = SettingsNavigator()
+        self.navigator = navigator
+        let (setup, serverURL) = Self.makeSetup(info: store.info(merging: info), navigator: navigator)
         self.setup = setup
-        self.appearance = appearance
-        root = RootViewModel(setup: setup, appearance: appearance)
-        settings = SettingsViewModel(appearance: appearance)
+        server = ServerSettingsViewModel(serverURL: serverURL, health: health,
+                                         appVersion: ServerSettingsViewModel.appVersion())
+        root = RootViewModel(setup: setup)
+        settings = Self.makeSettings(setup: setup, navigator: navigator, server: server)
+        server.onChange = { [weak self] url in await self?.changeServer(to: url) }
     }
 
     /// The main window's view model, once the app is configured. The menu bar uses it.
@@ -28,10 +41,33 @@ final class AppContainer {
 
     /// The real app: username and password sign-in and the API at the configured server.
     static func live(info: [String: Any] = Bundle.main.infoDictionary ?? [:]) -> AppContainer {
-        let appearance = AppearanceService()
+        AppContainer(info: info, store: ServerURLStore(), health: HealthChecker())
+    }
+
+    /// Settings › Server: sign out of the old server, keep the new address and start over.
+    func changeServer(to url: URL) async {
+        if case .ready(let session, _) = setup { await session.signOutAndWait() }
+        store.save(url)
+        let (setup, _) = Self.makeSetup(info: store.info(merging: info), navigator: navigator)
+        self.setup = setup
+        root = RootViewModel(setup: setup)
+        settings = Self.makeSettings(setup: setup, navigator: navigator, server: server)
+    }
+
+    private static func makeSettings(setup: AppSetup, navigator: SettingsNavigator,
+                                     server: ServerSettingsViewModel) -> SettingsViewModel {
+        switch setup {
+        case .misconfigured:
+            SettingsViewModel(session: nil, main: nil, api: nil, navigator: navigator, server: server)
+        case .ready(let session, let main):
+            SettingsViewModel(session: session, main: main, api: main.settingsAPI, navigator: navigator, server: server)
+        }
+    }
+
+    private static func makeSetup(info: [String: Any], navigator: SettingsNavigator) -> (AppSetup, URL?) {
         switch AppConfig.load(from: info) {
         case .failure(let problem):
-            return AppContainer(setup: .misconfigured(problem), appearance: appearance)
+            return (.misconfigured(problem), nil)
         case .success(let config):
             let store = SessionTokenStore()
             let auth = APIAuthService(serverURL: config.serverURL, store: store)
@@ -50,8 +86,8 @@ final class AppContainer {
                 onSessionError: { error in relay.send(error) }
             )
             let main = MainViewModel(session: session, api: api, adminURL: config.adminURL,
-                                     importEvents: events, notifier: .live)
-            return AppContainer(setup: .ready(session: session, main: main), appearance: appearance)
+                                     importEvents: events, notifier: .live, navigator: navigator)
+            return (.ready(session: session, main: main), config.serverURL)
         }
     }
 }

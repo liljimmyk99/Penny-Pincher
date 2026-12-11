@@ -149,11 +149,14 @@ struct SummaryViewModelTests {
         #expect(viewModel.welcomeSteps.map(\.isDone) == [false, false, false])
 
         var went: [SidebarItem] = []
+        var openedCategories = false
         viewModel.navigate = { went.append($0) }
+        viewModel.openCategories = { openedCategories = true }
         viewModel.openWelcomeStep(.categories)
         viewModel.openWelcomeStep(.template)
         viewModel.openWelcomeStep(.entry)
-        #expect(went == [.categories, .templates, .addEntries])
+        #expect(openedCategories)
+        #expect(went == [.templates, .addEntries])
         #expect(viewModel.welcomeSteps[0].isDone)
         #expect(defaults.bool(forKey: SummaryViewModel.categoriesCheckedKey))
 

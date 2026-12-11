@@ -30,8 +30,8 @@ Source lives in `PennyPincher/Sources/` (paths below are relative to it):
 
 ```
 App/        the @main app, AppContainer (builds services and long-lived view models), menu commands
-Services/   every service, one folder each: API, Auth, Session, Appearance, …
-Models/     types shared across screens and services (Account, AppConfig, Appearance, …)
+Services/   every service, one folder each: API, Auth, Session, Preferences, Server, …
+Models/     types shared across screens and services (Account, AppConfig, Preferences, …)
 Shared/     helpers and views used by several screens: Money, Theme, View/Components
 Screens/<Screen>/
   Model/              that screen's own types (modes, fields, sidebar items, display info)
@@ -49,7 +49,7 @@ Screens/<Screen>/
 - **Components** are atomic: every `View` struct is its own file in `View/Components`, and there are no `@ViewBuilder` helper properties or functions; make a component instead. Components take data, bindings and action closures (or read a view model for display), and never contain functional code themselves. A component used by several screens goes in `Shared/View/Components`.
 - One type per file outside `Models/` and `Services/` too (models may nest small types such as an enum of cases).
 - **Strings:** every user-facing string is in `Resources/Localizable.xcstrings`, with Info.plist names in `Resources/InfoPlist.xcstrings`. Use semantic keys (`signIn.title`, `account.signedIn %@`) with the English text as the catalog value, never English literals in code. Views pass keys as `LocalizedStringKey`; view models and services use `LocalizedStringResource` or `String(localized:)`. Interpolated keys use format specifiers (`%@`, positional `%1$@` in the value). The build extracts every key into the catalog, so a new key shows up there as needing a value.
-- **Previews:** every screen has `#Preview`s in `View/Previews/<Screen>View+Previews.swift`, one per meaningful state (for example sign-in, an error, reset, sent; loading, signed out, signed in). They build their view models from `Shared/Preview/PreviewData.swift`, which uses preview-only fakes (`PreviewAuthService`, `PreviewAccountAPI`) in `Services/`. All of this code, previews included, is wrapped in `#if DEBUG`, so none of it ships in a release build. Use generic made-up data only.
+- **Previews:** every screen has `#Preview`s in `View/Previews/<Screen>View+Previews.swift`, each with `traits: .dark` (`Shared/Preview/DarkPreview.swift`; the app is dark only, so there are no light or "· Dark" variants), one per meaningful state (for example sign-in, an error, reset, sent; loading, signed out, signed in). They build their view models from `Shared/Preview/PreviewData.swift`, which uses preview-only fakes (`PreviewAuthService`, `PreviewAccountAPI`) in `Services/`. All of this code, previews included, is wrapped in `#if DEBUG`, so none of it ships in a release build. Use generic made-up data only.
 - **Tests: Swift Testing** (`import Testing`, `@Suite`, `@Test`, `#expect`, `#require`, `arguments:` for tables of cases) for every test except UI tests, which use XCTest/XCUITest. A suite that needs main-actor state is a `@MainActor struct` that builds it in `init`. Disable environment-dependent suites with an `.enabled(if:)` trait, not by skipping inside the test. Tests mirror the layout under `PennyPincherTests/` (`Models`, `Services`, `Shared`, `Screens`, with fakes and fixtures in `Support`).
 
 ## Design reference
@@ -62,17 +62,17 @@ The canvas shows the web app. The Mac app matches its **behavior, content, data 
 ## Look and feel
 
 - Use the **system font** (SF Pro) and native controls rather than recreating the web styling. Use monospaced digits (`.monospacedDigit()`) for every money column.
-- **Dark only** (root §10, #247): the app always uses the dark appearance (set it on the app, e.g. `NSApp.appearance = NSAppearance(named: .darkAqua)`), and there is no appearance setting. Define the brand colours as named colours in the asset catalog matching the web tokens; only the Dark column applies (the Light column is legacy until #247 removes it):
+- **Dark only** (root §10, #247): `App/AppDelegate.swift` sets `NSApp.appearance` to `.darkAqua` at launch, so every window (Settings included) is dark, and there is no appearance setting. The brand colours are named colours in the asset catalog matching the web's dark tokens, one value each (no light variant); `BrandColorTests` checks them. The chart fallback palette (`ChartPalette`) is the web's dark `--chart-1…8`.
 
-| Asset colour | Light | Dark | Used for |
-|---|---|---|---|
-| `Primary` | `#1F5FD6` | `#2F6BE0` | prominent buttons, selection |
-| `Brand` | `#F97316` | `#F97316` | app icon/logo, trend bars, unconfirmed dot |
-| `Income` | `#15803D` | `#5BD68A` | net income figures |
-| `Saving` | `#1F5FD6` | `#3D78EA` | Saving bars and figures |
-| `Spent` | `#475569` | `#8C9AB0` | spent bars, ordinary category bars |
-| `Refund` | `#166534` text on `#F0FDF4` | `#6EE7A0` text on `#0F2A1C` | refund rows and amounts |
-| `Unconfirmed` | `#9A3412` text on `#FFF7ED` | `#FDBA74` text on `#2B1D12` | template copies not yet confirmed |
+| Asset colour | Value | Used for |
+|---|---|---|
+| `Primary` | `#2F6BE0` | prominent buttons, selection |
+| `Brand` | `#F97316` | app icon/logo, trend bars, unconfirmed dot |
+| `Income` | `#5BD68A` | net income figures |
+| `Saving` | `#3D78EA` | Saving bars and figures |
+| `Spent` | `#8C9AB0` | spent bars, ordinary category bars |
+| `Refund` | `#6EE7A0` text on `#0F2A1C` | refund rows and amounts |
+| `Unconfirmed` | `#FDBA74` text on `#2B1D12` | template copies not yet confirmed |
 
 - Prefer system semantic colours (`.primary`, `.secondary`, window and control backgrounds) for everything else.
 - **Change indicators** (month over month, year over year): orange = worse (spent more), blue = better (spent less). For **Saving the colours flip**, so saving more is blue. Always pair the colour with an arrow (▲/▼ or SF Symbols `arrow.up`/`arrow.down`) and a +/− sign.
@@ -81,8 +81,14 @@ The canvas shows the web app. The Mac app matches its **behavior, content, data 
 ## Window, sidebar and menus
 
 - Main window uses `NavigationSplitView`. Sidebar items in this order: Summary, Add entries, Transactions, Yearly, Trends, Templates, Import. Categories & sources is a section of Settings (#247).
-- The sidebar is **collapsible** with the standard toolbar sidebar button and ⌃⌘S. Remember its state.
+- The sidebar is **collapsible** with the standard toolbar sidebar button and ⌃⌘S. The window starts from Settings › Layout's "Start with sidebar collapsed" (`nav_collapsed`, stored on the server); the toggle lasts the visit, as on web.
 - Account: the signed-in user's name/avatar sits in the sidebar footer and opens a menu with Settings, Import transactions, Export data and Sign out. **Settings** (⌘,) opens the Settings window: the sections of root §6.15 in a System Settings–style sidebar, including the Mac-only **Mac app** section (launch at login via `SMAppService`, menu bar quick add with a shortcut recorder) and **Server** (URL, connection status, versions), which can change the server URL. Mac-only settings live in `UserDefaults`.
+- **Settings window, as built** (`Screens/Settings`, #259): the `Settings` scene hosts `SettingsView`, a `NavigationSplitView` whose sidebar is `SettingsSection` (each issue of #247 adds its section). `SettingsNavigator` (`Shared/Settings`) holds the selected section; the main window opens the window at a section through it (Summary's "Check your categories" step opens Categories & income). Signed out, every section but Server shows "Sign in to change settings". An offline banner shows over every section while `/healthz` can't be reached.
+  - **Account** (`AccountSettingsViewModel`): profile (display name, email; `PATCH /v1/me` sends only changed fields, an emptied one as `null`, and the sidebar footer follows), Change password (the same sheet as the account menu), Sign out, and **Active sessions** (`GET /v1/sessions`: This device, Session 1…, signed in, ends, last used; Sign out one with `DELETE /v1/sessions/{id}`, this Mac's own row signs out; "Sign out all other sessions" confirms with the count, `DELETE /v1/sessions?others=true`).
+  - **Categories & income** hosts the existing `CategoriesView` (`Workspace.categories`).
+  - **Layout** (`LayoutSettingsViewModel`): the `nav_collapsed` switch, through `PreferencesService` (`Services/Preferences`, one per `Workspace`, shared by the main window and Settings; a change shows at once and is put back if refused).
+  - **Server** (`ServerSettingsViewModel`): the address, Test connection (the typed address when valid), Connected / Database unavailable / Unreachable from `GET /healthz` (`HealthChecker`), app and API versions. Saving a new address checks it with `AppConfig`'s rules, confirms, then `AppContainer.changeServer` signs out (waiting for the token to be forgotten), keeps the address in `ServerURLStore` (`UserDefaults`, over the build's `PP_SERVER_URL`) and rebuilds the services.
+  - The generated client drops nil fields, so a `PATCH` that clears a field puts `JSONNullMiddleware.marker` in it and `JSONNullMiddleware` sends `null` (only `updateMe` and `updatePreferences`).
 - **Admin dashboard is web-only.** For admins, the account menu item opens the web admin page in the default browser.
 - Use the menu bar for common commands: File ▸ New Expense (⌘N, opens Add entries on a blank row) and View ▸ Previous/Next Month (⌘[ and ⌘]; ⌘←/⌘→ would steal cursor movement in text fields). The month commands work on the screens that show a month (Summary, Add entries and Transactions, which share it).
 

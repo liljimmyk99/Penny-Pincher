@@ -1,58 +1,58 @@
 #if DEBUG
 import SwiftUI
 
-#Preview("Setup problem") {
+#Preview("Setup problem", traits: .dark) {
     RootView(viewModel: PreviewData.misconfiguredRoot())
 }
 
-#Preview("Restoring") {
+#Preview("Restoring", traits: .dark) {
     RootView(viewModel: PreviewData.root(.restoring))
 }
 
-#Preview("Loading account") {
+#Preview("Loading account", traits: .dark) {
     RootView(viewModel: PreviewData.root(.signedIn, answer: .never))
 }
 
-#Preview("Server unreachable") {
+#Preview("Server unreachable", traits: .dark) {
     RootView(viewModel: PreviewData.root(.signedIn, answer: .failure(.network())))
 }
 
-#Preview("Signed out") {
+#Preview("Signed out", traits: .dark) {
     RootView(viewModel: PreviewData.root(.signedOut))
 }
 
-#Preview("Signed in") {
+#Preview("Signed in", traits: .dark) {
     RootView(viewModel: PreviewData.root(.signedIn))
 }
 #endif
 #if DEBUG
 import SwiftUI
 
-#Preview("Setup problem") {
+#Preview("Setup problem", traits: .dark) {
     RootView(viewModel: PreviewData.misconfiguredRoot())
 }
 
-#Preview("Restoring") {
+#Preview("Restoring", traits: .dark) {
     RootView(viewModel: PreviewData.root(.restoring))
 }
 
-#Preview("Loading account") {
+#Preview("Loading account", traits: .dark) {
     RootView(viewModel: PreviewData.root(.signedIn, answer: .never))
 }
 
-#Preview("Server unreachable") {
+#Preview("Server unreachable", traits: .dark) {
     RootView(viewModel: PreviewData.root(.signedIn, answer: .failure(.network())))
 }
 
-#Preview("Signed out") {
+#Preview("Signed out", traits: .dark) {
     RootView(viewModel: PreviewData.root(.signedOut))
 }
 
-#Preview("Signed in") {
+#Preview("Signed in", traits: .dark) {
     RootView(viewModel: PreviewData.root(.signedIn))
 }
 
-#Preview("Change password required") {
+#Preview("Change password required", traits: .dark) {
     RootView(viewModel: PreviewData.root(.passwordChange))
 }
 #endif

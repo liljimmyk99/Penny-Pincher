@@ -16,14 +16,12 @@ struct RootViewModelTests {
         auth.hasStoredSession = true
         main = MainViewModel(session: session, api: FakeLedgerAPI(), adminURL: URL(string: "https://spend.example.test/admin")!,
                              defaults: makeTestDefaults(), openURL: { _ in })
-        root = RootViewModel(setup: .ready(session: session, main: main),
-                             appearance: AppearanceService(defaults: makeTestDefaults()))
+        root = RootViewModel(setup: .ready(session: session, main: main))
     }
 
     @Test("Shows the setup problem")
     func setupProblem() throws {
-        let root = RootViewModel(setup: .misconfigured(.missing("PP_SERVER_URL")),
-                                 appearance: AppearanceService(defaults: makeTestDefaults()))
+        let root = RootViewModel(setup: .misconfigured(.missing("PP_SERVER_URL")))
         guard case .setupProblem(let message) = root.content else { throw Unexpected(root.content) }
         #expect(message == "PP_SERVER_URL is not set. Add it to mac/Config/Local.xcconfig and build again.")
     }

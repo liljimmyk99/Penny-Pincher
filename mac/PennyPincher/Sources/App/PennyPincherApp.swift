@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct PennyPincherApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     /// nil under unit tests, which run inside the app.
     @State private var container: AppContainer? = AppContainer.isRunningTests ? nil : AppContainer.live()
 

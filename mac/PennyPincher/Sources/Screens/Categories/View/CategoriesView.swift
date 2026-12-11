@@ -77,7 +77,6 @@ struct CategoriesView: View {
                 .listStyle(.inset(alternatesRowBackgrounds: true))
             }
         }
-        .navigationTitle(Text("sidebar.categories"))
         .navigationSubtitle(viewModel.eyebrow)
         .task(load)
         .confirmationDialog(

@@ -43,6 +43,11 @@ struct AppConfig: Equatable, Sendable {
         return AppConfig(serverURL: try parseServerURL(try required("PPServerURL", "PP_SERVER_URL")))
     }
 
+    /// Checks an address typed in Settings › Server with the same rules.
+    static func serverURL(from text: String) -> Result<URL, Problem> {
+        Result { () throws(Problem) in try parseServerURL(text.trimmingCharacters(in: .whitespaces)) }
+    }
+
     private static func parseServerURL(_ text: String) throws(Problem) -> URL {
         guard let url = URL(string: text),
               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",

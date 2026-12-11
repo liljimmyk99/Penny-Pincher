@@ -3,14 +3,15 @@ import SwiftUI
 /// Chart colours for categories that have none of their own (matches the web
 /// `--chart-1…8` tokens). Saving always keeps its own colour.
 enum ChartPalette {
-    private static let light: [String] = ["#0F766E", "#B45309", "#7C3AED", "#BE123C", "#4D7C0F", "#0369A1", "#A21CAF", "#64748B"]
+    /// The dark tokens: the app is always dark (#247).
+    private static let palette: [String] = ["#2DD4BF", "#FBBF24", "#C4B5FD", "#FB7185", "#A3E635", "#38BDF8", "#E879F9", "#94A3B8"]
 
     /// A category's bar or slice colour: Saving is `Color.saving`, else its own
     /// `#RRGGBB`, else the palette slot for its position.
     static func color(isSaving: Bool, hex: String?, index: Int) -> Color {
         if isSaving { return .saving }
         if let hex, let color = Color(hex: hex) { return color }
-        return Color(hex: light[index % light.count]) ?? .spent
+        return Color(hex: palette[index % palette.count]) ?? .spent
     }
 }
 

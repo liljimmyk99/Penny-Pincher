@@ -7,6 +7,8 @@ import Foundation
 final class Workspace {
     let accountID: String
     let month: MonthSelection
+    /// Settings › Preferences and Layout, read by the main window and the Settings window.
+    let preferences: PreferencesService
     let categories: CategoriesViewModel
     let addEntries: AddEntriesViewModel
     let transactions: TransactionsViewModel
@@ -27,6 +29,7 @@ final class Workspace {
     ) {
         self.accountID = accountID
         month = MonthSelection(month: CalendarDate.month(of: today))
+        preferences = PreferencesService(api: api)
         categories = CategoriesViewModel(api: api, today: today)
         addEntries = AddEntriesViewModel(api: api, month: month, today: { CalendarDate.today() })
         transactions = TransactionsViewModel(api: api, month: month)

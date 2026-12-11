@@ -2,13 +2,12 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The signed-in window: sidebar selection and visibility (both remembered),
-/// the account footer and its menu.
+/// The signed-in window: sidebar selection (remembered) and visibility (from
+/// Settings › Layout's "Start with sidebar collapsed"), the account footer and its menu.
 @MainActor
 @Observable
 final class MainViewModel {
     static let selectionKey = "sidebarSelection"
-    static let collapsedKey = "sidebarCollapsed"
 
     @ObservationIgnored private let session: SessionService
     @ObservationIgnored private let defaults: UserDefaults
@@ -19,6 +18,8 @@ final class MainViewModel {
     /// The current account's screens; rebuilt when the account changes.
     @ObservationIgnored private var cachedWorkspace: Workspace?
     let adminURL: URL
+    /// Opens the Settings window at a section (Summary's "Check your categories").
+    let navigator: SettingsNavigator
     let exporter: ExportViewModel
     var showsExport = false
     private(set) var passwordChanger: ChangePasswordViewModel?
@@ -32,9 +33,10 @@ final class MainViewModel {
         didSet { defaults.set(selection?.rawValue, forKey: Self.selectionKey) }
     }
 
-    var isSidebarCollapsed: Bool {
-        didSet { defaults.set(isSidebarCollapsed, forKey: Self.collapsedKey) }
-    }
+    /// Per visit: the window starts from the `nav_collapsed` preference, and
+    /// ⌃⌘S or the toolbar button change it until the next launch.
+    var isSidebarCollapsed = false
+    @ObservationIgnored private var appliedStartFor: String?
 
     init(
         session: SessionService,
@@ -42,6 +44,7 @@ final class MainViewModel {
         adminURL: URL,
         importEvents: ImportEventSource = NoImportEvents(),
         notifier: FinishNotifier = .silent,
+        navigator: SettingsNavigator = SettingsNavigator(),
         defaults: UserDefaults = .standard,
         saver: FileSaver = .savePanel,
         openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
@@ -51,11 +54,11 @@ final class MainViewModel {
         self.importEvents = importEvents
         self.notifier = notifier
         self.adminURL = adminURL
+        self.navigator = navigator
         exporter = ExportViewModel(api: api, saver: saver)
         self.defaults = defaults
         self.openURL = openURL
         selection = defaults.string(forKey: Self.selectionKey).flatMap(SidebarItem.init(rawValue:)) ?? .summary
-        isSidebarCollapsed = defaults.bool(forKey: Self.collapsedKey)
     }
 
     // MARK: Sidebar
@@ -67,6 +70,22 @@ final class MainViewModel {
     }
 
     var detailItem: SidebarItem { selection ?? .summary }
+
+    /// Opens the window the way Settings › Layout says, once per account.
+    func applyStartPreferences() async {
+        guard let workspace, appliedStartFor != workspace.accountID else { return }
+        do throws(APIError) {
+            try await workspace.preferences.load()
+        } catch {
+            return
+        }
+        guard appliedStartFor != workspace.accountID else { return }
+        appliedStartFor = workspace.accountID
+        isSidebarCollapsed = workspace.preferences.preferences.navCollapsed
+    }
+
+    /// What the Settings window uses for Account and Layout.
+    var settingsAPI: SettingsAPI { api }
 
     // MARK: Screens
 
@@ -84,6 +103,7 @@ final class MainViewModel {
     private func connect(_ workspace: Workspace) {
         workspace.importer.openYearly = { [weak self] in self?.selection = .yearly }
         workspace.summary.navigate = { [weak self] item in self?.selection = item }
+        workspace.summary.openCategories = { [weak self] in self?.navigator.open(.categories) }
         workspace.summary.review = { [weak self, weak workspace] in
             workspace?.transactions.showUnconfirmedOnly = true
             self?.selection = .transactions

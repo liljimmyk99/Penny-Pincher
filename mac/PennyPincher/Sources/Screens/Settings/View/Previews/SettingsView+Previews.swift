@@ -1,12 +1,31 @@
 #if DEBUG
 import SwiftUI
 
-#Preview("Settings") {
-    SettingsView(viewModel: PreviewData.settings())
+#Preview("Account", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.account))
 }
 
-#Preview("Settings · Dark") {
-    SettingsView(viewModel: PreviewData.settings())
-        .preferredColorScheme(.dark)
+#Preview("Account · sessions failed", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.account, failing: true))
+}
+
+#Preview("Categories & income", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.categories))
+}
+
+#Preview("Layout", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.layout))
+}
+
+#Preview("Server", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.server))
+}
+
+#Preview("Server · unreachable", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.server, reachable: false))
+}
+
+#Preview("Signed out", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.account, signedIn: false))
 }
 #endif

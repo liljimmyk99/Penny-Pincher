@@ -28,17 +28,31 @@ struct MainViewModelTests {
         #expect(next.selection == .trends)
     }
 
-    @Test("Remembers whether the sidebar is collapsed")
+    @Test("Starts the sidebar from Settings › Layout; the toggle lasts the visit")
     func collapsed() async {
-        let (viewModel, session, _) = await makeViewModel()
+        let (session, _) = await makeSession()
+        let api = FakeLedgerAPI()
+        api.with { $0.preferences.navCollapsed = true }
+        let viewModel = MainViewModel(session: session, api: api, adminURL: adminURL, defaults: defaults, openURL: { _ in })
         #expect(viewModel.columnVisibility == .all)
-        viewModel.columnVisibility = .detailOnly
-        #expect(viewModel.isSidebarCollapsed)
 
-        let next = MainViewModel(session: session, api: FakeLedgerAPI(), adminURL: adminURL, defaults: defaults, openURL: { _ in })
-        #expect(next.columnVisibility == .detailOnly)
-        next.columnVisibility = .all
-        #expect(!next.isSidebarCollapsed)
+        await viewModel.applyStartPreferences()
+        #expect(viewModel.columnVisibility == .detailOnly)
+
+        viewModel.columnVisibility = .all
+        #expect(!viewModel.isSidebarCollapsed)
+        await viewModel.applyStartPreferences()
+        #expect(!viewModel.isSidebarCollapsed, "applied once per account")
+        #expect(api.with { $0.preferenceUpdates.isEmpty }, "the toggle doesn't change the preference")
+    }
+
+    @Test("Summary's categories step opens Settings › Categories & income")
+    func openCategories() async {
+        let (viewModel, _, _) = await makeViewModel()
+        let requests = viewModel.navigator.openRequests
+        viewModel.workspace?.summary.openCategories()
+        #expect(viewModel.navigator.section == .categories)
+        #expect(viewModel.navigator.openRequests == requests + 1)
     }
 
     @Test("Describes the account")
@@ -93,7 +107,7 @@ struct MainViewModelTests {
         let workspace = try #require(viewModel.workspace)
         #expect(viewModel.workspace === workspace)
         let start = workspace.month.month
-        viewModel.selection = .categories
+        viewModel.selection = .yearly
         #expect(!viewModel.canChangeMonth)
         viewModel.nextMonth()
         #expect(workspace.month.month == start)
@@ -159,8 +173,7 @@ struct MainViewModelTests {
     func sidebarOrder() async {
         let (viewModel, _, _) = await makeViewModel()
         #expect(viewModel.sidebarItems.map { String(localized: $0.title) } == [
-            "Summary", "Add entries", "Transactions", "Yearly", "Trends", "Templates",
-            "Categories & sources", "Import",
+            "Summary", "Add entries", "Transactions", "Yearly", "Trends", "Templates", "Import",
         ])
     }
 }

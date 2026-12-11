@@ -4,7 +4,7 @@ import OpenAPIURLSession
 
 /// The one networking layer (mac/AGENTS.md): the client generated from
 /// api/openapi.yaml by swift-openapi-generator, with the error and auth
-/// middlewares. Each call maps the generated types to the app's models.
+/// middlewares (and `JSONNullMiddleware` for PATCH bodies that clear a field). Each call maps the generated types to the app's models.
 struct APIClient: AccountAPI {
     let client: Client
 
@@ -18,7 +18,7 @@ struct APIClient: AccountAPI {
             serverURL: serverURL,
             configuration: Configuration(dateTranscoder: FlexibleDateTranscoder()),
             transport: transport,
-            middlewares: [ErrorMiddleware(), AuthMiddleware(token: token, onSessionError: onSessionError)]
+            middlewares: [ErrorMiddleware(), AuthMiddleware(token: token, onSessionError: onSessionError), JSONNullMiddleware()]
         )
     }
 

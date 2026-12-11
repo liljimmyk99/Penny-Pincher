@@ -1,6 +1,7 @@
 import Foundation
 
-/// The sidebar, in the order mac/AGENTS.md fixes.
+/// The sidebar, in the order mac/AGENTS.md fixes. Categories & sources is a
+/// section of the Settings window (#247), so it has no item here.
 enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     case summary
     case addEntries
@@ -8,7 +9,6 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     case yearly
     case trends
     case templates
-    case categories
     case importData
 
     var id: String { rawValue }
@@ -21,7 +21,6 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .yearly: "sidebar.yearly"
         case .trends: "sidebar.trends"
         case .templates: "sidebar.templates"
-        case .categories: "sidebar.categories"
         case .importData: "sidebar.import"
         }
     }
@@ -34,7 +33,6 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .yearly: "calendar"
         case .trends: "chart.bar"
         case .templates: "doc.on.doc"
-        case .categories: "tag"
         case .importData: "square.and.arrow.down"
         }
     }

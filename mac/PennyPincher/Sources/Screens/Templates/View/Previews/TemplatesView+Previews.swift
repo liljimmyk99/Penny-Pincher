@@ -1,22 +1,14 @@
 #if DEBUG
 import SwiftUI
 
-#Preview("Loaded") {
+#Preview("Loaded", traits: .dark) {
     NavigationStack {
         TemplatesView(viewModel: PreviewData.templates())
     }
     .frame(width: 1000, height: 760)
 }
 
-#Preview("Loaded · Dark") {
-    NavigationStack {
-        TemplatesView(viewModel: PreviewData.templates())
-    }
-    .frame(width: 1000, height: 760)
-    .preferredColorScheme(.dark)
-}
-
-#Preview("Load failed") {
+#Preview("Load failed", traits: .dark) {
     NavigationStack {
         TemplatesView(viewModel: PreviewData.templates(failing: true))
     }
