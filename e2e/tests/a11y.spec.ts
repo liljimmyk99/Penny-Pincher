@@ -8,6 +8,7 @@ import { expect, signIn, submitSignIn, test } from "../support/fixtures";
 import { expectAccessible, expectDark, type AxeOptions } from "../support/a11y";
 import { todayIn } from "../support/dates";
 import { Api, createAccount, type TestAccount } from "../support/stack";
+import { asFile, overlapping, workbook } from "../support/workbooks";
 
 const today = () => todayIn(undefined);
 
@@ -26,6 +27,9 @@ const SCREENS = [
   ["/admin", "Admin dashboard"],
   ["/nowhere", "Page not found"],
 ] as const;
+
+/** Every Settings section's id (web/src/pages/settings/sections.ts). */
+const SETTINGS_SECTIONS = ["account", "preferences", "categories", "merchants", "templates", "data", "layout", "server"] as const;
 
 /** An admin (so the admin panel is reachable) with an expense, a refund, Saving and income. */
 async function seededAdmin(label: string): Promise<{ account: TestAccount; api: Api }> {
@@ -167,6 +171,86 @@ async function openScreen(page: Page, path: string, heading: string) {
     });
   });
 }
+
+// Settings (#263): every section and its confirm dialogs, at desktop and phone width,
+// dark only under a light system preference.
+test.describe("Settings in the dark theme", () => {
+  test.use({ colorScheme: "light" });
+
+  test("every Settings section and its dialogs pass axe at desktop and phone width", async ({ page }, testInfo) => {
+    const { account, api } = await seededAdmin("settings-axe");
+    try {
+      // Rows in every list: a second merchant to merge, a finished import, and the
+      // `api` client is a second session.
+      await api.createExpense({ date: today(), amount_cents: 900, category: "Food", merchant: "Access Grocer #2" });
+      const source = (await api.sources()).find((s) => s.name === "Access Job")!.name;
+      const f = overlapping("2024-05", source);
+      await api.importFile(asFile("past-years.xlsx", await workbook(f.expenses, f.income)));
+
+      const check = async (label: string, options?: AxeOptions) => {
+        await expectDark(page);
+        await expectAccessible(page, testInfo, `dark settings ${label}`, options);
+      };
+      const openSection = async (id: string) => {
+        await page.goto(`/settings/${id}`);
+        await expect(page.locator(`section[data-section="${id}"]`)).toBeVisible();
+        await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+      };
+
+      await signInTo(page, account, "/summary", "Summary");
+      for (const [width, height, viewport] of [[1280, 800, "desktop"], [375, 812, "phone"]] as const) {
+        await page.setViewportSize({ width, height });
+        if (viewport === "phone") {
+          await page.goto("/settings");
+          // On a phone /settings is the list of sections; on desktop it redirects to Account.
+          await expect(page).toHaveURL(/\/settings$/);
+          await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
+          await check("phone section list");
+        }
+        for (const id of SETTINGS_SECTIONS) {
+          await openSection(id);
+          await expect(page.getByRole("link", { name: "All settings" })).toHaveCount(viewport === "phone" ? 1 : 0);
+          await check(`${viewport} ${id}`);
+        }
+
+        await openSection("account");
+        await page.getByRole("button", { name: "Sign out all other sessions" }).click();
+        await expect(page.getByRole("alertdialog", { name: "Sign out all other sessions?" })).toBeVisible();
+        await check(`${viewport} sign out others`);
+        await closeOverlay(page);
+
+        await openSection("categories");
+        await page.getByRole("button", { name: "Delete Housing" }).click();
+        await expect(page.getByRole("alertdialog", { name: "Delete “Housing”?" })).toBeVisible();
+        await check(`${viewport} delete category`);
+        await closeOverlay(page);
+
+        await openSection("merchants");
+        const merchants = page.getByRole("list", { name: "Merchants" });
+        await merchants.getByRole("checkbox", { name: "Access Grocer", exact: true }).check();
+        await merchants.getByRole("checkbox", { name: "Access Grocer #2" }).check();
+        await page.getByRole("button", { name: "Merge 2" }).click();
+        await expect(page.getByRole("alertdialog", { name: "Merge 2 merchants" })).toBeVisible();
+        await check(`${viewport} merge merchants`);
+        await closeOverlay(page);
+
+        await openSection("data");
+        await page.getByRole("button", { name: "Undo batch past-years.xlsx" }).click();
+        await expect(page.getByRole("alertdialog", { name: "Undo this import?" })).toBeVisible();
+        await check(`${viewport} undo import`);
+        await closeOverlay(page);
+        await page.getByRole("button", { name: "Delete all data" }).click();
+        const wipe = page.getByRole("alertdialog", { name: "Delete all data?" });
+        await wipe.getByRole("textbox", { name: "Type DELETE to confirm" }).fill("DELETE");
+        await expect(wipe.getByRole("button", { name: "Delete everything" })).toBeEnabled();
+        await check(`${viewport} delete all data`);
+        await closeOverlay(page);
+      }
+    } finally {
+      await api.dispose();
+    }
+  });
+});
 
 /** Whether the focused element draws a focus indicator: an outline or a box-shadow ring. */
 function focusIndicator(page: Page) {

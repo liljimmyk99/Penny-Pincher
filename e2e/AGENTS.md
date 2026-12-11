@@ -1,6 +1,6 @@
 # AGENTS.md — /e2e
 
-Read the root `AGENTS.md` first. This folder is the end-to-end suite: Playwright driving the real Docker stack. It automates the **M1 testing gate**'s smoke checklist, the **M2 acceptance tests** (AT-1 to AT-24), the **M3 acceptance tests** (MS, RB, YS, ED) the M6 security headers (#105) and request limits (#106), the **M8 import gate** (#100), the admin panel's **Users tab** (#157, #190), **username and password sign-in** (#182, #192), and the **accessibility pass** after the shadcn/ui migration (#179).
+Read the root `AGENTS.md` first. This folder is the end-to-end suite: Playwright driving the real Docker stack. It automates the **M1 testing gate**'s smoke checklist, the **M2 acceptance tests** (AT-1 to AT-24), the **M3 acceptance tests** (MS, RB, YS, ED) the M6 security headers (#105) and request limits (#106), the **M8 import gate** (#100), the admin panel's **Users tab** (#157, #190), **username and password sign-in** (#182, #192), the **accessibility pass** after the shadcn/ui migration (#179), and the **Settings** screens with the dark-only theme (#247, #263).
 
 ## Running it
 
@@ -155,6 +155,7 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 | Controls are at least 44×44px; inside a dense table (the batch entry rows, row buttons) at least 24px (WCAG 2.2); a control's label counts towards its target, links inside a sentence don't count | `a11y` · touch targets |
 | Nothing scrolls sideways at 640px (1280px at 200% zoom) or 375px; at phone width the sidebar is a sheet that opens, closes with Esc (focus back on its trigger) and closes onto the picked page's heading | `a11y` · reflow |
 | With reduced motion asked for, dialogs, the menu and the sidebar sheet don't animate | `a11y` · reduced motion |
+| Every Settings section, the phone list of sections and Settings' confirm dialogs pass axe at desktop and phone width, in the dark theme under a light system preference | `a11y` · every Settings section and its dialogs |
 
 - **Colour is never the only signal:** refunds, unconfirmed rows and change indicators are checked where they are tested (`refunds` · looks different, `templates` · AT-9, `summaries` · MS-6); axe covers the rest.
 - **The account menu skips one rule, `aria-hidden-focus`.** Radix's modal menu marks the rest of the page `aria-hidden` while its links stay focusable, but they can't be reached: focus is trapped in the menu and a click outside only closes it. A non-modal menu would pass, but made the menu's unit tests flaky, so it stays modal.
@@ -187,23 +188,33 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 - **The first admin still comes from the CLI** (`createAccount("admin", { role: "admin" })`), as on a real deployment. Each test has its own admin, so the limit on `POST /v1/admin/users` (burst 5 per user) is never reached.
 - The added person signs in in a second browser context, so the admin's session stays open alongside it.
 
-### Settings (`settings.spec.ts`, #254–#258)
+### Settings (`settings.spec.ts`, #254–#258, #263)
 
 | Item | Test |
 |---|---|
 | Settings opens from the account menu; `/export` and `/categories` redirect into it | `settings` · opens from the account menu |
+| Signing out one session ends only that one; this device and other sessions stay signed in | `settings` · signing out one session |
 | "Sign out all other sessions" ends the other sessions | `settings` · signing out all other sessions |
+| A format preference changes Summary's amounts | `settings` · a preference changes how amounts show |
+| Deleting a category moves its expenses to Other | `categories` · delete (on `/settings/categories`) |
 | Merging merchants moves their entries to the kept one | `settings` · merging merchants |
 | Undo after deleting a template restores it | `settings` · Undo after deleting a template |
+| Undoing an import from Settings › Data removes its entries and keeps a hand-added one | `settings` · undoing an import from Settings › Data |
 | Delete all data needs `DELETE` typed and keeps categories | `settings` · delete all data |
-| A format preference changes Summary's amounts | `settings` · a preference changes how amounts show |
+| Sessions, categories, merchants and import history each show a loading state, then their empty state; a failed load shows an error whose Try again loads the list | `settings` · loading, empty and error states |
+| Every section, the phone list of sections and the confirm dialogs (sign out others, delete category, merge merchants, undo import, delete all data) pass axe in the dark theme at desktop and phone width | `a11y` · every Settings section and its dialogs |
+
+- **Loading and error states** are made with `page.route`: the list's request is held, then released; then answered with a `500`, which the app retries twice before showing the error. The request is let through again before Try again.
+- **Categories are never empty** (every account is seeded with eight), so their loaded state is the eight defaults instead of an empty message.
+- **Arranging an import** uses `Api.importFile` (upload, start, wait for `completed`), since the Import screen itself is covered by `import.spec.ts`.
+- **Manual:** the Mac Settings window (#259–#262), and whether each section matches the V2 canvas.
 
 ### Where the automation differs from the manual checklist
 
 - **Sign-in is the real thing**, with test-generated passwords. What stays manual: signing in on the deployed tailnet host (its `ts.net` certificate and HSTS, `docs/tailscale.md`), the Mac app's sign-in and Keychain, and the copy button in the sign-in details (the browser's clipboard permission).
 - **Time zone:** the browser runs in a zone whose calendar date differs from UTC's at the moment of the run (`Pacific/Pago_Pago` or `Pacific/Kiritimati`). That catches the same `new Date()` / `toISOString()` bug as "after 7 pm Eastern", at any hour.
 - **Recolouring "Other"** is checked on the API because the Categories screen has no colour control yet.
-- **Dark mode** is checked for theme, background and every WCAG A/AA axe rule, with screenshots attached to the report. Whether it *looks right* is still a human call.
+- **Dark only (#247):** there is no light theme to check. The axe passes run with a light system preference and first assert the page is still dark (`expectDark`), then every WCAG A/AA rule, with screenshots attached to the report. Whether it *looks right* is still a human call.
 - **The batch error** is caught by client validation before any request, so the API's all-or-nothing batch is covered by the backend tests, not here.
 - **Not automatable:** entering the golden month by hand, and the "would you still use the spreadsheet?" usability judgement.
 
