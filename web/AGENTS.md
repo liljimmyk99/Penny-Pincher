@@ -79,7 +79,7 @@ Read the root `AGENTS.md` first. This file adds rules specific to the React web 
 
 - **Money** arrives as integer cents. Convert to display strings in one shared formatting utility; never do arithmetic on floats or on formatted strings.
 - **Dates** are `YYYY-MM-DD` calendar dates. Do not let time zones shift them.
-- **Online-only in v1:** no offline cache and no storing financial data in localStorage/sessionStorage. Show a clear error when a request fails. (UI preferences such as theme and sidebar state may be stored locally.)
+- **Online-only in v1:** no offline cache and no storing financial data in localStorage/sessionStorage. Show a clear error when a request fails. (UI preferences such as sidebar state may be stored locally.)
 - Keep server state in a data-fetching layer (e.g. TanStack Query or equivalent), not copied into component state.
 - Auth goes through the `AuthService` module in `src/auth`; the rest of the app never touches the token or calls `auth/*` itself.
 - **Content-Security-Policy** (set by the proxy in `deploy/Caddyfile`; `docs/security.md`): no inline `<script>`, no inline `<style>` elements, no `eval`.
@@ -97,7 +97,7 @@ https://claude.ai/code/artifact/f6712391-3aa6-46d4-89ab-fcfece34f4a1
 V2 is a visual restyle of v1, not a component spec. The original **Penny-Pincher Screens** canvas stays the reference for screens and flows the V2 canvas doesn't change:
 https://claude.ai/code/artifact/420ff31e-17a4-4f1d-b07d-9d958efeab9c
 
-Every screen exists in light and dark. Sample numbers and names on the canvas are mock data; never copy them into code, seeds or tests. When this file and either canvas disagree, this file wins, on behavior above all; flag the difference.
+The app is **dark only** (root §10, #247): build from each screen's dark board; the light boards are historical. Settings is on the same canvas, in the **Settings · web, mobile & macOS** and **Settings · states & dialogs** rows (dark). Sample numbers and names on the canvas are mock data; never copy them into code, seeds or tests. When this file and either canvas disagree, this file wins, on behavior above all; flag the difference.
 
 The Excel import screens (root §6.14: Import, Import · Dark, Progress banner and Progress banner · Dark) are on the same canvas, to the right of the Empty boards.
 
@@ -157,14 +157,14 @@ The domain values are v1's, re-checked against the Zinc neutrals in #167. Change
 
 **Icons:** `lucide-react` line icons (2px stroke, 24px grid, shown at 18px). No emoji.
 
-**Theme:** Light, Dark and System, chosen in the account menu. Default to System. Dark mode is the `dark` class on `<html>` (shadcn's convention, and what Tailwind's `dark:` reads); `data-theme="light|dark"` is set alongside it; `tokens.css`'s dark block matches either, and the tests read it. `src/theme` and `public/theme-init.js` (before first paint) set both.
+**Theme:** dark only (root §10, #247). There is no theme choice. `<html>` always carries the `dark` class (shadcn's convention, and what Tailwind's `dark:` reads) and `data-theme="dark"`, set in `index.html` so nothing flashes; `tokens.css`'s dark block is the palette. Until the #247 work removes them, the light block, `src/theme` and `public/theme-init.js` are legacy: don't build on them.
 
 ## Layout and navigation
 
-- Left sidebar, 232px wide, dark background. Items in this order: Summary, Add entries, Transactions, Yearly, Trends, Templates, Categories & sources, Import. The current page is highlighted (the `sidebar-accent` pill, V2) and marked `aria-current="page"`.
+- Left sidebar, 232px wide, dark background. Items in this order: Summary, Add entries, Transactions, Yearly, Trends, Templates, Import. Categories & sources moved into Settings, and Settings has no sidebar item (#247). The current page is highlighted (the `sidebar-accent` pill, V2) and marked `aria-current="page"`.
 - **Collapsible sidebar:** a chevron button next to the logo collapses it to a ~76px icon-only rail (logo, icons, avatar) and the content widens. Links keep their accessible names when collapsed. Remember the choice per user (a UI preference, safe to store locally).
 - **Phone width (below 768px):** a dark top bar with a menu button and the logo; the sidebar opens from it as a sheet (focus trapped, Esc closes) and closes when a page is picked.
-- Account button at the bottom of the sidebar opens a menu: name and username (the username once if there is no display name), Appearance (Light / Dark / System), Settings (⌘,), Import transactions, Export data, Admin dashboard (admins only), **Change password**, Sign out. Change password opens the Change password dialog (below).
+- Account button at the bottom of the sidebar opens a menu: name and username (the username once if there is no display name), Settings (opens `/settings`; ⌘, as a shortcut), Import transactions, Export data, Admin dashboard (admins only), **Change password**, Sign out. Change password opens the Change password dialog (below).
 - Main content is fluid; cards and tables wrap or scroll horizontally inside their card on narrow windows. No horizontal page scroll.
 
 ## Screens
@@ -288,7 +288,14 @@ Two tabs at the top: **Custom trends** and **By category**.
   - As built (`src/pages/trends/CategoryTrends.tsx`, logic in `trendChange.ts`): reads `GET /v1/trends/by-category?year=` (`useCategoryTrends`) with its own year switcher; all comparisons are computed in the client. The month defaults to the current one (December for other years). Clicking a mover toggles that category (clicking it again returns to All spending). Months after today are dashed in the table. `PairedBars` gained `selectedId` and a `years` variant; `DivergingBars` is the new chart.
   - Since #177: the two views are `Tabs` (line style) controlled by `?tab=` (`custom` default, `category`); the saved-trend list, trend detail and the By category panels are `SectionCard`s; Amount / Count is a `Segmented` (also in the New trend dialog, whose fields are `FormField` with `Input` and `Select`); category chips are `Toggle`s (`aria-pressed`); the month-by-month table is the shadcn `Table`.
 
-### Categories & sources
+### Settings (#247)
+- Route `/settings`, opened from the account menu. Root §6.15 lists the sections and rules; the canvas's Settings rows show desktop (secondary nav on the left), phone (a section list that opens each section, confirms as bottom sheets) and the list states and dialogs.
+- Sections on the web: Account, Preferences, Categories & income, Merchants, Templates, Data, Layout, Server. The Mac app section is not shown on the web, and the Server URL is read-only.
+- On shadcn/ui: `Card` sections, `Switch`, `Select`, `AlertDialog` for destructive confirms, `Table` for sessions, templates and import history, `Badge` for statuses, `Input`, and `Command` (cmdk) for the merchant search. Deleting a template shows a Sonner toast with **Undo** instead of a dialog.
+- Status colours: blue for main actions, green for Save and Connected / Completed, orange for Upload and warnings (Unreachable, Cancelled), red only for destructive buttons and the Danger zone.
+- The **Categories & sources** rules below now apply to the Categories & income section of Settings.
+
+### Categories & sources (Settings section)
 - **Expense categories**
   - Columns: drag handle to reorder (the order is used everywhere), name, entries, spent year to date.
   - Inline rename and delete.
@@ -364,7 +371,7 @@ Root §6.14; API `imports` routes. One page with four stages and a step indicato
 
 ## Quality
 
-- Keyboard accessible, readable contrast in both themes, responsive down to laptop-sized windows. Layouts should still stack sensibly at phone width. The e2e suite checks every screen with axe (WCAG A/AA) in both themes, the focus ring, 44px targets, reflow and reduced motion (`e2e/tests/a11y.spec.ts`, #179).
+- Keyboard accessible, readable contrast in the dark theme, responsive down to laptop-sized windows. Layouts should still stack sensibly at phone width. The e2e suite checks every screen with axe (WCAG A/AA) in the dark theme, the focus ring, 44px targets, reflow and reduced motion (`e2e/tests/a11y.spec.ts`, #179).
 - **Label in name (WCAG 2.5.3):** a control with an `aria-label` must contain its visible text, in the order shown. Rows built from several spans put a space between them (`{" "}`, which grid and flex rows don't draw), start with the visible label ("Jan: …", not "January: …") and leave out badges' own screen-reader words (`ChangeBadge decorative`). Row names: `charts/rowNames.ts`.
 - **Reduced motion:** `src/index.css` (base layer) cuts every `[data-slot]` animation and transition to 0.01ms under `prefers-reduced-motion` (tw-animate-css doesn't check it). 0.01ms, not `none`, so Radix still gets `animationend`.
 - **Touch targets:** 44px outside tables. `sm` and `icon-sm` (36px) and the batch entry's `cell` inputs are only for rows in a dense table.
