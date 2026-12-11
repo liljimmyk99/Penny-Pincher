@@ -83,7 +83,7 @@ Read the root `AGENTS.md` first. This file adds rules specific to the React web 
 - Keep server state in a data-fetching layer (e.g. TanStack Query or equivalent), not copied into component state.
 - Auth goes through the `AuthService` module in `src/auth`; the rest of the app never touches the token or calls `auth/*` itself.
 - **Content-Security-Policy** (set by the proxy in `deploy/Caddyfile`; `docs/security.md`): no inline `<script>`, no inline `<style>` elements, no `eval`.
-  - Code that must run before first paint goes in a file in `public/` (as `theme-init.js` does).
+  - Code that must run before first paint goes in a file in `public/` (none does since the theme became fixed in #247).
   - Style with CSS files or React's `style` prop, which the CSP allows.
   - A dependency that injects `<style>` elements has its CSS adopted as a constructed stylesheet instead: an alias to a stand-in (`src/lib/cspStyleSingleton.ts` for Radix's scroll lock) or a rewrite in `plugins/cspSafeStyles.ts` to `src/lib/cspAdoptedStyles.ts` (Sonner, Radix Select and ScrollArea). The audit of the shadcn dependencies is in `docs/security.md` (#168). A new dependency, or a new Radix primitive, gets a case in `src/lib/cspSafeStyles.test.tsx`.
   - Never set a `style` attribute with `setAttribute` or HTML markup; the CSP blocks it.
@@ -157,7 +157,7 @@ The domain values are v1's, re-checked against the Zinc neutrals in #167. Change
 
 **Icons:** `lucide-react` line icons (2px stroke, 24px grid, shown at 18px). No emoji.
 
-**Theme:** dark only (root §10, #247). There is no theme choice. `<html>` always carries the `dark` class (shadcn's convention, and what Tailwind's `dark:` reads) and `data-theme="dark"`, set in `index.html` so nothing flashes; `tokens.css`'s dark block is the palette. Until the #247 work removes them, the light block, `src/theme` and `public/theme-init.js` are legacy: don't build on them.
+**Theme:** dark only (root §10, #247). There is no theme choice. `<html>` always carries the `dark` class (shadcn's convention, and what Tailwind's `dark:` reads) and `data-theme="dark"`, set in `index.html` so nothing flashes and no script runs first. `tokens.css` has one `:root` block, the dark palette; the light palette, `src/theme` and `public/theme-init.js` were removed in #254.
 
 ## Layout and navigation
 
@@ -294,6 +294,11 @@ Two tabs at the top: **Custom trends** and **By category**.
 - On shadcn/ui: `Card` sections, `Switch`, `Select`, `AlertDialog` for destructive confirms, `Table` for sessions, templates and import history, `Badge` for statuses, `Input`, and `Command` (cmdk) for the merchant search. Deleting a template shows a Sonner toast with **Undo** instead of a dialog.
 - Status colours: blue for main actions, green for Save and Connected / Completed, orange for Upload and warnings (Unreachable, Cancelled), red only for destructive buttons and the Danger zone.
 - The **Categories & sources** rules below now apply to the Categories & income section of Settings.
+- As built (#254, `src/pages/settings`):
+  - Sections are listed once in `sections.ts` (id, label, icon, phone group and hint); `SectionContent.tsx` maps each to its content. Routes are `/settings` and `/settings/:section`; an unknown section is "Page not found", and the old `/categories` redirects to `/settings/categories`.
+  - **Desktop** (768px and up): `/settings` redirects to `/settings/account`. The page title stays "Settings"; a `nav` named "Settings sections" (links with `aria-current="page"`, a row that wraps below 1024px, a sticky column beside the section above) sits beside one section, a `section` named by its label. The Mac-only note sits under the nav.
+  - **Phone** (`useIsMobile`): `/settings` is the grouped list (You, Your lists, Data & server; each a list named by its group heading, rows with the section's hint). A section's page is titled with its label, eyebrow "Settings", and an "All settings" link goes back.
+  - **Confirms as bottom sheets:** below 768px every `AlertDialog` is pinned to the bottom edge, full width, with its buttons stacked full width and the action on top (`ui/alert-dialog.tsx`, an app-wide rule), so every Settings confirm gets it without branching.
 
 ### Categories & sources (Settings section)
 - **Expense categories**

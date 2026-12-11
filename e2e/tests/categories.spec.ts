@@ -11,7 +11,7 @@ const names = (table: ReturnType<typeof categoriesTable>) => table.locator("tbod
 );
 
 async function openCategories(page: Page) {
-  await page.goto("/categories");
+  await page.goto("/settings/categories");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(categoriesTable(page).locator("tbody tr")).toHaveCount(8);
 }
@@ -72,7 +72,7 @@ test("a source with entries can be renamed but not deleted", async ({ signedIn: 
   const source = await api.createSource("Side Gig");
   await api.createIncome({ date: today(), source, gross: 10000, taxable: 10000, net: 9000 });
   await api.createSource("Unused Source");
-  await page.goto("/categories");
+  await page.goto("/settings/categories");
   const table = sourcesTable(page);
   await expect(table.locator("tbody tr")).toHaveCount(3);
 

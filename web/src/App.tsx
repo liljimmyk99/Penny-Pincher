@@ -5,10 +5,10 @@ import { AdminPage } from "./pages/admin/AdminPage";
 import { AdminOnly } from "./pages/AdminOnly";
 import { ImportPage } from "./pages/import/ImportPage";
 import { ExportPage } from "./pages/export/ExportPage";
-import { CategoriesPage } from "./pages/categories/CategoriesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SummaryPage } from "./pages/summary/SummaryPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { SettingsPage } from "./pages/settings/SettingsPage";
 import { TrendsPage } from "./pages/trends/TrendsPage";
 import { TemplatesPage } from "./pages/templates/TemplatesPage";
 import { YearlyPage } from "./pages/yearly/YearlyPage";
@@ -22,7 +22,6 @@ const DESCRIPTIONS: Record<string, string> = {};
 /** Screens that are built; every other nav item shows its placeholder. */
 const SCREENS: Record<string, ReactElement> = {
   "/add": <AddEntriesPage />,
-  "/categories": <CategoriesPage />,
   "/import": <ImportPage />,
   "/summary": <SummaryPage />,
   "/templates": <TemplatesPage />,
@@ -53,10 +52,10 @@ export function AppRoutes() {
             element={SCREENS[path] ?? <PlaceholderPage title={label} description={DESCRIPTIONS[path]} />}
           />
         ))}
-        <Route
-          path={SETTINGS_PATH}
-          element={<PlaceholderPage title="Settings" description="Preferences for your account." />}
-        />
+        <Route path={SETTINGS_PATH} element={<SettingsPage />} />
+        <Route path={`${SETTINGS_PATH}/:section`} element={<SettingsPage />} />
+        {/* Categories & sources moved into Settings (#254). */}
+        <Route path="/categories" element={<Navigate to={`${SETTINGS_PATH}/categories`} replace />} />
         <Route path={EXPORT_PATH} element={<ExportPage />} />
         <Route
           path={ADMIN_PATH}

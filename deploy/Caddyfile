@@ -67,7 +67,7 @@
 	# headers. Server and Via (which name Caddy) are removed.
 	#
 	# Content-Security-Policy, one directive per concern:
-	#   script-src   our bundle and theme-init.js only (no inline script, no eval)
+	#   script-src   our bundle only (no inline script, no eval)
 	#   connect-src  the API, which is the same origin
 	#   style-src    our CSS and the Google Fonts stylesheet; font-src its files
 	#   frame-ancestors 'none'  no other site may frame the app (clickjacking)

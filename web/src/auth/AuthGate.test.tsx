@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { ApiError, ApiProvider, createApiClient } from "../api";
 import { App } from "../App";
 import { fakeAuth, testMe, type FakeAuth } from "../test/fakeAuth";
-import { ThemeProvider } from "../theme/ThemeProvider";
 import { AuthGate } from "./AuthGate";
 import { createSession } from "./session";
 import { shellFetch } from "../test/summary";
@@ -30,15 +29,13 @@ function renderApp(auth: FakeAuth, respond: (req: Request) => Response | Promise
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <ThemeProvider>
-      <SessionProvider session={session}>
-        <ApiProvider client={api} queryClient={queryClient}>
-          <AuthGate>
-            <App />
-          </AuthGate>
-        </ApiProvider>
-      </SessionProvider>
-    </ThemeProvider>,
+    <SessionProvider session={session}>
+      <ApiProvider client={api} queryClient={queryClient}>
+        <AuthGate>
+          <App />
+        </AuthGate>
+      </ApiProvider>
+    </SessionProvider>,
   );
   return { fetchMock, queryClient, user: userEvent.setup() };
 }

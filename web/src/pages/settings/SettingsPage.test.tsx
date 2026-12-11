@@ -1,0 +1,104 @@
+import { QueryClient } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { ApiProvider, createApiClient, meQueryKey } from "../../api";
+import { AppRoutes } from "../../App";
+import { createSession } from "../../auth";
+import { SessionProvider } from "../../auth/SessionProvider";
+import { fakeAuth, testMe } from "../../test/fakeAuth";
+import { shellFetch } from "../../test/summary";
+
+function renderAt(path: string) {
+  const auth = fakeAuth("test-token");
+  const session = createSession(auth);
+  const api = createApiClient({
+    baseUrl: "http://api.test",
+    getToken: auth.getToken,
+    onSessionError: session.end,
+    fetch: vi.fn(shellFetch(testMe)) as unknown as typeof fetch,
+  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  queryClient.setQueryData(meQueryKey, testMe);
+  render(
+    <SessionProvider session={session}>
+      <ApiProvider client={api} queryClient={queryClient}>
+        <MemoryRouter initialEntries={[path]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </ApiProvider>
+    </SessionProvider>,
+  );
+  return userEvent.setup();
+}
+
+const heading = () => screen.getByRole("heading", { level: 1 });
+const sectionsNav = () => screen.getByRole("navigation", { name: "Settings sections" });
+const SECTIONS = ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Layout", "Server"];
+
+describe("Settings on a desktop", () => {
+  it("opens on Account with a secondary nav of every section", () => {
+    renderAt("/settings");
+    expect(heading()).toHaveTextContent("Settings");
+    const links = within(sectionsNav()).getAllByRole("link");
+    expect(links.map((l) => l.textContent)).toEqual(SECTIONS);
+    expect(within(sectionsNav()).getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getAllByRole("region", { name: "Account" })[0]).toHaveAttribute("data-section", "account");
+  });
+
+  it("moves between sections", async () => {
+    const user = renderAt("/settings/account");
+    await user.click(within(sectionsNav()).getByRole("link", { name: "Categories & income" }));
+    expect(within(sectionsNav()).getByRole("link", { name: "Categories & income" })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("region", { name: "Expense categories" })).toBeInTheDocument();
+  });
+
+  it("sends the old Categories & sources address to its Settings section", async () => {
+    renderAt("/categories");
+    expect(within(sectionsNav()).getByRole("link", { name: "Categories & income" })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("region", { name: "Income sources" })).toBeInTheDocument();
+  });
+
+  it("shows not found for an unknown section", () => {
+    renderAt("/settings/appearance");
+    expect(heading()).toHaveTextContent("Page not found");
+  });
+
+  it("has no Categories & sources item in the sidebar", () => {
+    renderAt("/settings");
+    const main = screen.getByRole("navigation", { name: "Main" });
+    expect(within(main).queryByRole("link", { name: /categories/i })).not.toBeInTheDocument();
+    expect(within(main).queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Settings at phone width", () => {
+  const desktop = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = (query: string) =>
+      ({
+        matches: query === "(max-width: 767px)",
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList;
+  });
+  afterEach(() => {
+    window.matchMedia = desktop;
+  });
+
+  it("lists the sections in groups, then opens one with a way back", async () => {
+    const user = renderAt("/settings");
+    expect(heading()).toHaveTextContent("Settings");
+    for (const group of ["You", "Your lists", "Data & server"]) {
+      expect(screen.getByRole("list", { name: group })).toBeInTheDocument();
+    }
+    expect(within(sectionsNav()).getAllByRole("link")).toHaveLength(SECTIONS.length);
+
+    await user.click(screen.getByRole("link", { name: /^Server/ }));
+    expect(heading()).toHaveTextContent("Server");
+    await user.click(screen.getByRole("link", { name: "All settings" }));
+    expect(heading()).toHaveTextContent("Settings");
+    expect(screen.getByRole("list", { name: "You" })).toBeInTheDocument();
+  });
+});

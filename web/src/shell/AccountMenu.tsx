@@ -3,13 +3,9 @@ import {
   Download,
   Lock,
   LogOut,
-  Monitor,
-  Moon,
   Settings,
   Shield,
-  Sun,
   Upload,
-  type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -19,29 +15,17 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { cn } from "@/lib/utils";
 import { useMe } from "../api";
 import { useSession } from "../auth";
 import { toast } from "../lib/toast";
-import { useTheme } from "../theme/context";
-import { isThemePreference, type ThemePreference } from "../theme/theme";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { displayName, isAdmin } from "./me";
 import { ADMIN_PATH, EXPORT_PATH, IMPORT_PATH, SETTINGS_PATH } from "./navigation";
 import { isApplePlatform } from "./platform";
-
-const THEMES: { value: ThemePreference; label: string; Icon: LucideIcon }[] = [
-  { value: "light", label: "Light", Icon: Sun },
-  { value: "dark", label: "Dark", Icon: Moon },
-  { value: "system", label: "System", Icon: Monitor },
-];
 
 /** Links inside the menu keep the menu's text colour, not the link colour. */
 const linkItem = "text-inherit no-underline";
@@ -68,7 +52,7 @@ function UserAvatar({ name, size = "default" }: { name: string; size?: "default"
 
 /**
  * The account button at the foot of the sidebar and its menu (#172, V2
- * "Account menu"): who is signed in (name and username), Appearance, Settings,
+ * "Account menu"): who is signed in (name and username), Settings,
  * Import transactions, Export data, Admin dashboard (admins only), Change
  * password, Sign out. Radix supplies the menu behaviour (focus, arrow keys,
  * Esc, outside click).
@@ -76,7 +60,6 @@ function UserAvatar({ name, size = "default" }: { name: string; size?: "default"
 export function AccountMenu({ collapsed }: { collapsed: boolean }) {
   const me = useMe().data;
   const session = useSession();
-  const { preference, setPreference } = useTheme();
   const name = displayName(me);
   const admin = isAdmin(me);
   const apple = isApplePlatform();
@@ -127,36 +110,6 @@ export function AccountMenu({ collapsed }: { collapsed: boolean }) {
                   )}
                 </span>
               </div>
-
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="px-2 pt-2 pb-2 text-[13px] font-medium text-muted-foreground">
-                Appearance
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                aria-label="Appearance"
-                className="grid grid-cols-3 gap-1.5 px-1 pb-1.5"
-                value={preference}
-                onValueChange={(value) => {
-                  if (isThemePreference(value)) setPreference(value);
-                }}
-              >
-                {THEMES.map(({ value, label, Icon }) => (
-                  <DropdownMenuRadioItem
-                    key={value}
-                    value={value}
-                    // Keep the menu open so the change can be seen and undone.
-                    onSelect={(event) => event.preventDefault()}
-                    className={cn(
-                      "min-h-14 flex-col justify-center gap-1 rounded-lg border border-border px-2 text-xs font-semibold [&>span:first-child]:hidden",
-                      "data-[state=checked]:border-primary data-[state=checked]:bg-selected data-[state=checked]:text-selected-foreground data-[state=checked]:ring-1 data-[state=checked]:ring-primary data-[state=checked]:ring-inset",
-                      "[&_svg]:size-[18px]! data-[state=checked]:[&_svg]:text-current!",
-                    )}
-                  >
-                    <Icon aria-hidden="true" />
-                    {label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
 
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild className={linkItem}>
