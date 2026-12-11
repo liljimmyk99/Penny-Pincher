@@ -2,7 +2,6 @@ import { useId, useState } from "react";
 import { formatCount } from "../../lib/format";
 import { useSearchParams } from "react-router";
 import { errorMessage, useTemplateMutations, useTemplates, type Schemas } from "../../api";
-import { DeleteDialog } from "../../components/DeleteDialog";
 import { AlertCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { LoadError } from "../../components/LoadError";
 import { Button } from "@/components/ui/button";
@@ -13,6 +12,7 @@ import { Page } from "../Page";
 import { EditDialog, FormField } from "../transactions/EditDialog";
 import { invalidProps } from "../transactions/form";
 import { TemplateEditor } from "./TemplateEditor";
+import { useDeleteTemplate } from "./useDeleteTemplate";
 
 const count = { format: formatCount };
 const itemCount = (t: Schemas["TemplateSummary"]) => t.expense_item_count + t.income_item_count;
@@ -26,7 +26,7 @@ export function TemplatesPage() {
   const list = useTemplates();
   const [params, setParams] = useSearchParams();
   const [renaming, setRenaming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const { deleteTemplate, pending: deleting } = useDeleteTemplate();
   const templates = list.data ?? [];
   const wanted = params.get("template");
   const selected = templates.find((t) => t.id === wanted) ?? templates[0] ?? null;
@@ -53,7 +53,11 @@ export function TemplatesPage() {
               <PencilIcon aria-hidden="true" />
               Rename
             </Button>
-            <Button variant="ghost" onClick={() => setDeleting(true)}>
+            <Button
+              variant="ghost"
+              disabled={deleting}
+              onClick={() => void deleteTemplate(selected).then((ok) => ok && select(null))}
+            >
               <Trash2Icon aria-hidden="true" />
               Delete
             </Button>
@@ -125,14 +129,6 @@ export function TemplatesPage() {
           open={renaming}
           template={selected}
           onClose={() => setRenaming(false)}
-        />
-      )}
-      {selected && (
-        <DeleteTemplate
-          open={deleting}
-          template={selected}
-          onClose={() => setDeleting(false)}
-          onDeleted={() => select(null)}
         />
       )}
     </Page>
@@ -275,46 +271,3 @@ function RenameDialog({
   );
 }
 
-function DeleteTemplate({
-  open,
-  template,
-  onClose,
-  onDeleted,
-}: {
-  open: boolean;
-  template: Schemas["TemplateSummary"];
-  onClose: () => void;
-  onDeleted: () => void;
-}) {
-  const { remove } = useTemplateMutations();
-  const [error, setError] = useState<string | null>(null);
-  const items = itemCount(template);
-
-  async function confirm() {
-    setError(null);
-    try {
-      await remove.mutateAsync(template.id);
-      onClose();
-      onDeleted();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }
-
-  return (
-    <DeleteDialog
-      open={open}
-      title={`Delete “${template.name}”?`}
-      body={items === 0 ? "It has no items." : `Its ${plural(items, "item", "items")} will be deleted with it.`}
-      extra="Entries already copied into months stay as they are."
-      confirmLabel="Delete template"
-      pending={remove.isPending}
-      error={error}
-      onConfirm={() => void confirm()}
-      onCancel={() => {
-        setError(null);
-        onClose();
-      }}
-    />
-  );
-}

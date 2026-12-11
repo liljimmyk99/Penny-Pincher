@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { errorMessage } from "../../api";
-import { AlertCircleIcon, GripVerticalIcon, InfoIcon, LockIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { errorMessage } from "../../../api";
+import { AlertCircleIcon, GripVerticalIcon, LockIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -33,8 +33,10 @@ interface Props<T extends ManageRow> {
   onReorder: (ids: string[]) => void;
   onRename: (row: T, name: string) => Promise<unknown>;
   onDelete: (row: T) => void;
-  /** When set for a row, it shows this explanation instead of a delete button. */
+  /** When set for a row, its delete button is disabled and this explains why (a tooltip). */
   deleteBlockedReason?: (row: T) => string | null;
+  /** Explains the lock on the protected row (a tooltip). */
+  lockedReason?: string;
 }
 
 /**
@@ -54,6 +56,7 @@ export function ManageTable<T extends ManageRow>({
   onRename,
   onDelete,
   deleteBlockedReason,
+  lockedReason,
 }: Props<T>) {
   const [editing, setEditing] = useState<{ id: string; draft: string; error?: string; saving?: boolean } | null>(
     null,
@@ -262,10 +265,29 @@ export function ManageTable<T extends ManageRow>({
                 ))}
                 <TableCell className="pr-6 text-right">
                   {row.locked ? (
-                    <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
-                      <LockIcon aria-hidden="true" className="size-[15px]" />
-                      Locked
-                    </span>
+                    lockedReason ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="gap-1.5 text-[13px] font-medium text-muted-foreground"
+                            aria-label={`${row.name} is locked`}
+                          >
+                            <LockIcon aria-hidden="true" className="size-[15px]" />
+                            Locked
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
+                          {lockedReason}
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+                        <LockIcon aria-hidden="true" className="size-[15px]" />
+                        Locked
+                      </span>
+                    )
                   ) : (
                     <span className="inline-flex items-center gap-1">
                       <Button
@@ -282,13 +304,21 @@ export function ManageTable<T extends ManageRow>({
                         <PencilIcon aria-hidden="true" />
                       </Button>
                       {blocked ? (
+                        // aria-disabled, not disabled, so it stays focusable and the tooltip says why.
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={`Why ${row.name} can't be deleted`}>
-                              <InfoIcon aria-hidden="true" />
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="cursor-not-allowed text-muted-foreground opacity-50 hover:bg-transparent"
+                              aria-label={`Delete ${row.name}`}
+                              aria-disabled="true"
+                              onClick={(e) => e.preventDefault()}
+                            >
+                              <Trash2Icon aria-hidden="true" />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent side="top" sideOffset={6}>
+                          <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
                             {blocked}
                           </TooltipContent>
                         </Tooltip>

@@ -1,8 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiProvider, createApiClient, type Schemas } from "../../api";
-import { CategoriesSettings } from "./CategoriesPage";
+import { ApiProvider, createApiClient, type Schemas } from "../../../api";
+import { CategoriesSettings } from "./CategoriesSection";
 
 const YEAR = 2026;
 const stamp = "2026-01-01T00:00:00Z";
@@ -162,8 +162,13 @@ describe("Categories & sources", () => {
 
     const other = row(categoriesTable(), "Other");
     expect(within(other).getByText("Default")).toBeInTheDocument();
-    expect(within(other).getByText("Locked")).toBeInTheDocument();
-    expect(within(other).queryByRole("button")).not.toBeInTheDocument();
+    const lock = within(other).getByRole("button", { name: "Other is locked" });
+    expect(lock).toHaveTextContent("Locked");
+    expect(within(other).queryByRole("button", { name: /Rename|Delete|Reorder/ })).not.toBeInTheDocument();
+    lock.focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "“Other” catches expenses from deleted categories, so it can’t be renamed or deleted.",
+    );
 
     const food = row(categoriesTable(), "Food");
     for (const name of ["Reorder Food", "Rename Food", "Delete Food"]) {
@@ -277,17 +282,23 @@ describe("Categories & sources", () => {
     expect(cells(row(sourcesTable(), "Job A"))).toEqual(["", "2", "$4,000.00", "$2,700.00", "25.0%", ""]);
     expect(cells(row(sourcesTable(), "Side gig"))).toEqual(["", "0", "$0.00", "$0.00", "—", ""]);
     const other = row(sourcesTable(), "Other");
-    expect(within(other).getByText("Locked")).toBeInTheDocument();
-    expect(within(other).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(other).getByRole("button", { name: "Other is locked" })).toHaveTextContent("Locked");
+    expect(within(other).queryByRole("button", { name: /Rename|Delete|Reorder/ })).not.toBeInTheDocument();
   });
 
-  it("a source with entries can be renamed but offers no delete", async () => {
-    renderPage();
+  it("a source with entries can be renamed but its delete is disabled with the reason", async () => {
+    const { user } = renderPage();
     await loaded();
     const job = row(sourcesTable(), "Job A");
     expect(within(job).getByRole("button", { name: "Rename Job A" })).toBeInTheDocument();
-    expect(within(job).queryByRole("button", { name: "Delete Job A" })).not.toBeInTheDocument();
-    expect(within(job).getByRole("button", { name: "Why Job A can't be deleted" })).toBeInTheDocument();
+    const del = within(job).getByRole("button", { name: "Delete Job A" });
+    expect(del).toHaveAttribute("aria-disabled", "true");
+    await user.click(del);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    del.focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Job A has 2 income entries, so it can’t be deleted. Rename it instead.",
+    );
   });
 
   it("deletes a source with no entries after confirming", async () => {

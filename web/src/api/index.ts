@@ -97,9 +97,12 @@ export {
 export {
   DEFAULT_PREFERENCES,
   healthQueryKey,
+  merchantListQueryKey,
   preferencesQueryKey,
   sessionsQueryKey,
   useHealth,
+  useMerchantList,
+  useMerchantMutations,
   usePreferences,
   useRevokeSessions,
   useSessions,

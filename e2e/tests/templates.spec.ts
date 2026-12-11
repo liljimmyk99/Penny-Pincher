@@ -257,7 +257,8 @@ test("AT-5 renaming one template and deleting another persist", async ({ signedI
   await page.goto(`/templates?template=${spare.id}`);
   await expect(page.getByRole("heading", { level: 1, name: "Spare" })).toBeVisible();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete template" }).click();
+  // No confirm: it is deleted at once and the toast offers Undo (#257).
+  await expect(page.getByText("Template “Spare” deleted")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Spare/ })).toHaveCount(0);
 
   await page.reload();

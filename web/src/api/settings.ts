@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { unwrap } from "./client";
 import { useApi } from "./context";
+import { invalidateAllData } from "./imports";
 import { meQueryKey } from "./me";
 import type { Schemas } from "./types";
 
@@ -93,4 +94,55 @@ export function useHealth() {
       return body;
     },
   });
+}
+
+/** Settings › Merchants: every merchant matching `q` (contains, case-insensitive), with entry counts. */
+export const merchantListQueryKey = (q: string) => ["merchants", "list", q.trim().toLowerCase()] as const;
+
+const MERCHANT_PAGE = 1000;
+
+export function useMerchantList(q: string) {
+  const api = useApi();
+  const query = q.trim();
+  return useQuery<Schemas["Merchant"][]>({
+    queryKey: merchantListQueryKey(query),
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const all: Schemas["Merchant"][] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await unwrap(
+          api.GET("/v1/merchants", {
+            params: {
+              query: { q: query || undefined, match: "contains", include_counts: true, limit: MERCHANT_PAGE, cursor },
+            },
+            signal,
+          }),
+        );
+        all.push(...page.items);
+        cursor = page.next_cursor ?? undefined;
+      } while (cursor);
+      return all;
+    },
+  });
+}
+
+/**
+ * Renaming or merging merchants changes what Transactions, Trends, saved
+ * trends and autocomplete show, so every cached list is refetched.
+ */
+export function useMerchantMutations() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const onSuccess = () => invalidateAllData(qc);
+  const rename = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      unwrap(api.PATCH("/v1/merchants/{id}", { params: { path: { id } }, body: { name } })),
+    onSuccess,
+  });
+  const merge = useMutation({
+    mutationFn: (body: Schemas["MerchantMerge"]) => unwrap(api.POST("/v1/merchants/merge", { body })),
+    onSuccess,
+  });
+  return { rename, merge };
 }

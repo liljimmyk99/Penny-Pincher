@@ -477,11 +477,10 @@ describe("Templates", () => {
     expect(lastCall(backend, "PATCH")).toEqual({ method: "PATCH", path: "/v1/templates/t1", body: { name: "Usual month" } });
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Usual month"));
 
+    // Deleting doesn't ask first; the toast offers Undo instead (root AGENTS.md §10).
     await user.click(screen.getByRole("button", { name: "Delete" }));
-    const confirm = await screen.findByRole("alertdialog", { name: "Delete “Usual month”?" });
-    expect(confirm).toHaveAccessibleDescription("Its 3 items will be deleted with it.");
-    await user.click(within(confirm).getByRole("button", { name: "Delete template" }));
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(lastCall(backend, "DELETE")).toBeDefined());
     expect(lastCall(backend, "DELETE")).toEqual({ method: "DELETE", path: "/v1/templates/t1", body: undefined });
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Holiday month"));
     expect(screen.queryByRole("button", { name: /Usual month/ })).not.toBeInTheDocument();

@@ -54,7 +54,20 @@ export function useTemplateMutations() {
       return onSuccess();
     },
   });
-  return { create, rename, remove };
+  const setDefault = useMutation({
+    mutationFn: (id: string) =>
+      unwrap(api.PATCH("/v1/templates/{id}", { params: { path: { id } }, body: { is_default: true } })),
+    onSuccess,
+  });
+  /** Undoes a delete within the API's window (`409 restore_expired` after it, `name_taken` if reused). */
+  const restore = useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/v1/templates/{id}/restore", { params: { path: { id } } })),
+    onSuccess: (template) => {
+      qc.setQueryData(templateQueryKey(template.id), template);
+      return onSuccess();
+    },
+  });
+  return { create, rename, remove, setDefault, restore };
 }
 
 type ExpenseItemCreate = Schemas["TemplateExpenseItemCreate"];
