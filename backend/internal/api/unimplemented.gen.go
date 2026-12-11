@@ -200,7 +200,31 @@ func (Unimplemented) GetMe(context.Context, GetMeRequestObject) (GetMeResponseOb
 	return nil, ErrNotImplemented
 }
 
+func (Unimplemented) UpdateMe(context.Context, UpdateMeRequestObject) (UpdateMeResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) DeleteAllData(context.Context, DeleteAllDataRequestObject) (DeleteAllDataResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) GetPreferences(context.Context, GetPreferencesRequestObject) (GetPreferencesResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) UpdatePreferences(context.Context, UpdatePreferencesRequestObject) (UpdatePreferencesResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (Unimplemented) ListMerchants(context.Context, ListMerchantsRequestObject) (ListMerchantsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) MergeMerchants(context.Context, MergeMerchantsRequestObject) (MergeMerchantsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) RenameMerchant(context.Context, RenameMerchantRequestObject) (RenameMerchantResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 
@@ -233,6 +257,18 @@ func (Unimplemented) GetSavedTrend(context.Context, GetSavedTrendRequestObject) 
 }
 
 func (Unimplemented) UpdateSavedTrend(context.Context, UpdateSavedTrendRequestObject) (UpdateSavedTrendResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) RevokeOtherSessions(context.Context, RevokeOtherSessionsRequestObject) (RevokeOtherSessionsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) ListSessions(context.Context, ListSessionsRequestObject) (ListSessionsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) RevokeSession(context.Context, RevokeSessionRequestObject) (RevokeSessionResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 
@@ -293,6 +329,10 @@ func (Unimplemented) DeleteTemplateIncomeItem(context.Context, DeleteTemplateInc
 }
 
 func (Unimplemented) UpdateTemplateIncomeItem(context.Context, UpdateTemplateIncomeItemRequestObject) (UpdateTemplateIncomeItemResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) RestoreTemplate(context.Context, RestoreTemplateRequestObject) (RestoreTemplateResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 

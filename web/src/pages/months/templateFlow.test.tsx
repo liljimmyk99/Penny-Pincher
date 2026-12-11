@@ -40,6 +40,7 @@ function standardMonth(): Schemas["Template"] {
   return {
     id: "t1",
     name: "Standard month",
+    is_default: true,
     created_at: stamp,
     updated_at: stamp,
     income_items: [
@@ -121,6 +122,7 @@ function fakeBackend(setup?: (state: State) => void) {
   const summary = (t: Schemas["Template"]): Schemas["TemplateSummary"] => ({
     id: t.id,
     name: t.name,
+    is_default: t.is_default,
     expense_item_count: t.expense_items.length,
     income_item_count: t.income_items.length,
     created_at: stamp,

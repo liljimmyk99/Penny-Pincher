@@ -47,6 +47,7 @@ function fakeBackend(templates: Tpl[]) {
   const summary = (t: Tpl): Schemas["TemplateSummary"] => ({
     id: t.id,
     name: t.name,
+    is_default: t.is_default,
     expense_item_count: t.expense_items.length,
     income_item_count: t.income_items.length,
     created_at: t.created_at,
@@ -72,7 +73,7 @@ function fakeBackend(templates: Tpl[]) {
     if (path === "/v1/templates" && req.method === "GET")
       return Response.json({ items: [...state.templates].sort((x, y) => x.name.localeCompare(y.name)).map(summary) });
     if (path === "/v1/templates" && req.method === "POST") {
-      const t: Tpl = { id: newId(), name: b.name, expense_items: [], income_items: [], created_at: stamp, updated_at: stamp };
+      const t: Tpl = { id: newId(), name: b.name, is_default: false, expense_items: [], income_items: [], created_at: stamp, updated_at: stamp };
       state.templates.push(t);
       return Response.json(t, { status: 201 });
     }
@@ -131,6 +132,7 @@ function standardMonth(): Tpl {
   return {
     id: "t1",
     name: "Standard month",
+    is_default: true,
     created_at: stamp,
     updated_at: stamp,
     income_items: [

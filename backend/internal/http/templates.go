@@ -93,7 +93,11 @@ func (s *Server) RenameTemplate(ctx context.Context, req api.RenameTemplateReque
 		return api.RenameTemplate404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
 			newError(api.ErrorErrorCodeNotFound, msgTemplateNotFound))}, nil
 	}
-	t, err := s.templates.Rename(ctx, uid, id, req.Body.Name)
+	// Setting the default template is in the spec but built in #253.
+	if req.Body.IsDefault != nil || req.Body.Name == nil {
+		return nil, api.ErrNotImplemented
+	}
+	t, err := s.templates.Rename(ctx, uid, id, *req.Body.Name)
 	if status, e, ok := templateError(err, msgTemplateNotFound); ok {
 		switch status {
 		case http.StatusBadRequest:
