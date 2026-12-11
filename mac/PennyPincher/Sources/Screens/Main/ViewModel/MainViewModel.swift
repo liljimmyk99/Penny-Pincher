@@ -108,6 +108,15 @@ final class MainViewModel {
         await workspace.preferences.recordLastViewed(month)
     }
 
+    /// What the menu bar quick add saves to: the signed-in account (nil when
+    /// signed out). A save reloads Summary and Transactions.
+    var quickAddTarget: QuickAddTarget? {
+        guard let workspace else { return nil }
+        return QuickAddTarget(accountID: workspace.accountID, api: api) { [weak workspace] in
+            workspace?.entriesChanged()
+        }
+    }
+
     /// What the Settings window's sections use.
     var settingsAPI: LedgerAPI { api }
 

@@ -12,10 +12,18 @@ final class AppContainer {
     private(set) var settings: SettingsViewModel
     @ObservationIgnored let navigator: SettingsNavigator
     @ObservationIgnored let server: ServerSettingsViewModel
+    /// Settings › Mac app, kept on this Mac; it outlives a server change.
+    @ObservationIgnored let macApp: MacAppSettings
+    @ObservationIgnored let macAppSettings: MacAppSettingsViewModel
+    /// The menu bar quick add; it reads the signed-in account from `main` each time.
+    @ObservationIgnored let quickAdd: QuickAddViewModel
+    @ObservationIgnored private var quickAddPanel: QuickAddPanel?
+    @ObservationIgnored private var hotKey: GlobalHotKey?
     @ObservationIgnored private let info: [String: Any]
     @ObservationIgnored private let store: ServerURLStore
 
-    init(info: [String: Any], store: ServerURLStore, health: HealthChecking) {
+    init(info: [String: Any], store: ServerURLStore, health: HealthChecking,
+         macApp: MacAppSettings = MacAppSettings()) {
         self.info = info
         self.store = store
         let navigator = SettingsNavigator()
@@ -24,9 +32,24 @@ final class AppContainer {
         self.setup = setup
         server = ServerSettingsViewModel(serverURL: serverURL, health: health,
                                          appVersion: ServerSettingsViewModel.appVersion())
+        self.macApp = macApp
+        macAppSettings = MacAppSettingsViewModel(settings: macApp)
+        quickAdd = QuickAddViewModel(target: { nil })
         root = RootViewModel(setup: setup)
-        settings = Self.makeSettings(setup: setup, navigator: navigator, server: server)
+        settings = Self.makeSettings(setup: setup, navigator: navigator, server: server, macApp: macAppSettings)
         server.onChange = { [weak self] url in await self?.changeServer(to: url) }
+        quickAdd.target = { [weak self] in self?.main?.quickAddTarget }
+    }
+
+    /// The real app only: the quick add panel and the global shortcut that opens it.
+    func startQuickAdd() {
+        guard hotKey == nil else { return }
+        let panel = QuickAddPanel(viewModel: quickAdd)
+        quickAddPanel = panel
+        let hotKey = GlobalHotKey { panel.show() }
+        self.hotKey = hotKey
+        macApp.onHotKeyChange = { shortcut in hotKey.register(shortcut) }
+        hotKey.register(macApp.activeHotKey)
     }
 
     /// The main window's view model, once the app is configured. The menu bar uses it.
@@ -41,7 +64,9 @@ final class AppContainer {
 
     /// The real app: username and password sign-in and the API at the configured server.
     static func live(info: [String: Any] = Bundle.main.infoDictionary ?? [:]) -> AppContainer {
-        AppContainer(info: info, store: ServerURLStore(), health: HealthChecker())
+        let container = AppContainer(info: info, store: ServerURLStore(), health: HealthChecker())
+        container.startQuickAdd()
+        return container
     }
 
     /// Settings › Server: sign out of the old server, keep the new address and start over.
@@ -51,16 +76,18 @@ final class AppContainer {
         let (setup, _) = Self.makeSetup(info: store.info(merging: info), navigator: navigator)
         self.setup = setup
         root = RootViewModel(setup: setup)
-        settings = Self.makeSettings(setup: setup, navigator: navigator, server: server)
+        settings = Self.makeSettings(setup: setup, navigator: navigator, server: server, macApp: macAppSettings)
     }
 
     private static func makeSettings(setup: AppSetup, navigator: SettingsNavigator,
-                                     server: ServerSettingsViewModel) -> SettingsViewModel {
+                                     server: ServerSettingsViewModel,
+                                     macApp: MacAppSettingsViewModel) -> SettingsViewModel {
         switch setup {
         case .misconfigured:
-            SettingsViewModel(session: nil, main: nil, api: nil, navigator: navigator, server: server)
+            SettingsViewModel(session: nil, main: nil, api: nil, navigator: navigator, server: server, macApp: macApp)
         case .ready(let session, let main):
-            SettingsViewModel(session: session, main: main, api: main.settingsAPI, navigator: navigator, server: server)
+            SettingsViewModel(session: session, main: main, api: main.settingsAPI, navigator: navigator,
+                              server: server, macApp: macApp)
         }
     }
 

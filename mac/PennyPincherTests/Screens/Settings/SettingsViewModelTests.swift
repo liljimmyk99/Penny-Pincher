@@ -20,9 +20,9 @@ struct SettingsViewModelTests {
     @Test("Sections in order, with Categories & income in Settings")
     func sections() async {
         let (viewModel, _, _) = await make()
-        #expect(viewModel.sections == [.account, .preferences, .categories, .merchants, .templates, .data, .layout, .server])
+        #expect(viewModel.sections == [.account, .preferences, .categories, .merchants, .templates, .data, .layout, .macApp, .server])
         #expect(viewModel.sections.map { String(localized: $0.title) }
-            == ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Layout", "Server"])
+            == ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Layout", "Mac app", "Server"])
         #expect(!SidebarItem.allCases.map(\.rawValue).contains("categories"))
     }
 
@@ -33,6 +33,7 @@ struct SettingsViewModelTests {
         #expect(viewModel.isLocked(.categories))
         #expect(viewModel.isLocked(.preferences))
         #expect(!viewModel.isLocked(.server))
+        #expect(!viewModel.isLocked(.macApp))
         #expect(viewModel.account == nil)
     }
 

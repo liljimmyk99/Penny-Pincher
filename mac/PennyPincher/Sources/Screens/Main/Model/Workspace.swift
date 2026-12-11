@@ -40,11 +40,15 @@ final class Workspace {
         importTracker = ImportTracker(api: api, source: importEvents, notifier: notifier)
         importer = ImportViewModel(api: api, tracker: importTracker)
         // Entries appear as batches land, so what is on screen is stale once the import ends.
-        importTracker.onFinished = { [summary, transactions] _ in
-            Task {
-                await summary.reload()
-                await transactions.reload()
-            }
+        importTracker.onFinished = { [weak self] _ in self?.entriesChanged() }
+    }
+
+    /// Entries were added outside these screens (an import, the menu bar quick
+    /// add): Summary and Transactions reload.
+    func entriesChanged() {
+        Task { [summary, transactions] in
+            await summary.reload()
+            await transactions.reload()
         }
     }
 

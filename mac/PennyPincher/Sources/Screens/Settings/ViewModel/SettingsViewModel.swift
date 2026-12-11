@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// The Settings window (⌘,): a System Settings–style sidebar of sections
-/// (root AGENTS.md §6.15). Server works signed out; every other section reads
+/// (root AGENTS.md §6.15). Server and Mac app work signed out; every other section reads
 /// the signed-in person's data and is rebuilt when the account changes.
 @MainActor
 @Observable
@@ -19,16 +19,20 @@ final class SettingsViewModel {
     @ObservationIgnored private var cachedData: DataSettingsViewModel?
     let navigator: SettingsNavigator
     let server: ServerSettingsViewModel
+    /// Settings › Mac app; nil only where no Mac settings were built (tests).
+    let macApp: MacAppSettingsViewModel?
     let sections = SettingsSection.allCases
 
     init(session: SessionService?, main: MainViewModel?, api: LedgerAPI?,
-         navigator: SettingsNavigator, server: ServerSettingsViewModel, saver: FileSaver = .savePanel) {
+         navigator: SettingsNavigator, server: ServerSettingsViewModel, saver: FileSaver = .savePanel,
+         macApp: MacAppSettingsViewModel? = nil) {
         self.session = session
         self.main = main
         self.api = api
         self.saver = saver
         self.navigator = navigator
         self.server = server
+        self.macApp = macApp
     }
 
     var selection: SettingsSection? {

@@ -70,6 +70,18 @@ import SwiftUI
     SettingsView(viewModel: PreviewData.settings(.layout))
 }
 
+#Preview("Mac app", traits: .dark) {
+    SettingsView(viewModel: PreviewData.macAppSettingsWindow())
+}
+
+#Preview("Mac app · needs approval", traits: .dark) {
+    SettingsView(viewModel: PreviewData.macAppSettingsWindow(loginItem: .requiresApproval))
+}
+
+#Preview("Mac app · signed out", traits: .dark) {
+    SettingsView(viewModel: PreviewData.macAppSettingsWindow(signedIn: false))
+}
+
 #Preview("Server", traits: .dark) {
     SettingsView(viewModel: PreviewData.settings(.server))
 }
