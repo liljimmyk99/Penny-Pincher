@@ -1,0 +1,107 @@
+package http
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
+)
+
+func (a *testAPI) merchantList(token, query string) []api.Merchant {
+	a.t.Helper()
+	rec := a.call("GET", "/v1/merchants"+query, token, "")
+	if rec.Code != http.StatusOK {
+		a.t.Fatalf("list merchants: %d %s", rec.Code, rec.Body)
+	}
+	var out struct{ Items []api.Merchant }
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		a.t.Fatal(err)
+	}
+	return out.Items
+}
+
+func TestListMerchantsForSettings(t *testing.T) {
+	a := newTestAPI(t)
+	for _, m := range []string{"Corner Cafe", "Corner Cafe", "The Corner Shop", "Bakery"} {
+		a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-01", 100, m))
+	}
+	got := a.merchantList(tokMember, "?q=CORNER&match=contains&include_counts=true")
+	if len(got) != 2 || got[0].Name != "Corner Cafe" || *got[0].EntryCount != 2 || *got[1].EntryCount != 1 {
+		t.Fatalf("settings list = %+v", got)
+	}
+	// Autocomplete: a prefix, and no entry_count in the body.
+	rec := a.call("GET", "/v1/merchants?q=corner", tokMember, "")
+	if strings.Contains(rec.Body.String(), "entry_count") || strings.Count(rec.Body.String(), `"name"`) != 1 {
+		t.Fatalf("autocomplete = %s", rec.Body)
+	}
+	if got := a.merchantList(tokAdmin, "?include_counts=true"); len(got) != 0 {
+		t.Fatalf("admin sees member's merchants: %+v", got)
+	}
+	wantError(t, a.call("GET", "/v1/merchants?match=suffix", tokMember, ""), http.StatusBadRequest, api.ErrorErrorCodeInvalidRequest)
+}
+
+func TestRenameMerchantHTTP(t *testing.T) {
+	a := newTestAPI(t)
+	cafe := a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-01", 100, "Corner Cafe")).Merchant
+	a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-01", 100, "Bakery"))
+
+	rec := a.call("PATCH", "/v1/merchants/"+cafe.Id, tokMember, `{"name":"Corner Coffee"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"Corner Coffee"`) {
+		t.Fatalf("rename: %d %s", rec.Code, rec.Body)
+	}
+	wantError(t, a.call("PATCH", "/v1/merchants/"+cafe.Id, tokMember, `{"name":"BAKERY"}`), http.StatusConflict, api.ErrorErrorCodeNameTaken)
+	wantError(t, a.call("PATCH", "/v1/merchants/"+cafe.Id, tokAdmin, `{"name":"Mine"}`), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+	wantError(t, a.call("PATCH", "/v1/merchants/abc", tokMember, `{"name":"Mine"}`), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+	wantError(t, a.call("PATCH", "/v1/merchants/"+cafe.Id, tokMember, `{"name":""}`), http.StatusBadRequest, api.ErrorErrorCodeInvalidRequest)
+}
+
+func TestMergeMerchantsHTTP(t *testing.T) {
+	a := newTestAPI(t)
+	keep := a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-01", 1000, "Corner Cafe")).Merchant
+	dup := a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-02", 250, "corner cafe ltd")).Merchant
+	a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-03", -50, "corner cafe ltd"))
+	bakery := a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-04", 700, "Bakery")).Merchant
+	adminOwn := a.createExpense(tokAdmin, a.expenseBody(tokAdmin, "2026-03-04", 700, "Bakery")).Merchant
+	rec := a.call("POST", "/v1/saved-trends", tokMember, `{"name":"Coffee","match_type":"merchant","merchant_id":"`+dup.Id+`","measure":"amount"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("saved trend: %d %s", rec.Code, rec.Body)
+	}
+	trendQuery := "/v1/trends/custom?merchant_id=" + keep.Id + "&from=2026-03-01&to=2026-03-31"
+	before := a.call("GET", "/v1/trends/custom?category_id="+a.category(tokMember, "Food").Id+"&from=2026-03-01&to=2026-03-31", tokMember, "").Body.String()
+
+	wantError(t, a.call("POST", "/v1/merchants/merge", tokMember, `{"ids":["`+keep.Id+`"],"name":"x"}`), http.StatusBadRequest, api.ErrorErrorCodeMergeNeedsTwo)
+	wantError(t, a.call("POST", "/v1/merchants/merge", tokMember, `{"ids":["`+keep.Id+`","`+keep.Id+`"],"name":"x"}`), http.StatusBadRequest, api.ErrorErrorCodeMergeNeedsTwo)
+	wantError(t, a.call("POST", "/v1/merchants/merge", tokMember, `{"ids":["`+keep.Id+`","`+adminOwn.Id+`"],"name":"x"}`), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+	wantError(t, a.call("POST", "/v1/merchants/merge", tokMember, `{"ids":["`+keep.Id+`","`+dup.Id+`"],"name":"bakery"}`), http.StatusConflict, api.ErrorErrorCodeNameTaken)
+
+	rec = a.call("POST", "/v1/merchants/merge", tokMember, `{"ids":["`+keep.Id+`","`+dup.Id+`"],"name":"CORNER CAFE"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("merge: %d %s", rec.Code, rec.Body)
+	}
+	var res api.MerchantMergeResult
+	_ = json.Unmarshal(rec.Body.Bytes(), &res)
+	if res.Merchant.Id != keep.Id || res.Merchant.Name != "CORNER CAFE" || res.EntriesChanged != 2 || res.SavedTrendsChanged != 1 {
+		t.Fatalf("merge result = %s", rec.Body)
+	}
+	if got := a.merchantList(tokMember, "?include_counts=true"); len(got) != 2 || got[0].Id != bakery.Id || *got[1].EntryCount != 3 {
+		t.Fatalf("merchants after merge = %+v", got)
+	}
+	// Entries and the custom trend show only the kept merchant; totals are unchanged.
+	exps, _ := a.listExpenses(tokMember, "")
+	for _, e := range exps {
+		if e.Merchant.Id == dup.Id {
+			t.Fatalf("an entry still uses the merged merchant: %+v", e)
+		}
+	}
+	if after := a.call("GET", "/v1/trends/custom?category_id="+a.category(tokMember, "Food").Id+"&from=2026-03-01&to=2026-03-31", tokMember, "").Body.String(); after != before {
+		t.Fatalf("category trend changed:\n%s\n%s", before, after)
+	}
+	if rec := a.call("GET", trendQuery, tokMember, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "1200") {
+		t.Fatalf("merchant trend = %s", rec.Body)
+	}
+	if got := a.merchantList(tokAdmin, ""); len(got) != 1 || got[0].Id != adminOwn.Id {
+		t.Fatalf("admin's merchants = %+v", got)
+	}
+}

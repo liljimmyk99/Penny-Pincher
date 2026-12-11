@@ -2,23 +2,42 @@ package http
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
 )
 
-// ListMerchants implements GET /v1/merchants: autocomplete when q is given.
+const (
+	msgMerchantNotFound  = "Merchant not found."
+	msgMerchantNameTaken = "A merchant with this name already exists. Merge them instead."
+	msgMergeNeedsTwo     = "Choose at least two merchants to merge."
+)
+
+// ListMerchants implements GET /v1/merchants: autocomplete (a prefix q) and
+// the Settings list (match=contains, include_counts=true).
 func (s *Server) ListMerchants(ctx context.Context, req api.ListMerchantsRequestObject) (api.ListMerchantsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
 		return nil, errNoIdentity
 	}
-	prefix := ""
+	var opts store.ListOptions
 	if req.Params.Q != nil {
-		prefix = *req.Params.Q
+		opts.Query = *req.Params.Q
 	}
-	mers, next, err := s.merchants.List(ctx, uid, prefix, pageOf(req.Params.Limit, req.Params.Cursor))
+	if m := req.Params.Match; m != nil {
+		switch *m {
+		case api.Contains:
+			opts.Contains = true
+		case api.Prefix:
+		default:
+			return api.ListMerchants400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(
+				validationError(&store.ValidationError{Field: "match", Issue: "must be prefix or contains"}))}, nil
+		}
+	}
+	opts.IncludeCounts = req.Params.IncludeCounts != nil && *req.Params.IncludeCounts
+	mers, next, err := s.merchants.List(ctx, uid, opts, pageOf(req.Params.Limit, req.Params.Cursor))
 	if status, e, ok := expenseError(err); ok && status == http.StatusBadRequest {
 		return api.ListMerchants400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(e)}, nil
 	}
@@ -28,8 +47,72 @@ func (s *Server) ListMerchants(ctx context.Context, req api.ListMerchantsRequest
 	out := make([]api.Merchant, len(mers))
 	for i, m := range mers {
 		out[i] = toAPIMerchant(m)
+		if opts.IncludeCounts {
+			n := m.EntryCount
+			out[i].EntryCount = &n
+		}
 	}
 	return api.ListMerchants200JSONResponse{Items: out, NextCursor: cursorOf(next)}, nil
+}
+
+// RenameMerchant implements PATCH /v1/merchants/{id}.
+func (s *Server) RenameMerchant(ctx context.Context, req api.RenameMerchantRequestObject) (api.RenameMerchantResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	notFound := api.RenameMerchant404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+		newError(api.ErrorErrorCodeNotFound, msgMerchantNotFound))}
+	id, ok := parseID(req.Id)
+	if !ok {
+		return notFound, nil
+	}
+	m, err := s.merchants.Rename(ctx, uid, id, req.Body.Name)
+	var ve *store.ValidationError
+	switch {
+	case errors.As(err, &ve):
+		return api.RenameMerchant400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(validationError(ve))}, nil
+	case errors.Is(err, store.ErrNotFound):
+		return notFound, nil
+	case errors.Is(err, store.ErrNameTaken):
+		return api.RenameMerchant409JSONResponse(newError(api.ErrorErrorCodeNameTaken, msgMerchantNameTaken)), nil
+	case err != nil:
+		return nil, err
+	}
+	return api.RenameMerchant200JSONResponse(toAPIMerchant(m)), nil
+}
+
+// MergeMerchants implements POST /v1/merchants/merge.
+func (s *Server) MergeMerchants(ctx context.Context, req api.MergeMerchantsRequestObject) (api.MergeMerchantsResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	ids := make([]int64, len(req.Body.Ids))
+	for i, s := range req.Body.Ids {
+		ids[i] = idOrZero(s)
+	}
+	res, err := s.merchants.Merge(ctx, uid, ids, req.Body.Name)
+	var ve *store.ValidationError
+	switch {
+	case errors.Is(err, store.ErrMergeNeedsTwo):
+		return api.MergeMerchants400JSONResponse(newError(api.ErrorErrorCodeMergeNeedsTwo, msgMergeNeedsTwo)), nil
+	case errors.As(err, &ve):
+		return api.MergeMerchants400JSONResponse(validationError(ve)), nil
+	case errors.Is(err, store.ErrNotFound):
+		return api.MergeMerchants404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+			newError(api.ErrorErrorCodeNotFound, msgMerchantNotFound))}, nil
+	case errors.Is(err, store.ErrNameTaken):
+		return api.MergeMerchants409JSONResponse{ConflictJSONResponse: api.ConflictJSONResponse(
+			newError(api.ErrorErrorCodeNameTaken, msgMerchantNameTaken))}, nil
+	case err != nil:
+		return nil, err
+	}
+	return api.MergeMerchants200JSONResponse{
+		Merchant:           toAPIMerchant(res.Merchant),
+		EntriesChanged:     int(res.EntriesChanged),
+		SavedTrendsChanged: int(res.SavedTrendsChanged),
+	}, nil
 }
 
 func toAPIMerchant(m store.Merchant) api.Merchant {
