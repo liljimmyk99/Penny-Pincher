@@ -69,6 +69,11 @@ const (
 	// EventAdminAction is something an admin did: start or download a
 	// backup. Attributes: action, user_id, backup_id.
 	EventAdminAction = "admin_action"
+	// EventAccountAction is a security-relevant change a user made to their own
+	// account: signing out a session or every other session, or deleting all
+	// of their data. Attributes: action, user_id, and session_id or count.
+	// Not alerted on (deploy/security-alert.sh counts admin actions only).
+	EventAccountAction = "account_action"
 )
 
 // Reasons for EventAuthFailure.
@@ -94,4 +99,10 @@ const (
 	ActionBackupDownloaded = "backup_downloaded"
 	ActionUserAdded        = "user_added"
 	ActionPasswordReset    = "password_reset"
+)
+
+// Actions for EventAccountAction.
+const (
+	ActionSessionRevoked       = "session_revoked"
+	ActionOtherSessionsRevoked = "other_sessions_revoked"
 )

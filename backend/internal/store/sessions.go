@@ -123,3 +123,69 @@ func (s Sessions) DeleteExpired(ctx context.Context) (int64, error) {
 	}
 	return res.RowsAffected()
 }
+
+// SessionRow is one of a user's sessions as Settings lists it: only what the
+// table stores, never a device, location or IP address.
+type SessionRow struct {
+	ID         int64
+	CreatedAt  time.Time
+	EndsAt     time.Time
+	LastUsedAt time.Time
+}
+
+// List returns the user's sessions that have not expired, newest first.
+func (s Sessions) List(ctx context.Context, userID int64) ([]SessionRow, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT id, created_at, last_used_at FROM sessions
+		  WHERE user_id = ? AND created_at >= ?
+		  ORDER BY created_at DESC, id DESC`,
+		userID, formatTS(s.now().Add(-auth.MaxSessionAge)))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SessionRow{}
+	for rows.Next() {
+		var (
+			r             SessionRow
+			created, used string
+		)
+		if err := rows.Scan(&r.ID, &created, &used); err != nil {
+			return nil, err
+		}
+		if r.CreatedAt, err = time.Parse(tsLayout, created); err != nil {
+			return nil, err
+		}
+		if r.LastUsedAt, err = time.Parse(tsLayout, used); err != nil {
+			return nil, err
+		}
+		r.EndsAt = r.CreatedAt.Add(auth.MaxSessionAge)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// RevokeForUser signs out one of the user's sessions. Another user's session,
+// or one that doesn't exist, is ErrNotFound.
+func (s Sessions) RevokeForUser(ctx context.Context, userID, sessionID int64) error {
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE id = ? AND user_id = ?`, sessionID, userID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// RevokeOthers signs out every session of the user except keep, and returns
+// how many were signed out.
+func (s Sessions) RevokeOthers(ctx context.Context, userID, keep int64) (int64, error) {
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id <> ?`, userID, keep)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
