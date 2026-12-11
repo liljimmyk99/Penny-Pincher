@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/liljimmyk99/penny-pincher/backend/internal/logging"
 )
+
+// logTimeField matches the timestamp slog writes on every JSON line.
+var logTimeField = regexp.MustCompile(`"time":"[^"]*"`)
 
 type lockedBuffer struct {
 	mu sync.Mutex
@@ -98,7 +102,11 @@ func TestBackupStartAndDownloadAreLoggedAsAdminActions(t *testing.T) {
 	if n := len(events(t, logs, logging.EventAuthFailure)); n != 1 {
 		t.Errorf("want the member's refusal logged once, got %d", n)
 	}
-	out := logs.String()
+	// Timestamps and backup ids are made of digits (a manual backup id
+	// embeds UnixNano), so they can contain "4321" by chance. Blank those
+	// known-safe values before looking for the expense's amount.
+	out := logTimeField.ReplaceAllString(logs.String(), `"time":""`)
+	out = strings.NewReplacer(runID, "", id, "").Replace(out)
 	for _, bad := range []string{tokAdmin, tokMember, "Acme", "4321", "43.21"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("log leaked %q: %s", bad, out)
