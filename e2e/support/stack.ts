@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { request, type APIRequestContext } from "@playwright/test";
+import { expect, request, type APIRequestContext } from "@playwright/test";
 
 export const BASE_URL = "https://localhost:18443";
 const E2E_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -219,6 +219,21 @@ export class Api {
       net_cents: e.net,
       note: e.note ?? null,
     });
+  }
+
+  /**
+   * Uploads a workbook, starts the import and waits for it to finish: a finished
+   * import to arrange, without driving the Import screen (import.spec does that).
+   */
+  async importFile(file: { name: string; mimeType: string; buffer: Buffer }) {
+    const uploaded = await this.ctx.fetch("/v1/imports", { method: "POST", multipart: { file } });
+    if (!uploaded.ok()) throw new Error(`POST /v1/imports: ${uploaded.status()} ${await uploaded.text()}`);
+    const { id } = (await uploaded.json()) as ImportRecord;
+    await this.json("POST", `/v1/imports/${id}/start`);
+    await expect
+      .poll(async () => (await this.json<ImportRecord>("GET", `/v1/imports/${id}`)).status, { timeout: 30_000 })
+      .toBe("completed");
+    return this.json<ImportRecord>("GET", `/v1/imports/${id}`);
   }
 
   async dispose() { await this.ctx.dispose(); }

@@ -1,6 +1,9 @@
 /** Settings (#247, issues #254–#258), on the real stack. */
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
 import { monthOf, todayIn } from "../support/dates";
+import { Api } from "../support/stack";
+import { asFile, overlapping, workbook } from "../support/workbooks";
 
 const today = () => todayIn(undefined);
 
@@ -25,6 +28,26 @@ test("signing out all other sessions ends them", async ({ signedIn: page, api })
   await page.getByRole("alertdialog").getByRole("button", { name: /Sign out/ }).click();
   await expect(sessions.locator("tbody tr")).toHaveCount(1);
   expect((await api.raw("GET", "/v1/me")).status()).toBe(401);
+});
+
+test("signing out one session ends only that one", async ({ signedIn: page, api, account }) => {
+  // Signed in last, so it is the newest other session: "Session 2" (the list is newest first).
+  const extra = await Api.as(account);
+  try {
+    await page.goto("/settings/account");
+    const sessions = page.getByRole("table", { name: "Active sessions" });
+    await expect(sessions.locator("tbody tr")).toHaveCount(3);
+    await sessions.getByRole("button", { name: "Sign out Session 2" }).click();
+    await expect(page.getByText("Session 2 signed out")).toBeVisible();
+    await expect(sessions.locator("tbody tr")).toHaveCount(2);
+
+    expect((await extra.raw("GET", "/v1/me")).status()).toBe(401);
+    expect((await api.raw("GET", "/v1/me")).status()).toBe(200);
+    await page.reload();
+    await expect(sessions.locator("tbody tr")).toHaveCount(2);
+  } finally {
+    await extra.dispose();
+  }
 });
 
 test("merging merchants changes their entries", async ({ signedIn: page, api }) => {
@@ -95,4 +118,105 @@ test("a preference changes how amounts show", async ({ signedIn: page, api }) =>
 
   await page.goto("/summary");
   await expect(page.getByRole("group", { name: /totals$/ })).toContainText("€1.234,56");
+});
+
+test("undoing an import from Settings › Data removes only its entries", async ({ signedIn: page, api }) => {
+  const source = (await api.createSource("Salary")).name;
+  const month = "2024-05";
+  const hand = await api.createExpense({ date: `${month}-09`, amount_cents: 777, category: "Food", merchant: "Hand Market" });
+  const f = overlapping(month, source);
+  await api.importFile(asFile("past-years.xlsx", await workbook(f.expenses, f.income)));
+  expect(await api.expenses(month)).toHaveLength(1 + f.expenseCount);
+
+  await page.goto("/settings/data");
+  const history = page.getByRole("table", { name: "Import history" });
+  await history.getByRole("button", { name: "Undo batch past-years.xlsx" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Undo this import?" });
+  await expect(dialog).toContainText(`removes all ${f.expenseCount + f.incomeCount} entries`);
+  await dialog.getByRole("button", { name: "Undo batch" }).click();
+  await expect(history.getByRole("row", { name: /past-years\.xlsx/ }).getByText("Undone")).toBeVisible();
+
+  expect((await api.expenses(month)).map((e) => e.id)).toEqual([hand.id]);
+  expect(await api.income(month)).toHaveLength(0);
+});
+
+/**
+ * The four lists (sessions, categories, merchants, import history): a skeleton while
+ * loading, then the empty state; an error with Try again when the request fails.
+ * The user is fresh and signed in once, so every list is empty except categories,
+ * which are seeded and never empty (its loaded state is the eight defaults).
+ */
+const LISTS: {
+  name: string;
+  path: string;
+  request: RegExp;
+  loading: (page: Page) => Locator;
+  error: RegExp;
+  loaded: (page: Page) => Locator;
+}[] = [
+  {
+    name: "sessions",
+    path: "/settings/account",
+    request: /\/v1\/sessions$/,
+    loading: (page) => page.getByRole("region", { name: "Loading sessions" }),
+    error: /Couldn.t load sessions/,
+    loaded: (page) => page.getByText("No other sessions. Only this device is signed in."),
+  },
+  {
+    name: "categories",
+    path: "/settings/categories",
+    request: /\/v1\/categories$/,
+    loading: (page) => page.getByText("Loading categories…"),
+    error: /Couldn.t load categories/,
+    loaded: (page) => page.getByRole("table", { name: "Expense categories" }).locator("tbody tr").nth(7),
+  },
+  {
+    name: "merchants",
+    path: "/settings/merchants",
+    request: /\/v1\/merchants\?/,
+    loading: (page) => page.getByRole("region", { name: "Loading merchants" }),
+    error: /Couldn.t load merchants/,
+    loaded: (page) => page.getByText("No merchants yet"),
+  },
+  {
+    name: "import history",
+    path: "/settings/data",
+    // Not `?status=running`, which the import banner asks for on every screen.
+    request: /\/v1\/imports$/,
+    loading: (page) => page.getByRole("region", { name: "Loading import history" }),
+    error: /Couldn.t load import history/,
+    loaded: (page) => page.getByText("No imports yet"),
+  },
+];
+
+test.describe("loading, empty and error states", () => {
+  for (const list of LISTS) {
+    test(`${list.name}: loading, then empty; an error, then Try again`, async ({ signedIn: page }) => {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(list.request, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(list.path);
+      await expect(list.loading(page)).toBeVisible();
+      release();
+      await expect(list.loaded(page)).toBeVisible();
+      await expect(list.loading(page)).toHaveCount(0);
+      await page.unroute(list.request);
+
+      await page.route(list.request, (route) =>
+        route.fulfill({ status: 500, json: { error: { code: "internal", message: "Something went wrong." } } }),
+      );
+      await page.reload();
+      // 5xx is retried twice (web/src/api/queryClient.ts) before the error shows.
+      const alert = page.getByRole("alert").filter({ hasText: list.error });
+      await expect(alert).toBeVisible({ timeout: 20_000 });
+      await expect(list.loaded(page)).toHaveCount(0);
+      await page.unroute(list.request);
+      await alert.getByRole("button", { name: "Try again" }).click();
+      await expect(list.loaded(page)).toBeVisible();
+      await expect(alert).toHaveCount(0);
+    });
+  }
 });
