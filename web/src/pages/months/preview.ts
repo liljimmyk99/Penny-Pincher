@@ -1,4 +1,5 @@
 import type { Schemas } from "../../api";
+import { formatCount } from "../../lib/format";
 import { templateTotals, type TemplateTotals } from "../templates/totals";
 
 type Expense = Schemas["Expense"];
@@ -99,5 +100,5 @@ export function defaultTemplate(templates: Schemas["TemplateSummary"][]): Schema
   return templates.find((t) => t.expense_item_count + t.income_item_count > 0) ?? templates[0] ?? null;
 }
 
-const count = new Intl.NumberFormat("en-US");
+const count = { format: formatCount };
 export const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;

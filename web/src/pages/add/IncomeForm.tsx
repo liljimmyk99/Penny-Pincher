@@ -1,4 +1,5 @@
 import { AlertCircle, Check } from "lucide-react";
+import { formatCount } from "../../lib/format";
 import { useRef, useState } from "react";
 import {
   errorMessage,
@@ -35,7 +36,7 @@ const SERVER_FIELDS: Record<string, Field> = {
   note: "note",
 };
 
-const count = new Intl.NumberFormat("en-US");
+const count = { format: formatCount };
 
 /** A paycheck or one-off job: source, date, gross, gross taxable, net and a label (the note). */
 export function IncomeForm({ month }: { month: string }) {

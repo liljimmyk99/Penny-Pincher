@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";
+import { DEFAULT_FORMATS, setFormats } from "../lib/format";
 
 afterEach(async () => {
   cleanup();
@@ -8,6 +9,7 @@ afterEach(async () => {
   // Imported lazily: cspSafeStyles.test.tsx must stub the CSSOM before Sonner loads.
   (await import("sonner")).toast.dismiss();
   window.localStorage.clear();
+  setFormats(DEFAULT_FORMATS); // lib/format.ts keeps the current formats in module state
   window.history.replaceState(null, "", "/");
 });
 

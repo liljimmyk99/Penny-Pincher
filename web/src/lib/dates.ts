@@ -67,11 +67,8 @@ export function monthName(month: string): string {
   return MONTH_NAMES[Number(month.slice(5, 7)) - 1];
 }
 
-/** "2026-10-03" -> "Oct 3". */
-export function formatShortDate(date: string): string {
-  const [, m, d] = date.split("-").map(Number);
-  return `${MONTH_NAMES[m - 1].slice(0, 3)} ${d}`;
-}
+/** "2026-10-03" -> "Oct 3" (or "3 Oct", "10-03": the user's date format, lib/format.ts). */
+export { formatShortDate } from "./format";
 
 /** "2026-03-01" shifted by -1 day is "2026-02-28". Calendar arithmetic only, so no time zone applies. */
 export function addDays(date: string, days: number): string {

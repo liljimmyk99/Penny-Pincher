@@ -1,8 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { ApiProvider, createApiClient, type Schemas } from "../../api";
+import { ApiProvider, createApiClient, DEFAULT_PREFERENCES, type Schemas } from "../../api";
 import { emptySummary } from "../../test/summary";
 import { SummaryPage } from "./SummaryPage";
 
@@ -69,14 +69,22 @@ const incomeEntry = (id: string, source: string, extra: Partial<Schemas["IncomeE
   ...extra,
 });
 
-function renderPage(summary: Summary, { path = `/summary?month=${MONTH}`, unconfirmed = false } = {}) {
+function renderPage(
+  summary: Summary,
+  {
+    path = `/summary?month=${MONTH}`,
+    unconfirmed = false,
+    preferences,
+  }: { path?: string; unconfirmed?: boolean; preferences?: Partial<Schemas["Preferences"]> } = {},
+) {
   const incomeEntries = [
     incomeEntry("i1", "s1"),
     incomeEntry("i2", "s2", { date: "2020-03-05", gross_cents: 50000, gross_taxable_cents: 0, net_cents: 50000, note: null }),
   ];
   const fetchMock = vi.fn(async (req: Request) => {
     const url = new URL(req.url);
-    if (url.pathname.startsWith("/v1/summaries/monthly/")) return Response.json(summary);
+    if (url.pathname.startsWith("/v1/summaries/monthly/")) return Response.json({ ...summary, month: url.pathname.split("/").pop() });
+    if (url.pathname === "/v1/me/preferences" && preferences) return Response.json({ ...DEFAULT_PREFERENCES, ...preferences });
     if (url.pathname === "/v1/income-entries") {
       const items = incomeEntries.map((e) => (unconfirmed ? { ...e, confirmed: false } : e));
       return Response.json({ items, next_cursor: null });
@@ -259,6 +267,48 @@ describe("SummaryPage", () => {
     const banner = await screen.findByRole("region", { name: "Unconfirmed items" });
     expect(banner).toHaveTextContent("2 items");
     expect(within(banner).getByRole("link", { name: "Review in Transactions" })).toHaveAttribute("href", "/transactions?month=2020-03");
+  });
+});
+
+describe("SummaryPage: preferences (#256)", () => {
+  const monthsFetched = (fetchMock: ReturnType<typeof vi.fn>) =>
+    fetchMock.mock.calls
+      .map(([req]) => new URL((req as Request).url).pathname)
+      .filter((p) => p.startsWith("/v1/summaries/monthly/"));
+
+  it("opens on the last viewed month when the landing preference says so", async () => {
+    const { fetchMock } = renderPage(filledSummary(), {
+      path: "/summary",
+      preferences: { landing_month: "last_viewed", last_viewed_month: MONTH },
+    });
+    expect(await screen.findByRole("group", { name: "March 2020 totals" })).toBeInTheDocument();
+    expect(monthsFetched(fetchMock)).toContain(`/v1/summaries/monthly/${MONTH}`);
+  });
+
+  it("saves the month it shows as the last viewed one", async () => {
+    const { fetchMock } = renderPage(filledSummary(), { preferences: { last_viewed_month: "2019-01" } });
+    await screen.findByRole("group", { name: "March 2020 totals" });
+    await waitFor(
+      () => {
+        const patch = fetchMock.mock.calls.map(([r]) => r as Request).find((r) => r.method === "PATCH");
+        expect(patch && new URL(patch.url).pathname).toBe("/v1/me/preferences");
+      },
+      { timeout: 2000 },
+    );
+    const patch = fetchMock.mock.calls.map(([r]) => r as Request).find((r) => r.method === "PATCH")!;
+    expect(await patch.json()).toEqual({ last_viewed_month: MONTH });
+  });
+
+  it("leads with the preferred income figure and can switch", async () => {
+    const { user } = renderPage(filledSummary(), { preferences: { income_view: "gross" } });
+    await waitFor(() => expect(tile("Gross income")).toHaveTextContent("$3,500.00"));
+    const views = screen.getByRole("radiogroup", { name: "Income view" });
+    expect(within(views).getByRole("radio", { name: "Gross" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("rowheader", { name: "Gross" }).closest("tr")).toHaveAttribute("data-chosen");
+
+    await user.click(within(views).getByRole("radio", { name: "Net" }));
+    expect(tile("Net income")).toHaveTextContent("$2,600.00");
+    expect(screen.getByRole("rowheader", { name: "Net" }).closest("tr")).toHaveAttribute("data-chosen");
   });
 });
 

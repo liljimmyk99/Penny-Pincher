@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatDate } from "../../lib/format";
 import { errorMessage, useImportMutations, useImports, type ImportSummary } from "../../api";
 import { DeleteDialog } from "../../components/DeleteDialog";
 import { LoadError } from "@/components/LoadError";
@@ -65,7 +66,7 @@ export function ImportHistory() {
                 <TableHead scope="row" className="font-semibold text-foreground">
                   {i.file_name}
                 </TableHead>
-                <TableCell className="tabular-nums">{i.created_at.slice(0, 10)}</TableCell>
+                <TableCell className="tabular-nums">{formatDate(i.created_at.slice(0, 10))}</TableCell>
                 <TableCell numeric>{i.entries_imported}</TableCell>
                 <TableCell className="tabular-nums">{years(i)}</TableCell>
                 <TableCell>

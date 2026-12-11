@@ -1,31 +1,48 @@
+import { getFormats, groupDigits, separators, type Formats } from "./format";
+
 /**
- * The one place integer cents become display strings.
+ * The one place integer cents become display strings, in the user's currency
+ * symbol and number format (lib/format.ts, #256).
  * Money is always integer cents; never do arithmetic on the formatted result.
  */
 
 const MINUS = "−"; // typographic minus, matches the +/− change indicators
-const SYMBOL = "$";
-
-const wholeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 export interface FormatOptions {
   /** Prefix positive amounts with "+" (zero never gets a sign). Default false. */
   showPlus?: boolean;
   /** Omit the currency symbol. Default false. */
   hideSymbol?: boolean;
+  /** Formats other than the user's current ones (the Preferences preview). */
+  formats?: Formats;
 }
 
-/** 123456 -> "$1,234.56", -500 -> "−$5.00". Throws on non-integer input. */
+/** 123456 -> "$1,234.56" (or "€1.234,56"), -500 -> "−$5.00". Throws on non-integer input. */
 export function formatCents(cents: number, options: FormatOptions = {}): string {
   if (!Number.isSafeInteger(cents)) {
     throw new RangeError(`formatCents expects integer cents, got ${cents}`);
   }
+  const f = options.formats ?? getFormats();
   const abs = Math.abs(cents);
-  const whole = wholeFormat.format(Math.trunc(abs / 100));
+  const whole = groupDigits(Math.trunc(abs / 100), f.numberFormat);
   const fraction = String(abs % 100).padStart(2, "0");
   const sign = cents < 0 ? MINUS : options.showPlus && cents > 0 ? "+" : "";
-  const symbol = options.hideSymbol ? "" : SYMBOL;
-  return `${sign}${symbol}${whole}.${fraction}`;
+  const symbol = options.hideSymbol ? "" : f.symbol;
+  return `${sign}${symbol}${whole}${separators(f.numberFormat).decimal}${fraction}`;
+}
+
+/** Puts typed text into the canonical form the parser reads: "," groups, "." decimals. */
+function canonical(text: string, f: Formats): string {
+  const { decimal } = separators(f.numberFormat);
+  if (decimal === ".") return text;
+  // 1.234,56 or 1 234,56: drop the grouping, then the decimal comma becomes a point.
+  // With no comma, a lone point before one or two digits is still read as decimals ("12.5").
+  if (!text.includes(",") && /^[^.]*\.\d{1,2}$/.test(text)) return text;
+  // Here a comma only ever marks decimals: one at most, with up to two digits after it.
+  const commas = text.split(",").length - 1;
+  if (commas > 1 || (commas === 1 && !/,\d{0,2}$/.test(text))) return "invalid";
+  const grouped = text.replace(/[.\s\u202f\u00a0]/g, (sep, i) => (/\d{3}(?!\d)/.test(text.slice(i + 1, i + 4)) ? "," : sep));
+  return grouped.replace(/,(\d{0,2})$/, ".$1");
 }
 
 const MONEY_INPUT = /^([+-]?)\$?(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d{0,2}))?$/;
@@ -36,8 +53,17 @@ const MAX_CENTS = Number.MAX_SAFE_INTEGER;
  * floating-point arithmetic: "12", "12.5", "$1,234.56", ".99", "−24.99".
  * Returns null for anything else (empty, letters, more than two decimals).
  */
-export function parseCents(input: string): number | null {
-  const text = input.trim().replace(/^[−–]/, "-").replace(/^([+-]?)\s*\$\s*/, "$1$");
+export function parseCents(input: string, f: Formats = getFormats()): number | null {
+  let text = input.trim().replace(/^[−–]/, "-");
+  // The user's symbol (any length, e.g. "CA$") or "$", after an optional sign.
+  for (const symbol of [f.symbol, "$"]) {
+    const at = text.replace(/^[+-]?\s*/, "");
+    if (symbol && at.startsWith(symbol)) {
+      text = text.slice(0, text.length - at.length).trim() + at.slice(symbol.length).trim();
+      break;
+    }
+  }
+  text = canonical(text, f);
   const match = MONEY_INPUT.exec(text);
   if (!match) return null;
   const [, sign, wholeRaw, fractionRaw] = match;
@@ -48,11 +74,12 @@ export function parseCents(input: string): number | null {
   return sign === "-" && cents !== 0 ? -cents : cents;
 }
 
-/** Integer cents back to an editable field value: 123456 -> "1234.56", -500 -> "-5.00". */
-export function centsToInput(cents: number): string {
+/** Integer cents back to an editable field value: 123456 -> "1234.56" (or "1234,56"), -500 -> "-5.00". */
+export function centsToInput(cents: number, f: Formats = getFormats()): string {
   if (!Number.isSafeInteger(cents)) {
     throw new RangeError(`centsToInput expects integer cents, got ${cents}`);
   }
   const abs = Math.abs(cents);
-  return `${cents < 0 ? "-" : ""}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+  const { decimal } = separators(f.numberFormat);
+  return `${cents < 0 ? "-" : ""}${Math.trunc(abs / 100)}${decimal}${String(abs % 100).padStart(2, "0")}`;
 }

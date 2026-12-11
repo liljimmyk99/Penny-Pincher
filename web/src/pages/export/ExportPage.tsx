@@ -62,7 +62,7 @@ export function ExportPage() {
             </FormField>
           </div>
           <p className="m-0 text-sm text-muted-foreground">
-            Leave both dates empty to export everything. Amounts are in integer cents, plus a formatted dollars column.
+            Leave both dates empty to export everything. Amounts are in integer cents, plus a column formatted the way you chose in Preferences.
           </p>
 
           {badRange && <ErrorAlert>“From” must be on or before “To”.</ErrorAlert>}

@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { ApiProvider, createApiClient, DEFAULT_PREFERENCES, meQueryKey, preferencesQueryKey, type Schemas } from "../api";
@@ -61,7 +61,7 @@ function renderShell({
     result.unmount();
     result = render(ui);
   };
-  return { auth, user: userEvent.setup(), remount, unmount: () => result.unmount() };
+  return { auth, queryClient, user: userEvent.setup(), remount, unmount: () => result.unmount() };
 }
 
 const nav = () => screen.getByRole("navigation", { name: "Main" });
@@ -131,6 +131,26 @@ describe("collapsing the sidebar", () => {
   it("applies the preference once it loads", async () => {
     renderShell(); // preferences come from the server (defaults: expanded)
     await waitFor(() => expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument());
+  });
+});
+
+describe("format preferences (#256)", () => {
+  it("redraws amounts when the formats change", async () => {
+    const { queryClient } = renderShell({ path: "/summary?month=2020-03", preferences: {} });
+    const tiles = await screen.findByRole("group", { name: "March 2020 totals" });
+    await waitFor(() => expect(tiles).toHaveTextContent("$0.00"));
+
+    act(() =>
+      queryClient.setQueryData(preferencesQueryKey, {
+        ...DEFAULT_PREFERENCES,
+        currency_symbol: "€",
+        number_format: "dot_comma",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "March 2020 totals" })).toHaveTextContent("€0,00"),
+    );
+    expect(screen.getByRole("group", { name: "March 2020 totals" })).not.toHaveTextContent("$");
   });
 });
 
