@@ -25,7 +25,7 @@ struct PreferencesServiceTests {
     func loadAndUpdate() async throws {
         let api = FakeLedgerAPI()
         api.with { $0.preferences.currencySymbol = "€" }
-        let service = PreferencesService(api: api)
+        let service = PreferencesService(api: api, publishFormats: { _ in })
         #expect(service.preferences == .defaults)
         try await service.load()
         try await service.load()

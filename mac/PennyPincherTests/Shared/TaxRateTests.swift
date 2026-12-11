@@ -23,4 +23,11 @@ struct TaxRateTests {
         // 1 of 16 is 6.25%, which rounds to 6.3%.
         #expect(TaxRate.format(grossTaxableCents: 16, netCents: 15) == "6.3%")
     }
+
+    @Test("Uses the person's decimal separator", arguments: [
+        (Preferences.NumberFormat.commaDot, "23.4%"), (.dotComma, "23,4%"), (.spaceComma, "23,4%"),
+    ])
+    func separator(number: Preferences.NumberFormat, expected: String) {
+        #expect(TaxRate.format(grossTaxableCents: 2_000, netCents: 1_532, formats: Formats(numberFormat: number)) == expected)
+    }
 }

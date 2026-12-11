@@ -16,6 +16,12 @@ final class SummaryViewModel {
     private(set) var phase: LoadPhase = .loading
     private(set) var summary: MonthlySummary?
     var chartMode: ChartMode = .bars
+    /// Which income figure the first tile and the source rows lead with; starts
+    /// from Settings › Preferences' "Default income view" on every month (as web remounts it).
+    var incomeView: Preferences.IncomeView = .net
+    /// True once the landing month and income view came from the preferences
+    /// (or there are none to wait for).
+    private(set) var hasStarted = false
     /// Highlight only: selecting a category shows nothing extra.
     private(set) var highlightedCategoryID: String?
     var incomeDetail: IncomeDetail?
@@ -38,11 +44,18 @@ final class SummaryViewModel {
     @ObservationIgnored private let api: LedgerAPI
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let today: @MainActor () -> String
+    @ObservationIgnored private let preferences: PreferencesService?
+    /// The month the window started on; the landing month replaces only that.
+    @ObservationIgnored private let startMonth: String
+    @ObservationIgnored private var starting: Task<Void, Never>?
 
-    init(api: LedgerAPI, month: MonthSelection, defaults: UserDefaults = .standard,
-         today: @escaping @MainActor () -> String = { CalendarDate.today() }) {
+    init(api: LedgerAPI, month: MonthSelection, preferences: PreferencesService? = nil,
+         defaults: UserDefaults = .standard, today: @escaping @MainActor () -> String = { CalendarDate.today() }) {
         self.api = api
         self.month = month
+        self.preferences = preferences
+        startMonth = month.month
+        hasStarted = preferences == nil
         self.defaults = defaults
         self.today = today
         welcomeHidden = defaults.bool(forKey: Self.welcomeHiddenKey)
@@ -60,6 +73,8 @@ final class SummaryViewModel {
 
     func load() async {
         if summary == nil { phase = .loading }
+        await start()
+        if let preferences { incomeView = preferences.preferences.incomeView }
         do throws(APIError) {
             try await loadMonth()
             phase = .loaded
@@ -70,8 +85,32 @@ final class SummaryViewModel {
         await templates.load()
     }
 
+    /// Opens on the landing month (root §6.15): the current month, or the last
+    /// viewed one when the preferences say so and the month is still the one the
+    /// window started on. Once per window; later calls wait for the first.
+    func start() async {
+        if starting == nil {
+            starting = Task { [weak self] in await self?.applyStartPreferences() }
+        }
+        await starting?.value
+    }
+
+    private func applyStartPreferences() async {
+        defer { hasStarted = true }
+        guard let preferences else { return }
+        try? await preferences.load()
+        guard preferences.isLoaded else { return }
+        let prefs = preferences.preferences
+        incomeView = prefs.incomeView
+        if prefs.landingMonth == .lastViewed, let last = prefs.lastViewedMonth, CalendarDate.isMonth(last),
+           month.month == startMonth {
+            month.month = last
+        }
+    }
+
     func monthChanged() async {
         highlightedCategoryID = nil
+        if let preferences { incomeView = preferences.preferences.incomeView }
         incomeDetail = nil
         statusMessage = nil
         do throws(APIError) {
@@ -100,8 +139,8 @@ final class SummaryViewModel {
         let muted = summary.isEmpty
         func tint(_ color: Color) -> Color { muted ? .secondary : color }
         return [
-            SummaryTile(id: "net", title: "summary.tile.net", valueText: Money.format(summary.combined.netCents),
-                        tint: tint(.income)),
+            SummaryTile(id: "income", title: Self.incomeTileTitle(incomeView),
+                        valueText: Money.format(Self.income(summary.combined, incomeView)), tint: tint(.income)),
             SummaryTile(id: "spent", title: "summary.tile.spent", valueText: Money.format(summary.totalCents),
                         tint: tint(.primary),
                         change: muted ? nil : Change(current: summary.totalCents, previous: summary.previousMonthTotalCents)),
@@ -116,11 +155,29 @@ final class SummaryViewModel {
 
     // MARK: Income
 
+    /// The chosen figure of an income total.
+    static func income(_ totals: IncomeTotals, _ view: Preferences.IncomeView) -> Int {
+        switch view {
+        case .gross: totals.grossCents
+        case .taxable: totals.grossTaxableCents
+        case .net: totals.netCents
+        }
+    }
+
+    private static func incomeTileTitle(_ view: Preferences.IncomeView) -> LocalizedStringResource {
+        switch view {
+        case .gross: "summary.tile.gross"
+        case .taxable: "summary.tile.taxable"
+        case .net: "summary.tile.net"
+        }
+    }
+
     /// Sources that have entries this month, in the user's order.
     var incomeRows: [IncomeSourceRow] {
         (summary?.sources ?? []).filter { $0.totals.entryCount > 0 }.map { source in
             IncomeSourceRow(id: source.id, name: source.name, entryCount: source.totals.entryCount,
                             grossText: Money.format(source.totals.grossCents), netText: Money.format(source.totals.netCents),
+                            valueText: Money.format(Self.income(source.totals, incomeView)),
                             taxRateText: Self.taxRate(source.totals))
         }
     }
@@ -130,7 +187,9 @@ final class SummaryViewModel {
         return IncomeSourceRow(id: "combined", name: String(localized: "summary.income.combined"),
                                entryCount: summary.combined.entryCount,
                                grossText: Money.format(summary.combined.grossCents),
-                               netText: Money.format(summary.combined.netCents), taxRateText: Self.taxRate(summary.combined))
+                               netText: Money.format(summary.combined.netCents),
+                               valueText: Money.format(Self.income(summary.combined, incomeView)),
+                               taxRateText: Self.taxRate(summary.combined))
     }
 
     /// Opens the sheet with that source's entries for the month.

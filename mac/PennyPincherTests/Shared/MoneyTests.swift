@@ -73,4 +73,68 @@ struct MoneyTests {
         #expect(Money.inputText(cents) == expected)
         #expect(Money.parse(expected) == cents)
     }
+
+    // MARK: Number formats (Settings › Preferences, #260)
+
+    private static func formats(_ number: Preferences.NumberFormat, symbol: String = "$") -> Formats {
+        Formats(symbol: symbol, numberFormat: number)
+    }
+
+    @Test("Formats in each number format", arguments: [
+        (Preferences.NumberFormat.commaDot, "$1,234,567.89", "\u{2212}$5.00", "$0.00"),
+        (.dotComma, "$1.234.567,89", "\u{2212}$5,00", "$0,00"),
+        (.spaceComma, "$1\u{202F}234\u{202F}567,89", "\u{2212}$5,00", "$0,00"),
+    ])
+    func numberFormats(number: Preferences.NumberFormat, big: String, negative: String, zero: String) {
+        let formats = Self.formats(number)
+        #expect(Money.format(123_456_789, formats: formats) == big)
+        #expect(Money.format(-500, formats: formats) == negative)
+        #expect(Money.format(0, formats: formats) == zero)
+    }
+
+    @Test("Uses the chosen symbol, signs and hidden symbol")
+    func symbol() {
+        let formats = Self.formats(.commaDot, symbol: "CA$")
+        #expect(Money.format(1250, formats: formats) == "CA$12.50")
+        #expect(Money.format(1250, showPlus: true, formats: formats) == "+CA$12.50")
+        #expect(Money.format(1250, hideSymbol: true, formats: formats) == "12.50")
+        #expect(Money.format(-1250, formats: formats) == "\u{2212}CA$12.50")
+    }
+
+    @Test("Parses typed amounts in each number format", arguments: [
+        (Preferences.NumberFormat.commaDot, "1,234.56", 123_456),
+        (.commaDot, "$12.5", 1250),
+        (.commaDot, "€12.5", 1250),
+        (.dotComma, "1.234,56", 123_456),
+        (.dotComma, "12,5", 1250),
+        (.dotComma, "12.50", 1250),
+        (.dotComma, "1.234", 123_400),
+        (.dotComma, "€ 1.234,56", 123_456),
+        (.dotComma, "-€5", -500),
+        (.dotComma, ",99", 99),
+        (.spaceComma, "1 234,56", 123_456),
+        (.spaceComma, "1\u{202F}234,56", 123_456),
+        (.spaceComma, "\u{2212}24,99", -2499),
+    ])
+    func parsesFormats(number: Preferences.NumberFormat, input: String, expected: Int) {
+        #expect(Money.parse(input, formats: Self.formats(number, symbol: "€")) == expected)
+    }
+
+    @Test("Rejects what isn't an amount in a decimal-comma format", arguments: [
+        "12,345", "1,2,3", "abc", "1,234", "", "€",
+    ])
+    func rejectsDecimalComma(input: String) {
+        #expect(Money.parse(input, formats: Self.formats(.dotComma, symbol: "€")) == nil)
+    }
+
+    @Test("Input text uses the decimal separator and round-trips", arguments: [
+        (Preferences.NumberFormat.commaDot, 123_456, "1234.56"),
+        (.dotComma, 123_456, "1234,56"),
+        (.spaceComma, -500, "-5,00"),
+    ])
+    func inputTextFormats(number: Preferences.NumberFormat, cents: Int, expected: String) {
+        let formats = Self.formats(number)
+        #expect(Money.inputText(cents, formats: formats) == expected)
+        #expect(Money.parse(expected, formats: formats) == cents)
+    }
 }

@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Income per source, with an "All sources combined" line. A source opens a
-/// sheet with its entries.
+/// Income per source, with an "All sources combined" line, in the chosen
+/// income view (gross, taxable or net). A source opens a sheet with its entries.
 struct IncomeSection: View {
+    @Binding var view: Preferences.IncomeView
     let rows: [IncomeSourceRow]
     let combined: IncomeSourceRow?
     let onOpen: (String) -> Void
@@ -10,8 +11,20 @@ struct IncomeSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("summary.income.title")
-                .font(.headline)
+            HStack {
+                Text("summary.income.title")
+                    .font(.headline)
+                Spacer()
+                Picker("summary.income.view", selection: $view) {
+                    ForEach(Preferences.IncomeView.allCases, id: \.self) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 220)
+                .disabled(rows.isEmpty)
+            }
             if rows.isEmpty {
                 EmptyPanel(message: "summary.income.empty", actionTitle: "summary.income.add", action: onAdd)
             } else {
@@ -24,7 +37,7 @@ struct IncomeSection: View {
                         HStack {
                             Text(combined.name).fontWeight(.semibold)
                             Spacer()
-                            Text(combined.netText)
+                            Text(combined.valueText)
                                 .monospacedDigit()
                                 .fontWeight(.semibold)
                                 .foregroundStyle(Color.income)

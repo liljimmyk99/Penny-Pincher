@@ -11,10 +11,9 @@ enum TaxRate {
         return rounded
     }
 
-    /// `"23.4%"`, or `"—"` when there is no rate to show.
-    static func format(grossTaxableCents: Int, netCents: Int) -> String {
+    /// `"23.4%"` (or `"23,4%"` with a decimal comma), or `"—"` when there is no rate to show.
+    static func format(grossTaxableCents: Int, netCents: Int, formats: Formats = .current) -> String {
         guard let value = permille(grossTaxableCents: grossTaxableCents, netCents: netCents) else { return "—" }
-        let sign = value < 0 ? Money.minus : ""
-        return "\(sign)\(value.magnitude / 10).\(value.magnitude % 10)%"
+        return formats.percent(tenths: value)
     }
 }

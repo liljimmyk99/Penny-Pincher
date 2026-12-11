@@ -39,7 +39,7 @@ struct SummaryView: View {
                                              onOpen: openWelcomeStep, onHide: hideWelcome)
                         }
                         SummaryTiles(tiles: viewModel.tiles)
-                        IncomeSection(rows: viewModel.incomeRows, combined: viewModel.combinedRow,
+                        IncomeSection(view: $viewModel.incomeView, rows: viewModel.incomeRows, combined: viewModel.combinedRow,
                                       onOpen: openIncome, onAdd: addIncome)
                         SpendingSection(mode: $viewModel.chartMode, items: viewModel.rankedItems,
                                         highlightedID: viewModel.highlightedCategoryID,

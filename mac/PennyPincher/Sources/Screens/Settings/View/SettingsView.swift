@@ -13,6 +13,7 @@ struct SettingsView: View {
             .toolbar(removing: .sidebarToggle)
         } detail: {
             SettingsDetail(viewModel: viewModel)
+                .id(viewModel.formats)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if viewModel.server.isOffline {
                         OfflineBanner(onRetry: checkServer)

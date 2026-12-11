@@ -13,7 +13,7 @@ struct CategoryChipButton: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(chip.name).lineLimit(1)
-                    Text(String(chip.count)).foregroundStyle(.secondary)
+                    Text(verbatim: Formats.current.count(chip.count)).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 6) {
                     Text(chip.totalText).monospacedDigit()

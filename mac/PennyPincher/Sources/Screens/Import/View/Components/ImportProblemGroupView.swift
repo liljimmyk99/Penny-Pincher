@@ -8,7 +8,7 @@ struct ImportProblemGroupView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Text(group.title).font(.headline)
-                Text(group.count, format: .number)
+                Text(verbatim: Formats.current.count(group.count))
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 6)
                     .background(Color.unconfirmedBackground, in: .capsule)

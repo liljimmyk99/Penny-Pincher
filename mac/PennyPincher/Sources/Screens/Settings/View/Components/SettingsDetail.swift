@@ -12,6 +12,8 @@ struct SettingsDetail: View {
                 switch viewModel.detailSection {
                 case .account:
                     if let account = viewModel.account { AccountSectionView(viewModel: account) }
+                case .preferences:
+                    if let preferences = viewModel.preferences { PreferencesSectionView(viewModel: preferences) }
                 case .categories:
                     if let categories = viewModel.categories { CategoriesView(viewModel: categories) }
                 case .layout:
