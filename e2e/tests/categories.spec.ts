@@ -34,18 +34,35 @@ test("reordering persists across a reload", async ({ signedIn: page, api }) => {
   expect((await api.categories()).sort((a, b) => a.sort_order - b.sort_order).map((c) => c.name)).toEqual(moved);
 });
 
-test('"Other" can be recolored but not renamed or deleted', async ({ signedIn: page, api }) => {
+test('"Other" can be recolored and reordered but not renamed or deleted', async ({ signedIn: page, api }) => {
   await openCategories(page);
-  const other = categoriesTable(page).locator("tbody tr").filter({ hasText: "Other" });
+  const table = categoriesTable(page);
+  const other = table.locator("tbody tr").filter({ hasText: "Other" });
   await expect(other).toContainText("Locked");
   await expect(other.getByRole("button", { name: "Rename Other" })).toHaveCount(0);
   await expect(other.getByRole("button", { name: "Delete Other" })).toHaveCount(0);
 
-  // The web screen has no colour control yet, so recolouring is checked on the API.
+  // Recolour from the swatch's palette.
+  const recolor = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/v1/categories/") && r.ok());
+  await other.getByRole("button", { name: /^Colour for Other/ }).click();
+  await page.getByRole("group", { name: "Colour for Other" }).getByRole("button", { name: "Rose" }).click();
+  await recolor;
+  await expect(other.getByRole("button", { name: "Colour for Other: Rose" })).toBeVisible();
+  expect((await api.category("Other")).color.toUpperCase()).toBe("#FB7185");
+
+  // Move it to the top with the keyboard.
+  const order = page.waitForResponse((r) => r.url().includes("/v1/categories/order") && r.ok());
+  await other.getByRole("button", { name: "Reorder Other" }).press("Home");
+  await order;
+  const moved = ["Other", "Saving", "Housing", "Utilities", "Food", "Transportation", "Entertainment", "Debt"];
+  expect(await names(table)).toEqual(moved);
+  await page.reload();
+  await expect(table.locator("tbody tr")).toHaveCount(8);
+  expect(await names(table)).toEqual(moved);
+  await expect(table.getByRole("button", { name: "Colour for Other: Rose" })).toBeVisible();
+
+  // The API still refuses a rename or delete.
   const { id } = await api.category("Other");
-  const recolor = await api.raw("PATCH", `/v1/categories/${id}`, { color: "#2F80ED" });
-  expect(recolor.status()).toBe(200);
-  expect((await api.category("Other")).color.toUpperCase()).toBe("#2F80ED");
   expect((await api.raw("PATCH", `/v1/categories/${id}`, { name: "Misc" })).status()).toBeGreaterThanOrEqual(400);
   expect((await api.raw("DELETE", `/v1/categories/${id}`)).status()).toBeGreaterThanOrEqual(400);
   expect((await api.category("Other")).is_protected).toBe(true);

@@ -70,6 +70,12 @@ export function useCategoryMutations() {
       unwrap(api.PATCH("/v1/categories/{id}", { params: { path: { id } }, body: { name } })),
     onSuccess,
   });
+  /** Sets a category's colour (`#RRGGBB`), or clears it with null. Allowed on "Other" too. */
+  const recolor = useMutation({
+    mutationFn: ({ id, color }: { id: string; color: string | null }) =>
+      unwrap(api.PATCH("/v1/categories/{id}", { params: { path: { id } }, body: { color } })),
+    onSuccess,
+  });
   const remove = useMutation({
     mutationFn: (id: string) => unwrap(api.DELETE("/v1/categories/{id}", { params: { path: { id } } })),
     onSuccess,
@@ -89,7 +95,7 @@ export function useCategoryMutations() {
     onSuccess: (data) => qc.setQueryData(categoriesQueryKey, data.items),
     onSettled: onSuccess,
   });
-  return { create, rename, remove, reorder };
+  return { create, rename, recolor, remove, reorder };
 }
 
 export function useIncomeSourceMutations() {

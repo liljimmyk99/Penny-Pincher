@@ -20,6 +20,7 @@ import { formatTaxRate } from "../../../lib/taxRate";
 import { AddForm } from "./AddForm";
 import { DeleteDialog } from "../../../components/DeleteDialog";
 import { ManageTable, type Column } from "./ManageTable";
+import { ColorPicker, SavingSwatch } from "./ColorPicker";
 
 type CategoryRow = Schemas["Category"] & { locked: boolean; stats?: Schemas["CategoryStats"] };
 type SourceRow = Schemas["IncomeSource"] & { locked: boolean; stats?: Schemas["IncomeSourceStats"] };
@@ -106,7 +107,7 @@ function deleteCopy(target: DeleteTarget): { title: string; body: string; extra:
 function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: CategoryRow) => void }) {
   const list = useCategories();
   const stats = useCategoryStats(year);
-  const { create, rename, reorder } = useCategoryMutations();
+  const { create, rename, recolor, reorder } = useCategoryMutations();
 
   const byId = new Map((stats.data ?? []).map((s) => [s.category_id, s]));
   const rows: CategoryRow[] = (list.data ?? []).map((c) => ({
@@ -125,7 +126,7 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
     <SectionCard flush
       id="categories-h"
       title="Expense categories"
-      description="Drag to reorder. The order here is the order on Summary, Templates and the entry form."
+      description="Drag to reorder. The order here is the order on Summary, Templates and the entry form. Each category’s colour is used in charts."
     >
       <Loadable query={list} what="categories">
         <ManageTable
@@ -134,6 +135,15 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
           renameLabel="Category name"
           rows={rows}
           columns={columns}
+          leading={{
+            header: "Colour",
+            cell: (r) =>
+              r.is_saving ? (
+                <SavingSwatch name={r.name} />
+              ) : (
+                <ColorPicker name={r.name} color={r.color} onChange={(color) => recolor.mutate({ id: r.id, color })} />
+              ),
+          }}
           badges={(r) => (
             <>
               {r.is_saving && <Badge variant="saving">Counted as savings</Badge>}
@@ -149,7 +159,8 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
           onReorder={(ids) => reorder.mutate(ids)}
           onRename={(row, name) => rename.mutateAsync({ id: row.id, name })}
           onDelete={onDelete}
-          lockedReason="“Other” catches expenses from deleted categories, so it can’t be renamed or deleted."
+          lockedReason="“Other” catches expenses from deleted categories, so it can’t be renamed or deleted. You can still recolor and reorder it."
+          lockedReorderable
         />
         {rows.length > 0 && rows.every((r) => r.locked) && (
           <p className="m-0 px-6 pt-3 text-sm text-muted-foreground" role="status">
@@ -158,11 +169,15 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
         )}
         <StatsError query={stats} />
         <ReorderError error={reorder.error} />
+        {recolor.error != null && (
+          <ErrorAlert className="mx-5 w-auto">Couldn’t save the colour. {errorMessage(recolor.error)}</ErrorAlert>
+        )}
       </Loadable>
       <p className={noteClass}>
         <InfoIcon aria-hidden="true" className="mt-0.5 size-4 flex-none" />
         <span>
-          Deleting a category moves its expenses and template items to <b>Other</b>. Other can’t be renamed or deleted.
+          Deleting a category moves its expenses and template items to <b>Other</b>. Other can’t be renamed or deleted,
+          but you can recolor it and move it.
         </span>
       </p>
       <AddForm

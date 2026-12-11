@@ -10,7 +10,7 @@ import { moveAmongUnlocked } from "./reorder";
 export interface ManageRow {
   id: string;
   name: string;
-  /** The protected "Other": no handle, no rename, no delete. */
+  /** The protected "Other": no rename, no delete (and no handle unless `lockedReorderable`). */
   locked: boolean;
 }
 
@@ -29,6 +29,8 @@ interface Props<T extends ManageRow> {
   rows: readonly T[];
   columns: readonly Column<T>[];
   badges?: (row: T) => ReactNode;
+  /** A narrow column before the name, e.g. a category's colour control. */
+  leading?: { header: string; cell: (row: T) => ReactNode };
   footer: { label: string; cells: readonly ReactNode[] };
   onReorder: (ids: string[]) => void;
   onRename: (row: T, name: string) => Promise<unknown>;
@@ -37,6 +39,8 @@ interface Props<T extends ManageRow> {
   deleteBlockedReason?: (row: T) => string | null;
   /** Explains the lock on the protected row (a tooltip). */
   lockedReason?: string;
+  /** Lets the locked row be reordered like the others (the "Other" category). */
+  lockedReorderable?: boolean;
 }
 
 /**
@@ -51,12 +55,14 @@ export function ManageTable<T extends ManageRow>({
   rows,
   columns,
   badges,
+  leading,
   footer,
   onReorder,
   onRename,
   onDelete,
   deleteBlockedReason,
   lockedReason,
+  lockedReorderable = false,
 }: Props<T>) {
   const [editing, setEditing] = useState<{ id: string; draft: string; error?: string; saving?: boolean } | null>(
     null,
@@ -77,10 +83,11 @@ export function ManageTable<T extends ManageRow>({
     if (el) refocus.current = null;
   });
 
-  const movable = rows.filter((r) => !r.locked);
+  const pinned = (row: T) => row.locked && !lockedReorderable;
+  const movable = rows.filter((r) => !pinned(r));
 
   function move(row: T, to: number) {
-    const ids = moveAmongUnlocked(rows, row.id, to);
+    const ids = moveAmongUnlocked(rows, row.id, to, pinned);
     if (!ids) return;
     onReorder(ids);
     setAnnouncement(`${row.name} moved to position ${to + 1} of ${movable.length}.`);
@@ -109,7 +116,7 @@ export function ManageTable<T extends ManageRow>({
   }
 
   function onDragOver(e: DragEvent, row: T) {
-    if (!dragId || row.locked) return;
+    if (!dragId || pinned(row)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     if (overId !== row.id) setOverId(row.id);
@@ -120,7 +127,7 @@ export function ManageTable<T extends ManageRow>({
     const dragged = rows.find((r) => r.id === dragId);
     setDragId(null);
     setOverId(null);
-    if (!dragged || row.locked) return;
+    if (!dragged || pinned(row)) return;
     move(dragged, movable.findIndex((r) => r.id === row.id));
   }
 
@@ -162,6 +169,11 @@ export function ManageTable<T extends ManageRow>({
             <TableHead scope="col" className="w-14 pl-4">
               <span className="sr-only">Reorder</span>
             </TableHead>
+            {leading && (
+              <TableHead scope="col" className="w-12 px-0">
+                <span className="sr-only">{leading.header}</span>
+              </TableHead>
+            )}
             <TableHead scope="col">{nameHeader}</TableHead>
             {columns.map((c) => (
               <TableHead key={c.header} scope="col" numeric>
@@ -189,7 +201,7 @@ export function ManageTable<T extends ManageRow>({
                 onDrop={(e) => onDrop(e, row)}
               >
                 <TableCell className="pl-4">
-                  {!row.locked && (
+                  {!pinned(row) && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -212,6 +224,7 @@ export function ManageTable<T extends ManageRow>({
                     </Button>
                   )}
                 </TableCell>
+                {leading && <TableCell className="px-0">{leading.cell(row)}</TableCell>}
                 <TableHead scope="row" className="font-semibold whitespace-normal text-foreground">
                   {isEditing ? (
                     <form
@@ -343,6 +356,7 @@ export function ManageTable<T extends ManageRow>({
         <TableFooter>
           <TableRow className="hover:bg-transparent">
             <TableCell className="pl-4" />
+            {leading && <TableCell className="px-0" />}
             <TableHead scope="row" className="text-foreground">{footer.label}</TableHead>
             {footer.cells.map((cell, i) => (
               <TableCell key={i} numeric>

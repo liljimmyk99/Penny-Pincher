@@ -312,21 +312,21 @@ Two tabs at the top: **Custom trends** and **By category**.
 
 ### Categories & sources (Settings section)
 - **Expense categories**
-  - Columns: drag handle to reorder (the order is used everywhere), name, entries, spent year to date.
+  - Columns: drag handle to reorder (the order is used everywhere), colour, name, entries, spent year to date.
+  - **Colour:** a swatch button ("Colour for <name>: <colour>") opens a `Popover` palette: the eight chart colours (`--chart-1`…`--chart-8` as `#RRGGBB`, the spec's `Color`) and **Automatic**, which clears it (`color: null`). Each is a toggle button (`aria-pressed`); picking one saves at once (`PATCH /v1/categories/{id}` with `color`) and closes the palette; picking the current one saves nothing. Charts use the colour (`categoryColor`); without one they fall back to the palette by position. **Saving** has no palette: its swatch is `--saving-bar`, `aria-disabled`, with the tooltip "Savings always use their own colour in charts.", since charts always draw Saving in its own colour.
   - Inline rename and delete.
   - Saving carries a "Counted as savings" badge.
-  - **Other** carries a "Default" badge and a lock. It can never be renamed, edited or deleted, so it shows no rename, delete or drag handle. The lock is a focusable "Locked" button whose tooltip says why (#257).
+  - **Other** carries a "Default" badge and a lock. It can never be renamed or deleted, so it shows no rename or delete, but it has a colour swatch and a drag handle like the others: root §5 lets it be recoloured and reordered. The lock is a focusable "Locked" button whose tooltip says why and adds "You can still recolor and reorder it." (#257)
   - With only "Other" left, a note under the table says "Only “Other” so far" (#257).
 - **Deleting a category:** a confirmation dialog states how many expenses (and how much) move to Other, and that templates using it switch to Other. Then Other's totals update.
 - **Income sources:** entries, gross YTD, net YTD, calculated tax rate.
-  - Inline rename for every source except "Other", which is locked like the Other category.
+  - Inline rename for every source except "Other", which is locked (no rename, delete or drag handle).
   - Delete works only for sources with no entries; its template items move to "Other". A source with entries shows a disabled Delete (`aria-disabled`, so it stays focusable) whose tooltip says "<Source> has N income entries, so it can’t be deleted. Rename it instead." (#257)
 - An "Add category" / "Add source" field sits under each table.
 - "Entries" counts all time; the money columns are year to date (root §10). The page eyebrow names the year.
 - On shadcn/ui (#176): each list is a `Table` in a `SectionCard`. The drag handle, Rename and Delete are `icon-sm` ghost Buttons, and the inline rename is an `Input` with Save (`success`) and Cancel. Badges: "Counted as savings" `saving`, "Default" `secondary`. Drag state is `data-dragging` / `data-drop-target` on the row.
-- Reorder by dragging the handle, or from the keyboard with the arrow keys (Home/End) on it; "Other" keeps its place.
+- Reorder by dragging the handle, or from the keyboard with the arrow keys (Home/End) on it. "Other" moves like any other category; the income source "Other" keeps its place (`ManageTable`'s `lockedReorderable` is on for categories only).
 - Code: `src/pages/settings/categories/` (moved from `src/pages/categories` in #257; `CategoriesSettings` in `CategoriesSection.tsx`).
-- **Not built yet:** recolouring (the API takes `color`, but the web has no colour control) and moving "Other" in the order. Root §6.15 allows both; the tooltip doesn't promise them.
 - **Canvas difference:** the canvas's income-source note and delete dialog say deleting a source moves its *income entries* to Other. That contradicts root §5 (a source with entries can never be deleted); this file wins, so the screen says a source with entries can only be renamed, and deleting an unused source moves its template items to Other.
 
 ### Admin panel (admins only)
