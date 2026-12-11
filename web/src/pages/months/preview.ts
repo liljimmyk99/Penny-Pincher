@@ -95,9 +95,14 @@ export function undoableApply(applies: Schemas["TemplateApply"][]): Schemas["Tem
   return applies.find((a) => a.unconfirmed_count > 0) ?? null;
 }
 
-/** The template a new month offers by default: the first one with items, else the first. */
+/** The template a new month offers first: the default one (#257), else the first with items, else the first. */
 export function defaultTemplate(templates: Schemas["TemplateSummary"][]): Schemas["TemplateSummary"] | null {
-  return templates.find((t) => t.expense_item_count + t.income_item_count > 0) ?? templates[0] ?? null;
+  return (
+    templates.find((t) => t.is_default) ??
+    templates.find((t) => t.expense_item_count + t.income_item_count > 0) ??
+    templates[0] ??
+    null
+  );
 }
 
 const count = { format: formatCount };

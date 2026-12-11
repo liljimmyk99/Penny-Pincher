@@ -249,12 +249,12 @@ Shown in two ways, from the same form (design canvas: Change password):
 - Apply a template to a chosen month. Copies land on each item's day of month; days that don't exist in that month (29–31) land on the month's last day (the backend does this, so don't recompute it in the client).
 - As built (`src/pages/templates`):
   - Below 1400px wide, "Your templates" sits above the editor (as a row of buttons) so the item rows get the full width.
-  - The chosen template is in the address (`?template=<id>`); without one, the first by name. "Your templates" shows each with its item count, plus "New template" (an inline name field; it is open from the start when there are none). Rename (dialog) and Delete (`DeleteDialog`, noting copied entries stay) sit beside the title.
+  - The chosen template is in the address (`?template=<id>`); without one, the first by name. "Your templates" shows each with its item count, plus "New template" (an inline name field; it is open from the start when there are none). Rename (dialog) and Delete sit beside the title. Delete happens at once and the toast offers **Undo** (`useDeleteTemplate`, `POST /v1/templates/{id}/restore`), as in Settings (#257).
   - Tiles: net income, planned spending (Saving included, with the saved amount noted) and left over, summed in the client from the template's items (`totals.ts`).
   - Income items first (source, label = the item's note, day, gross, gross taxable, net; with an "All sources" line and tax rate), then expense items grouped under every category in category order, empty ones included. Saving's group has its own tint and badge. Expense items take name (merchant, with autocomplete), an optional note, category (changing it moves the row), day and amount. The note tells apart several items from one merchant (e.g. two subscriptions from the same company); rows are labelled "<merchant> · <note>".
   - Rows edit in place. A saved row sends only its changed fields (`PATCH`) when focus leaves the row or on Enter. Any number of income and expense items can be added. "Add item" / "Add income" open a draft row that is created on Enter or Save (Enter then clears it for the next item, keeping category and day), or when focus leaves it complete. Remove deletes at once (items are cheap to re-add).
   - On shadcn/ui (#176): tiles are `StatTile`s and the items sit in one Card that scrolls sideways. The rows stay a grid of `role="group"` rows rather than a `<table>`, because each row is a form that saves in place. Cells use the quiet `cell` variants from Add entries (#175): `Input`, `MoneyInput` for the amounts, and the shadcn `Select` for Category and Source (`SelectTrigger variant="cell"`). Its menu is portalled outside the row, so focus moving into a `[data-slot="select-content"]` doesn't count as leaving the row; picking a value edits the row, which saves when focus leaves it. Enter on a Select trigger opens its menu, so Enter-to-save works from the text and money cells only.
-  - **Canvas differences:** the canvas's "Duplicate" button and "Default" badge have no backing in the spec or model, so they are not built. "Apply to <month>" lives with the template-copy flow (issue #30).
+  - **Canvas differences:** the canvas's "Duplicate" button has no backing in the spec or model, so it is not built. The default template (`is_default`) is set in Settings › Templates and is what a new month offers first (`defaultTemplate`, #257). "Apply to <month>" lives with the template-copy flow (issue #30).
 
 ### Yearly
 - Year switcher.
@@ -292,7 +292,7 @@ Two tabs at the top: **Custom trends** and **By category**.
 ### Settings (#247)
 - Route `/settings`, opened from the account menu. Root §6.15 lists the sections and rules; the canvas's Settings rows show desktop (secondary nav on the left), phone (a section list that opens each section, confirms as bottom sheets) and the list states and dialogs.
 - Sections on the web: Account, Preferences, Categories & income, Merchants, Templates, Data, Layout, Server. The Mac app section is not shown on the web, and the Server URL is read-only.
-- On shadcn/ui: `Card` sections, `Switch`, `Select`, `AlertDialog` for destructive confirms, `Table` for sessions, templates and import history, `Badge` for statuses, `Input`, and `Command` (cmdk) for the merchant search. Deleting a template shows a Sonner toast with **Undo** instead of a dialog.
+- On shadcn/ui: `Card` sections, `Switch`, `Select`, `AlertDialog` for destructive confirms, `Table` for sessions, templates and import history, `Badge` for statuses and `Input`. The merchant list is a list of checkboxes, as on the canvas, not `Command` (cmdk): cmdk's `aria-selected` marks the highlighted row, so it can't also say which merchants are picked for a merge (#257). Deleting a template shows a Sonner toast with **Undo** instead of a dialog.
 - Status colours: blue for main actions, green for Save and Connected / Completed, orange for Upload and warnings (Unreachable, Cancelled), red only for destructive buttons and the Danger zone.
 - The **Categories & sources** rules below now apply to the Categories & income section of Settings.
 - As built (#254, `src/pages/settings`):
@@ -305,6 +305,8 @@ Two tabs at the top: **Custom trends** and **By category**.
   - **Preferences (#256, `PreferencesSection.tsx`):** a Formats card (currency symbol, number format, date format and first day of week as `Select`s, with a live preview line of a fixed date, amount and refund) and a Defaults card (landing month and Summary's income view as `Segmented`). Nothing saves until "Save preferences", which sends only the changed fields; "Reset to defaults" fills the form with the defaults. A symbol set elsewhere that is not in the list is added as an option.
   - **Landing month and income view (#256):** without `?month=`, Summary opens on `last_viewed_month` when `landing_month` is `last_viewed` (`useMonthParam({ landing: true })`); Summary records the month it shows in `last_viewed_month` 800 ms after it settles, only once the preferences have loaded and the month differs. The income tile and the highlighted row of each source's income follow `income_view`; the Income card's "Income view" `Segmented` switches it for this visit only.
   - **Export formats (#256):** the export's `(formatted)` amount columns follow the currency symbol and number format; CSV dates stay `YYYY-MM-DD`, and Excel dates are real date cells shown in the date format (spec: `GET /v1/export`).
+  - **Merchants (#257, `merchants/`):** search (`GET /v1/merchants?match=contains&include_counts=true`, every page, 200 ms after typing stops), a list of rows with a checkbox (labelled by the name), the entry count and Rename in place (`name_taken` shows inline). Selection is kept across searches; the header's "Merge N" opens `MergeDialog`: "Keep this name" radios (the busiest spelling first), "N entries will change to “X”." and a blue Merge (nothing is lost). The kept merchant goes first in `ids`. Rename and merge call `invalidateAllData`, so Transactions, Trends and autocomplete refetch. Loading skeleton, "No merchants yet", "No merchants match", and a load error that disables Merge.
+  - **Templates (#257, `templates/`):** "Month templates" `Table` (name with a `selected` "Default" Badge, items, last edited as a local date, actions), "Open template editor" links to `/templates`. Set default (`PATCH is_default: true`), rename in place, and Delete at once with an Undo toast; a restore that comes too late (`restore_expired`) is an error toast.
   - **Confirms as bottom sheets:** below 768px every `AlertDialog` is pinned to the bottom edge, full width, with its buttons stacked full width and the action on top (`ui/alert-dialog.tsx`, an app-wide rule), so every Settings confirm gets it without branching.
 
 ### Categories & sources (Settings section)
@@ -312,15 +314,18 @@ Two tabs at the top: **Custom trends** and **By category**.
   - Columns: drag handle to reorder (the order is used everywhere), name, entries, spent year to date.
   - Inline rename and delete.
   - Saving carries a "Counted as savings" badge.
-  - **Other** carries a "Default" badge and a lock. It can never be renamed, edited or deleted, so it shows no actions and no drag handle.
+  - **Other** carries a "Default" badge and a lock. It can never be renamed, edited or deleted, so it shows no rename, delete or drag handle. The lock is a focusable "Locked" button whose tooltip says why (#257).
+  - With only "Other" left, a note under the table says "Only “Other” so far" (#257).
 - **Deleting a category:** a confirmation dialog states how many expenses (and how much) move to Other, and that templates using it switch to Other. Then Other's totals update.
 - **Income sources:** entries, gross YTD, net YTD, calculated tax rate.
   - Inline rename for every source except "Other", which is locked like the Other category.
-  - Delete is offered only for sources with no entries; its template items move to "Other". A source with entries shows no delete action (a tooltip explains it can be renamed but not deleted).
+  - Delete works only for sources with no entries; its template items move to "Other". A source with entries shows a disabled Delete (`aria-disabled`, so it stays focusable) whose tooltip says "<Source> has N income entries, so it can’t be deleted. Rename it instead." (#257)
 - An "Add category" / "Add source" field sits under each table.
 - "Entries" counts all time; the money columns are year to date (root §10). The page eyebrow names the year.
 - On shadcn/ui (#176): each list is a `Table` in a `SectionCard`. The drag handle, Rename and Delete are `icon-sm` ghost Buttons, and the inline rename is an `Input` with Save (`success`) and Cancel. Badges: "Counted as savings" `saving`, "Default" `secondary`. Drag state is `data-dragging` / `data-drop-target` on the row.
 - Reorder by dragging the handle, or from the keyboard with the arrow keys (Home/End) on it; "Other" keeps its place.
+- Code: `src/pages/settings/categories/` (moved from `src/pages/categories` in #257; `CategoriesSettings` in `CategoriesSection.tsx`).
+- **Not built yet:** recolouring (the API takes `color`, but the web has no colour control) and moving "Other" in the order. Root §6.15 allows both; the tooltip doesn't promise them.
 - **Canvas difference:** the canvas's income-source note and delete dialog say deleting a source moves its *income entries* to Other. That contradicts root §5 (a source with entries can never be deleted); this file wins, so the screen says a source with entries can only be renamed, and deleting an unused source moves its template items to Other.
 
 ### Admin panel (admins only)

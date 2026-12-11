@@ -117,13 +117,19 @@ const pad = (n: number) => String(n).padStart(2, "0");
 /** An instant (ISO timestamp) in the viewer's time zone: the date as above, then "3:04 PM". */
 export function formatDateTime(iso: string, f: Formats = current): string {
   const t = new Date(iso);
-  const date = formatDate(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`, f);
+  const date = formatDay(iso, f);
   const hours = t.getHours();
   const time = `${hours % 12 || 12}:${pad(t.getMinutes())} ${hours < 12 ? "AM" : "PM"}`;
   return `${date}, ${time}`;
 }
 
 /** 0 (Sunday) or 1 (Monday): the first column of any week-based view. */
+/** The local calendar day of a timestamp, in the date format ("12/31/2026"). */
+export function formatDay(iso: string, f: Formats = current): string {
+  const d = new Date(iso);
+  return formatDate(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, f);
+}
+
 export function firstDayOfWeek(f: Formats = current): 0 | 1 {
   return f.weekStart === "monday" ? 1 : 0;
 }

@@ -1,0 +1,269 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AlertCircleIcon, GitMergeIcon, PencilIcon, SearchIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { errorMessage, useMerchantList, useMerchantMutations, type Schemas } from "../../../api";
+import { LoadError } from "../../../components/LoadError";
+import { LoadingSection } from "../../../components/LoadingSection";
+import { SectionCard } from "../../../components/SectionCard";
+import { StatusLine } from "../../../components/StatusLine";
+import { toast } from "../../../lib/toast";
+import { entriesLabel } from "./labels";
+import { MergeDialog } from "./MergeDialog";
+
+type Merchant = Schemas["Merchant"];
+
+/** Waits until typing pauses before searching. */
+function useDebounced<T>(value: T, ms = 200): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return settled;
+}
+
+/**
+ * Settings › Merchants (#257): search, entry counts, rename in place, and
+ * merge two or more into one name. Selection is kept across searches, so
+ * spellings found by different searches can be merged together.
+ */
+export function MerchantsSection() {
+  const [q, setQ] = useState("");
+  const search = useDebounced(q);
+  const list = useMerchantList(search);
+  const [selected, setSelected] = useState<Map<string, Merchant>>(new Map());
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [merging, setMerging] = useState(false);
+  const { rename, merge } = useMerchantMutations();
+
+  function toggle(m: Merchant, on: boolean) {
+    setSelected((cur) => {
+      const next = new Map(cur);
+      if (on) next.set(m.id, m);
+      else next.delete(m.id);
+      return next;
+    });
+  }
+
+  // Each selected merchant with its latest name and count, once a list has it.
+  const latest = new Map((list.data ?? []).map((m) => [m.id, m]));
+  const chosen = [...selected.values()].map((m) => latest.get(m.id) ?? m);
+  const canMerge = chosen.length >= 2 && list.isSuccess;
+
+  async function onMerge(keep: Merchant) {
+    const others = chosen.filter((m) => m.id !== keep.id);
+    const result = await merge.mutateAsync({ ids: [keep.id, ...others.map((m) => m.id)], name: keep.name });
+    setMerging(false);
+    setSelected(new Map());
+    toast(
+      `Merged ${chosen.length} merchants into “${result.merchant.name}”. ${entriesLabel(result.entries_changed)} changed.`,
+    );
+  }
+
+  let body;
+  if (list.isPending) {
+    body = <LoadingSection label="merchants" rows={5} className="px-5" />;
+  } else if (list.isError) {
+    body = (
+      <LoadError
+        className="mx-5 w-auto"
+        message={`Couldn’t load merchants. Check your connection, then try again. Merging is paused until the list loads. ${errorMessage(list.error)}`}
+        onRetry={() => void list.refetch()}
+      />
+    );
+  } else if (list.data.length === 0 && search.trim() === "") {
+    body = (
+      <div className="px-5 py-6 text-center">
+        <p className="m-0 font-semibold">No merchants yet</p>
+        <StatusLine className="mt-1">
+          Merchants appear here as you log expenses, so you can merge spellings later.
+        </StatusLine>
+      </div>
+    );
+  } else {
+    body = (
+      <ul aria-label="Merchants" className="m-0 max-h-[560px] list-none overflow-auto p-0" aria-busy={list.isFetching}>
+        {list.data.map((m) => (
+          <MerchantRow
+            key={m.id}
+            merchant={m}
+            checked={selected.has(m.id)}
+            renaming={renaming === m.id}
+            onToggle={(on) => toggle(m, on)}
+            onStartRename={() => setRenaming(m.id)}
+            onEndRename={() => setRenaming(null)}
+            onRename={async (name) => {
+              await rename.mutateAsync({ id: m.id, name });
+              toast(`Renamed to “${name}”`);
+            }}
+          />
+        ))}
+        {list.data.length === 0 && (
+          <li className="px-4 py-7 text-center text-sm text-muted-foreground">No merchants match “{search.trim()}”.</li>
+        )}
+      </ul>
+    );
+  }
+
+  return (
+    <SectionCard
+      flush
+      title="Merchants"
+      description="Clean up spellings so trends add up. Select two or more to merge them into one name."
+      action={
+        <Button size="sm" disabled={!canMerge} onClick={() => setMerging(true)}>
+          <GitMergeIcon aria-hidden="true" />
+          {chosen.length >= 2 ? `Merge ${chosen.length}` : "Merge"}
+        </Button>
+      }
+    >
+      <div className="flex items-center gap-2.5 border-b border-border px-4 pb-3">
+        <SearchIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
+        <Input
+          type="search"
+          aria-label="Search merchants"
+          placeholder="Search merchants…"
+          className="h-10 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <span className="text-[13px] whitespace-nowrap text-muted-foreground" aria-live="polite">
+          {chosen.length > 0 && `${chosen.length} selected`}
+        </span>
+      </div>
+      {body}
+      {merging && (
+        <MergeDialog
+          merchants={chosen}
+          pending={merge.isPending}
+          error={merge.error ? errorMessage(merge.error) : null}
+          onMerge={(keep) => void onMerge(keep).catch(() => {})}
+          onCancel={() => {
+            merge.reset();
+            setMerging(false);
+          }}
+        />
+      )}
+    </SectionCard>
+  );
+}
+
+function MerchantRow({
+  merchant: m,
+  checked,
+  renaming,
+  onToggle,
+  onStartRename,
+  onEndRename,
+  onRename,
+}: {
+  merchant: Merchant;
+  checked: boolean;
+  renaming: boolean;
+  onToggle: (on: boolean) => void;
+  onStartRename: () => void;
+  onEndRename: () => void;
+  onRename: (name: string) => Promise<void>;
+}) {
+  const id = `merchant-${m.id}`;
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const [draft, setDraft] = useState(m.name);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const wasRenaming = useRef(renaming);
+
+  // Back on the rename button after saving or cancelling.
+  useEffect(() => {
+    if (wasRenaming.current && !renaming) renameButton.current?.focus();
+    wasRenaming.current = renaming;
+  }, [renaming]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const name = draft.trim();
+    if (!name) return setError("Enter a name.");
+    if (name === m.name) return onEndRename();
+    setSaving(true);
+    setError(null);
+    try {
+      await onRename(name);
+      onEndRename();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <li
+      className="flex min-h-14 items-center gap-3 border-b border-border px-4 last:border-b-0 data-[selected]:bg-primary/15"
+      data-selected={checked || undefined}
+    >
+      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onToggle(v === true)} aria-label={renaming ? m.name : undefined} />
+      {renaming ? (
+        <form className="flex flex-1 flex-wrap items-center gap-2 py-2" onSubmit={(e) => void save(e)}>
+          <Input
+            className="h-10 w-[220px]"
+            aria-label="Merchant name"
+            value={draft}
+            maxLength={100}
+            autoFocus
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                onEndRename();
+              }
+            }}
+          />
+          <Button type="submit" variant="success" size="sm" disabled={saving}>
+            Save
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={onEndRename}>
+            Cancel
+          </Button>
+          {error && (
+            <p
+              id={`${id}-error`}
+              role="alert"
+              className="m-0 flex basis-full items-center gap-1.5 text-[13px] font-medium text-danger-alert-foreground"
+            >
+              <AlertCircleIcon aria-hidden="true" className="size-4" />
+              {error}
+            </p>
+          )}
+        </form>
+      ) : (
+        <>
+          <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer py-3 font-medium break-words">
+            {m.name}
+          </label>
+          <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
+            {entriesLabel(m.entry_count ?? 0)}
+          </span>
+          <Button
+            ref={renameButton}
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Rename ${m.name}`}
+            onClick={() => {
+              setDraft(m.name);
+              setError(null);
+              onStartRename();
+            }}
+          >
+            <PencilIcon aria-hidden="true" />
+          </Button>
+        </>
+      )}
+    </li>
+  );
+}

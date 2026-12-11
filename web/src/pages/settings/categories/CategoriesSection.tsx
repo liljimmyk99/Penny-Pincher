@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { formatCount } from "../../lib/format";
+import { formatCount } from "../../../lib/format";
 import {
   errorMessage,
   useCategories,
@@ -9,16 +9,16 @@ import {
   useIncomeSources,
   useIncomeSourceStats,
   type Schemas,
-} from "../../api";
+} from "../../../api";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { InfoIcon } from "lucide-react";
-import { ErrorAlert, LoadError } from "../../components/LoadError";
-import { SectionCard } from "../../components/SectionCard";
+import { ErrorAlert, LoadError } from "../../../components/LoadError";
+import { SectionCard } from "../../../components/SectionCard";
 import { Badge } from "@/components/ui/badge";
-import { formatCents } from "../../lib/money";
-import { formatTaxRate } from "../../lib/taxRate";
+import { formatCents } from "../../../lib/money";
+import { formatTaxRate } from "../../../lib/taxRate";
 import { AddForm } from "./AddForm";
-import { DeleteDialog } from "../../components/DeleteDialog";
+import { DeleteDialog } from "../../../components/DeleteDialog";
 import { ManageTable, type Column } from "./ManageTable";
 
 type CategoryRow = Schemas["Category"] & { locked: boolean; stats?: Schemas["CategoryStats"] };
@@ -149,7 +149,13 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
           onReorder={(ids) => reorder.mutate(ids)}
           onRename={(row, name) => rename.mutateAsync({ id: row.id, name })}
           onDelete={onDelete}
+          lockedReason="“Other” catches expenses from deleted categories, so it can’t be renamed or deleted."
         />
+        {rows.length > 0 && rows.every((r) => r.locked) && (
+          <p className="m-0 px-6 pt-3 text-sm text-muted-foreground" role="status">
+            <b className="text-foreground">Only “Other” so far.</b> Add a category below to sort your spending.
+          </p>
+        )}
         <StatsError query={stats} />
         <ReorderError error={reorder.error} />
       </Loadable>
@@ -223,8 +229,11 @@ function SourcesSection({ year, onDelete }: { year: number; onDelete: (row: Sour
           onRename={(row, name) => rename.mutateAsync({ id: row.id, name })}
           onDelete={onDelete}
           deleteBlockedReason={(r) =>
-            r.has_entries ? `${r.name} has income entries, so it can be renamed but not deleted.` : null
+            r.has_entries
+              ? `${r.name} has ${r.stats ? `${count.format(r.stats.entry_count)} income ${r.stats.entry_count === 1 ? "entry" : "entries"}` : "income entries"}, so it can’t be deleted. Rename it instead.`
+              : null
           }
+          lockedReason="“Other” takes the template items of deleted sources, so it can’t be renamed or deleted."
         />
         <StatsError query={stats} />
         <ReorderError error={reorder.error} />

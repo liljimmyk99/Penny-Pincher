@@ -128,5 +128,7 @@ describe("defaultTemplate", () => {
     expect(defaultTemplate([t("empty", 0), t("full", 3)])?.id).toBe("full");
     expect(defaultTemplate([t("empty", 0)])?.id).toBe("empty");
     expect(defaultTemplate([])).toBeNull();
+    // The user's default template comes first, even when empty (#257).
+    expect(defaultTemplate([t("full", 3), { ...t("chosen", 0), is_default: true }])?.id).toBe("chosen");
   });
 });

@@ -77,8 +77,8 @@ test("a source with entries can be renamed but not deleted", async ({ signedIn: 
   await expect(table.locator("tbody tr")).toHaveCount(3);
 
   const row = table.locator("tbody tr").filter({ hasText: "Side Gig" });
-  await expect(row.getByRole("button", { name: "Delete Side Gig" })).toHaveCount(0);
-  await expect(row.getByRole("button", { name: "Why Side Gig can't be deleted" })).toBeVisible();
+  // Disabled (aria-disabled, still focusable) with a tooltip that says why.
+  await expect(row.getByRole("button", { name: "Delete Side Gig" })).toHaveAttribute("aria-disabled", "true");
   expect((await api.raw("DELETE", `/v1/income-sources/${source.id}`)).status()).toBeGreaterThanOrEqual(400);
   // A source without entries can still be deleted.
   await expect(table.getByRole("button", { name: "Delete Unused Source" })).toBeVisible();

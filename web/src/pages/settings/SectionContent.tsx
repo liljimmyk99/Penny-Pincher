@@ -1,11 +1,13 @@
 import { SectionCard } from "../../components/SectionCard";
 import { StatusLine } from "../../components/StatusLine";
-import { CategoriesSettings } from "../categories/CategoriesPage";
+import { CategoriesSettings } from "./categories/CategoriesSection";
 import { AccountSection } from "./account/AccountSection";
 import { LayoutSection } from "./LayoutSection";
+import { MerchantsSection } from "./merchants/MerchantsSection";
 import { PreferencesSection } from "./PreferencesSection";
 import { findSection, type SettingsSectionId } from "./sections";
 import { ServerSection } from "./ServerSection";
+import { TemplatesSection } from "./templates/TemplatesSection";
 
 /** What each Settings section shows. Sections still to come show a short note. */
 export function SectionContent({ id }: { id: SettingsSectionId }) {
@@ -20,6 +22,10 @@ export function SectionContent({ id }: { id: SettingsSectionId }) {
       return <ServerSection />;
     case "categories":
       return <CategoriesSettings />;
+    case "merchants":
+      return <MerchantsSection />;
+    case "templates":
+      return <TemplatesSection />;
     default:
       return (
         <SectionCard title={findSection(id)?.label ?? id}>
