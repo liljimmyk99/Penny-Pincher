@@ -12,3 +12,14 @@ vulnerabilities:
       - usr/bin/caddy
     expired_at: 2027-01-07
     statement: Caddy serves static files and proxies only; x/net/html is not reached.
+  # klauspost/compress zstd DoS on crafted compressed input. Caddy 2.11.9 (latest)
+  # still bundles v1.20.1; only Caddy's master has v1.20.3. The bug is in the zstd
+  # decoder. Our Caddy only compresses responses (`encode zstd gzip`) and never
+  # decodes zstd: reverse_proxy passes upstream bodies through and request_body
+  # only caps size. Checked 2026-12-11; re-check on expiry.
+  # Drop this once a Caddy release ships klauspost/compress >= 1.20.2 and Dependabot bumps it.
+  - id: CVE-2026-116591
+    paths:
+      - usr/bin/caddy
+    expired_at: 2027-01-07
+    statement: Caddy only encodes zstd responses; the zstd decoder is not reached.
