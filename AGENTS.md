@@ -93,7 +93,7 @@ Rules:
 5. Details view: every expense for the month. Refunds look visually different. Unconfirmed items are flagged.
 6. Browse any past month.
 7. Edit and delete expenses and income entries.
-8. Manage categories, income sources, and templates. (Income sources with entries can be renamed but not deleted; see section 5.)
+8. Manage categories, income sources, and templates. (Income sources with entries can be renamed but not deleted; see section 5.) Categories and income sources are managed in **Settings** (15), not from their own sidebar item.
 9. Start a month from a template:
    - Every template item is copied into the month as a real entry, dated on the item's **day of month**.
    - If that day doesn't exist in the month (29, 30 or 31 in a shorter month), the entry is dated on the **last day of the month** instead.
@@ -146,6 +146,17 @@ Rules:
     - **Cancel** stops the import and removes everything it already added. If the server stops mid-import, the import is marked failed and everything it added is removed, so nothing from the file stays.
     - **Undo** a finished import as one batch from the import history. It deletes every entry the import added, including ones edited since; entries added by hand are never touched.
     - Imported entries are **confirmed** (not flagged like template copies).
+15. **Settings** (web and Mac, #247; design: the **Settings** rows of the Penny-Pincher Design V2 canvas). Reached from the account menu (⌘, on Mac); it has no sidebar item. Per-user settings and management only; server-wide controls stay in the admin panel (12). Sections:
+    - **Account:** display name, email, change password, sign out. **Active sessions** lists each session with what the `sessions` table already stores: when it signed in (and when it ends, 30 days later), when it was last used, and which one is this device. No device name, location or IP is stored or shown. Sign out one session, or all other sessions.
+    - **Preferences:** currency symbol, number format, date format, first day of week, default landing month (current month or last viewed) and default income view on Summary (gross, taxable or net), with a live preview line. They apply app-wide (amounts, dates, week-based views, charts, exports) and are stored per user on the server.
+    - **Categories & income:** the rules of section 5 and use case 8: add, rename, recolor, reorder (drag handle) and delete categories, with a confirm saying the expenses move to Other; "Other" shows a lock and a tooltip and can only be recolored and reordered. Income sources: add, rename, reorder; a source with entries shows a disabled delete with the reason.
+    - **Merchants:** a searchable list with entry counts. Rename one, or select two or more and **merge** them into one name; the confirm says how many entries change. Merging updates every matching entry and any saved trend that uses the merged merchants.
+    - **Templates:** list with item count and last edited date; rename, set default, delete. **Deleting a template does not ask first:** it shows a message with **Undo**.
+    - **Data:** export (CSV or Excel, 13), the import entry point (download template, upload; 14), import history (date, file, rows imported, status, Undo batch) and a **Danger zone** with "Delete all data", which needs the user to type `DELETE`. It deletes every entry, template, merchant and import of that user; the login, categories, income sources and settings stay.
+    - **Layout:** "Start with nav collapsed". There is no theme choice: the app is always dark (section 10).
+    - **Mac app (Mac only, stored on the Mac):** launch at login, and a menu bar quick add (log an expense without opening the window) with a keyboard shortcut recorder.
+    - **Server:** server URL, connection status (Connected or Unreachable) and app and API versions. Only the Mac app can change the URL (changing it signs you out); on the web it is read-only, since it is the address the page was opened from.
+    - Destructive actions (category delete, merchant merge, session sign-out, undo import, delete all data) use a confirm dialog that says what happens. Every list (categories, merchants, sessions, import history) has loading, empty and error states.
 
 ## 7. Scope
 
@@ -194,6 +205,14 @@ Rules:
 ## 10. Decisions and open decisions
 
 ### Decided
+
+- **Settings screen and an always-dark app** (decided 2026-12-11, #247; use case §6.15)
+  - **Dark only.** The app always uses its dark theme on web and Mac. The Light / Dark / System choice is removed from the account menu, from Settings and from the Mac Settings window. The light design boards are historical; the dark boards are the reference. Removing the light tokens and the theme switcher is implementation work for the #247 issues.
+  - **Navigation:** the sidebar drops "Categories & sources" (now a Settings section) and has no Settings item. Settings opens from the account menu (and ⌘, on Mac). Sidebar order: Summary, Add entries, Transactions, Yearly, Trends, Templates, Import.
+  - **Sessions show only stored data:** sign-in time, end date, last used and "this device". Device names, locations and IPs are not collected, so no migration is needed for them.
+  - **Template delete is undone, not confirmed:** delete happens at once and the message offers Undo. Other destructive actions keep their confirm dialogs.
+  - **Mac-only settings** (launch at login, menu bar quick add and its shortcut) are stored on the Mac; everything else is stored per user on the server. The server URL is edited only in the Mac app.
+  - **New in v1 scope with this decision:** Settings itself, per-user format preferences, merchant rename and merge, the sessions list, delete all data, and the Mac's launch at login and menu bar quick add.
 
 - **Web UI: shadcn/ui** (decided 2026-11-24, #165; supersedes the component part of "Web UI, charts, build tool and tests" below)
   - **Why:** real, accessible components with far less hand-built CSS to own. It stays close to the old rule ("own components, Radix for behavior"): shadcn/ui is not a runtime package, its components are copied into `web/src/components/ui/`, owned by us and built on Radix primitives.
@@ -311,7 +330,7 @@ Rules:
   - *Superseded (#182): the Mac app signs in with a username and password through the API and keeps the session token in the Keychain; the Firebase and Google packages and the Firebase config values are removed.*
   - **Auth: the Firebase Apple SDK (`FirebaseAuth`)** behind an `AuthService` wrapper, and **`GoogleSignIn`** for Google, whose ID token signs in to Firebase. The SDKs keep tokens in the data-protection Keychain, so the app is signed with a development team and a keychain access group. App code never stores a token.
   - **Config: xcconfig files.** Committed defaults in `mac/Config/App.xcconfig`; each machine's server, Firebase, Google and signing values in the gitignored `mac/Config/Local.xcconfig`. Firebase is configured in code from those values, not from a `GoogleService-Info.plist`. The server must be `https` except `localhost`, and the Auth emulator works only for a `demo-` project, the same rule as the API and web.
-  - **The sign-in screen replaces the main window's content** until someone is signed in, rather than opening a second window. The main window is a single `Window` scene, and Settings (⌘,) holds Appearance.
+  - **The sign-in screen replaces the main window's content** until someone is signed in, rather than opening a second window. The main window is a single `Window` scene, and the Settings window (⌘,) holds the Settings screen (§6.15; there is no Appearance choice since #247).
   - **Architecture (owner's rules):** Swift 6 language mode. Each screen is `Screens/<Screen>/` with `Model`, `View` and `ViewModel` folders. Views hold layout only; their actions go in `View/Extensions/<Screen>View+Extension.swift`, and as much logic as possible goes in the view model. Every view struct is its own file in `View/Components` (no `@ViewBuilder` helpers). All services live in a top-level `Services/` folder, and every user-facing string is in a string catalog. Every screen has `#Preview`s for its states (DEBUG only), and tests use Swift Testing (XCTest only for UI tests). Details in `mac/AGENTS.md`, Architecture.
 
 - **Go library for `.xlsx`** (decided 2026-11-10, #93; spike: `backend/internal/xlsxspike`)

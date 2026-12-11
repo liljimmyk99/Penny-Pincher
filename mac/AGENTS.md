@@ -19,7 +19,7 @@ Read the root `AGENTS.md` first. This file adds rules specific to the native mac
 
 - **Money** is integer cents (`Int`). Format for display in one shared helper; never use `Double` for amounts.
 - **Dates** are `YYYY-MM-DD` calendar dates; do not let time zones shift them.
-- **Online-only in v1:** no local persistence of financial data. When offline or a request fails, show an error and block add/edit. (A cached read-only mode is planned later; do not build it now.) UI preferences (appearance, sidebar state) may be stored in `UserDefaults`/`@AppStorage`.
+- **Online-only in v1:** no local persistence of financial data. When offline or a request fails, show an error and block add/edit. (A cached read-only mode is planned later; do not build it now.) UI preferences (sidebar state, launch at login, the menu bar shortcut) may be stored in `UserDefaults`/`@AppStorage`.
 - **Secrets:** the session token lives only in the Keychain (the data-protection Keychain, so the app is signed with a team and a keychain access group), written and read in `SessionTokenStore` only. Never keep a password after the sign-in or change-password call returns, and never put one in a view model's state beyond the field being edited. Never log amounts, merchants, notes, passwords or tokens.
 - Follow the **Architecture** section below: logic lives in view models, networking in `Services/API`, and every user-facing string in the string catalog.
 - Never edit the generated Xcode project, in Xcode or by hand: `tuist generate` overwrites it. New source files go in the target's folder (the manifest globs it); every other project change goes in `Project.swift`, then regenerate.
@@ -49,7 +49,7 @@ Screens/<Screen>/
 - **Components** are atomic: every `View` struct is its own file in `View/Components`, and there are no `@ViewBuilder` helper properties or functions; make a component instead. Components take data, bindings and action closures (or read a view model for display), and never contain functional code themselves. A component used by several screens goes in `Shared/View/Components`.
 - One type per file outside `Models/` and `Services/` too (models may nest small types such as an enum of cases).
 - **Strings:** every user-facing string is in `Resources/Localizable.xcstrings`, with Info.plist names in `Resources/InfoPlist.xcstrings`. Use semantic keys (`signIn.title`, `account.signedIn %@`) with the English text as the catalog value, never English literals in code. Views pass keys as `LocalizedStringKey`; view models and services use `LocalizedStringResource` or `String(localized:)`. Interpolated keys use format specifiers (`%@`, positional `%1$@` in the value). The build extracts every key into the catalog, so a new key shows up there as needing a value.
-- **Previews:** every screen has `#Preview`s in `View/Previews/<Screen>View+Previews.swift`, one per meaningful state (for example sign-in, an error, reset, sent; loading, signed out, signed in; light and dark). They build their view models from `Shared/Preview/PreviewData.swift`, which uses preview-only fakes (`PreviewAuthService`, `PreviewAccountAPI`) in `Services/`. All of this code, previews included, is wrapped in `#if DEBUG`, so none of it ships in a release build. Use generic made-up data only.
+- **Previews:** every screen has `#Preview`s in `View/Previews/<Screen>View+Previews.swift`, one per meaningful state (for example sign-in, an error, reset, sent; loading, signed out, signed in). They build their view models from `Shared/Preview/PreviewData.swift`, which uses preview-only fakes (`PreviewAuthService`, `PreviewAccountAPI`) in `Services/`. All of this code, previews included, is wrapped in `#if DEBUG`, so none of it ships in a release build. Use generic made-up data only.
 - **Tests: Swift Testing** (`import Testing`, `@Suite`, `@Test`, `#expect`, `#require`, `arguments:` for tables of cases) for every test except UI tests, which use XCTest/XCUITest. A suite that needs main-actor state is a `@MainActor struct` that builds it in `init`. Disable environment-dependent suites with an `.enabled(if:)` trait, not by skipping inside the test. Tests mirror the layout under `PennyPincherTests/` (`Models`, `Services`, `Shared`, `Screens`, with fakes and fixtures in `Support`).
 
 ## Design reference
@@ -62,7 +62,7 @@ The canvas shows the web app. The Mac app matches its **behavior, content, data 
 ## Look and feel
 
 - Use the **system font** (SF Pro) and native controls rather than recreating the web styling. Use monospaced digits (`.monospacedDigit()`) for every money column.
-- Support Light, Dark and System appearance. Define the brand colours as named colours in the asset catalog with light and dark variants, matching the web tokens:
+- **Dark only** (root §10, #247): the app always uses the dark appearance (set it on the app, e.g. `NSApp.appearance = NSAppearance(named: .darkAqua)`), and there is no appearance setting. Define the brand colours as named colours in the asset catalog matching the web tokens; only the Dark column applies (the Light column is legacy until #247 removes it):
 
 | Asset colour | Light | Dark | Used for |
 |---|---|---|---|
@@ -80,9 +80,9 @@ The canvas shows the web app. The Mac app matches its **behavior, content, data 
 
 ## Window, sidebar and menus
 
-- Main window uses `NavigationSplitView`. Sidebar items in this order: Summary, Add entries, Transactions, Yearly, Trends, Templates, Categories & sources, Import.
+- Main window uses `NavigationSplitView`. Sidebar items in this order: Summary, Add entries, Transactions, Yearly, Trends, Templates, Import. Categories & sources is a section of Settings (#247).
 - The sidebar is **collapsible** with the standard toolbar sidebar button and ⌃⌘S. Remember its state.
-- Account: the signed-in user's name/avatar sits in the sidebar footer and opens a menu with Settings, Import transactions, Export data and Sign out. Appearance (Light / Dark / System) lives in the **Settings window (⌘,)**.
+- Account: the signed-in user's name/avatar sits in the sidebar footer and opens a menu with Settings, Import transactions, Export data and Sign out. **Settings** (⌘,) opens the Settings window: the sections of root §6.15 in a System Settings–style sidebar, including the Mac-only **Mac app** section (launch at login via `SMAppService`, menu bar quick add with a shortcut recorder) and **Server** (URL, connection status, versions), which can change the server URL. Mac-only settings live in `UserDefaults`.
 - **Admin dashboard is web-only.** For admins, the account menu item opens the web admin page in the default browser.
 - Use the menu bar for common commands: File ▸ New Expense (⌘N, opens Add entries on a blank row) and View ▸ Previous/Next Month (⌘[ and ⌘]; ⌘←/⌘→ would steal cursor movement in text fields). The month commands work on the screens that show a month (Summary, Add entries and Transactions, which share it).
 
@@ -122,7 +122,7 @@ Behavior for each screen is defined in `/web/AGENTS.md`. Native equivalents:
   - As built (`Screens/Trends`): `TrendsViewModel` holds the mode (remembered in `UserDefaults`) and one view model per view; the showing view loads each time Trends appears. Both read `TrendsAPI` (`GET /v1/saved-trends`, `POST /v1/saved-trends`, `GET /v1/trends/custom`, `GET /v1/trends/by-category`); every comparison is computed in the client, as on web.
     - **Custom** (`CustomTrendsViewModel`): each trend charts the last twelve months, current month included (`TrendStats`: year to date, monthly average since the first month with a match, peak month, average per visit). The list's names come from `EntriesAPI.allMerchants()` and the categories. The toggle starts on the trend's own measure. Selecting a bar lists that month's matching expenses and refunds (`SavedTrend.matches`, mirroring the API's filter); "Open in Transactions" shows that month narrowed to the trend (the category filter, or a search for the merchant or note text). The New Trend sheet's merchant must be an existing one (autocompleted, matched case-insensitively); `name_taken` shows on the name field. Saved trends can't be edited or deleted here, as on web.
     - **By category** (`CategoryTrendsViewModel`): its own year switcher (the shared `YearSwitcher`, 2000–2100); a new year starts from All spending on its default month (the current month this year, else December). Changes use `Shared/Change` through `ChangeText`, so Saving flips. Choosing a paired-bar month or a table row selects the month; choosing a mover charts it, and choosing it again goes back to All spending. Months after today show "—" in the table.
-- **Categories & sources:**
+- **Categories & sources** (a section of the Settings window, #247):
   - Reorder with drag; rename inline.
   - Delete with a confirmation stating how many entries move to Other.
   - Other can never be renamed, edited or deleted, so show it locked with no actions. Saving is badged "Counted as savings".
@@ -167,5 +167,5 @@ tuist generate                        # creates and opens PennyPincher.xcworkspa
 ## Quality
 
 - Unit-test view models, money formatting, and change-indicator colour logic (including the Saving flip) with Swift Testing.
-- Check both appearances and Full Keyboard Access; every control needs an accessibility label.
+- Check the dark appearance and Full Keyboard Access; every control needs an accessibility label.
 - Run `tuist generate`, then build and run the tests with `xcodebuild` (or `tuist test`) before finishing.
