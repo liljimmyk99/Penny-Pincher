@@ -93,6 +93,11 @@ function fakeBackend() {
       return new Response(null, { status: 204 });
     }
     if (req.method === "PATCH" && path.startsWith("/v1/categories/")) {
+      if (!("name" in (body as object))) {
+        const { color } = body as { color: string | null };
+        state.categories = state.categories.map((c) => (c.id === id ? { ...c, color } : c));
+        return Response.json(state.categories.find((c) => c.id === id));
+      }
       const name = (body as { name: string }).name;
       if (state.categories.some((c) => c.id !== id && c.name.toLowerCase() === name.toLowerCase()))
         return conflict("name_taken", "A category with this name already exists.");
@@ -157,17 +162,20 @@ describe("Categories & sources", () => {
     await loaded();
     expect(screen.getByText(`Entries count all time; money columns are totals for ${YEAR}.`)).toBeInTheDocument();
 
-    expect(cells(row(categoriesTable(), "Food"))).toEqual(["", "3", "$30.00", ""]);
+    expect(cells(row(categoriesTable(), "Food"))).toEqual(["", "", "3", "$30.00", ""]);
     expect(within(row(categoriesTable(), "Saving")).getByText("Counted as savings")).toBeInTheDocument();
 
     const other = row(categoriesTable(), "Other");
     expect(within(other).getByText("Default")).toBeInTheDocument();
     const lock = within(other).getByRole("button", { name: "Other is locked" });
     expect(lock).toHaveTextContent("Locked");
-    expect(within(other).queryByRole("button", { name: /Rename|Delete|Reorder/ })).not.toBeInTheDocument();
+    expect(within(other).queryByRole("button", { name: /Rename|Delete/ })).not.toBeInTheDocument();
+    for (const name of ["Reorder Other", "Colour for Other: automatic"]) {
+      expect(within(other).getByRole("button", { name })).toBeInTheDocument();
+    }
     lock.focus();
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "“Other” catches expenses from deleted categories, so it can’t be renamed or deleted.",
+      "“Other” catches expenses from deleted categories, so it can’t be renamed or deleted. You can still recolor and reorder it.",
     );
 
     const food = row(categoriesTable(), "Food");
@@ -175,13 +183,13 @@ describe("Categories & sources", () => {
       expect(within(food).getByRole("button", { name })).toBeInTheDocument();
     }
     const footer = within(categoriesTable()).getByRole("rowheader", { name: "All categories" }).closest("tr")!;
-    expect(cells(footer)).toEqual(["", "6", "$432.50", ""]);
+    expect(cells(footer)).toEqual(["", "", "6", "$432.50", ""]);
   });
 
   it("deleting a category confirms what moves, then shows it under Other", async () => {
     const { backend, user } = renderPage();
     await loaded();
-    expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "1", "$2.50", "Locked"]);
+    expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "", "1", "$2.50", "Locked"]);
 
     await user.click(within(row(categoriesTable(), "Food")).getByRole("button", { name: "Delete Food" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete “Food”?" });
@@ -194,7 +202,7 @@ describe("Categories & sources", () => {
     expect(backend.calls).toContainEqual({ method: "DELETE", path: "/v1/categories/2", body: undefined });
 
     await waitFor(() => expect(within(categoriesTable()).queryByText("Food")).not.toBeInTheDocument());
-    await waitFor(() => expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "4", "$32.50", "Locked"]));
+    await waitFor(() => expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "", "4", "$32.50", "Locked"]));
   });
 
   it("cancelling the delete dialog keeps the category", async () => {
@@ -237,7 +245,7 @@ describe("Categories & sources", () => {
     expect(backend.calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
-  it("reorders with the keyboard and keeps Other in place", async () => {
+  it("reorders with the keyboard, Other included", async () => {
     const { backend, user } = renderPage();
     await loaded();
     screen.getByRole("button", { name: "Reorder Saving" }).focus();
@@ -253,13 +261,69 @@ describe("Categories & sources", () => {
     await waitFor(() => expect(rowNames(categoriesTable())).toEqual(["Food", "Saving", "Housing", "Other", "All categories"]));
     expect(screen.getByRole("button", { name: "Reorder Saving" })).toHaveFocus();
     expect(within(screen.getByRole("region", { name: "Expense categories" })).getByRole("status")).toHaveTextContent(
-      "Saving moved to position 2 of 3.",
+      "Saving moved to position 2 of 4.",
     );
 
-    // The last movable row can't go below Other.
-    screen.getByRole("button", { name: "Reorder Housing" }).focus();
-    await user.keyboard("{ArrowDown}");
-    expect(backend.calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+    // Other moves like any other category.
+    screen.getByRole("button", { name: "Reorder Other" }).focus();
+    await user.keyboard("{Home}");
+    await waitFor(() =>
+      expect(backend.calls).toContainEqual({
+        method: "PUT",
+        path: "/v1/categories/order",
+        body: { ids: ["9", "2", "1", "3"] },
+      }),
+    );
+    await waitFor(() => expect(rowNames(categoriesTable())).toEqual(["Other", "Food", "Saving", "Housing", "All categories"]));
+    expect(screen.getByRole("button", { name: "Reorder Other" })).toHaveFocus();
+
+    // The first row can't go higher.
+    await user.keyboard("{ArrowUp}");
+    expect(backend.calls.filter((c) => c.method === "PUT")).toHaveLength(2);
+  });
+
+  it("recolors a category, Other included, and clears a colour back to automatic", async () => {
+    const { backend, user } = renderPage();
+    await loaded();
+
+    await user.click(screen.getByRole("button", { name: "Colour for Other: automatic" }));
+    const palette = await screen.findByRole("group", { name: "Colour for Other" });
+    expect(within(palette).getByRole("button", { name: "Automatic" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(palette).getByRole("button", { name: "Rose" }));
+    await waitFor(() =>
+      expect(backend.calls).toContainEqual({ method: "PATCH", path: "/v1/categories/9", body: { color: "#FB7185" } }),
+    );
+    expect(await screen.findByRole("button", { name: "Colour for Other: Rose" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Colour for Other" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Colour for Other: Rose" }));
+    const again = await screen.findByRole("group", { name: "Colour for Other" });
+    expect(within(again).getByRole("button", { name: "Rose" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(again).getByRole("button", { name: "Automatic" }));
+    await waitFor(() =>
+      expect(backend.calls).toContainEqual({ method: "PATCH", path: "/v1/categories/9", body: { color: null } }),
+    );
+    expect(await screen.findByRole("button", { name: "Colour for Other: automatic" })).toBeInTheDocument();
+  });
+
+  it("picking the current colour saves nothing", async () => {
+    const { backend, user } = renderPage();
+    await loaded();
+    await user.click(screen.getByRole("button", { name: "Colour for Food: automatic" }));
+    await user.click(within(await screen.findByRole("group", { name: "Colour for Food" })).getByRole("button", { name: "Automatic" }));
+    await waitFor(() => expect(screen.queryByRole("group")).not.toBeInTheDocument());
+    expect(backend.calls.some((c) => c.method === "PATCH")).toBe(false);
+  });
+
+  it("Saving keeps its own colour and has no palette", async () => {
+    const { user } = renderPage();
+    await loaded();
+    const swatch = within(row(categoriesTable(), "Saving")).getByRole("button", { name: "Colour for Saving: Saving’s own colour" });
+    expect(swatch).toHaveAttribute("aria-disabled", "true");
+    await user.click(swatch);
+    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    swatch.focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Savings always use their own colour in charts.");
   });
 
   it("adds a category from the field under the table", async () => {
