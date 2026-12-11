@@ -1,6 +1,6 @@
 module github.com/liljimmyk99/penny-pincher/backend
 
-go 1.27.4
+go 1.27.5
 
 require (
 	filippo.io/age v1.4.0
@@ -50,7 +50,7 @@ require (
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
