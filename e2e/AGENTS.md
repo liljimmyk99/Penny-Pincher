@@ -187,6 +187,17 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 - **The first admin still comes from the CLI** (`createAccount("admin", { role: "admin" })`), as on a real deployment. Each test has its own admin, so the limit on `POST /v1/admin/users` (burst 5 per user) is never reached.
 - The added person signs in in a second browser context, so the admin's session stays open alongside it.
 
+### Settings (`settings.spec.ts`, #254–#258)
+
+| Item | Test |
+|---|---|
+| Settings opens from the account menu; `/export` and `/categories` redirect into it | `settings` · opens from the account menu |
+| "Sign out all other sessions" ends the other sessions | `settings` · signing out all other sessions |
+| Merging merchants moves their entries to the kept one | `settings` · merging merchants |
+| Undo after deleting a template restores it | `settings` · Undo after deleting a template |
+| Delete all data needs `DELETE` typed and keeps categories | `settings` · delete all data |
+| A format preference changes Summary's amounts | `settings` · a preference changes how amounts show |
+
 ### Where the automation differs from the manual checklist
 
 - **Sign-in is the real thing**, with test-generated passwords. What stays manual: signing in on the deployed tailnet host (its `ts.net` certificate and HSTS, `docs/tailscale.md`), the Mac app's sign-in and Keychain, and the copy button in the sign-in details (the browser's clipboard permission).

@@ -2,6 +2,7 @@ import { SectionCard } from "../../components/SectionCard";
 import { StatusLine } from "../../components/StatusLine";
 import { CategoriesSettings } from "./categories/CategoriesSection";
 import { AccountSection } from "./account/AccountSection";
+import { DataSection } from "./data/DataSection";
 import { LayoutSection } from "./LayoutSection";
 import { MerchantsSection } from "./merchants/MerchantsSection";
 import { PreferencesSection } from "./PreferencesSection";
@@ -26,6 +27,8 @@ export function SectionContent({ id }: { id: SettingsSectionId }) {
       return <MerchantsSection />;
     case "templates":
       return <TemplatesSection />;
+    case "data":
+      return <DataSection />;
     default:
       return (
         <SectionCard title={findSection(id)?.label ?? id}>

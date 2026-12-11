@@ -146,3 +146,16 @@ export function useMerchantMutations() {
   });
   return { rename, merge };
 }
+
+/**
+ * `DELETE /v1/me/data` with the typed `DELETE`: removes every entry, template,
+ * merchant and import; categories, sources, settings and the login stay.
+ */
+export function useDeleteAllData() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (confirm: string) => unwrap(api.DELETE("/v1/me/data", { body: { confirm } })),
+    onSuccess: () => invalidateAllData(qc),
+  });
+}
