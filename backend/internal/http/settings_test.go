@@ -14,9 +14,6 @@ func TestSettingsRoutesNotImplementedYet(t *testing.T) {
 	tmpl := a.createTemplate(tokMember, "Settings month")
 	for _, c := range []struct{ method, path, body string }{
 		{"DELETE", "/v1/me/data", `{"confirm":"DELETE"}`},
-		{"GET", "/v1/sessions", ""},
-		{"DELETE", "/v1/sessions?others=true", ""},
-		{"DELETE", "/v1/sessions/1", ""},
 		{"PATCH", "/v1/merchants/1", `{"name":"Corner shop"}`},
 		{"POST", "/v1/merchants/merge", `{"ids":["1","2"],"name":"Corner shop"}`},
 		{"PATCH", "/v1/templates/" + tmpl.Id, `{"is_default":true}`},
