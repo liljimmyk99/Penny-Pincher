@@ -211,14 +211,7 @@ func (x Months) SaveAsTemplate(ctx context.Context, userID int64, month, name st
 	}
 	defer tx.Rollback()
 
-	if err := checkNameFree(ctx, tx, "templates", userID, name, 0); err != nil {
-		return Template{}, err
-	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO templates (user_id, name) VALUES (?, ?)`, userID, name)
-	if err != nil {
-		return Template{}, mapConstraint(err)
-	}
-	id, err := res.LastInsertId()
+	id, err := insertTemplate(ctx, tx, userID, name)
 	if err != nil {
 		return Template{}, err
 	}
@@ -267,14 +260,16 @@ func execCount(ctx context.Context, tx *sql.Tx, q string, args ...any) (int, err
 	return int(n), err
 }
 
-const applyCols = `a.id, a.template_id, t.name, a.year_month, a.applied_at,
+// A template deleted and waiting for undo is hidden here too, as if it were
+// already gone: template_id and its name read as NULL until it is restored.
+const applyCols = `a.id, t.id, t.name, a.year_month, a.applied_at,
 	(SELECT count(*) FROM expenses e WHERE e.user_id = a.user_id AND e.template_apply_id = a.id),
 	(SELECT count(*) FROM income_entries i WHERE i.user_id = a.user_id AND i.template_apply_id = a.id),
 	(SELECT count(*) FROM expenses e WHERE e.user_id = a.user_id AND e.template_apply_id = a.id AND e.confirmed = 0) +
 	(SELECT count(*) FROM income_entries i WHERE i.user_id = a.user_id AND i.template_apply_id = a.id AND i.confirmed = 0)`
 
 const applyFrom = ` FROM template_applies a
-	LEFT JOIN templates t ON t.id = a.template_id AND t.user_id = a.user_id`
+	LEFT JOIN templates t ON t.id = a.template_id AND t.user_id = a.user_id AND t.deleted_at IS NULL`
 
 func getApply(ctx context.Context, q querier, userID, id int64) (TemplateApply, error) {
 	a, err := scanApply(q.QueryRowContext(ctx, `SELECT `+applyCols+applyFrom+` WHERE a.id = ? AND a.user_id = ?`, id, userID))

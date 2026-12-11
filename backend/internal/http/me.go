@@ -6,6 +6,7 @@ import (
 
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 	"github.com/liljimmyk99/penny-pincher/backend/internal/auth"
+	"github.com/liljimmyk99/penny-pincher/backend/internal/logging"
 	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
 )
 
@@ -64,4 +65,33 @@ func (s *Server) UpdateMe(ctx context.Context, req api.UpdateMeRequestObject) (a
 	}
 	id.Email, id.DisplayName = u.Email, u.DisplayName
 	return api.UpdateMe200JSONResponse(toMe(id)), nil
+}
+
+// DeleteAllData implements DELETE /v1/me/data: the Danger zone. The body must
+// carry the text the user typed, exactly "DELETE".
+func (s *Server) DeleteAllData(ctx context.Context, req api.DeleteAllDataRequestObject) (api.DeleteAllDataResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	if req.Body.Confirm != "DELETE" {
+		return api.DeleteAllData400JSONResponse(newError(api.ErrorErrorCodeConfirmationRequired, "Type DELETE to confirm.")), nil
+	}
+	c, err := store.DeleteAllData(ctx, s.admin.DB, uid)
+	if errors.Is(err, store.ErrImportInProgress) {
+		return api.DeleteAllData409JSONResponse{ConflictJSONResponse: api.ConflictJSONResponse(
+			newError(api.ErrorErrorCodeImportInProgress, "An import is running. Cancel it or wait for it to finish first."))}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	logAccountAction(ctx, logging.ActionDeleteAllData)
+	return api.DeleteAllData200JSONResponse{
+		Expenses:      int(c.Expenses),
+		IncomeEntries: int(c.IncomeEntries),
+		Templates:     int(c.Templates),
+		Merchants:     int(c.Merchants),
+		SavedTrends:   int(c.SavedTrends),
+		Imports:       int(c.Imports),
+	}, nil
 }

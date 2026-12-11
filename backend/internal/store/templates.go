@@ -11,6 +11,7 @@ import (
 type TemplateSummary struct {
 	ID               int64
 	Name             string
+	IsDefault        bool
 	ExpenseItemCount int
 	IncomeItemCount  int
 	CreatedAt        time.Time
@@ -21,6 +22,7 @@ type TemplateSummary struct {
 type Template struct {
 	ID           int64
 	Name         string
+	IsDefault    bool
 	ExpenseItems []TemplateExpenseItem
 	IncomeItems  []TemplateIncomeItem
 	CreatedAt    time.Time
@@ -102,9 +104,30 @@ type TemplateIncomeItemPatch struct {
 // scoped to the given user; another user's templates, items, categories and
 // income sources behave as if they do not exist. Any change to an item also
 // bumps its template's updated_at.
-type Templates struct{ DB *sql.DB }
+//
+// A deleted template is hidden (deleted_at is set) for TemplateUndoWindow so
+// the delete can be undone, and behaves as if it does not exist; PurgeDeleted
+// removes it for good afterwards. Exactly one live template per user is the
+// default while the user has any.
+type Templates struct {
+	DB  *sql.DB
+	Now func() time.Time // defaults to time.Now
+}
 
-const templateSummaryCols = `t.id, t.name,
+// TemplateUndoWindow is how long a deleted template can be restored.
+const TemplateUndoWindow = 10 * time.Minute
+
+// ErrRestoreExpired: the deleted template is past its undo window.
+var ErrRestoreExpired = errors.New("restore window has passed")
+
+func (x Templates) now() time.Time {
+	if x.Now != nil {
+		return x.Now()
+	}
+	return time.Now()
+}
+
+const templateSummaryCols = `t.id, t.name, t.is_default,
 	(SELECT count(*) FROM template_expense_items i WHERE i.user_id = t.user_id AND i.template_id = t.id),
 	(SELECT count(*) FROM template_income_items i WHERE i.user_id = t.user_id AND i.template_id = t.id),
 	t.created_at, t.updated_at`
@@ -120,7 +143,7 @@ const templateIncomeItemCols = `id, income_source_id, day_of_month, gross_cents,
 // List returns the user's templates sorted by name, without their items.
 func (x Templates) List(ctx context.Context, userID int64) ([]TemplateSummary, error) {
 	rows, err := x.DB.QueryContext(ctx,
-		`SELECT `+templateSummaryCols+` FROM templates t WHERE t.user_id = ? ORDER BY t.name, t.id`, userID)
+		`SELECT `+templateSummaryCols+` FROM templates t WHERE t.user_id = ? AND t.deleted_at IS NULL ORDER BY t.name, t.id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +154,7 @@ func (x Templates) List(ctx context.Context, userID int64) ([]TemplateSummary, e
 			s                TemplateSummary
 			created, updated string
 		)
-		if err := rows.Scan(&s.ID, &s.Name, &s.ExpenseItemCount, &s.IncomeItemCount, &created, &updated); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.IsDefault, &s.ExpenseItemCount, &s.IncomeItemCount, &created, &updated); err != nil {
 			return nil, err
 		}
 		if s.CreatedAt, err = parseTS(created); err != nil {
@@ -162,14 +185,7 @@ func (x Templates) Create(ctx context.Context, userID int64, name string) (Templ
 	}
 	defer tx.Rollback()
 
-	if err := checkNameFree(ctx, tx, "templates", userID, name, 0); err != nil {
-		return Template{}, err
-	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO templates (user_id, name) VALUES (?, ?)`, userID, name)
-	if err != nil {
-		return Template{}, mapConstraint(err)
-	}
-	id, err := res.LastInsertId()
+	id, err := insertTemplate(ctx, tx, userID, name)
 	if err != nil {
 		return Template{}, err
 	}
@@ -182,9 +198,21 @@ func (x Templates) Create(ctx context.Context, userID int64, name string) (Templ
 
 // Rename changes a template's name.
 func (x Templates) Rename(ctx context.Context, userID, id int64, name string) (Template, error) {
-	name, err := cleanName(name)
-	if err != nil {
-		return Template{}, err
+	return x.Update(ctx, userID, id, &name, false)
+}
+
+// Update renames a template (name non-nil) and/or makes it the user's default
+// template (makeDefault), clearing the flag on the others, in one transaction.
+func (x Templates) Update(ctx context.Context, userID, id int64, name *string, makeDefault bool) (Template, error) {
+	if name == nil && !makeDefault {
+		return Template{}, invalid("body", "must set name or is_default")
+	}
+	var clean string
+	if name != nil {
+		var err error
+		if clean, err = cleanName(*name); err != nil {
+			return Template{}, err
+		}
 	}
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -195,13 +223,20 @@ func (x Templates) Rename(ctx context.Context, userID, id int64, name string) (T
 	if err := checkTemplate(ctx, tx, userID, id); err != nil {
 		return Template{}, err
 	}
-	if err := checkNameFree(ctx, tx, "templates", userID, name, id); err != nil {
-		return Template{}, err
+	if name != nil {
+		if err := checkTemplateNameFree(ctx, tx, userID, clean, id); err != nil {
+			return Template{}, err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE templates SET name = ?, updated_at = `+nowSQL+` WHERE id = ? AND user_id = ?`,
+			clean, id, userID); err != nil {
+			return Template{}, mapConstraint(err)
+		}
 	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE templates SET name = ?, updated_at = `+nowSQL+` WHERE id = ? AND user_id = ?`,
-		name, id, userID); err != nil {
-		return Template{}, mapConstraint(err)
+	if makeDefault {
+		if err := setDefaultTemplate(ctx, tx, userID, id); err != nil {
+			return Template{}, err
+		}
 	}
 	t, err := getTemplate(ctx, tx, userID, id)
 	if err != nil {
@@ -210,19 +245,146 @@ func (x Templates) Rename(ctx context.Context, userID, id int64, name string) (T
 	return t, tx.Commit()
 }
 
-// Delete removes a template and its items. Entries already copied into
-// months are untouched; past applies keep a NULL template_id.
+// Delete hides a template for TemplateUndoWindow so Restore can bring it
+// back; PurgeDeleted removes it (and its items) for good afterwards. Deleting
+// the default template makes the oldest remaining one the default. Entries
+// already copied into months are untouched.
 func (x Templates) Delete(ctx context.Context, userID, id int64) error {
-	res, err := x.DB.ExecContext(ctx, `DELETE FROM templates WHERE id = ? AND user_id = ?`, id, userID)
+	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
+	defer tx.Rollback()
+	var wasDefault bool
+	err = tx.QueryRowContext(ctx,
+		`SELECT is_default FROM templates WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, id, userID).Scan(&wasDefault)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	// is_default stays set on the hidden row, so Restore knows it was the
+	// default; the partial unique index only counts live templates.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE templates SET deleted_at = ? WHERE id = ? AND user_id = ?`, formatTS(x.now()), id, userID); err != nil {
+		return err
+	}
+	if wasDefault {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE templates SET is_default = 1
+			  WHERE id = (SELECT id FROM templates WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1)`,
+			userID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// Restore undoes Delete within TemplateUndoWindow: the template comes back
+// with its items, and as the default if it was the default (or if the user
+// has no other template). ErrRestoreExpired after the window, ErrNameTaken if
+// a live template has taken its name, ErrNotFound if it isn't one of the
+// user's deleted templates.
+func (x Templates) Restore(ctx context.Context, userID, id int64) (Template, error) {
+	tx, err := x.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Template{}, err
+	}
+	defer tx.Rollback()
+	var (
+		name, deletedAt string
+		wasDefault      bool
+	)
+	err = tx.QueryRowContext(ctx,
+		`SELECT name, is_default, deleted_at FROM templates WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL`,
+		id, userID).Scan(&name, &wasDefault, &deletedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Template{}, ErrNotFound
+	}
+	if err != nil {
+		return Template{}, err
+	}
+	if deletedAt < formatTS(x.now().Add(-TemplateUndoWindow)) {
+		return Template{}, ErrRestoreExpired
+	}
+	if err := checkTemplateNameFree(ctx, tx, userID, name, id); err != nil {
+		return Template{}, err
+	}
+	var hasDefault bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM templates WHERE user_id = ? AND is_default = 1 AND deleted_at IS NULL)`,
+		userID).Scan(&hasDefault); err != nil {
+		return Template{}, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE templates SET deleted_at = NULL, is_default = 0 WHERE id = ? AND user_id = ?`, id, userID); err != nil {
+		return Template{}, mapConstraint(err)
+	}
+	if wasDefault || !hasDefault {
+		if err := setDefaultTemplate(ctx, tx, userID, id); err != nil {
+			return Template{}, err
+		}
+	}
+	t, err := getTemplate(ctx, tx, userID, id)
+	if err != nil {
+		return Template{}, err
+	}
+	return t, tx.Commit()
+}
+
+// PurgeDeleted removes, for every user, templates deleted more than
+// TemplateUndoWindow ago, with their items. Past applies keep a NULL
+// template_id. It returns how many were removed.
+func (x Templates) PurgeDeleted(ctx context.Context) (int64, error) {
+	res, err := x.DB.ExecContext(ctx,
+		`DELETE FROM templates WHERE deleted_at IS NOT NULL AND deleted_at < ?`,
+		formatTS(x.now().Add(-TemplateUndoWindow)))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// insertTemplate adds an empty template named name (already cleaned), the
+// user's default if they have no live default. It returns the new id.
+func insertTemplate(ctx context.Context, tx *sql.Tx, userID int64, name string) (int64, error) {
+	if err := checkTemplateNameFree(ctx, tx, userID, name, 0); err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO templates (user_id, name, is_default) VALUES (?, ?,
+		   NOT EXISTS (SELECT 1 FROM templates WHERE user_id = ? AND is_default = 1 AND deleted_at IS NULL))`,
+		userID, name, userID)
+	if err != nil {
+		return 0, mapConstraint(err)
+	}
+	return res.LastInsertId()
+}
+
+// setDefaultTemplate makes id the user's only live default template.
+func setDefaultTemplate(ctx context.Context, tx *sql.Tx, userID, id int64) error {
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE templates SET is_default = 0 WHERE user_id = ? AND is_default = 1 AND deleted_at IS NULL AND id <> ?`,
+		userID, id); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE templates SET is_default = 1 WHERE id = ? AND user_id = ?`, id, userID)
+	return err
+}
+
+// checkTemplateNameFree returns ErrNameTaken when another live template of
+// the user has name. Deleted templates waiting for undo don't count.
+func checkTemplateNameFree(ctx context.Context, q querier, userID int64, name string, exceptID int64) error {
+	var taken bool
+	if err := q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM templates
+		  WHERE user_id = ? AND name = ? COLLATE NOCASE AND id <> ? AND deleted_at IS NULL)`,
+		userID, name, exceptID).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return ErrNameTaken
 	}
 	return nil
 }
@@ -318,6 +480,9 @@ func (x Templates) UpdateExpenseItem(ctx context.Context, userID, templateID, id
 	}
 	defer tx.Rollback()
 
+	if err := checkTemplate(ctx, tx, userID, templateID); err != nil {
+		return TemplateExpenseItem{}, err
+	}
 	it, err := getTemplateExpenseItem(ctx, tx, userID, templateID, id)
 	if err != nil {
 		return TemplateExpenseItem{}, err
@@ -431,6 +596,9 @@ func (x Templates) UpdateIncomeItem(ctx context.Context, userID, templateID, id 
 	}
 	defer tx.Rollback()
 
+	if err := checkTemplate(ctx, tx, userID, templateID); err != nil {
+		return TemplateIncomeItem{}, err
+	}
 	it, err := getTemplateIncomeItem(ctx, tx, userID, templateID, id)
 	if err != nil {
 		return TemplateIncomeItem{}, err
@@ -487,6 +655,9 @@ func (x Templates) deleteItem(ctx context.Context, table string, userID, templat
 	}
 	defer tx.Rollback()
 
+	if err := checkTemplate(ctx, tx, userID, templateID); err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx,
 		`DELETE FROM `+table+` WHERE id = ? AND template_id = ? AND user_id = ?`, id, templateID, userID)
 	if err != nil {
@@ -526,11 +697,12 @@ func touchTemplate(ctx context.Context, tx *sql.Tx, userID, id int64) error {
 	return err
 }
 
-// checkTemplate returns ErrNotFound unless id is one of the user's templates.
+// checkTemplate returns ErrNotFound unless id is one of the user's live
+// (not deleted) templates.
 func checkTemplate(ctx context.Context, q querier, userID, id int64) error {
 	var ok bool
 	if err := q.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM templates WHERE id = ? AND user_id = ?)`, id, userID).Scan(&ok); err != nil {
+		`SELECT EXISTS (SELECT 1 FROM templates WHERE id = ? AND user_id = ? AND deleted_at IS NULL)`, id, userID).Scan(&ok); err != nil {
 		return err
 	}
 	if !ok {
@@ -573,15 +745,15 @@ func getTemplate(ctx context.Context, q querier, userID, id int64) (Template, er
 		t                TemplateSummary
 		created, updated string
 	)
-	err := q.QueryRowContext(ctx, `SELECT `+templateSummaryCols+` FROM templates t WHERE t.id = ? AND t.user_id = ?`,
-		id, userID).Scan(&t.ID, &t.Name, &t.ExpenseItemCount, &t.IncomeItemCount, &created, &updated)
+	err := q.QueryRowContext(ctx, `SELECT `+templateSummaryCols+` FROM templates t WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL`,
+		id, userID).Scan(&t.ID, &t.Name, &t.IsDefault, &t.ExpenseItemCount, &t.IncomeItemCount, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Template{}, ErrNotFound
 	}
 	if err != nil {
 		return Template{}, err
 	}
-	out := Template{ID: t.ID, Name: t.Name}
+	out := Template{ID: t.ID, Name: t.Name, IsDefault: t.IsDefault}
 	if out.CreatedAt, err = parseTS(created); err != nil {
 		return Template{}, err
 	}

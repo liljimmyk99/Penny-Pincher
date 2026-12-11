@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // tmplFixture is a database with two seeded users, A and B.
@@ -117,6 +119,7 @@ func TestTemplateCRUD(t *testing.T) {
 	if _, err := f.tp.Get(ctx, f.a, tm.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("get deleted err = %v", err)
 	}
+	purgeTemplates(t, f.db)
 	if n := f.count(`SELECT count(*) FROM template_expense_items WHERE template_id = ?`, tm.ID) +
 		f.count(`SELECT count(*) FROM template_income_items WHERE template_id = ?`, tm.ID); n != 0 {
 		t.Fatalf("%d items left after delete", n)
@@ -138,6 +141,7 @@ func TestDeleteTemplateKeepsAppliesAndEntries(t *testing.T) {
 	if err := f.tp.Delete(ctx, f.a, tm.ID); err != nil {
 		t.Fatal(err)
 	}
+	purgeTemplates(t, f.db)
 	if n := f.count(`SELECT count(*) FROM template_applies WHERE id = ? AND template_id IS NULL`, apply); n != 1 {
 		t.Fatal("apply row not kept with a null template_id")
 	}
@@ -406,5 +410,14 @@ func TestTemplateTenancy(t *testing.T) {
 	if err != nil || got.Name != "Mine" || len(got.ExpenseItems) != 1 || len(got.IncomeItems) != 1 ||
 		got.ExpenseItems[0] != exp || got.IncomeItems[0] != inc {
 		t.Fatalf("A's template = %+v, %v", got, err)
+	}
+}
+
+// purgeTemplates removes deleted templates as if their undo window had passed.
+func purgeTemplates(t *testing.T, db *sql.DB) {
+	t.Helper()
+	later := Templates{DB: db, Now: func() time.Time { return time.Now().Add(TemplateUndoWindow + time.Minute) }}
+	if _, err := later.PurgeDeleted(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 }

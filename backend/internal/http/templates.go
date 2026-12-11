@@ -30,6 +30,7 @@ func (s *Server) ListTemplates(ctx context.Context, _ api.ListTemplatesRequestOb
 		out[i] = api.TemplateSummary{
 			Id:               formatID(t.ID),
 			Name:             t.Name,
+			IsDefault:        t.IsDefault,
 			ExpenseItemCount: t.ExpenseItemCount,
 			IncomeItemCount:  t.IncomeItemCount,
 			CreatedAt:        &t.CreatedAt,
@@ -82,7 +83,8 @@ func (s *Server) GetTemplate(ctx context.Context, req api.GetTemplateRequestObje
 	return api.GetTemplate200JSONResponse(toAPITemplate(t)), nil
 }
 
-// RenameTemplate implements PATCH /v1/templates/{id}.
+// RenameTemplate implements PATCH /v1/templates/{id}: rename, make default,
+// or both.
 func (s *Server) RenameTemplate(ctx context.Context, req api.RenameTemplateRequestObject) (api.RenameTemplateResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -93,11 +95,15 @@ func (s *Server) RenameTemplate(ctx context.Context, req api.RenameTemplateReque
 		return api.RenameTemplate404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
 			newError(api.ErrorErrorCodeNotFound, msgTemplateNotFound))}, nil
 	}
-	// Setting the default template is in the spec but built in #253.
-	if req.Body.IsDefault != nil || req.Body.Name == nil {
-		return nil, api.ErrNotImplemented
+	makeDefault := false
+	if d := req.Body.IsDefault; d != nil {
+		if !*d {
+			return api.RenameTemplate400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(
+				validationError(&store.ValidationError{Field: "is_default", Issue: "must be true: make another template the default instead"}))}, nil
+		}
+		makeDefault = true
 	}
-	t, err := s.templates.Rename(ctx, uid, id, *req.Body.Name)
+	t, err := s.templates.Update(ctx, uid, id, req.Body.Name, makeDefault)
 	if status, e, ok := templateError(err, msgTemplateNotFound); ok {
 		switch status {
 		case http.StatusBadRequest:
@@ -134,6 +140,33 @@ func (s *Server) DeleteTemplate(ctx context.Context, req api.DeleteTemplateReque
 		return nil, err
 	}
 	return api.DeleteTemplate204Response{}, nil
+}
+
+// RestoreTemplate implements POST /v1/templates/{id}/restore: undo a delete
+// within its window.
+func (s *Server) RestoreTemplate(ctx context.Context, req api.RestoreTemplateRequestObject) (api.RestoreTemplateResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	notFound := api.RestoreTemplate404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+		newError(api.ErrorErrorCodeNotFound, msgTemplateNotFound))}
+	id, ok := parseID(req.Id)
+	if !ok {
+		return notFound, nil
+	}
+	t, err := s.templates.Restore(ctx, uid, id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return notFound, nil
+	case errors.Is(err, store.ErrRestoreExpired):
+		return api.RestoreTemplate409JSONResponse(newError(api.ErrorErrorCodeRestoreExpired, "This template can no longer be restored.")), nil
+	case errors.Is(err, store.ErrNameTaken):
+		return api.RestoreTemplate409JSONResponse(newError(api.ErrorErrorCodeNameTaken, msgTemplateNameTaken)), nil
+	case err != nil:
+		return nil, err
+	}
+	return api.RestoreTemplate200JSONResponse(toAPITemplate(t)), nil
 }
 
 // CreateTemplateExpenseItem implements POST /v1/templates/{id}/expense-items.
@@ -354,6 +387,7 @@ func toAPITemplate(t store.Template) api.Template {
 	out := api.Template{
 		Id:           formatID(t.ID),
 		Name:         t.Name,
+		IsDefault:    t.IsDefault,
 		ExpenseItems: make([]api.TemplateExpenseItem, len(t.ExpenseItems)),
 		IncomeItems:  make([]api.TemplateIncomeItem, len(t.IncomeItems)),
 		CreatedAt:    &t.CreatedAt,
