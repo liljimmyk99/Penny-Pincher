@@ -9,14 +9,17 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "./ui/alert-dialog";
-import { Trash2Icon } from "lucide-react";
+import { Trash2Icon, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { ErrorAlert } from "./LoadError";
 
 interface Props {
   open: boolean;
   title: string;
-  body: string;
-  extra?: string;
+  body: ReactNode;
+  extra?: ReactNode;
+  /** The icon in the danger tile; a bin by default. */
+  icon?: LucideIcon;
   /** The danger button, naming the outcome (e.g. "Delete and move to Other"). */
   confirmLabel: string;
   /** The safe button; defaults to "Cancel". */
@@ -33,13 +36,13 @@ interface Props {
  * a danger button that names the outcome. The dialog stays open while the
  * action runs; the caller closes it on success.
  */
-export function DeleteDialog({ open, title, body, extra, confirmLabel, cancelLabel = "Cancel", pending, error, onConfirm, onCancel }: Props) {
+export function DeleteDialog({ open, title, body, extra, icon: Icon = Trash2Icon, confirmLabel, cancelLabel = "Cancel", pending, error, onConfirm, onCancel }: Props) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onCancel()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogMedia>
-            <Trash2Icon />
+            <Icon />
           </AlertDialogMedia>
           <div className="flex min-w-0 flex-col gap-2">
             <AlertDialogTitle>{title}</AlertDialogTitle>

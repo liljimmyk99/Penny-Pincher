@@ -17,6 +17,7 @@ import {
   ScrollArea,
   Select,
   Separator,
+  Switch,
   Tabs,
   Toggle,
   ToggleGroup,
@@ -181,6 +182,10 @@ const overlays: [string, () => ReactElement, string][] = [
     "Checkbox, Label and Separator in a form",
     () => (
       <form>
+        {/* Switch (#255) has the same kind of hidden form input. */}
+        <Switch.Root name="collapsed" aria-label="Collapsed" defaultChecked>
+          <Switch.Thumb />
+        </Switch.Root>
         <Checkbox.Root id="confirm" name="confirm" defaultChecked>
           <Checkbox.Indicator />
         </Checkbox.Root>

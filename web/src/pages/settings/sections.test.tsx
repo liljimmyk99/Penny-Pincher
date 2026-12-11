@@ -1,0 +1,190 @@
+import { QueryClient } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
+import { Toaster } from "@/components/ui/sonner";
+import { ApiProvider, createApiClient, DEFAULT_PREFERENCES, meQueryKey, type Schemas } from "../../api";
+import { createSession } from "../../auth";
+import { SessionProvider } from "../../auth/SessionProvider";
+import { fakeAuth, testMe } from "../../test/fakeAuth";
+import { AccountSection } from "./account/AccountSection";
+import { LayoutSection } from "./LayoutSection";
+import { ServerSection } from "./ServerSection";
+
+type Handler = (req: Request, url: URL) => Response | Promise<Response | undefined> | undefined;
+type Call = { method: string; path: string; search: string; body?: unknown };
+
+function renderSection(ui: ReactElement, handler: Handler) {
+  const calls: Call[] = [];
+  const fetchMock = vi.fn(async (req: Request) => {
+    const url = new URL(req.url);
+    const body = req.method === "GET" || req.method === "DELETE" ? undefined : await req.clone().json();
+    calls.push({ method: req.method, path: url.pathname, search: url.search, body });
+    const answer = await handler(req, url);
+    if (answer) return answer;
+    throw new Error(`unexpected ${req.method} ${url.pathname}`);
+  });
+  const auth = fakeAuth("test-token");
+  const session = createSession(auth);
+  const api = createApiClient({
+    baseUrl: "http://api.test",
+    getToken: auth.getToken,
+    onSessionError: session.end,
+    fetch: fetchMock as unknown as typeof fetch,
+  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(meQueryKey, { ...testMe, display_name: "Sam", email: null });
+  render(
+    <SessionProvider session={session}>
+      <ApiProvider client={api} queryClient={queryClient}>
+        {ui}
+        <Toaster />
+      </ApiProvider>
+    </SessionProvider>,
+  );
+  return { calls, auth, user: userEvent.setup() };
+}
+
+const stamp = (day: number) => `2026-12-${String(day).padStart(2, "0")}T10:00:00Z`;
+const session = (id: string, current = false): Schemas["Session"] => ({
+  id,
+  created_at: stamp(Number(id)),
+  ends_at: "2027-01-30T10:00:00Z",
+  last_used_at: stamp(Number(id) + 1),
+  current,
+});
+
+describe("Account", () => {
+  function accountBackend(sessions: Schemas["Session"][]) {
+    let list = [...sessions];
+    return (req: Request, url: URL) => {
+      if (url.pathname === "/v1/sessions" && req.method === "GET") return Response.json({ items: list });
+      if (url.pathname === "/v1/sessions" && req.method === "DELETE") {
+        const revoked = list.filter((s) => !s.current).length;
+        list = list.filter((s) => s.current);
+        return Response.json({ revoked });
+      }
+      if (url.pathname.startsWith("/v1/sessions/") && req.method === "DELETE") {
+        list = list.filter((s) => s.id !== url.pathname.split("/").pop());
+        return new Response(null, { status: 204 });
+      }
+      if (url.pathname === "/v1/me" && req.method === "PATCH") {
+        return req.json().then((body) => Response.json({ ...testMe, display_name: "Sam", email: null, ...body }));
+      }
+      return undefined;
+    };
+  }
+
+  it("saves only the changed profile fields", async () => {
+    const { calls, user } = renderSection(<AccountSection />, accountBackend([session("1", true)]));
+    const save = screen.getByRole("button", { name: "Save changes" });
+    expect(save).toBeDisabled();
+
+    await user.type(screen.getByRole("textbox", { name: "Email" }), "sam@example.com");
+    await user.click(save);
+
+    await screen.findByText("Profile saved");
+    expect(calls.find((c) => c.method === "PATCH")).toMatchObject({ path: "/v1/me", body: { email: "sam@example.com" } });
+  });
+
+  it("lists sessions and signs out one other session", async () => {
+    const { calls, user } = renderSection(
+      <AccountSection />,
+      accountBackend([session("1", true), session("2"), session("3")]),
+    );
+    const table = await screen.findByRole("table", { name: "Active sessions" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(3);
+    expect(within(rows[0]).getByText("This device")).toBeInTheDocument();
+    expect(within(rows[0]).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(rows[0]).getByText("Active now")).toBeInTheDocument();
+
+    await user.click(within(rows[1]).getByRole("button", { name: "Sign out Session 2" }));
+    await screen.findByText("Session 2 signed out");
+    expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", path: "/v1/sessions/2" }));
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(3));
+  });
+
+  it("signs out every other session after a confirm", async () => {
+    const { calls, user } = renderSection(
+      <AccountSection />,
+      accountBackend([session("1", true), session("2"), session("3")]),
+    );
+    await screen.findByRole("table", { name: "Active sessions" });
+    await user.click(screen.getByRole("button", { name: "Sign out all other sessions" }));
+
+    const dialog = screen.getByRole("alertdialog", { name: "Sign out all other sessions?" });
+    expect(dialog).toHaveTextContent("2 other sessions will be signed out right away. This browser stays signed in.");
+    await user.click(within(dialog).getByRole("button", { name: "Sign out others" }));
+
+    await screen.findByText("2 sessions signed out");
+    expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", path: "/v1/sessions", search: "?others=true" }));
+    expect(await screen.findByText(/No other sessions/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out all other sessions" })).not.toBeInTheDocument();
+  });
+
+  it("shows an error with Try again when sessions fail to load", async () => {
+    let fail = true;
+    const { user } = renderSection(<AccountSection />, (_req, url) => {
+      if (url.pathname === "/v1/sessions") {
+        return fail ? Response.json({ error: { code: "internal", message: "boom" } }, { status: 500 }) : Response.json({ items: [session("1", true)] });
+      }
+      return undefined;
+    });
+    expect(await screen.findByText(/Couldn’t load sessions/)).toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("table", { name: "Active sessions" })).toBeInTheDocument();
+  });
+
+  it("signs out of this browser", async () => {
+    const { auth, user } = renderSection(<AccountSection />, accountBackend([session("1", true)]));
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(auth.signOut).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Layout", () => {
+  it("stores Start with nav collapsed with the preferences", async () => {
+    let prefs = { ...DEFAULT_PREFERENCES };
+    const { calls, user } = renderSection(<LayoutSection />, async (req, url) => {
+      if (url.pathname !== "/v1/me/preferences") return undefined;
+      if (req.method === "PATCH") prefs = { ...prefs, ...(await req.json()) };
+      return Response.json(prefs);
+    });
+    const toggle = await screen.findByRole("switch", { name: "Start with nav collapsed" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+
+    await user.click(toggle);
+    await screen.findByText("The nav will start collapsed");
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ nav_collapsed: true });
+  });
+});
+
+describe("Server", () => {
+  it("shows Connected and the API version", async () => {
+    renderSection(<ServerSection />, (_req, url) =>
+      url.pathname === "/healthz" ? Response.json({ status: "ok", version: "1.2.3", uptime_seconds: 5 }) : undefined,
+    );
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    expect(screen.getByText("1.2.3")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Server URL" })).toHaveAttribute("readonly");
+  });
+
+  it("shows Unreachable when the server can't be reached, and tests again", async () => {
+    let down = true;
+    const { user } = renderSection(<ServerSection />, (_req, url) => {
+      if (url.pathname !== "/healthz") return undefined;
+      if (down) return Promise.reject(new TypeError("Failed to fetch"));
+      return Response.json({ status: "ok", version: "1.2.3", uptime_seconds: 5 });
+    });
+    expect(await screen.findByText("Unreachable")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Can’t reach the server");
+
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+  });
+});
