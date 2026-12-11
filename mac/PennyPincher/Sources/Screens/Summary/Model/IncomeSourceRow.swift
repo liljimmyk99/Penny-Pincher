@@ -5,5 +5,7 @@ struct IncomeSourceRow: Identifiable, Equatable {
     var entryCount: Int
     var grossText: String
     var netText: String
+    /// The figure the income view picked (gross, taxable or net).
+    var valueText: String
     var taxRateText: String
 }

@@ -8,14 +8,14 @@ extension TrendMeasure {
         }
     }
 
-    /// "$1,234.56" for an amount in cents, "12" for a count.
+    /// "$1,234.56" for an amount in cents, "1,214" for a count in the person's grouping.
     func format(_ value: Int) -> String {
-        self == .count ? String(value) : Money.format(value)
+        self == .count ? Formats.current.count(value) : Money.format(value)
     }
 
     /// "+$12.00" / "−$3.50" for an amount, "+3" / "−2" for a count; zero has no sign.
     func formatSigned(_ value: Int) -> String {
         if self == .amount { return Money.format(value, showPlus: true) }
-        return value > 0 ? "+\(value)" : (value < 0 ? "\(Money.minus)\(value.magnitude)" : "0")
+        return value > 0 ? "+\(Formats.current.count(value))" : Formats.current.count(value)
     }
 }

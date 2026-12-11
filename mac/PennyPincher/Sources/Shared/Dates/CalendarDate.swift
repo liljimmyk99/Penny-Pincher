@@ -97,9 +97,9 @@ enum CalendarDate {
         format(month + "-01", "MMM")
     }
 
-    /// `"2026-10-03"` → `"Oct 3"`.
+    /// `"2026-10-03"` → `"Oct 3"`, `"3 Oct"` or `"10-03"`, in the person's date format (`Formats`).
     static func shortDate(_ date: String) -> String {
-        format(date, "MMMd")
+        Formats.current.shortDate(date)
     }
 
     private static func format(_ date: String, _ template: String) -> String {

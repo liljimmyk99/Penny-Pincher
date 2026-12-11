@@ -26,6 +26,7 @@ struct ExpenseRowEditor: View {
                            displayedComponents: .date)
                     .labelsHidden()
                     .datePickerStyle(.field)
+                    .pickerDateFormat()
                     .frame(width: EntryColumns.date, alignment: .leading)
                 MerchantField(rowID: row.id, number: number, text: $row.merchant, suggestions: suggestions,
                               invalid: errors[.merchant] != nil, focus: focus, onSubmit: onSubmit)

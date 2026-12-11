@@ -1,41 +1,44 @@
 import Foundation
 
 /// The one place integer cents become display strings, and typed text becomes
-/// cents (mac/AGENTS.md: money is `Int` cents, never `Double`). Matches the web
-/// app's `web/src/lib/money.ts` character for character.
+/// cents (mac/AGENTS.md: money is `Int` cents, never `Double`), in the
+/// person's currency symbol and number format (`Formats`, #260). Matches the
+/// web app's `web/src/lib/money.ts` character for character.
 enum Money {
     /// Typographic minus, matching the +/− change indicators.
-    static let minus = "\u{2212}"
-    static let symbol = "$"
+    static let minus = Formats.minus
 
     /// The largest amount any client can show or enter: JavaScript's
     /// `Number.MAX_SAFE_INTEGER`, so the web and Mac apps agree on every value.
     static let maxCents = 9_007_199_254_740_991
 
-    /// `123456` → `"$1,234.56"`, `-500` → `"−$5.00"`.
+    /// `123456` → `"$1,234.56"` (or `"€1.234,56"`), `-500` → `"−$5.00"`.
     /// - Parameters:
     ///   - showPlus: prefix positive amounts with "+" (zero never gets a sign).
     ///   - hideSymbol: omit the currency symbol.
-    static func format(_ cents: Int, showPlus: Bool = false, hideSymbol: Bool = false) -> String {
+    ///   - formats: formats other than the current ones (the Preferences preview).
+    static func format(_ cents: Int, showPlus: Bool = false, hideSymbol: Bool = false,
+                       formats: Formats = .current) -> String {
         let magnitude = cents.magnitude
-        let whole = grouped(magnitude / 100)
+        let whole = formats.groupDigits(magnitude / 100)
         let fraction = magnitude % 100
         let sign = cents < 0 ? minus : (showPlus && cents > 0 ? "+" : "")
-        return "\(sign)\(hideSymbol ? "" : symbol)\(whole).\(fraction < 10 ? "0" : "")\(fraction)"
+        let symbol = hideSymbol ? "" : formats.symbol
+        return "\(sign)\(symbol)\(whole)\(formats.decimalSeparator)\(fraction < 10 ? "0" : "")\(fraction)"
     }
 
     /// Parses what someone typed into a money field into cents, without any
-    /// floating-point arithmetic: "12", "12.5", "$1,234.56", ".99", "−24.99".
-    /// Returns nil for anything else (empty, letters, more than two decimals).
-    static func parse(_ input: String) -> Int? {
+    /// floating-point arithmetic: "12", "12.5", "$1,234.56", ".99", "−24.99",
+    /// and with a decimal comma "1.234,56" or "1 234,56". Returns nil for
+    /// anything else (empty, letters, more than two decimals).
+    static func parse(_ input: String, formats: Formats = .current) -> Int? {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if let first = text.first, first == "\u{2212}" || first == "\u{2013}" {
             text = "-" + text.dropFirst()
         }
-        // Allow spaces between the sign and the symbol: "- $5" reads as "-$5".
-        text = text.replacing(/^([+-]?)\s*\$\s*/) { "\($0.output.1)$" }
-
-        guard let match = text.wholeMatch(of: /([+-]?)\$?(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d{0,2}))?/) else {
+        text = strippingSymbol(text, formats: formats)
+        guard let canonical = canonical(text, formats: formats),
+              let match = canonical.wholeMatch(of: /([+-]?)\$?(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d{0,2}))?/) else {
             return nil
         }
         let negative = match.output.1 == "-"
@@ -51,21 +54,52 @@ enum Money {
         return negative ? -cents : cents
     }
 
-    /// Cents back to an editable field value: `123456` → `"1234.56"`, `-500` → `"-5.00"`.
-    static func inputText(_ cents: Int) -> String {
+    /// Cents back to an editable field value: `123456` → `"1234.56"` (or `"1234,56"`), `-500` → `"-5.00"`.
+    static func inputText(_ cents: Int, formats: Formats = .current) -> String {
         let magnitude = cents.magnitude
         let fraction = magnitude % 100
-        return "\(cents < 0 ? "-" : "")\(magnitude / 100).\(fraction < 10 ? "0" : "")\(fraction)"
+        return "\(cents < 0 ? "-" : "")\(magnitude / 100)\(formats.decimalSeparator)\(fraction < 10 ? "0" : "")\(fraction)"
     }
 
-    /// `1234567` → `"1,234,567"`, without depending on the user's locale.
-    private static func grouped(_ value: UInt) -> String {
-        let digits = Array(String(value))
-        var out = ""
-        for (index, digit) in digits.enumerated() {
-            if index > 0 && (digits.count - index) % 3 == 0 { out.append(",") }
-            out.append(digit)
+    /// Drops the person's symbol (any length, e.g. "CA$") or "$" after an
+    /// optional sign, so "- $5" and "€5" read as "-5" and "5".
+    private static func strippingSymbol(_ text: String, formats: Formats) -> String {
+        for symbol in [formats.symbol, "$"] where !symbol.isEmpty {
+            let signPart = text.prefixMatch(of: /[+-]?\s*/).map { String($0.output) } ?? ""
+            let rest = text.dropFirst(signPart.count)
+            if rest.hasPrefix(symbol) {
+                let sign = signPart.trimmingCharacters(in: .whitespaces)
+                return sign + rest.dropFirst(symbol.count).trimmingCharacters(in: .whitespaces)
+            }
         }
-        return out
+        return text
     }
+
+    /// Puts typed text into the form the pattern reads: "," groups, "." decimals.
+    /// nil when it can't be an amount in this format.
+    private static func canonical(_ text: String, formats: Formats) -> String? {
+        guard formats.decimalSeparator == "," else { return text }
+        // With no comma, a lone point before one or two digits is still read as decimals ("12.5").
+        if !text.contains(","), text.wholeMatch(of: /[^.]*\.\d{1,2}/) != nil { return text }
+        // Here a comma only ever marks decimals: one at most, with up to two digits after it.
+        let commas = text.count { $0 == "," }
+        if commas > 1 || (commas == 1 && text.firstMatch(of: /,\d{0,2}$/) == nil) { return nil }
+        // Grouping (a point or any space) becomes "," when three digits follow it.
+        let characters = Array(text)
+        var grouped = ""
+        for (index, character) in characters.enumerated() {
+            let isSeparator = character == "." || character.isWhitespace
+            let next = characters.dropFirst(index + 1).prefix(3)
+            if isSeparator && next.count == 3 && next.allSatisfy(\.isASCIIDigit) {
+                grouped.append(",")
+            } else {
+                grouped.append(character)
+            }
+        }
+        return grouped.replacing(/,(\d{0,2})$/) { ".\($0.output.1)" }
+    }
+}
+
+private extension Character {
+    var isASCIIDigit: Bool { isASCII && isNumber }
 }

@@ -9,6 +9,14 @@ import SwiftUI
     SettingsView(viewModel: PreviewData.settings(.account, failing: true))
 }
 
+#Preview("Preferences", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.preferences))
+}
+
+#Preview("Preferences · save failed", traits: .dark) {
+    SettingsView(viewModel: PreviewData.settings(.preferences, failing: true))
+}
+
 #Preview("Categories & income", traits: .dark) {
     SettingsView(viewModel: PreviewData.settings(.categories))
 }

@@ -17,6 +17,7 @@ struct IncomeFormView: View {
                     .frame(maxWidth: 240)
                 DatePicker("income.field.date", selection: $form.date.calendarDate, displayedComponents: .date)
                     .datePickerStyle(.field)
+                    .pickerDateFormat()
             }
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 LabeledContent("income.field.gross") {

@@ -34,7 +34,7 @@ final class Workspace {
         addEntries = AddEntriesViewModel(api: api, month: month, today: { CalendarDate.today() })
         transactions = TransactionsViewModel(api: api, month: month)
         templates = TemplatesViewModel(api: api, month: month.month)
-        summary = SummaryViewModel(api: api, month: month, defaults: defaults, today: { CalendarDate.today() })
+        summary = SummaryViewModel(api: api, month: month, preferences: preferences, defaults: defaults, today: { CalendarDate.today() })
         yearly = YearlyViewModel(api: api, today: today)
         trends = TrendsViewModel(api: api, defaults: defaults, today: { CalendarDate.today() })
         importTracker = ImportTracker(api: api, source: importEvents, notifier: notifier)

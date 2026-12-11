@@ -14,10 +14,10 @@ struct ImportReviewView: View {
             ImportReviewHeader(fileName: viewModel.fileName, isBusy: viewModel.isBusy,
                                onChooseDifferent: onChooseDifferent)
             HStack(spacing: 10) {
-                FigureTile(title: "import.tile.found", value: viewModel.rowsFound.formatted(), detail: nil, tint: .primary)
+                FigureTile(title: "import.tile.found", value: Formats.current.count(viewModel.rowsFound), detail: nil, tint: .primary)
                 FigureTile(title: "import.tile.range", value: viewModel.dateRange, detail: nil, tint: .primary)
-                FigureTile(title: "import.tile.ready", value: viewModel.rowsReady.formatted(), detail: nil, tint: Color.income)
-                FigureTile(title: "import.tile.problems", value: viewModel.rowsWithProblems.formatted(), detail: nil,
+                FigureTile(title: "import.tile.ready", value: Formats.current.count(viewModel.rowsReady), detail: nil, tint: Color.income)
+                FigureTile(title: "import.tile.problems", value: Formats.current.count(viewModel.rowsWithProblems), detail: nil,
                            tint: viewModel.rowsWithProblems > 0 ? Color.unconfirmed : .secondary)
             }
             if let warning = viewModel.existingMonthsWarning {

@@ -1999,7 +1999,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@, net %2$@, %3$lld entries"
+            "value": "%1$@, %2$@, %3$lld entries"
           }
         }
       }
@@ -5992,6 +5992,346 @@
           "stringUnit": {
             "state": "translated",
             "value": "API version"
+          }
+        }
+      }
+    },
+    "settings.section.preferences": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferences"
+          }
+        }
+      }
+    },
+    "summary.tile.gross": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gross income"
+          }
+        }
+      }
+    },
+    "summary.tile.taxable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taxable income"
+          }
+        }
+      }
+    },
+    "summary.income.view": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Income view"
+          }
+        }
+      }
+    },
+    "preferences.dateFormat.mdy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MM/DD/YYYY"
+          }
+        }
+      }
+    },
+    "preferences.dateFormat.dmy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DD/MM/YYYY"
+          }
+        }
+      }
+    },
+    "preferences.dateFormat.iso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "YYYY-MM-DD"
+          }
+        }
+      }
+    },
+    "preferences.weekStart.sunday": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunday"
+          }
+        }
+      }
+    },
+    "preferences.weekStart.monday": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monday"
+          }
+        }
+      }
+    },
+    "preferences.landing.current": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current month"
+          }
+        }
+      }
+    },
+    "preferences.landing.lastViewed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last viewed"
+          }
+        }
+      }
+    },
+    "preferences.incomeView.gross": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gross"
+          }
+        }
+      }
+    },
+    "preferences.incomeView.taxable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taxable"
+          }
+        }
+      }
+    },
+    "preferences.incomeView.net": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Net"
+          }
+        }
+      }
+    },
+    "preferences.symbol.usd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "$ US dollar"
+          }
+        }
+      }
+    },
+    "preferences.symbol.eur": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "€ Euro"
+          }
+        }
+      }
+    },
+    "preferences.symbol.gbp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "£ Pound"
+          }
+        }
+      }
+    },
+    "preferences.symbol.jpy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¥ Yen"
+          }
+        }
+      }
+    },
+    "preferences.symbol.cad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CA$ Canadian dollar"
+          }
+        }
+      }
+    },
+    "preferences.symbol.invalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A currency symbol is 1 to 4 characters."
+          }
+        }
+      }
+    },
+    "preferences.preview %@ %@ %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ · refund %3$@ · week starts %4$@"
+          }
+        }
+      }
+    },
+    "preferences.preview.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        }
+      }
+    },
+    "preferences.symbol": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currency symbol"
+          }
+        }
+      }
+    },
+    "preferences.numberFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number format"
+          }
+        }
+      }
+    },
+    "preferences.dateFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date format"
+          }
+        }
+      }
+    },
+    "preferences.weekStart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First day of week"
+          }
+        }
+      }
+    },
+    "preferences.formats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats"
+          }
+        }
+      }
+    },
+    "preferences.formats.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to every amount and date in the app and in exports."
+          }
+        }
+      }
+    },
+    "preferences.defaults": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defaults"
+          }
+        }
+      }
+    },
+    "preferences.defaults.footer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you see when you open the app."
+          }
+        }
+      }
+    },
+    "preferences.landing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default landing month"
+          }
+        }
+      }
+    },
+    "preferences.landing.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which month Summary opens on."
+          }
+        }
+      }
+    },
+    "preferences.incomeView": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default income view on Summary"
+          }
+        }
+      }
+    },
+    "preferences.incomeView.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can still switch on the Summary page."
           }
         }
       }

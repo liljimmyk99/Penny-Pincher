@@ -13,6 +13,7 @@ struct IncomeEditorView: View {
                 SourcePicker(title: "income.field.source", sources: viewModel.sources, selection: $viewModel.form.sourceID)
                 DatePicker("income.field.date", selection: $viewModel.form.date.calendarDate, displayedComponents: .date)
                     .datePickerStyle(.field)
+                    .pickerDateFormat()
                 MoneyField(title: "income.field.gross", text: $viewModel.form.gross,
                            invalid: viewModel.errors[.gross] != nil)
                 MoneyField(title: "income.field.taxable", text: $viewModel.form.taxable,

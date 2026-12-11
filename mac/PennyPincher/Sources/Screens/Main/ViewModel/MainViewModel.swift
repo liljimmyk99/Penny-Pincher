@@ -37,6 +37,8 @@ final class MainViewModel {
     /// ⌃⌘S or the toolbar button change it until the next launch.
     var isSidebarCollapsed = false
     @ObservationIgnored private var appliedStartFor: String?
+    /// How long a month must stay open before it is saved as the last viewed one (web: 800 ms).
+    @ObservationIgnored private let recordDelay: Duration
 
     init(
         session: SessionService,
@@ -47,6 +49,7 @@ final class MainViewModel {
         navigator: SettingsNavigator = SettingsNavigator(),
         defaults: UserDefaults = .standard,
         saver: FileSaver = .savePanel,
+        recordDelay: Duration = .milliseconds(800),
         openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
         self.session = session
@@ -58,6 +61,7 @@ final class MainViewModel {
         exporter = ExportViewModel(api: api, saver: saver)
         self.defaults = defaults
         self.openURL = openURL
+        self.recordDelay = recordDelay
         selection = defaults.string(forKey: Self.selectionKey).flatMap(SidebarItem.init(rawValue:)) ?? .summary
     }
 
@@ -82,6 +86,26 @@ final class MainViewModel {
         guard appliedStartFor != workspace.accountID else { return }
         appliedStartFor = workspace.accountID
         isSidebarCollapsed = workspace.preferences.preferences.navCollapsed
+    }
+
+    /// The person's display formats; the detail area redraws when they change.
+    var formats: Formats { workspace?.preferences.formats ?? .defaults }
+
+    /// The month on screen when the screen shows one (Summary, Add entries,
+    /// Transactions), which is what "Last viewed" remembers; nil elsewhere.
+    var viewedMonth: String? {
+        guard let workspace, canChangeMonth else { return nil }
+        return workspace.month.month
+    }
+
+    /// Saves the month on screen as `last_viewed_month` once it has been open a
+    /// moment (a newer month cancels the wait) and Summary has read the landing month.
+    func recordViewedMonth() async {
+        guard let month = viewedMonth, let workspace else { return }
+        try? await Task.sleep(for: recordDelay)
+        guard !Task.isCancelled, viewedMonth == month else { return }
+        if detailItem == .summary && !workspace.summary.hasStarted { return }
+        await workspace.preferences.recordLastViewed(month)
     }
 
     /// What the Settings window uses for Account and Layout.

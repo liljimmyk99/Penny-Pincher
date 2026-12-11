@@ -175,6 +175,6 @@ final class AccountSettingsViewModel {
     }
 
     private static func format(_ date: Date) -> String {
-        date.formatted(date: .abbreviated, time: .shortened)
+        Formats.current.dateTime(date)
     }
 }

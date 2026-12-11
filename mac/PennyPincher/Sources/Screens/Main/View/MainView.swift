@@ -22,6 +22,8 @@ struct MainView: View {
                 }
         } detail: {
             ScreenDetail(item: viewModel.detailItem, workspace: viewModel.workspace)
+                .id(viewModel.formats)
+                .environment(\.calendar, viewModel.formats.calendar())
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if let banner = viewModel.importBanner {
                         ImportBanner(banner: banner, progress: viewModel.importProgress,
@@ -30,6 +32,7 @@ struct MainView: View {
                 }
                 .task(resumeImport)
                 .task(id: viewModel.account?.id, applyStartPreferences)
+                .task(id: viewModel.viewedMonth, recordViewedMonth)
         }
         .onChange(of: viewModel.navigator.openRequests, showSettings)
         .sheet(isPresented: $viewModel.showsExport) {

@@ -10,19 +10,19 @@ struct ImportYearsTable: View {
                 Text(verbatim: String(year.year)).monospacedDigit()
             }
             TableColumn("import.years.months") { year in
-                Text(year.months, format: .number).monospacedDigit()
+                Text(verbatim: Formats.current.count(year.months)).monospacedDigit()
             }
             TableColumn("import.years.expenses") { year in
-                Text(year.expenseRows, format: .number).monospacedDigit()
+                Text(verbatim: Formats.current.count(year.expenseRows)).monospacedDigit()
             }
             TableColumn("import.years.income") { year in
-                Text(year.incomeRows, format: .number).monospacedDigit()
+                Text(verbatim: Formats.current.count(year.incomeRows)).monospacedDigit()
             }
             TableColumn("import.years.spent") { year in
                 Text(Money.format(year.spentCents)).monospacedDigit()
             }
             TableColumn("import.years.problems") { year in
-                Text(year.rowsWithProblems, format: .number)
+                Text(verbatim: Formats.current.count(year.rowsWithProblems))
                     .monospacedDigit()
                     .foregroundStyle(year.rowsWithProblems > 0 ? Color.unconfirmed : Color.secondary)
             }

@@ -12,6 +12,7 @@ struct ExpenseEditorView: View {
             Form {
                 DatePicker("add.column.date", selection: $viewModel.date.calendarDate, displayedComponents: .date)
                     .datePickerStyle(.field)
+                    .pickerDateFormat()
                 TextField("add.column.merchant", text: $viewModel.merchant)
                 FieldError(message: viewModel.error(.merchant))
                 CategoryPicker(title: "add.column.category", categories: viewModel.categories,

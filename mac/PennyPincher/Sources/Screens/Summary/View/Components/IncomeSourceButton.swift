@@ -13,7 +13,7 @@ struct IncomeSourceButton: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(row.netText)
+                Text(row.valueText)
                     .monospacedDigit()
                     .foregroundStyle(Color.income)
                 Image(systemName: "chevron.right")
@@ -26,7 +26,7 @@ struct IncomeSourceButton: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("summary.income.accessibility \(row.name) \(row.netText) \(row.entryCount)"))
+        .accessibilityLabel(Text("summary.income.accessibility \(row.name) \(row.valueText) \(row.entryCount)"))
         .accessibilityHint(Text("summary.income.hint"))
     }
 }

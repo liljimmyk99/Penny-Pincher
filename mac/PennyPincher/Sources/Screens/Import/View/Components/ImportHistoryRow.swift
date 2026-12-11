@@ -10,7 +10,7 @@ struct ImportHistoryRow: View {
         HStack {
             VStack(alignment: .leading) {
                 Text(summary.fileName).font(.headline)
-                Text(summary.createdAt, format: .dateTime.day().month().year())
+                Text(verbatim: Formats.current.day(summary.createdAt))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()

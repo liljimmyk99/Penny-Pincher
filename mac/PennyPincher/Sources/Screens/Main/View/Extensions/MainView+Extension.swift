@@ -5,6 +5,10 @@ extension MainView {
         await viewModel.applyStartPreferences()
     }
 
+    func recordViewedMonth() async {
+        await viewModel.recordViewedMonth()
+    }
+
     /// Summary asked for a Settings section: bring the Settings window up.
     func showSettings() {
         openSettings()

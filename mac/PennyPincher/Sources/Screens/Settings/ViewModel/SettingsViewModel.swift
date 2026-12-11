@@ -12,6 +12,7 @@ final class SettingsViewModel {
     @ObservationIgnored private let api: SettingsAPI?
     @ObservationIgnored private var cachedAccount: AccountSettingsViewModel?
     @ObservationIgnored private var cachedLayout: LayoutSettingsViewModel?
+    @ObservationIgnored private var cachedPreferences: PreferencesSettingsViewModel?
     let navigator: SettingsNavigator
     let server: ServerSettingsViewModel
     let sections = SettingsSection.allCases
@@ -46,6 +47,17 @@ final class SettingsViewModel {
         cachedAccount = created
         return created
     }
+
+    var preferences: PreferencesSettingsViewModel? {
+        guard let workspace = main?.workspace else { return nil }
+        if let cachedPreferences, cachedPreferences.accountID == workspace.accountID { return cachedPreferences }
+        let created = PreferencesSettingsViewModel(accountID: workspace.accountID, preferences: workspace.preferences)
+        cachedPreferences = created
+        return created
+    }
+
+    /// The person's display formats; the sections redraw when they change.
+    var formats: Formats { main?.formats ?? .defaults }
 
     var layout: LayoutSettingsViewModel? {
         guard let workspace = main?.workspace else { return nil }
