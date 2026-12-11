@@ -1,6 +1,6 @@
 /**
  * #179 · Accessibility after the shadcn/ui migration: axe (WCAG A/AA) on every screen and
- * every kind of overlay in both themes, keyboard-only use with a visible focus ring,
+ * every kind of overlay in the dark theme (the app is dark only, #247), keyboard-only use with a visible focus ring,
  * 44px touch targets, reflow at 200% zoom and phone width, and reduced motion.
  */
 import type { Locator, Page, TestInfo } from "@playwright/test";
@@ -19,7 +19,7 @@ const SCREENS = [
   ["/yearly", "Yearly"],
   ["/trends", "Trends"],
   ["/templates", "Your templates"],
-  ["/categories", "Categories & sources"],
+  ["/settings/categories", "Expense categories"],
   ["/import", "Import"],
   ["/export", "Export data"],
   ["/settings", "Settings"],
@@ -57,17 +57,19 @@ async function openScreen(page: Page, path: string, heading: string) {
   await page.waitForLoadState("networkidle");
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test.describe(`axe in ${colorScheme} mode`, () => {
+// The app is dark only (#247): a light system preference must not change that.
+{
+  const colorScheme = "light" as const;
+  test.describe("axe in the dark theme", () => {
     test.use({ colorScheme });
 
     const check = async (page: Page, testInfo: TestInfo, label: string, options?: AxeOptions) => {
-      if (colorScheme === "dark") await expectDark(page);
-      await expectAccessible(page, testInfo, `${colorScheme} ${label}`, options);
+      await expectDark(page);
+      await expectAccessible(page, testInfo, `dark ${label}`, options);
     };
 
-    test(`every screen passes axe in ${colorScheme} mode`, async ({ page }, testInfo) => {
-      const { account, api } = await seededAdmin(`axe-${colorScheme}`);
+    test(`every screen passes axe in the dark theme`, async ({ page }, testInfo) => {
+      const { account, api } = await seededAdmin("axe-dark");
       try {
         await page.goto("/summary");
         await submitSignIn(page, account.username, "not-the-password");
@@ -96,8 +98,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       }
     });
 
-    test(`dialogs, menus, the combobox and toasts pass axe in ${colorScheme} mode`, async ({ page }, testInfo) => {
-      const { account, api } = await seededAdmin(`overlays-${colorScheme}`);
+    test(`dialogs, menus, the combobox and toasts pass axe in the dark theme`, async ({ page }, testInfo) => {
+      const { account, api } = await seededAdmin("overlays-dark");
       try {
         await signInTo(page, account, "/summary", "Summary");
 

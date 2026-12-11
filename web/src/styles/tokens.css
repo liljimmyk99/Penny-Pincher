@@ -3,142 +3,21 @@
  * Source of truth: web/AGENTS.md "Design system" (the V2 palette, #167).
  * Never hard-code hex values anywhere else.
  *
- * Two groups, each for light (:root) and dark:
+ * Two groups, in one :root block (the app is dark only, root AGENTS.md §10, #247):
  *   1. shadcn/ui's variables (--background, --primary, --sidebar-*, ...).
  *   2. Our domain variables (--income, --saving-*, --refund-*, ...).
  * Both hold literal hex only: tokens.contrast.test.ts reads them.
  * src/index.css exposes groups 1 and 2 to Tailwind (bg-card, text-income, ...).
  *
- * Dark mode is the `dark` class on <html> (shadcn's convention); data-theme is
- * set alongside it (src/theme, public/theme-init.js), and either selects it.
+ * index.html puts the `dark` class (shadcn's convention, what Tailwind's dark: reads)
+ * and data-theme="dark" on <html>; there is no light palette and no theme switch.
  */
 
 :root {
-  color-scheme: light;
-
-  /* 1. shadcn/ui: light */
-  --background: #fafafa; /* the page */
-  --foreground: #09090b;
-  --card: #ffffff;
-  --card-foreground: #09090b;
-  --popover: #ffffff;
-  --popover-foreground: #09090b;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #09090b;
-  --muted: #f4f4f5;
-  --muted-foreground: #52525b;
-  --accent: #f4f4f5;
-  --accent-foreground: #09090b;
-  --destructive: #b91c1c;
-  --destructive-hover: #991b1b;
-  --destructive-foreground: #ffffff;
-  --border: #e4e4e7;
-  --input: #d4d4d8;
-  --ring: #2563eb;
-  --sidebar: #18181b;
-  --sidebar-foreground: #fafafa;
-  --sidebar-muted-foreground: #a1a1aa;
-  --sidebar-primary: #2563eb;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #27272a;
-  --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: #27272a;
-  --sidebar-ring: #2563eb;
-  --radius: 10px;
-
-  /* 2. Domain: light */
-  --brand: #f97316;
-  --on-brand: #09090b; /* the letter on the orange logo mark */
-  --brand-on-sidebar: #fdba74; /* orange text and focus outline on the sidebar */
-  --income: #15803d;
-  --success: #15803d; /* the green Save button */
-  --success-hover: #166534;
-  --success-foreground: #ffffff;
-  --saving-text: #1e40af;
-  --saving-bar: #1f5fd6;
-  --spent: #475569;
-  --refund-row: #f0fdf4;
-  --refund-text: #166534;
-  --refund-pill: #dcfce7;
-  --unconfirmed-tint: #fff7ed;
-  --unconfirmed-pill: #ffedd5;
-  --unconfirmed-text: #9a3412;
-  --danger-alert-bg: #fef2f2;
-  --danger-alert-border: #fecaca;
-  --danger-alert-text: #991b1b;
-  --danger-alert-line: #dc2626; /* invalid field border */
-  --success-alert-bg: #f0fdf4;
-  --success-alert-border: #bbf7d0;
-  --success-alert-text: #166534;
-  --info-alert-bg: #eff6ff;
-  --info-alert-border: #bfdbfe;
-  --info-alert-text: #1e3a8a;
-  --selected: #eff6ff; /* chosen option in a picker */
-  --selected-foreground: #1e3a8a;
-  --toast: #18181b;
-  --toast-foreground: #fafafa;
-  --link: #1d4ed8;
-  --link-hover: #1e3a8a;
-  /* Change indicators: orange = worse, blue = better (Saving flips). Text-safe on cards. */
-  --worse: #9a3412;
-  --better: #1e40af;
-  /* Fallback slice colours for categories without their own (donut). Saving keeps --saving-bar. */
-  --chart-1: #0f766e;
-  --chart-2: #b45309;
-  --chart-3: #7c3aed;
-  --chart-4: #be123c;
-  --chart-5: #4d7c0f;
-  --chart-6: #0369a1;
-  --chart-7: #a21caf;
-  --chart-8: #64748b;
-  --focus-ring: rgb(37 99 235 / 0.35); /* 3px of primary at 35% */
-  --backdrop: rgb(0 0 0 / 0.5);
-  --shadow-menu: 0 18px 48px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.06);
-  --shadow-raised: 0 18px 48px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.04);
-  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.24);
-  --sidebar-hover: rgb(255 255 255 / 0.07);
-  --sidebar-pressed: rgb(255 255 255 / 0.12);
-  --sidebar-divider: rgb(255 255 255 / 0.12);
-  --sidebar-edge: transparent;
-
-  /* Type: Geist (index.html loads it from Google Fonts) */
-  --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --text-page-title: 600 32px/1.2 var(--font-sans);
-  --text-section-title: 600 18px/1.3 var(--font-sans);
-  --text-body: 400 14px/1.5 var(--font-sans);
-  --text-tile-value: 700 26px/1.2 var(--font-sans);
-  --text-eyebrow: 600 12px/1.2 var(--font-sans);
-  --eyebrow-spacing: 0.06em;
-
-  /* Spacing */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px; /* between tiles */
-  --space-6: 24px; /* between sections */
-  --space-8: 32px; /* page padding, top */
-  --space-10: 40px; /* page padding, sides */
-
-  /* Shape (shadcn's scale from --radius; Tailwind's rounded-* read the same values) */
-  --radius-sm: calc(var(--radius) - 4px); /* 6px: badges */
-  --radius-md: calc(var(--radius) - 2px); /* 8px: buttons, inputs */
-  --radius-lg: var(--radius); /* 10px */
-  --radius-xl: calc(var(--radius) + 4px); /* 14px: cards */
-  --radius-pill: 999px; /* chips, pills */
-  --control-height: 44px; /* also the minimum touch target */
-  --sidebar-width: 232px;
-  --sidebar-width-collapsed: 76px;
-}
-
-:root.dark,
-:root[data-theme="dark"] {
   color-scheme: dark;
 
-  /* 1. shadcn/ui: dark */
-  --background: #09090b;
+  /* 1. shadcn/ui */
+  --background: #09090b; /* the page */
   --foreground: #fafafa;
   --card: #18181b;
   --card-foreground: #fafafa;
@@ -168,13 +47,14 @@
   --sidebar-accent-foreground: #fafafa;
   --sidebar-border: #27272a;
   --sidebar-ring: #2563eb;
+  --radius: 10px;
 
-  /* 2. Domain: dark */
+  /* 2. Domain */
   --brand: #f97316;
-  --on-brand: #09090b;
-  --brand-on-sidebar: #fdba74;
+  --on-brand: #09090b; /* the letter on the orange logo mark */
+  --brand-on-sidebar: #fdba74; /* orange text and focus outline on the sidebar */
   --income: #5bd68a;
-  --success: #15803d;
+  --success: #15803d; /* the green Save button */
   --success-hover: #166534;
   --success-foreground: #ffffff;
   --saving-text: #a9c4ff;
@@ -189,21 +69,23 @@
   --danger-alert-bg: #3a1518;
   --danger-alert-border: #7f1d1d;
   --danger-alert-text: #fca5a5;
-  --danger-alert-line: #f87171;
+  --danger-alert-line: #f87171; /* invalid field border */
   --success-alert-bg: #0f2a1c;
   --success-alert-border: #1e4d33;
   --success-alert-text: #86efac;
   --info-alert-bg: #172554;
   --info-alert-border: #1e3a8a;
   --info-alert-text: #bfdbfe;
-  --selected: #172554;
+  --selected: #172554; /* chosen option in a picker */
   --selected-foreground: #dbeafe;
   --toast: #fafafa;
   --toast-foreground: #09090b;
   --link: #8ab4ff;
   --link-hover: #b9d0ff;
+  /* Change indicators: orange = worse, blue = better (Saving flips). Text-safe on cards. */
   --worse: #fdba74;
   --better: #a9c4ff;
+  /* Fallback slice colours for categories without their own (donut). Saving keeps --saving-bar. */
   --chart-1: #2dd4bf;
   --chart-2: #fbbf24;
   --chart-3: #c4b5fd;
@@ -212,10 +94,41 @@
   --chart-6: #38bdf8;
   --chart-7: #e879f9;
   --chart-8: #94a3b8;
-  --focus-ring: rgb(37 99 235 / 0.35);
+  --focus-ring: rgb(37 99 235 / 0.35); /* 3px of primary at 35% */
   --backdrop: rgb(0 0 0 / 0.6);
   --shadow-menu: 0 18px 48px rgb(0 0 0 / 0.55);
   --shadow-raised: 0 18px 48px rgb(0 0 0 / 0.45);
   --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.6);
+  --sidebar-hover: rgb(255 255 255 / 0.07);
+  --sidebar-pressed: rgb(255 255 255 / 0.12);
+  --sidebar-divider: rgb(255 255 255 / 0.12);
   --sidebar-edge: #27272a;
+
+  /* Type: Geist (index.html loads it from Google Fonts) */
+  --font-sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-page-title: 600 32px/1.2 var(--font-sans);
+  --text-section-title: 600 18px/1.3 var(--font-sans);
+  --text-body: 400 14px/1.5 var(--font-sans);
+  --text-tile-value: 700 26px/1.2 var(--font-sans);
+  --text-eyebrow: 600 12px/1.2 var(--font-sans);
+  --eyebrow-spacing: 0.06em;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px; /* between tiles */
+  --space-6: 24px; /* between sections */
+  --space-8: 32px; /* page padding, top */
+  --space-10: 40px; /* page padding, sides */
+
+  /* Shape (shadcn's scale from --radius; Tailwind's rounded-* read the same values) */
+  --radius-sm: calc(var(--radius) - 4px); /* 6px: badges */
+  --radius-md: calc(var(--radius) - 2px); /* 8px: buttons, inputs */
+  --radius-lg: var(--radius); /* 10px */
+  --radius-xl: calc(var(--radius) + 4px); /* 14px: cards */
+  --radius-pill: 999px; /* chips, pills */
+  --control-height: 44px; /* also the minimum touch target */
+  --sidebar-width: 232px;
+  --sidebar-width-collapsed: 76px;
 }

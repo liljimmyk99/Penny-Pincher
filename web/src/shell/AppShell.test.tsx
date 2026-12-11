@@ -8,8 +8,6 @@ import { createSession } from "../auth";
 import { SessionProvider } from "../auth/SessionProvider";
 import { fakeAuth, testMe } from "../test/fakeAuth";
 import { shellFetch } from "../test/summary";
-import { ThemeProvider } from "../theme/ThemeProvider";
-import { THEME_STORAGE_KEY } from "../theme/theme";
 
 const member: Schemas["Me"] = { ...testMe };
 const admin: Schemas["Me"] = {
@@ -28,7 +26,6 @@ const NAV_ORDER = [
   "Yearly",
   "Trends",
   "Templates",
-  "Categories & sources",
   "Import",
 ];
 
@@ -46,15 +43,13 @@ function renderShell({ me = member, path = "/" }: { me?: Schemas["Me"]; path?: s
   queryClient.setQueryData(meQueryKey, me);
 
   const ui = (
-    <ThemeProvider>
-      <SessionProvider session={session}>
-        <ApiProvider client={api} queryClient={queryClient}>
-          <MemoryRouter initialEntries={[path]}>
-            <AppRoutes />
-          </MemoryRouter>
-        </ApiProvider>
-      </SessionProvider>
-    </ThemeProvider>
+    <SessionProvider session={session}>
+      <ApiProvider client={api} queryClient={queryClient}>
+        <MemoryRouter initialEntries={[path]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </ApiProvider>
+    </SessionProvider>
   );
   let result = render(ui);
   const remount = () => {
@@ -216,18 +211,11 @@ describe("account menu", () => {
     expect(heading()).toHaveTextContent("Page not found");
   });
 
-  it("switches the appearance and keeps the menu open", async () => {
+  it("offers no theme choice: the app is always dark", async () => {
     const { user } = renderShell();
     const menu = await openAccountMenu(user);
-    const group = within(menu).getByRole("group", { name: "Appearance" });
-    expect(within(group).getByRole("menuitemradio", { name: "System" })).toHaveAttribute("aria-checked", "true");
-
-    await user.click(within(group).getByRole("menuitemradio", { name: "Dark" }));
-
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
-    expect(within(group).getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("menu", { name: "Account" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("group", { name: "Appearance" })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitemradio")).not.toBeInTheDocument();
   });
 
   it("opens Settings from the menu and with the keyboard shortcut", async () => {

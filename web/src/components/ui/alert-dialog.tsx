@@ -13,7 +13,13 @@ import { cn } from "@/lib/utils"
  * - AlertDialogAction is a `destructive` Button naming the outcome, and
  *   AlertDialogCancel a `ghost` one. Both take Button's `variant`.
  * - AlertDialogMedia is the 44px danger tile for the icon beside the text.
+ * - Below 768px (Tailwind's `md`) a confirmation is a bottom sheet (#254, the
+ *   Settings phone boards): full width, pinned to the bottom edge, square
+ *   bottom corners, buttons stacked full width with the action on top.
  */
+
+const bottomSheetClass =
+  "max-md:mb-0 max-md:w-full max-md:max-h-[calc(100dvh-16px)] max-md:rounded-b-none max-md:border-b-0 max-md:pb-[max(24px,env(safe-area-inset-bottom))]"
 
 function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
@@ -50,7 +56,7 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         aria-modal="true"
-        className={cn(dialogContentClass, className)}
+        className={cn(dialogContentClass, bottomSheetClass, className)}
         {...props}
         {...returnFocus}
       />
@@ -78,7 +84,11 @@ function AlertDialogMedia({ className, ...props }: React.ComponentProps<"span">)
 
 function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div data-slot="alert-dialog-footer" className={cn("flex flex-wrap justify-end gap-2.5", className)} {...props} />
+    <div
+      data-slot="alert-dialog-footer"
+      className={cn("flex flex-wrap justify-end gap-2.5 max-md:flex-col-reverse max-md:*:w-full", className)}
+      {...props}
+    />
   )
 }
 

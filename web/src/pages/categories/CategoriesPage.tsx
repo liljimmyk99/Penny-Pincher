@@ -16,7 +16,6 @@ import { SectionCard } from "../../components/SectionCard";
 import { Badge } from "@/components/ui/badge";
 import { formatCents } from "../../lib/money";
 import { formatTaxRate } from "../../lib/taxRate";
-import { Page } from "../Page";
 import { AddForm } from "./AddForm";
 import { DeleteDialog } from "../../components/DeleteDialog";
 import { ManageTable, type Column } from "./ManageTable";
@@ -30,8 +29,11 @@ const count = new Intl.NumberFormat("en-US");
 const PENDING = "—";
 const noteClass = "m-0 flex items-start gap-2 px-6 text-[13px] text-muted-foreground";
 
-/** Manage expense categories and income sources (web/AGENTS.md "Categories & sources"). */
-export function CategoriesPage({ year = new Date().getFullYear() }: { year?: number }) {
+/**
+ * Settings › Categories & income: manage expense categories and income sources
+ * (web/AGENTS.md "Categories & sources"). Money columns are year to date.
+ */
+export function CategoriesSettings({ year = new Date().getFullYear() }: { year?: number }) {
   const [target, setTarget] = useState<DeleteTarget | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const categoryMutations = useCategoryMutations();
@@ -56,7 +58,8 @@ export function CategoriesPage({ year = new Date().getFullYear() }: { year?: num
   }
 
   return (
-    <Page title="Categories & sources" eyebrow={`Manage · totals for ${year}`}>
+    <>
+      <p className="m-0 text-sm text-muted-foreground">Entries count all time; money columns are totals for {year}.</p>
       <TooltipProvider delayDuration={200}>
         <p id="reorder-help" className="sr-only">
           Use the arrow keys, Home or End to move this row. The order is used everywhere.
@@ -73,7 +76,7 @@ export function CategoriesPage({ year = new Date().getFullYear() }: { year?: num
         onConfirm={() => void confirmDelete()}
         onCancel={() => setTarget(null)}
       />
-    </Page>
+    </>
   );
 }
 

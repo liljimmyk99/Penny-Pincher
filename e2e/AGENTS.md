@@ -112,8 +112,8 @@ Each test seeds the doc's golden month (Dec 2026 to Mar 2027, generic names) for
 
 | Check | Test |
 | --- | --- |
-| Every header on `/`, an app route, `theme-init.js`, `/healthz` and `/v1/*` (signed in and out); no `Server` or `Via`; `no-store` on API responses; no inline `<script>` in the page; a policy with only our own origin and Google Fonts (no Google sign-in or Firebase origin) | `security-headers` · every response |
-| Sign-in (a failed attempt, then the right password), the pre-paint theme, Google Fonts, every screen, menus and dialogs (including the scroll lock) with no CSP violations | `security-headers` · sign-in and every screen |
+| Every header on `/`, an app route, `/healthz` and `/v1/*` (signed in and out); no `Server` or `Via`; `no-store` on API responses; no inline `<script>` and no theme script in the page (dark only, #247); a policy with only our own origin and Google Fonts (no Google sign-in or Firebase origin) | `security-headers` · every response |
+| Sign-in (a failed attempt, then the right password), the dark theme under a light system preference and no theme choice in the account menu, Google Fonts, every screen, menus and dialogs (including the scroll lock) with no CSP violations | `security-headers` · sign-in and every screen |
 
 ### M6 request limits (`request-limits.spec.ts`, #106)
 
@@ -148,8 +148,8 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 
 | Check | Test |
 | --- | --- |
-| Every screen (Summary with bars and donut, Add entries, Transactions, Yearly, Trends both tabs, Templates, Categories, Import, Export, Settings, Admin both tabs, Page not found) and the sign-in screen with its error pass axe, in light and in dark | `a11y` · every screen passes axe |
-| The income modal, account menu, edit dialog, delete confirmation, a toast, the merchant suggestions and the Add user dialog pass axe, in light and in dark | `a11y` · dialogs, menus, the combobox and toasts |
+| Every screen (Summary with bars and donut, Add entries, Transactions, Yearly, Trends both tabs, Templates, Settings › Categories & income, Import, Export, Settings, Admin both tabs, Page not found) and the sign-in screen with its error pass axe in the dark theme, with a light system preference (dark only, #247) | `a11y` · every screen passes axe |
+| The income modal, account menu, edit dialog, delete confirmation, a toast, the merchant suggestions and the Add user dialog pass axe in the dark theme | `a11y` · dialogs, menus, the combobox and toasts |
 | Every Tab stop on every screen draws a focus ring (outline or the 3px ring) | `a11y` · keyboard only · focus ring |
 | The account menu, a dialog (focus trapped, returned to its trigger), the merchant combobox, the Bars / Donut toggle and the sidebar links work with the keyboard alone | `a11y` · keyboard only · menus and dialogs |
 | Controls are at least 44×44px; inside a dense table (the batch entry rows, row buttons) at least 24px (WCAG 2.2); a control's label counts towards its target, links inside a sentence don't count | `a11y` · touch targets |

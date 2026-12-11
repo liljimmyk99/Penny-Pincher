@@ -1,6 +1,6 @@
 /**
  * Contrast of every colour pair the design system promises (web/AGENTS.md, Design system):
- * text 4.5:1, large text, bars and control borders 3:1, in light and in dark.
+ * text 4.5:1, large text, bars and control borders 3:1, in the dark palette (the app is dark only).
  * Reads the literal hex values from tokens.css, so a changed token is checked here.
  */
 /// <reference types="node" />
@@ -26,8 +26,7 @@ function block(css: string, selector: string): string {
   return css.slice(open + 1, css.indexOf("\n}", open));
 }
 
-const light = hexValues(block(tokensCss, ":root {"));
-const dark = { ...light, ...hexValues(block(tokensCss, ':root[data-theme="dark"] {')) };
+const dark = hexValues(block(tokensCss, ":root {"));
 
 function luminance(hex: string): number {
   const channel = (i: number) => {
@@ -98,10 +97,8 @@ const TEXT: [string, string][] = [
 /**
  * Bars and focus rings against the card they sit on.
  * Not listed, on purpose (same as v1; see web/AGENTS.md, Design system):
- * - `input` (field borders): shadcn's and V2's light border, about 1.5:1. Fields are
- *   also found by their label and their white fill on the page colour.
- * - `brand` in light (2.8:1): only the logo and the unconfirmed dot, which always sits
- *   beside text that says the same.
+ * - `input` (field borders): fields are also found by their label and their card fill
+ *   on the page colour.
  */
 const NON_TEXT: [string, string][] = [
   ["ring", "card"],
@@ -113,10 +110,8 @@ const NON_TEXT: [string, string][] = [
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, string] => [`chart-${n}`, "card"]),
 ];
 
-describe.each([
-  ["light", light],
-  ["dark", dark],
-])("%s tokens", (_, palette) => {
+describe("dark tokens", () => {
+  const palette = dark;
   it.each(TEXT)("%s on %s is at least 4.5:1", (fg, bg) => {
     expect(palette[fg], fg).toBeDefined();
     expect(palette[bg], bg).toBeDefined();

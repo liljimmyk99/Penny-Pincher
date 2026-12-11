@@ -8,12 +8,10 @@ afterEach(async () => {
   // Imported lazily: cspSafeStyles.test.tsx must stub the CSSOM before Sonner loads.
   (await import("sonner")).toast.dismiss();
   window.localStorage.clear();
-  delete document.documentElement.dataset.theme;
-  document.documentElement.classList.remove("dark");
   window.history.replaceState(null, "", "/");
 });
 
-// jsdom has no matchMedia; default to a light system theme. Tests override as needed.
+// jsdom has no matchMedia; nothing matches by default. Tests override as needed.
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>
     ({

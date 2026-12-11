@@ -78,15 +78,11 @@ test("every response carries the security headers; API responses are never cache
   try {
     const page = await anonymous.get("/");
     expectSecurityHeaders(page);
-    // The pre-paint theme script is a file now, so the page has no inline script for the CSP to allow.
+    // Dark only (#247): the theme is in the markup, so there is no pre-paint script and no inline one.
     const html = await page.text();
-    expect(html).toContain('<script src="/theme-init.js"></script>');
+    expect(html).toContain('<html lang="en" class="dark" data-theme="dark">');
+    expect(html).not.toContain("theme-init.js");
     expect(html, "inline <script> in index.html").not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>/);
-
-    const script = await anonymous.get("/theme-init.js");
-    expect(script.status()).toBe(200);
-    expect(script.headers()["content-type"]).toMatch(/javascript/);
-    expectSecurityHeaders(script);
 
     expectSecurityHeaders(await anonymous.get("/transactions")); // an app route, served as index.html
 
@@ -110,7 +106,8 @@ test("every response carries the security headers; API responses are never cache
 });
 
 test.describe("under the Content-Security-Policy", () => {
-  test.use({ colorScheme: "dark" });
+  // A light system preference: the app stays dark anyway (#247).
+  test.use({ colorScheme: "light" });
 
   test("sign-in, the theme, fonts and every screen work with no CSP violations", async ({ page }) => {
     const violations = await watchCsp(page);
@@ -123,7 +120,7 @@ test.describe("under the Content-Security-Policy", () => {
       const source = await api.createSource("Policy Job");
       await api.createIncome({ date: today(), source, gross: 300000, taxable: 280000, net: 220000 });
 
-      // theme-init.js ran before the app: dark, from the system preference.
+      // Dark from the markup, whatever the system preference.
       await page.goto("/summary");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       // A failed attempt first, so the sign-in error is on the tour too.
@@ -150,8 +147,7 @@ test.describe("under the Content-Security-Policy", () => {
 
       await page.getByRole("button", { name: /Admin$/ }).click(); // the account button: name, then role
       await expect(page.getByRole("menu", { name: "Account" })).toBeVisible();
-      await page.getByRole("menuitemradio", { name: "Light" }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+      await expect(page.getByRole("menuitemradio")).toHaveCount(0); // no theme choice
       await page.keyboard.press("Escape");
 
       await page.goto("/transactions");
@@ -180,7 +176,7 @@ test.describe("under the Content-Security-Policy", () => {
         ["/yearly", "Yearly"],
         ["/trends", "Trends"],
         ["/templates", "Your templates"],
-        ["/categories", "Categories & sources"],
+        ["/settings/categories", "Expense categories"],
         ["/settings", "Settings"],
         ["/export", "Export data"],
         ["/admin", "Admin dashboard"],
@@ -192,7 +188,7 @@ test.describe("under the Content-Security-Policy", () => {
       }
 
       await page.goto("/summary");
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "light"); // the stored choice, before paint
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await page.evaluate(() => 0); // let any last report arrive
       expect(violations, "CSP violations").toEqual([]);
     } finally {

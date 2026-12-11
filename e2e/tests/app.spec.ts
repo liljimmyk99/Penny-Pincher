@@ -21,7 +21,7 @@ test("a second user sees none of the first user's data and gets their own defaul
     await expect(page.getByText(/No expenses logged in/)).toBeVisible();
     await expect(page.getByText("First User Shop")).toHaveCount(0);
 
-    await page.goto("/categories");
+    await page.goto("/settings/categories");
     const categories = page.getByRole("table", { name: "Expense categories" }).locator("tbody tr");
     await expect(categories).toHaveCount(8);
     await expect(page.getByRole("table", { name: "Income sources" }).locator("tbody tr")).toHaveCount(1);
@@ -46,7 +46,7 @@ test("a second user sees none of the first user's data and gets their own defaul
 test.describe("dark mode", () => {
   test.use({ colorScheme: "dark" });
 
-  for (const path of ["/add", "/transactions", "/categories"]) {
+  for (const path of ["/add", "/transactions", "/settings/categories"]) {
     test(`${path} renders dark and passes axe`, async ({ signedIn: page, api }, testInfo) => {
       // Something on every screen, refunds included, so their styles are checked too.
       const e = await api.createExpense({ date: today(), amount_cents: 2000, category: "Food", merchant: "Dark Mode Shop" });

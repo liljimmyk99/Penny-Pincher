@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiProvider, createApiClient, type Schemas } from "../../api";
-import { CategoriesPage } from "./CategoriesPage";
+import { CategoriesSettings } from "./CategoriesPage";
 
 const YEAR = 2026;
 const stamp = "2026-01-01T00:00:00Z";
@@ -130,7 +130,7 @@ function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <ApiProvider client={client} queryClient={queryClient}>
-      <CategoriesPage year={YEAR} />
+      <CategoriesSettings year={YEAR} />
     </ApiProvider>,
   );
   return { backend, user: userEvent.setup() };
@@ -155,8 +155,7 @@ describe("Categories & sources", () => {
   it("lists categories with entries and spent year to date, Saving badged and Other locked", async () => {
     renderPage();
     await loaded();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Categories & sources");
-    expect(screen.getByText(`Manage · totals for ${YEAR}`)).toBeInTheDocument();
+    expect(screen.getByText(`Entries count all time; money columns are totals for ${YEAR}.`)).toBeInTheDocument();
 
     expect(cells(row(categoriesTable(), "Food"))).toEqual(["", "3", "$30.00", ""]);
     expect(within(row(categoriesTable(), "Saving")).getByText("Counted as savings")).toBeInTheDocument();
