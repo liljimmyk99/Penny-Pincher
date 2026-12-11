@@ -113,10 +113,21 @@ const expenseRow = (page: Page, merchant: string) =>
   expenseRows(page).filter({ has: page.getByRole("button", { name: new RegExp(`^Edit expense ${merchant},`) }) });
 const footer = (page: Page) => page.getByRole("region", { name: /^Expenses/ }).getByRole("status");
 
-/** Picks "Test Month" when the new-month offer shows a template picker. */
+/**
+ * Picks "Test Month" when the new-month offer shows a template picker. Waits
+ * for the offer to load its templates first: the picker only shows once they
+ * have, and the offer starts on the seeded (empty) default template (#257), so
+ * a skipped pick would leave the wrong one chosen.
+ */
 async function pickInOffer(page: Page, monthName: string, template = "Test Month") {
-  const select = offer(page, monthName).getByRole("combobox", { name: "Template" });
-  if (await select.count()) await pickOption(page, select, template);
+  const card = offer(page, monthName);
+  await expect(card).toBeVisible();
+  await expect(card.getByText("Loading your templates…")).toHaveCount(0);
+  const select = card.getByRole("combobox", { name: "Template" });
+  if (await select.count()) {
+    await pickOption(page, select, template);
+    await expect(select).toHaveText(template);
+  }
 }
 
 async function copyFromOffer(page: Page, month: string, monthName: string) {
