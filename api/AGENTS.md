@@ -39,17 +39,27 @@ Read the root `AGENTS.md` first. This folder holds the OpenAPI spec (`openapi.ya
   - items have a `day_of_month`
   - actions: start a month from a template (returns an apply id, so it can be undone), undo an apply, save a month as a template (skips refunds)
   - applying to a month that has data returns `month_not_empty`; the client asks the user to confirm a full reset of the month, then retries with `reset_month: true`
+  - `is_default` (exactly one per user); `PATCH templates/{id}` renames and/or sets `is_default: true`
+  - delete is undone, not confirmed (root §10, #247): `DELETE` hides the template for 10 minutes, `POST templates/{id}/restore` brings it back (`409 restore_expired` after the window, `409 name_taken` if the name was reused)
 - `summaries` (totals by category and by month/year)
 - `trends`:
   - filter by category, merchant, text, date range; grouped by month or year
   - by-category monthly totals for a year and the previous year
 - `saved-trends` (name, match type, match value, measure)
-- `merchants` (autocomplete suggestions)
+- `merchants`:
+  - list: autocomplete (`q` prefix) and Settings (`match=contains`, `include_counts=true` adds `entry_count`)
+  - `PATCH merchants/{id}` renames (`409 name_taken` for a name in use: merge instead)
+  - `POST merchants/merge` (`ids`, the first kept, and `name`) moves every entry, template item and saved trend to the kept merchant and returns how many changed; `400 merge_needs_two`
 - `auth` (username and password; replaces Firebase, see root §10):
   - `POST auth/login` (no bearer): `username` and `password` in, session `token`, `expires_at`, the user and `must_change_password` out. Rate limited per client IP and per username (`429 rate_limited`)
   - `POST auth/logout`: revokes the calling session
   - `POST auth/password`: `current_password` and `new_password` (at least 12 characters, else `400 weak_password` with a field error). Revokes every other session, returns a fresh token, and clears `must_change_password`
   - `GET me` (the signed-in user: username, display name, email, role, `must_change_password`)
+- `me` (Settings, root §6.15):
+  - `PATCH me`: display name and email only
+  - `GET/PATCH me/preferences`: currency symbol, number format, date format, week start, landing month (and `last_viewed_month`), income view, nav collapsed. Defaults for a new user; no theme (dark only)
+  - `DELETE me/data` with `confirm: "DELETE"` (`400 confirmation_required` otherwise): deletes every entry, template, template apply, merchant, saved trend and import; keeps the login, sessions, categories, income sources and preferences. `409 import_in_progress` while an import runs
+- `sessions`: `GET sessions` (id, `created_at`, `ends_at`, `last_used_at`, `current`; no device, location or IP), `DELETE sessions/{id}`, `DELETE sessions?others=true` (every session but the caller's)
 - `admin` (admins only):
   - status
   - backups: list, run now, download encrypted snapshot

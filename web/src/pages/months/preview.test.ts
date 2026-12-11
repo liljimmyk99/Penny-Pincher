@@ -20,6 +20,7 @@ const sources: Schemas["IncomeSource"][] = [
 const template: Schemas["Template"] = {
   id: "t1",
   name: "Standard month",
+  is_default: true,
   created_at: stamp,
   updated_at: stamp,
   income_items: [
@@ -118,6 +119,7 @@ describe("defaultTemplate", () => {
     const t = (id: string, n: number): Schemas["TemplateSummary"] => ({
       id,
       name: id,
+      is_default: false,
       expense_item_count: n,
       income_item_count: 0,
       created_at: stamp,

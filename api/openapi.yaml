@@ -63,13 +63,15 @@ tags:
   - name: auth
     description: Username and password sign-in, sign-out and password change.
   - name: me
-    description: The signed-in user and their role.
+    description: The signed-in user, their role and profile, their preferences, and deleting all of their data.
+  - name: sessions
+    description: The signed-in user's sessions (one per sign-in), and signing them out.
   - name: categories
     description: Expense categories. "Other" is protected; Saving is flagged with `is_saving`.
   - name: income-sources
     description: Where income comes from. "Other" is protected; a source with entries can only be renamed.
   - name: merchants
-    description: Per-user merchants for autocomplete. Created implicitly from `merchant_name`.
+    description: Per-user merchants for autocomplete and the Settings list. Created implicitly from `merchant_name`; renamed or merged from Settings.
   - name: expenses
     description: Expenses and refunds (negative amounts), singly or in batches.
   - name: income-entries
@@ -197,6 +199,173 @@ paths:
               schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [me]
+      operationId: updateMe
+      summary: Change your display name or email
+      description: |
+        Settings › Account. Send only the fields being changed; `null` clears one.
+        The username and role cannot be changed here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MeUpdate' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/me/preferences:
+    get:
+      tags: [me]
+      operationId: getPreferences
+      summary: Your format and display preferences
+      description: |
+        Settings › Preferences and Layout. Stored per user on the server, so they follow the user
+        between web and Mac. A user who never changed them gets the defaults shown on `Preferences`.
+        There is no theme: the app is always dark.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preferences' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [me]
+      operationId: updatePreferences
+      summary: Change preferences
+      description: |
+        Send only the fields being changed. Clients also send `last_viewed_month` alone whenever a
+        month is opened, so `landing_month: last_viewed` can reopen it. Returns every preference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreferencesUpdate' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preferences' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/me/data:
+    delete:
+      tags: [me]
+      operationId: deleteAllData
+      summary: Delete all of your data
+      description: |
+        Settings › Data › Danger zone. In one transaction, deletes every expense, income entry,
+        template (with its items), template apply, merchant, saved trend and import of the signed-in
+        user. Keeps the login, sessions, categories, income sources and preferences.
+        The body must carry `confirm: "DELETE"`, the text the user typed; anything else gets
+        `400 confirmation_required`. Refused with `409 import_in_progress` while an import is running.
+        Cannot be undone. Returns how many rows were removed (counts only, no amounts).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeleteAllDataRequest' }
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeleteAllDataResult' }
+        '400':
+          description: The typed confirmation is missing or wrong (`confirmation_required`), or the body is malformed (`invalid_request`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: confirmation_required
+                  message: Type DELETE to confirm.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------------------
+  # Sessions
+  # ---------------------------------------------------------------------------
+  /v1/sessions:
+    get:
+      tags: [sessions]
+      operationId: listSessions
+      summary: Your active sessions
+      description: |
+        Settings › Account › Active sessions. One row per sign-in that has not ended, newest first.
+        Only what the `sessions` table stores: no device name, location or IP address.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [sessions]
+      operationId: revokeOtherSessions
+      summary: Sign out every other session
+      description: |
+        Revokes every session of the signed-in user except the calling one. `others=true` is
+        required, so a bare `DELETE /v1/sessions` never signs anything out by accident.
+      parameters:
+        - name: others
+          in: query
+          required: true
+          description: Must be `true`.
+          schema: { type: boolean, const: true }
+      responses:
+        '200':
+          description: Signed out.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties:
+                  revoked:
+                    type: integer
+                    minimum: 0
+                    description: How many sessions were signed out.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/sessions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      tags: [sessions]
+      operationId: revokeSession
+      summary: Sign out one session
+      description: |
+        Revokes one of the signed-in user's sessions. Revoking the calling session is the same as
+        `POST /v1/auth/logout`. Another user's session is reported as not found.
+      responses:
+        '204': { description: Signed out. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------------------------------------------------------------------
   # Categories
@@ -488,13 +657,26 @@ paths:
       operationId: listMerchants
       summary: Merchant autocomplete and list
       description: |
-        Case-insensitive prefix search when `q` is given; otherwise every merchant. Sorted by name.
+        Case-insensitive search when `q` is given (a prefix by default, anywhere in the name with
+        `match=contains`); otherwise every merchant. Sorted by name.
         Merchants are created implicitly when an expense or template item uses a new `merchant_name`.
+        Settings › Merchants sends `include_counts=true&match=contains`; autocomplete leaves both off.
       parameters:
         - name: q
           in: query
-          description: Name prefix, matched case-insensitively.
+          description: Text to search for, matched case-insensitively.
           schema: { type: string, minLength: 1 }
+        - name: match
+          in: query
+          description: Where `q` must match. `prefix` (the default) is for autocomplete.
+          schema:
+            type: string
+            enum: [prefix, contains]
+            default: prefix
+        - name: include_counts
+          in: query
+          description: Also return each merchant's `entry_count`.
+          schema: { type: boolean, default: false }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -513,6 +695,79 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/merchants/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [merchants]
+      operationId: renameMerchant
+      summary: Rename a merchant
+      description: |
+        Every entry and saved trend that uses the merchant shows the new name.
+        A name another of the user's merchants already has (compared case-insensitively) gets
+        `409 name_taken`; merge the two instead. Changing only the case of its own name is allowed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MerchantUpdate' }
+      responses:
+        '200':
+          description: Renamed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Merchant' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Another merchant already has this name (`name_taken`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: name_taken
+                  message: A merchant with this name already exists. Merge them instead.
+
+  /v1/merchants/merge:
+    post:
+      tags: [merchants]
+      operationId: mergeMerchants
+      summary: Merge two or more merchants into one
+      description: |
+        In one transaction: the first id in `ids` is kept and renamed to `name`; every expense,
+        refund and template expense item of the other merchants moves to it; saved trends that
+        match a merged merchant match the kept one; the other merchant rows are deleted.
+        `name` may be any of the merged names in another case, or a new name no other merchant has
+        (else `409 name_taken`). Fewer than two ids gets `400 merge_needs_two`; an id that isn't
+        one of the user's merchants gets `404 not_found`. Totals are unchanged by a merge.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MerchantMerge' }
+      responses:
+        '200':
+          description: Merged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MerchantMergeResult' }
+        '400':
+          description: Fewer than two merchants (`merge_needs_two`), or a malformed body (`invalid_request`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: merge_needs_two
+                  message: Choose at least two merchants to merge.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   # ---------------------------------------------------------------------------
   # Expenses
@@ -928,7 +1183,7 @@ paths:
       tags: [templates]
       operationId: listTemplates
       summary: List templates
-      description: Sorted by name. Items are not included; fetch one template for its items.
+      description: Sorted by name. Items are not included; fetch one template for its items. Deleted templates waiting for undo are left out.
       responses:
         '200':
           description: OK
@@ -986,16 +1241,16 @@ paths:
     patch:
       tags: [templates]
       operationId: renameTemplate
-      summary: Rename a template
+      summary: Rename a template or make it the default
+      description: |
+        Send `name`, `is_default: true`, or both. Making a template the default clears the flag on
+        the user's other templates, so exactly one is the default. A template can't be un-defaulted
+        directly: make another one the default instead.
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { $ref: '#/components/schemas/Name' }
+            schema: { $ref: '#/components/schemas/TemplateUpdate' }
       responses:
         '200':
           description: OK
@@ -1010,13 +1265,50 @@ paths:
     delete:
       tags: [templates]
       operationId: deleteTemplate
-      summary: Delete a template
-      description: 'Entries already copied into months are untouched. Past applies keep `template_id: null`.'
+      summary: Delete a template (undoable)
+      description: |
+        No confirmation: the client deletes at once and offers Undo (`restoreTemplate`).
+        The template and its items are kept, hidden, for 10 minutes, then removed for good.
+        While hidden it is left out of lists, gets, applies and the import template, and its name
+        is free to reuse. Entries already copied into months are untouched; once it is removed for
+        good, past applies keep `template_id: null`. Deleting the default template makes the oldest
+        remaining template the default.
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/templates/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [templates]
+      operationId: restoreTemplate
+      summary: Undo deleting a template
+      description: |
+        Brings back a template deleted in the last 10 minutes, with its items and its default flag
+        (if it was the default, it becomes the default again). After the window, `409 restore_expired`.
+        `409 name_taken` if a template with the same name was created in the meantime.
+        A template that isn't deleted, or isn't the user's, is `404 not_found`.
+      responses:
+        '200':
+          description: Restored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The undo window has passed (`restore_expired`), or the name is in use again (`name_taken`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: restore_expired
+                  message: This template can no longer be restored.
 
   /v1/templates/{id}/expense-items:
     parameters:
@@ -1875,7 +2167,7 @@ components:
 
   responses:
     BadRequest:
-      description: Malformed JSON or a value that fails validation (`invalid_request`, `invalid_refund_link`, `invalid_import_file`, `weak_password`). `weak_password` carries a `details` entry for the password field.
+      description: Malformed JSON or a value that fails validation (`invalid_request`, `invalid_refund_link`, `invalid_import_file`, `weak_password`, `merge_needs_two`, `confirmation_required`). `weak_password` carries a `details` entry for the password field.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1932,7 +2224,7 @@ components:
       description: |
         A business rule blocked the request. Codes: `protected_resource`, `source_has_entries`,
         `name_taken`, `has_linked_refunds`, `month_not_empty`, `backup_in_progress`, `backup_not_ready`,
-        `import_in_progress`, `import_wrong_status`, `user_exists`.
+        `import_in_progress`, `import_wrong_status`, `user_exists`, `restore_expired`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -2196,6 +2488,8 @@ components:
                 - invalid_request
                 - invalid_refund_link
                 - weak_password
+                - merge_needs_two
+                - confirmation_required
                 - unauthenticated
                 - invalid_credentials
                 - session_expired
@@ -2209,6 +2503,7 @@ components:
                 - month_not_empty
                 - backup_in_progress
                 - user_exists
+                - restore_expired
                 - backup_not_ready
                 - invalid_import_file
                 - file_too_large
@@ -2256,6 +2551,147 @@ components:
           type: string
           enum: [admin, member]
         must_change_password: { type: boolean }
+    MeUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        display_name:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 100
+          description: Trimmed. `null` clears it.
+        email:
+          type: [string, 'null']
+          format: email
+          maxLength: 254
+          description: '`null` clears it. Used only for display; the app sends no email.'
+    NumberFormat:
+      type: string
+      description: |
+        Grouping and decimal separators for amounts: `comma_dot` is `1,234.56`, `dot_comma` is
+        `1.234,56`, `space_comma` is `1 234,56`. Amounts stay integer cents everywhere; this is display only.
+      enum: [comma_dot, dot_comma, space_comma]
+    DateFormat:
+      type: string
+      description: '`mdy` is `MM/DD/YYYY`, `dmy` is `DD/MM/YYYY`, `iso` is `YYYY-MM-DD`. Display only; the API always uses `YYYY-MM-DD`.'
+      enum: [mdy, dmy, iso]
+    WeekStart:
+      type: string
+      enum: [sunday, monday]
+    LandingMonth:
+      type: string
+      description: Which month Summary opens on. `last_viewed` reopens `last_viewed_month` (the current month when it is null).
+      enum: [current, last_viewed]
+    IncomeView:
+      type: string
+      description: Which income figure Summary shows by default.
+      enum: [gross, taxable, net]
+    CurrencySymbol:
+      type: string
+      minLength: 1
+      maxLength: 4
+      description: Shown with amounts. Display only; there is one currency (no conversion).
+      examples: ['$']
+    Preferences:
+      type: object
+      description: |
+        Per-user preferences, applied app-wide (amounts, dates, week-based views, charts, exports).
+        A new user gets the defaults shown here. There is no theme: the app is always dark.
+      required:
+        - currency_symbol
+        - number_format
+        - date_format
+        - week_start
+        - landing_month
+        - last_viewed_month
+        - income_view
+        - nav_collapsed
+      properties:
+        currency_symbol:
+          allOf: [{ $ref: '#/components/schemas/CurrencySymbol' }]
+          default: $
+        number_format:
+          allOf: [{ $ref: '#/components/schemas/NumberFormat' }]
+          default: comma_dot
+        date_format:
+          allOf: [{ $ref: '#/components/schemas/DateFormat' }]
+          default: mdy
+        week_start:
+          allOf: [{ $ref: '#/components/schemas/WeekStart' }]
+          default: sunday
+        landing_month:
+          allOf: [{ $ref: '#/components/schemas/LandingMonth' }]
+          default: current
+        last_viewed_month:
+          type: [string, 'null']
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+          description: The month (`YYYY-MM`) last opened on any client; null until one is.
+        income_view:
+          allOf: [{ $ref: '#/components/schemas/IncomeView' }]
+          default: net
+        nav_collapsed:
+          type: boolean
+          default: false
+          description: Settings › Layout › Start with nav collapsed.
+      example:
+        currency_symbol: $
+        number_format: comma_dot
+        date_format: mdy
+        week_start: sunday
+        landing_month: current
+        last_viewed_month: null
+        income_view: net
+        nav_collapsed: false
+    PreferencesUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        currency_symbol: { $ref: '#/components/schemas/CurrencySymbol' }
+        number_format: { $ref: '#/components/schemas/NumberFormat' }
+        date_format: { $ref: '#/components/schemas/DateFormat' }
+        week_start: { $ref: '#/components/schemas/WeekStart' }
+        landing_month: { $ref: '#/components/schemas/LandingMonth' }
+        last_viewed_month:
+          type: [string, 'null']
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        income_view: { $ref: '#/components/schemas/IncomeView' }
+        nav_collapsed: { type: boolean }
+    DeleteAllDataRequest:
+      type: object
+      required: [confirm]
+      properties:
+        confirm:
+          type: string
+          description: Exactly `DELETE`, as the user typed it.
+          examples: ['DELETE']
+    DeleteAllDataResult:
+      type: object
+      description: How many rows were removed. Counts only, never amounts.
+      required: [expenses, income_entries, templates, merchants, saved_trends, imports]
+      properties:
+        expenses: { type: integer, minimum: 0, description: Expenses and refunds. }
+        income_entries: { type: integer, minimum: 0 }
+        templates: { type: integer, minimum: 0 }
+        merchants: { type: integer, minimum: 0 }
+        saved_trends: { type: integer, minimum: 0 }
+        imports: { type: integer, minimum: 0 }
+    Session:
+      type: object
+      required: [id, created_at, ends_at, last_used_at, current]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        created_at:
+          allOf: [{ $ref: '#/components/schemas/Timestamp' }]
+          description: When this session signed in.
+        ends_at:
+          allOf: [{ $ref: '#/components/schemas/Timestamp' }]
+          description: 30 days after `created_at`, when the session expires.
+        last_used_at:
+          allOf: [{ $ref: '#/components/schemas/Timestamp' }]
+          description: The last request made with this session.
+        current:
+          type: boolean
+          description: True for the session making this request ("This device").
     LoginRequest:
       type: object
       required: [username, password]
@@ -2393,6 +2829,43 @@ components:
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string }
+        entry_count:
+          type: integer
+          minimum: 0
+          description: |
+            Expenses and refunds that use this merchant, all time. Only present when
+            `listMerchants` is called with `include_counts=true`.
+    MerchantUpdate:
+      type: object
+      required: [name]
+      properties:
+        name: { $ref: '#/components/schemas/Name' }
+    MerchantMerge:
+      type: object
+      required: [ids, name]
+      properties:
+        ids:
+          type: array
+          description: The merchants to merge. The first is kept; the others are deleted.
+          minItems: 2
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Id' }
+        name:
+          allOf: [{ $ref: '#/components/schemas/Name' }]
+          description: The kept merchant's name after the merge.
+    MerchantMergeResult:
+      type: object
+      required: [merchant, entries_changed, saved_trends_changed]
+      properties:
+        merchant: { $ref: '#/components/schemas/Merchant' }
+        entries_changed:
+          type: integer
+          minimum: 0
+          description: Expenses and refunds moved from the merged merchants to the kept one.
+        saved_trends_changed:
+          type: integer
+          minimum: 0
+          description: Saved trends that now match the kept merchant.
 
     # ---- Expenses -----------------------------------------------------------
     ExpenseType:
@@ -2551,20 +3024,36 @@ components:
     # ---- Templates ----------------------------------------------------------
     TemplateSummary:
       type: object
-      required: [id, name, expense_item_count, income_item_count, created_at, updated_at]
+      description: One row of the template list. `updated_at` is the last edit, including adding, changing or removing an item.
+      required: [id, name, is_default, expense_item_count, income_item_count, created_at, updated_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { $ref: '#/components/schemas/Name' }
+        is_default:
+          type: boolean
+          description: The template an empty month offers first. Exactly one of the user's templates is the default.
         expense_item_count: { type: integer, minimum: 0 }
         income_item_count: { type: integer, minimum: 0 }
         created_at: { $ref: '#/components/schemas/Timestamp' }
         updated_at: { $ref: '#/components/schemas/Timestamp' }
+    TemplateUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name: { $ref: '#/components/schemas/Name' }
+        is_default:
+          type: boolean
+          const: true
+          description: Make this the default template. `false` is not accepted.
     Template:
       type: object
-      required: [id, name, expense_items, income_items, created_at, updated_at]
+      required: [id, name, is_default, expense_items, income_items, created_at, updated_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { $ref: '#/components/schemas/Name' }
+        is_default:
+          type: boolean
+          description: Exactly one of the user's templates is the default.
         expense_items:
           type: array
           description: Sorted by `sort_order`.

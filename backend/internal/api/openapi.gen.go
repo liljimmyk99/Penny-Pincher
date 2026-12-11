@@ -99,11 +99,33 @@ func (e CustomTrendGroupBy) Valid() bool {
 	}
 }
 
+// Defines values for DateFormat.
+const (
+	Dmy DateFormat = "dmy"
+	Iso DateFormat = "iso"
+	Mdy DateFormat = "mdy"
+)
+
+// Valid indicates whether the value is a known member of the DateFormat enum.
+func (e DateFormat) Valid() bool {
+	switch e {
+	case Dmy:
+		return true
+	case Iso:
+		return true
+	case Mdy:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ErrorErrorCode.
 const (
 	ErrorErrorCodeAdminRequired          ErrorErrorCode = "admin_required"
 	ErrorErrorCodeBackupInProgress       ErrorErrorCode = "backup_in_progress"
 	ErrorErrorCodeBackupNotReady         ErrorErrorCode = "backup_not_ready"
+	ErrorErrorCodeConfirmationRequired   ErrorErrorCode = "confirmation_required"
 	ErrorErrorCodeFileTooLarge           ErrorErrorCode = "file_too_large"
 	ErrorErrorCodeHasLinkedRefunds       ErrorErrorCode = "has_linked_refunds"
 	ErrorErrorCodeImportInProgress       ErrorErrorCode = "import_in_progress"
@@ -113,6 +135,7 @@ const (
 	ErrorErrorCodeInvalidImportFile      ErrorErrorCode = "invalid_import_file"
 	ErrorErrorCodeInvalidRefundLink      ErrorErrorCode = "invalid_refund_link"
 	ErrorErrorCodeInvalidRequest         ErrorErrorCode = "invalid_request"
+	ErrorErrorCodeMergeNeedsTwo          ErrorErrorCode = "merge_needs_two"
 	ErrorErrorCodeMonthNotEmpty          ErrorErrorCode = "month_not_empty"
 	ErrorErrorCodeNameTaken              ErrorErrorCode = "name_taken"
 	ErrorErrorCodeNotFound               ErrorErrorCode = "not_found"
@@ -121,6 +144,7 @@ const (
 	ErrorErrorCodeProtectedResource      ErrorErrorCode = "protected_resource"
 	ErrorErrorCodeRateLimited            ErrorErrorCode = "rate_limited"
 	ErrorErrorCodeRequestTooLarge        ErrorErrorCode = "request_too_large"
+	ErrorErrorCodeRestoreExpired         ErrorErrorCode = "restore_expired"
 	ErrorErrorCodeSessionExpired         ErrorErrorCode = "session_expired"
 	ErrorErrorCodeSourceHasEntries       ErrorErrorCode = "source_has_entries"
 	ErrorErrorCodeUnauthenticated        ErrorErrorCode = "unauthenticated"
@@ -136,6 +160,8 @@ func (e ErrorErrorCode) Valid() bool {
 	case ErrorErrorCodeBackupInProgress:
 		return true
 	case ErrorErrorCodeBackupNotReady:
+		return true
+	case ErrorErrorCodeConfirmationRequired:
 		return true
 	case ErrorErrorCodeFileTooLarge:
 		return true
@@ -155,6 +181,8 @@ func (e ErrorErrorCode) Valid() bool {
 		return true
 	case ErrorErrorCodeInvalidRequest:
 		return true
+	case ErrorErrorCodeMergeNeedsTwo:
+		return true
 	case ErrorErrorCodeMonthNotEmpty:
 		return true
 	case ErrorErrorCodeNameTaken:
@@ -170,6 +198,8 @@ func (e ErrorErrorCode) Valid() bool {
 	case ErrorErrorCodeRateLimited:
 		return true
 	case ErrorErrorCodeRequestTooLarge:
+		return true
+	case ErrorErrorCodeRestoreExpired:
 		return true
 	case ErrorErrorCodeSessionExpired:
 		return true
@@ -318,6 +348,45 @@ func (e ImportStatus) Valid() bool {
 	}
 }
 
+// Defines values for IncomeView.
+const (
+	Gross   IncomeView = "gross"
+	Net     IncomeView = "net"
+	Taxable IncomeView = "taxable"
+)
+
+// Valid indicates whether the value is a known member of the IncomeView enum.
+func (e IncomeView) Valid() bool {
+	switch e {
+	case Gross:
+		return true
+	case Net:
+		return true
+	case Taxable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LandingMonth.
+const (
+	Current    LandingMonth = "current"
+	LastViewed LandingMonth = "last_viewed"
+)
+
+// Valid indicates whether the value is a known member of the LandingMonth enum.
+func (e LandingMonth) Valid() bool {
+	switch e {
+	case Current:
+		return true
+	case LastViewed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MeRole.
 const (
 	MeRoleAdmin  MeRole = "admin"
@@ -348,6 +417,42 @@ func (e NewAdminUserRole) Valid() bool {
 	case NewAdminUserRoleAdmin:
 		return true
 	case NewAdminUserRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NumberFormat.
+const (
+	CommaDot   NumberFormat = "comma_dot"
+	DotComma   NumberFormat = "dot_comma"
+	SpaceComma NumberFormat = "space_comma"
+)
+
+// Valid indicates whether the value is a known member of the NumberFormat enum.
+func (e NumberFormat) Valid() bool {
+	switch e {
+	case CommaDot:
+		return true
+	case DotComma:
+		return true
+	case SpaceComma:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TemplateUpdateIsDefault.
+const (
+	TemplateUpdateIsDefaultTrue TemplateUpdateIsDefault = true
+)
+
+// Valid indicates whether the value is a known member of the TemplateUpdateIsDefault enum.
+func (e TemplateUpdateIsDefault) Valid() bool {
+	switch e {
+	case TemplateUpdateIsDefaultTrue:
 		return true
 	default:
 		return false
@@ -393,6 +498,24 @@ func (e TrendMeasure) Valid() bool {
 	}
 }
 
+// Defines values for WeekStart.
+const (
+	Monday WeekStart = "monday"
+	Sunday WeekStart = "sunday"
+)
+
+// Valid indicates whether the value is a known member of the WeekStart enum.
+func (e WeekStart) Valid() bool {
+	switch e {
+	case Monday:
+		return true
+	case Sunday:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportDataParamsFormat.
 const (
 	Csv  ExportDataParamsFormat = "csv"
@@ -405,6 +528,39 @@ func (e ExportDataParamsFormat) Valid() bool {
 	case Csv:
 		return true
 	case Xlsx:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListMerchantsParamsMatch.
+const (
+	Contains ListMerchantsParamsMatch = "contains"
+	Prefix   ListMerchantsParamsMatch = "prefix"
+)
+
+// Valid indicates whether the value is a known member of the ListMerchantsParamsMatch enum.
+func (e ListMerchantsParamsMatch) Valid() bool {
+	switch e {
+	case Contains:
+		return true
+	case Prefix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RevokeOtherSessionsParamsOthers.
+const (
+	RevokeOtherSessionsParamsOthersTrue RevokeOtherSessionsParamsOthers = true
+)
+
+// Valid indicates whether the value is a known member of the RevokeOtherSessionsParamsOthers enum.
+func (e RevokeOtherSessionsParamsOthers) Valid() bool {
+	switch e {
+	case RevokeOtherSessionsParamsOthersTrue:
 		return true
 	default:
 		return false
@@ -597,6 +753,11 @@ type ChangePasswordRequest struct {
 // Color Examples: #2F80ED
 type Color = string
 
+// CurrencySymbol Shown with amounts. Display only; there is one currency (no conversion).
+//
+// Examples: $
+type CurrencySymbol = string
+
 // CustomTrend defines model for CustomTrend.
 type CustomTrend struct {
 	// Buckets Every period in the range, oldest first, zero-filled.
@@ -622,8 +783,30 @@ type CustomTrendGroupBy string
 // Examples: 2026-10-30
 type Date = openapi_types.Date
 
+// DateFormat `mdy` is `MM/DD/YYYY`, `dmy` is `DD/MM/YYYY`, `iso` is `YYYY-MM-DD`. Display only; the API always uses `YYYY-MM-DD`.
+type DateFormat string
+
 // DayOfMonth 29, 30 or 31 are clamped to the last day of shorter months when applied.
 type DayOfMonth = int
+
+// DeleteAllDataRequest defines model for DeleteAllDataRequest.
+type DeleteAllDataRequest struct {
+	// Confirm Exactly `DELETE`, as the user typed it.
+	//
+	// Examples: DELETE
+	Confirm string `json:"confirm"`
+}
+
+// DeleteAllDataResult How many rows were removed. Counts only, never amounts.
+type DeleteAllDataResult struct {
+	// Expenses Expenses and refunds.
+	Expenses      int `json:"expenses"`
+	Imports       int `json:"imports"`
+	IncomeEntries int `json:"income_entries"`
+	Merchants     int `json:"merchants"`
+	SavedTrends   int `json:"saved_trends"`
+	Templates     int `json:"templates"`
+}
 
 // Error defines model for Error.
 type Error struct {
@@ -1042,6 +1225,12 @@ type IncomeTotals struct {
 	NetCents          NonNegativeCents `json:"net_cents"`
 }
 
+// IncomeView Which income figure Summary shows by default.
+type IncomeView string
+
+// LandingMonth Which month Summary opens on. `last_viewed` reopens `last_viewed_month` (the current month when it is null).
+type LandingMonth string
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Password *string `json:"password,omitempty"`
@@ -1075,13 +1264,51 @@ type Me struct {
 // MeRole defines model for Me.Role.
 type MeRole string
 
+// MeUpdate defines model for MeUpdate.
+type MeUpdate struct {
+	// DisplayName Trimmed. `null` clears it.
+	DisplayName nullable.Nullable[string] `json:"display_name,omitempty"`
+
+	// Email `null` clears it. Used only for display; the app sends no email.
+	Email nullable.Nullable[openapi_types.Email] `json:"email,omitempty"`
+}
+
 // Merchant defines model for Merchant.
 type Merchant struct {
+	// EntryCount Expenses and refunds that use this merchant, all time. Only present when
+	// `listMerchants` is called with `include_counts=true`.
+	EntryCount *int `json:"entry_count,omitempty"`
+
 	// Id Opaque identifier.
 	//
 	// Examples: 42
 	Id   Id     `json:"id"`
 	Name string `json:"name"`
+}
+
+// MerchantMerge defines model for MerchantMerge.
+type MerchantMerge struct {
+	// Ids The merchants to merge. The first is kept; the others are deleted.
+	Ids []Id `json:"ids"`
+
+	// Name The kept merchant's name after the merge.
+	Name Name `json:"name"`
+}
+
+// MerchantMergeResult defines model for MerchantMergeResult.
+type MerchantMergeResult struct {
+	// EntriesChanged Expenses and refunds moved from the merged merchants to the kept one.
+	EntriesChanged int      `json:"entries_changed"`
+	Merchant       Merchant `json:"merchant"`
+
+	// SavedTrendsChanged Saved trends that now match the kept merchant.
+	SavedTrendsChanged int `json:"saved_trends_changed"`
+}
+
+// MerchantUpdate defines model for MerchantUpdate.
+type MerchantUpdate struct {
+	// Name Trimmed; unique per user, case-insensitively, within its kind.
+	Name Name `json:"name"`
 }
 
 // MonthTotals defines model for MonthTotals.
@@ -1206,6 +1433,51 @@ type NonNegativeCents = int64
 // Note defines model for Note.
 type Note = string
 
+// NumberFormat Grouping and decimal separators for amounts: `comma_dot` is `1,234.56`, `dot_comma` is
+// `1.234,56`, `space_comma` is `1 234,56`. Amounts stay integer cents everywhere; this is display only.
+type NumberFormat string
+
+// Preferences Per-user preferences, applied app-wide (amounts, dates, week-based views, charts, exports).
+// A new user gets the defaults shown here. There is no theme: the app is always dark.
+type Preferences struct {
+	CurrencySymbol CurrencySymbol `json:"currency_symbol"`
+	DateFormat     DateFormat     `json:"date_format"`
+	IncomeView     IncomeView     `json:"income_view"`
+	LandingMonth   LandingMonth   `json:"landing_month"`
+
+	// LastViewedMonth The month (`YYYY-MM`) last opened on any client; null until one is.
+	LastViewedMonth nullable.Nullable[string] `json:"last_viewed_month"`
+
+	// NavCollapsed Settings › Layout › Start with nav collapsed.
+	NavCollapsed bool         `json:"nav_collapsed"`
+	NumberFormat NumberFormat `json:"number_format"`
+	WeekStart    WeekStart    `json:"week_start"`
+}
+
+// PreferencesUpdate defines model for PreferencesUpdate.
+type PreferencesUpdate struct {
+	// CurrencySymbol Shown with amounts. Display only; there is one currency (no conversion).
+	//
+	// Examples: $
+	CurrencySymbol *CurrencySymbol `json:"currency_symbol,omitempty"`
+
+	// DateFormat `mdy` is `MM/DD/YYYY`, `dmy` is `DD/MM/YYYY`, `iso` is `YYYY-MM-DD`. Display only; the API always uses `YYYY-MM-DD`.
+	DateFormat *DateFormat `json:"date_format,omitempty"`
+
+	// IncomeView Which income figure Summary shows by default.
+	IncomeView *IncomeView `json:"income_view,omitempty"`
+
+	// LandingMonth Which month Summary opens on. `last_viewed` reopens `last_viewed_month` (the current month when it is null).
+	LandingMonth    *LandingMonth             `json:"landing_month,omitempty"`
+	LastViewedMonth nullable.Nullable[string] `json:"last_viewed_month,omitempty"`
+	NavCollapsed    *bool                     `json:"nav_collapsed,omitempty"`
+
+	// NumberFormat Grouping and decimal separators for amounts: `comma_dot` is `1,234.56`, `dot_comma` is
+	// `1.234,56`, `space_comma` is `1 234,56`. Amounts stay integer cents everywhere; this is display only.
+	NumberFormat *NumberFormat `json:"number_format,omitempty"`
+	WeekStart    *WeekStart    `json:"week_start,omitempty"`
+}
+
 // ReorderRequest defines model for ReorderRequest.
 type ReorderRequest struct {
 	Ids []Id `json:"ids"`
@@ -1271,6 +1543,26 @@ type SavedTrendUpdate struct {
 	SortOrder *int  `json:"sort_order,omitempty"`
 }
 
+// Session defines model for Session.
+type Session struct {
+	// CreatedAt When this session signed in.
+	CreatedAt Timestamp `json:"created_at"`
+
+	// Current True for the session making this request ("This device").
+	Current bool `json:"current"`
+
+	// EndsAt 30 days after `created_at`, when the session expires.
+	EndsAt Timestamp `json:"ends_at"`
+
+	// Id Opaque identifier.
+	//
+	// Examples: 42
+	Id Id `json:"id"`
+
+	// LastUsedAt The last request made with this session.
+	LastUsedAt Timestamp `json:"last_used_at"`
+}
+
 // Template defines model for Template.
 type Template struct {
 	CreatedAt *Timestamp `json:"created_at,omitempty"`
@@ -1285,6 +1577,9 @@ type Template struct {
 
 	// IncomeItems Sorted by `sort_order`.
 	IncomeItems []TemplateIncomeItem `json:"income_items"`
+
+	// IsDefault Exactly one of the user's templates is the default.
+	IsDefault bool `json:"is_default"`
 
 	// Name Trimmed; unique per user, case-insensitively, within its kind.
 	Name      Name       `json:"name"`
@@ -1449,7 +1744,7 @@ type TemplateIncomeItemUpdate struct {
 	SortOrder      *int                    `json:"sort_order,omitempty"`
 }
 
-// TemplateSummary defines model for TemplateSummary.
+// TemplateSummary One row of the template list. `updated_at` is the last edit, including adding, changing or removing an item.
 type TemplateSummary struct {
 	CreatedAt        *Timestamp `json:"created_at,omitempty"`
 	ExpenseItemCount int        `json:"expense_item_count"`
@@ -1460,10 +1755,25 @@ type TemplateSummary struct {
 	Id              Id  `json:"id"`
 	IncomeItemCount int `json:"income_item_count"`
 
+	// IsDefault The template an empty month offers first. Exactly one of the user's templates is the default.
+	IsDefault bool `json:"is_default"`
+
 	// Name Trimmed; unique per user, case-insensitively, within its kind.
 	Name      Name       `json:"name"`
 	UpdatedAt *Timestamp `json:"updated_at,omitempty"`
 }
+
+// TemplateUpdate defines model for TemplateUpdate.
+type TemplateUpdate struct {
+	// IsDefault Make this the default template. `false` is not accepted.
+	IsDefault *TemplateUpdateIsDefault `json:"is_default,omitempty"`
+
+	// Name Trimmed; unique per user, case-insensitively, within its kind.
+	Name *Name `json:"name,omitempty"`
+}
+
+// TemplateUpdateIsDefault Make this the default template. `false` is not accepted.
+type TemplateUpdateIsDefault bool
 
 // Timestamp defines model for Timestamp.
 type Timestamp = time.Time
@@ -1473,6 +1783,9 @@ type TrendMatchType string
 
 // TrendMeasure defines model for TrendMeasure.
 type TrendMeasure string
+
+// WeekStart defines model for WeekStart.
+type WeekStart string
 
 // Year defines model for Year.
 type Year = int
@@ -1658,13 +1971,22 @@ type ListIncomeSourceStatsParams struct {
 
 // ListMerchantsParams defines parameters for ListMerchants.
 type ListMerchantsParams struct {
-	// Q Name prefix, matched case-insensitively.
-	Q     *string `form:"q,omitempty" json:"q,omitempty"`
-	Limit *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	// Q Text to search for, matched case-insensitively.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Match Where `q` must match. `prefix` (the default) is for autocomplete.
+	Match *ListMerchantsParamsMatch `form:"match,omitempty" json:"match,omitempty"`
+
+	// IncludeCounts Also return each merchant's `entry_count`.
+	IncludeCounts *bool  `form:"include_counts,omitempty" json:"include_counts,omitempty"`
+	Limit         *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Cursor The `next_cursor` from the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListMerchantsParamsMatch defines parameters for ListMerchants.
+type ListMerchantsParamsMatch string
 
 // ApplyTemplateToMonthJSONBody defines parameters for ApplyTemplateToMonth.
 type ApplyTemplateToMonthJSONBody struct {
@@ -1683,6 +2005,15 @@ type SaveMonthAsTemplateJSONBody struct {
 	Name Name `json:"name"`
 }
 
+// RevokeOtherSessionsParams defines parameters for RevokeOtherSessions.
+type RevokeOtherSessionsParams struct {
+	// Others Must be `true`.
+	Others RevokeOtherSessionsParamsOthers `form:"others" json:"others"`
+}
+
+// RevokeOtherSessionsParamsOthers defines parameters for RevokeOtherSessions.
+type RevokeOtherSessionsParamsOthers bool
+
 // ListTemplateAppliesParams defines parameters for ListTemplateApplies.
 type ListTemplateAppliesParams struct {
 	Month YearMonth `form:"month" json:"month"`
@@ -1690,12 +2021,6 @@ type ListTemplateAppliesParams struct {
 
 // CreateTemplateJSONBody defines parameters for CreateTemplate.
 type CreateTemplateJSONBody struct {
-	// Name Trimmed; unique per user, case-insensitively, within its kind.
-	Name Name `json:"name"`
-}
-
-// RenameTemplateJSONBody defines parameters for RenameTemplate.
-type RenameTemplateJSONBody struct {
 	// Name Trimmed; unique per user, case-insensitively, within its kind.
 	Name Name `json:"name"`
 }
@@ -1768,6 +2093,21 @@ type ReorderIncomeSourcesJSONRequestBody = ReorderRequest
 // UpdateIncomeSourceJSONRequestBody defines body for UpdateIncomeSource for application/json ContentType.
 type UpdateIncomeSourceJSONRequestBody = IncomeSourceUpdate
 
+// UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
+type UpdateMeJSONRequestBody = MeUpdate
+
+// DeleteAllDataJSONRequestBody defines body for DeleteAllData for application/json ContentType.
+type DeleteAllDataJSONRequestBody = DeleteAllDataRequest
+
+// UpdatePreferencesJSONRequestBody defines body for UpdatePreferences for application/json ContentType.
+type UpdatePreferencesJSONRequestBody = PreferencesUpdate
+
+// MergeMerchantsJSONRequestBody defines body for MergeMerchants for application/json ContentType.
+type MergeMerchantsJSONRequestBody = MerchantMerge
+
+// RenameMerchantJSONRequestBody defines body for RenameMerchant for application/json ContentType.
+type RenameMerchantJSONRequestBody = MerchantUpdate
+
 // ApplyTemplateToMonthJSONRequestBody defines body for ApplyTemplateToMonth for application/json ContentType.
 type ApplyTemplateToMonthJSONRequestBody ApplyTemplateToMonthJSONBody
 
@@ -1784,7 +2124,7 @@ type UpdateSavedTrendJSONRequestBody = SavedTrendUpdate
 type CreateTemplateJSONRequestBody CreateTemplateJSONBody
 
 // RenameTemplateJSONRequestBody defines body for RenameTemplate for application/json ContentType.
-type RenameTemplateJSONRequestBody RenameTemplateJSONBody
+type RenameTemplateJSONRequestBody = TemplateUpdate
 
 // CreateTemplateExpenseItemJSONRequestBody defines body for CreateTemplateExpenseItem for application/json ContentType.
 type CreateTemplateExpenseItemJSONRequestBody = TemplateExpenseItemCreate
@@ -1938,9 +2278,27 @@ type ServerInterface interface {
 	// GetMe The signed-in user
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// UpdateMe Change your display name or email
+	// (PATCH /v1/me)
+	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// DeleteAllData Delete all of your data
+	// (DELETE /v1/me/data)
+	DeleteAllData(w http.ResponseWriter, r *http.Request)
+	// GetPreferences Your format and display preferences
+	// (GET /v1/me/preferences)
+	GetPreferences(w http.ResponseWriter, r *http.Request)
+	// UpdatePreferences Change preferences
+	// (PATCH /v1/me/preferences)
+	UpdatePreferences(w http.ResponseWriter, r *http.Request)
 	// ListMerchants Merchant autocomplete and list
 	// (GET /v1/merchants)
 	ListMerchants(w http.ResponseWriter, r *http.Request, params ListMerchantsParams)
+	// MergeMerchants Merge two or more merchants into one
+	// (POST /v1/merchants/merge)
+	MergeMerchants(w http.ResponseWriter, r *http.Request)
+	// RenameMerchant Rename a merchant
+	// (PATCH /v1/merchants/{id})
+	RenameMerchant(w http.ResponseWriter, r *http.Request, id Id)
 	// ApplyTemplateToMonth Start a month from a template
 	// (POST /v1/months/{month}/apply-template)
 	ApplyTemplateToMonth(w http.ResponseWriter, r *http.Request, month MonthPath)
@@ -1965,6 +2323,15 @@ type ServerInterface interface {
 	// UpdateSavedTrend Edit a saved trend
 	// (PATCH /v1/saved-trends/{id})
 	UpdateSavedTrend(w http.ResponseWriter, r *http.Request, id Id)
+	// RevokeOtherSessions Sign out every other session
+	// (DELETE /v1/sessions)
+	RevokeOtherSessions(w http.ResponseWriter, r *http.Request, params RevokeOtherSessionsParams)
+	// ListSessions Your active sessions
+	// (GET /v1/sessions)
+	ListSessions(w http.ResponseWriter, r *http.Request)
+	// RevokeSession Sign out one session
+	// (DELETE /v1/sessions/{id})
+	RevokeSession(w http.ResponseWriter, r *http.Request, id Id)
 	// GetMonthlySummary Monthly summary (landing view)
 	// (GET /v1/summaries/monthly/{month})
 	GetMonthlySummary(w http.ResponseWriter, r *http.Request, month MonthPath)
@@ -1983,13 +2350,13 @@ type ServerInterface interface {
 	// CreateTemplate Create an empty template
 	// (POST /v1/templates)
 	CreateTemplate(w http.ResponseWriter, r *http.Request)
-	// DeleteTemplate Delete a template
+	// DeleteTemplate Delete a template (undoable)
 	// (DELETE /v1/templates/{id})
 	DeleteTemplate(w http.ResponseWriter, r *http.Request, id Id)
 	// GetTemplate Get a template with its items
 	// (GET /v1/templates/{id})
 	GetTemplate(w http.ResponseWriter, r *http.Request, id Id)
-	// RenameTemplate Rename a template
+	// RenameTemplate Rename a template or make it the default
 	// (PATCH /v1/templates/{id})
 	RenameTemplate(w http.ResponseWriter, r *http.Request, id Id)
 	// CreateTemplateExpenseItem Add an expense item to a template
@@ -2010,6 +2377,9 @@ type ServerInterface interface {
 	// UpdateTemplateIncomeItem Edit a template income item
 	// (PATCH /v1/templates/{id}/income-items/{item_id})
 	UpdateTemplateIncomeItem(w http.ResponseWriter, r *http.Request, id Id, itemId ItemId)
+	// RestoreTemplate Undo deleting a template
+	// (POST /v1/templates/{id}/restore)
+	RestoreTemplate(w http.ResponseWriter, r *http.Request, id Id)
 	// GetCategoryTrends Monthly totals per category, this year and last
 	// (GET /v1/trends/by-category)
 	GetCategoryTrends(w http.ResponseWriter, r *http.Request, params GetCategoryTrendsParams)
@@ -3221,6 +3591,62 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateMe operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAllData operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAllData(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAllData(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPreferences operation middleware
+func (siw *ServerInterfaceWrapper) GetPreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdatePreferences operation middleware
+func (siw *ServerInterfaceWrapper) UpdatePreferences(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdatePreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMerchants operation middleware
 func (siw *ServerInterfaceWrapper) ListMerchants(w http.ResponseWriter, r *http.Request) {
 
@@ -3239,6 +3665,32 @@ func (siw *ServerInterfaceWrapper) ListMerchants(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "match" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "match", r.URL.Query(), &params.Match, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "match"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "match", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_counts" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_counts", r.URL.Query(), &params.IncludeCounts, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_counts"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_counts", Err: err})
 		}
 		return
 	}
@@ -3271,6 +3723,46 @@ func (siw *ServerInterfaceWrapper) ListMerchants(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMerchants(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MergeMerchants operation middleware
+func (siw *ServerInterfaceWrapper) MergeMerchants(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MergeMerchants(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenameMerchant operation middleware
+func (siw *ServerInterfaceWrapper) RenameMerchant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameMerchant(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3455,6 +3947,79 @@ func (siw *ServerInterfaceWrapper) UpdateSavedTrend(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateSavedTrend(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeOtherSessions operation middleware
+func (siw *ServerInterfaceWrapper) RevokeOtherSessions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RevokeOtherSessionsParams
+
+	// ------------- Required query parameter "others" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "others", r.URL.Query(), &params.Others, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "others"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "others", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeOtherSessions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSessions operation middleware
+func (siw *ServerInterfaceWrapper) ListSessions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeSession operation middleware
+func (siw *ServerInterfaceWrapper) RevokeSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeSession(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3873,6 +4438,32 @@ func (siw *ServerInterfaceWrapper) UpdateTemplateIncomeItem(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// RestoreTemplate operation middleware
+func (siw *ServerInterfaceWrapper) RestoreTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreTemplate(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetCategoryTrends operation middleware
 func (siw *ServerInterfaceWrapper) GetCategoryTrends(w http.ResponseWriter, r *http.Request) {
 
@@ -4129,6 +4720,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password", wrapper.ChangePassword)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/preferences", wrapper.GetPreferences)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/preferences", wrapper.UpdatePreferences)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/data", wrapper.DeleteAllData)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/sessions", wrapper.RevokeOtherSessions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/sessions", wrapper.ListSessions)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/sessions/{id}", wrapper.RevokeSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/categories", wrapper.CreateCategory)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/categories/order", wrapper.ReorderCategories)
@@ -4142,6 +4740,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/income-sources/{id}", wrapper.DeleteIncomeSource)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/income-sources/{id}", wrapper.UpdateIncomeSource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/merchants", wrapper.ListMerchants)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/merchants/{id}", wrapper.RenameMerchant)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/merchants/merge", wrapper.MergeMerchants)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/expenses", wrapper.ListExpenses)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/expenses", wrapper.CreateExpense)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/expenses/batch", wrapper.CreateExpensesBatch)
@@ -4163,6 +4763,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/templates/{id}", wrapper.DeleteTemplate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/templates/{id}", wrapper.GetTemplate)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/templates/{id}", wrapper.RenameTemplate)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/templates/{id}/restore", wrapper.RestoreTemplate)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/templates/{id}/expense-items", wrapper.CreateTemplateExpenseItem)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/templates/{id}/expense-items/{item_id}", wrapper.DeleteTemplateExpenseItem)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/templates/{id}/expense-items/{item_id}", wrapper.UpdateTemplateExpenseItem)
@@ -7409,6 +8010,261 @@ func (response GetMe403JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 	return err
 }
 
+type UpdateMeRequestObject struct {
+	Body *UpdateMeJSONRequestBody
+}
+
+type UpdateMeResponseObject interface {
+	VisitUpdateMeResponse(w http.ResponseWriter) error
+}
+
+type UpdateMe200JSONResponse Me
+
+func (response UpdateMe200JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMe400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateMe400JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMe401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateMe401JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMe403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateMe403JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAllDataRequestObject struct {
+	Body *DeleteAllDataJSONRequestBody
+}
+
+type DeleteAllDataResponseObject interface {
+	VisitDeleteAllDataResponse(w http.ResponseWriter) error
+}
+
+type DeleteAllData200JSONResponse DeleteAllDataResult
+
+func (response DeleteAllData200JSONResponse) VisitDeleteAllDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAllData400JSONResponse Error
+
+func (response DeleteAllData400JSONResponse) VisitDeleteAllDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAllData401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAllData401JSONResponse) VisitDeleteAllDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAllData403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAllData403JSONResponse) VisitDeleteAllDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAllData409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DeleteAllData409JSONResponse) VisitDeleteAllDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPreferencesRequestObject struct {
+}
+
+type GetPreferencesResponseObject interface {
+	VisitGetPreferencesResponse(w http.ResponseWriter) error
+}
+
+type GetPreferences200JSONResponse Preferences
+
+func (response GetPreferences200JSONResponse) VisitGetPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPreferences401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetPreferences401JSONResponse) VisitGetPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPreferences403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetPreferences403JSONResponse) VisitGetPreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePreferencesRequestObject struct {
+	Body *UpdatePreferencesJSONRequestBody
+}
+
+type UpdatePreferencesResponseObject interface {
+	VisitUpdatePreferencesResponse(w http.ResponseWriter) error
+}
+
+type UpdatePreferences200JSONResponse Preferences
+
+func (response UpdatePreferences200JSONResponse) VisitUpdatePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePreferences400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdatePreferences400JSONResponse) VisitUpdatePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePreferences401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdatePreferences401JSONResponse) VisitUpdatePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePreferences403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdatePreferences403JSONResponse) VisitUpdatePreferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMerchantsRequestObject struct {
 	Params ListMerchantsParams
 }
@@ -7474,6 +8330,191 @@ func (response ListMerchants403JSONResponse) VisitListMerchantsResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeMerchantsRequestObject struct {
+	Body *MergeMerchantsJSONRequestBody
+}
+
+type MergeMerchantsResponseObject interface {
+	VisitMergeMerchantsResponse(w http.ResponseWriter) error
+}
+
+type MergeMerchants200JSONResponse MerchantMergeResult
+
+func (response MergeMerchants200JSONResponse) VisitMergeMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeMerchants400JSONResponse Error
+
+func (response MergeMerchants400JSONResponse) VisitMergeMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeMerchants401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response MergeMerchants401JSONResponse) VisitMergeMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeMerchants403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response MergeMerchants403JSONResponse) VisitMergeMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeMerchants404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response MergeMerchants404JSONResponse) VisitMergeMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeMerchants409JSONResponse struct{ ConflictJSONResponse }
+
+func (response MergeMerchants409JSONResponse) VisitMergeMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameMerchantRequestObject struct {
+	Id   Id `json:"id"`
+	Body *RenameMerchantJSONRequestBody
+}
+
+type RenameMerchantResponseObject interface {
+	VisitRenameMerchantResponse(w http.ResponseWriter) error
+}
+
+type RenameMerchant200JSONResponse Merchant
+
+func (response RenameMerchant200JSONResponse) VisitRenameMerchantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameMerchant400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RenameMerchant400JSONResponse) VisitRenameMerchantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameMerchant401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RenameMerchant401JSONResponse) VisitRenameMerchantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameMerchant403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RenameMerchant403JSONResponse) VisitRenameMerchantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameMerchant404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RenameMerchant404JSONResponse) VisitRenameMerchantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameMerchant409JSONResponse Error
+
+func (response RenameMerchant409JSONResponse) VisitRenameMerchantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8057,6 +9098,182 @@ func (response UpdateSavedTrend409JSONResponse) VisitUpdateSavedTrendResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOtherSessionsRequestObject struct {
+	Params RevokeOtherSessionsParams
+}
+
+type RevokeOtherSessionsResponseObject interface {
+	VisitRevokeOtherSessionsResponse(w http.ResponseWriter) error
+}
+
+type RevokeOtherSessions200JSONResponse struct {
+	// Revoked How many sessions were signed out.
+	Revoked int `json:"revoked"`
+}
+
+func (response RevokeOtherSessions200JSONResponse) VisitRevokeOtherSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOtherSessions400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RevokeOtherSessions400JSONResponse) VisitRevokeOtherSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOtherSessions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RevokeOtherSessions401JSONResponse) VisitRevokeOtherSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOtherSessions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RevokeOtherSessions403JSONResponse) VisitRevokeOtherSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSessionsRequestObject struct {
+}
+
+type ListSessionsResponseObject interface {
+	VisitListSessionsResponse(w http.ResponseWriter) error
+}
+
+type ListSessions200JSONResponse struct {
+	Items []Session `json:"items"`
+}
+
+func (response ListSessions200JSONResponse) VisitListSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSessions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListSessions401JSONResponse) VisitListSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSessions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListSessions403JSONResponse) VisitListSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeSessionRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type RevokeSessionResponseObject interface {
+	VisitRevokeSessionResponse(w http.ResponseWriter) error
+}
+
+type RevokeSession204Response struct {
+}
+
+func (response RevokeSession204Response) VisitRevokeSessionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeSession401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RevokeSession401JSONResponse) VisitRevokeSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeSession403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RevokeSession403JSONResponse) VisitRevokeSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeSession404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevokeSession404JSONResponse) VisitRevokeSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9102,6 +10319,84 @@ func (response UpdateTemplateIncomeItem404JSONResponse) VisitUpdateTemplateIncom
 	return err
 }
 
+type RestoreTemplateRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type RestoreTemplateResponseObject interface {
+	VisitRestoreTemplateResponse(w http.ResponseWriter) error
+}
+
+type RestoreTemplate200JSONResponse Template
+
+func (response RestoreTemplate200JSONResponse) VisitRestoreTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTemplate401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RestoreTemplate401JSONResponse) VisitRestoreTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTemplate403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RestoreTemplate403JSONResponse) VisitRestoreTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTemplate404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RestoreTemplate404JSONResponse) VisitRestoreTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreTemplate409JSONResponse Error
+
+func (response RestoreTemplate409JSONResponse) VisitRestoreTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCategoryTrendsRequestObject struct {
 	Params GetCategoryTrendsParams
 }
@@ -9370,9 +10665,27 @@ type StrictServerInterface interface {
 	// GetMe The signed-in user
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// UpdateMe Change your display name or email
+	// (PATCH /v1/me)
+	UpdateMe(ctx context.Context, request UpdateMeRequestObject) (UpdateMeResponseObject, error)
+	// DeleteAllData Delete all of your data
+	// (DELETE /v1/me/data)
+	DeleteAllData(ctx context.Context, request DeleteAllDataRequestObject) (DeleteAllDataResponseObject, error)
+	// GetPreferences Your format and display preferences
+	// (GET /v1/me/preferences)
+	GetPreferences(ctx context.Context, request GetPreferencesRequestObject) (GetPreferencesResponseObject, error)
+	// UpdatePreferences Change preferences
+	// (PATCH /v1/me/preferences)
+	UpdatePreferences(ctx context.Context, request UpdatePreferencesRequestObject) (UpdatePreferencesResponseObject, error)
 	// ListMerchants Merchant autocomplete and list
 	// (GET /v1/merchants)
 	ListMerchants(ctx context.Context, request ListMerchantsRequestObject) (ListMerchantsResponseObject, error)
+	// MergeMerchants Merge two or more merchants into one
+	// (POST /v1/merchants/merge)
+	MergeMerchants(ctx context.Context, request MergeMerchantsRequestObject) (MergeMerchantsResponseObject, error)
+	// RenameMerchant Rename a merchant
+	// (PATCH /v1/merchants/{id})
+	RenameMerchant(ctx context.Context, request RenameMerchantRequestObject) (RenameMerchantResponseObject, error)
 	// ApplyTemplateToMonth Start a month from a template
 	// (POST /v1/months/{month}/apply-template)
 	ApplyTemplateToMonth(ctx context.Context, request ApplyTemplateToMonthRequestObject) (ApplyTemplateToMonthResponseObject, error)
@@ -9397,6 +10710,15 @@ type StrictServerInterface interface {
 	// UpdateSavedTrend Edit a saved trend
 	// (PATCH /v1/saved-trends/{id})
 	UpdateSavedTrend(ctx context.Context, request UpdateSavedTrendRequestObject) (UpdateSavedTrendResponseObject, error)
+	// RevokeOtherSessions Sign out every other session
+	// (DELETE /v1/sessions)
+	RevokeOtherSessions(ctx context.Context, request RevokeOtherSessionsRequestObject) (RevokeOtherSessionsResponseObject, error)
+	// ListSessions Your active sessions
+	// (GET /v1/sessions)
+	ListSessions(ctx context.Context, request ListSessionsRequestObject) (ListSessionsResponseObject, error)
+	// RevokeSession Sign out one session
+	// (DELETE /v1/sessions/{id})
+	RevokeSession(ctx context.Context, request RevokeSessionRequestObject) (RevokeSessionResponseObject, error)
 	// GetMonthlySummary Monthly summary (landing view)
 	// (GET /v1/summaries/monthly/{month})
 	GetMonthlySummary(ctx context.Context, request GetMonthlySummaryRequestObject) (GetMonthlySummaryResponseObject, error)
@@ -9415,13 +10737,13 @@ type StrictServerInterface interface {
 	// CreateTemplate Create an empty template
 	// (POST /v1/templates)
 	CreateTemplate(ctx context.Context, request CreateTemplateRequestObject) (CreateTemplateResponseObject, error)
-	// DeleteTemplate Delete a template
+	// DeleteTemplate Delete a template (undoable)
 	// (DELETE /v1/templates/{id})
 	DeleteTemplate(ctx context.Context, request DeleteTemplateRequestObject) (DeleteTemplateResponseObject, error)
 	// GetTemplate Get a template with its items
 	// (GET /v1/templates/{id})
 	GetTemplate(ctx context.Context, request GetTemplateRequestObject) (GetTemplateResponseObject, error)
-	// RenameTemplate Rename a template
+	// RenameTemplate Rename a template or make it the default
 	// (PATCH /v1/templates/{id})
 	RenameTemplate(ctx context.Context, request RenameTemplateRequestObject) (RenameTemplateResponseObject, error)
 	// CreateTemplateExpenseItem Add an expense item to a template
@@ -9442,6 +10764,9 @@ type StrictServerInterface interface {
 	// UpdateTemplateIncomeItem Edit a template income item
 	// (PATCH /v1/templates/{id}/income-items/{item_id})
 	UpdateTemplateIncomeItem(ctx context.Context, request UpdateTemplateIncomeItemRequestObject) (UpdateTemplateIncomeItemResponseObject, error)
+	// RestoreTemplate Undo deleting a template
+	// (POST /v1/templates/{id}/restore)
+	RestoreTemplate(ctx context.Context, request RestoreTemplateRequestObject) (RestoreTemplateResponseObject, error)
 	// GetCategoryTrends Monthly totals per category, this year and last
 	// (GET /v1/trends/by-category)
 	GetCategoryTrends(ctx context.Context, request GetCategoryTrendsRequestObject) (GetCategoryTrendsResponseObject, error)
@@ -10755,6 +12080,123 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// UpdateMe operation middleware
+func (sh *strictHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	var request UpdateMeRequestObject
+
+	var body UpdateMeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateMe(ctx, request.(UpdateMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMeResponseObject); ok {
+		if err := validResponse.VisitUpdateMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAllData operation middleware
+func (sh *strictHandler) DeleteAllData(w http.ResponseWriter, r *http.Request) {
+	var request DeleteAllDataRequestObject
+
+	var body DeleteAllDataJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAllData(ctx, request.(DeleteAllDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAllData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAllDataResponseObject); ok {
+		if err := validResponse.VisitDeleteAllDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPreferences operation middleware
+func (sh *strictHandler) GetPreferences(w http.ResponseWriter, r *http.Request) {
+	var request GetPreferencesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPreferences(ctx, request.(GetPreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPreferencesResponseObject); ok {
+		if err := validResponse.VisitGetPreferencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdatePreferences operation middleware
+func (sh *strictHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) {
+	var request UpdatePreferencesRequestObject
+
+	var body UpdatePreferencesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdatePreferences(ctx, request.(UpdatePreferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdatePreferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdatePreferencesResponseObject); ok {
+		if err := validResponse.VisitUpdatePreferencesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMerchants operation middleware
 func (sh *strictHandler) ListMerchants(w http.ResponseWriter, r *http.Request, params ListMerchantsParams) {
 	var request ListMerchantsRequestObject
@@ -10774,6 +12216,70 @@ func (sh *strictHandler) ListMerchants(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMerchantsResponseObject); ok {
 		if err := validResponse.VisitListMerchantsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MergeMerchants operation middleware
+func (sh *strictHandler) MergeMerchants(w http.ResponseWriter, r *http.Request) {
+	var request MergeMerchantsRequestObject
+
+	var body MergeMerchantsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MergeMerchants(ctx, request.(MergeMerchantsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MergeMerchants")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MergeMerchantsResponseObject); ok {
+		if err := validResponse.VisitMergeMerchantsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenameMerchant operation middleware
+func (sh *strictHandler) RenameMerchant(w http.ResponseWriter, r *http.Request, id Id) {
+	var request RenameMerchantRequestObject
+
+	request.Id = id
+
+	var body RenameMerchantJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RenameMerchant(ctx, request.(RenameMerchantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameMerchant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenameMerchantResponseObject); ok {
+		if err := validResponse.VisitRenameMerchantResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -11006,6 +12512,82 @@ func (sh *strictHandler) UpdateSavedTrend(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSavedTrendResponseObject); ok {
 		if err := validResponse.VisitUpdateSavedTrendResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeOtherSessions operation middleware
+func (sh *strictHandler) RevokeOtherSessions(w http.ResponseWriter, r *http.Request, params RevokeOtherSessionsParams) {
+	var request RevokeOtherSessionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokeOtherSessions(ctx, request.(RevokeOtherSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeOtherSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeOtherSessionsResponseObject); ok {
+		if err := validResponse.VisitRevokeOtherSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSessions operation middleware
+func (sh *strictHandler) ListSessions(w http.ResponseWriter, r *http.Request) {
+	var request ListSessionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSessions(ctx, request.(ListSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSessionsResponseObject); ok {
+		if err := validResponse.VisitListSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeSession operation middleware
+func (sh *strictHandler) RevokeSession(w http.ResponseWriter, r *http.Request, id Id) {
+	var request RevokeSessionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokeSession(ctx, request.(RevokeSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeSessionResponseObject); ok {
+		if err := validResponse.VisitRevokeSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -11438,6 +13020,32 @@ func (sh *strictHandler) UpdateTemplateIncomeItem(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateTemplateIncomeItemResponseObject); ok {
 		if err := validResponse.VisitUpdateTemplateIncomeItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreTemplate operation middleware
+func (sh *strictHandler) RestoreTemplate(w http.ResponseWriter, r *http.Request, id Id) {
+	var request RestoreTemplateRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RestoreTemplate(ctx, request.(RestoreTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreTemplateResponseObject); ok {
+		if err := validResponse.VisitRestoreTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

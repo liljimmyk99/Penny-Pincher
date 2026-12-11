@@ -55,7 +55,7 @@ struct APIClientTemplatesTests {
     @Test("A template with its items")
     func template() async throws {
         let (client, _) = client([
-            .init(status: 200, json: #"{"id":"t1","name":"Typical","expense_items":[{"id":"e1","category_id":"c1","merchant":{"id":"m1","name":"Corner Store"},"day_of_month":31,"amount_cents":1500,"note":"weekly","sort_order":0}],"income_items":[{"id":"i1","income_source_id":"s1","day_of_month":15,"gross_cents":300000,"gross_taxable_cents":270000,"net_cents":200000,"note":null,"sort_order":0}],"created_at":"2026-11-01T10:00:00Z","updated_at":"2026-11-01T10:00:00Z"}"#),
+            .init(status: 200, json: #"{"id":"t1","name":"Typical","is_default":true,"expense_items":[{"id":"e1","category_id":"c1","merchant":{"id":"m1","name":"Corner Store"},"day_of_month":31,"amount_cents":1500,"note":"weekly","sort_order":0}],"income_items":[{"id":"i1","income_source_id":"s1","day_of_month":15,"gross_cents":300000,"gross_taxable_cents":270000,"net_cents":200000,"note":null,"sort_order":0}],"created_at":"2026-11-01T10:00:00Z","updated_at":"2026-11-01T10:00:00Z"}"#),
         ])
         let template = try await client.template(id: "t1")
         #expect(template.expenseItems.first?.dayOfMonth == 31)

@@ -44,6 +44,7 @@ describe("templateTotals", () => {
     const tpl: Schemas["Template"] = {
       id: "t",
       name: "T",
+      is_default: false,
       created_at: stamp,
       updated_at: stamp,
       income_items: [income("1", 300000, 280000, 210010), income("2", 5000, 5000, 4990)],

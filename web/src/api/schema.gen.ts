@@ -107,6 +107,112 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Change your display name or email
+         * @description Settings › Account. Send only the fields being changed; `null` clears one.
+         *     The username and role cannot be changed here.
+         */
+        patch: operations["updateMe"];
+        trace?: never;
+    };
+    "/v1/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your format and display preferences
+         * @description Settings › Preferences and Layout. Stored per user on the server, so they follow the user
+         *     between web and Mac. A user who never changed them gets the defaults shown on `Preferences`.
+         *     There is no theme: the app is always dark.
+         */
+        get: operations["getPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change preferences
+         * @description Send only the fields being changed. Clients also send `last_viewed_month` alone whenever a
+         *     month is opened, so `landing_month: last_viewed` can reopen it. Returns every preference.
+         */
+        patch: operations["updatePreferences"];
+        trace?: never;
+    };
+    "/v1/me/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete all of your data
+         * @description Settings › Data › Danger zone. In one transaction, deletes every expense, income entry,
+         *     template (with its items), template apply, merchant, saved trend and import of the signed-in
+         *     user. Keeps the login, sessions, categories, income sources and preferences.
+         *     The body must carry `confirm: "DELETE"`, the text the user typed; anything else gets
+         *     `400 confirmation_required`. Refused with `409 import_in_progress` while an import is running.
+         *     Cannot be undone. Returns how many rows were removed (counts only, no amounts).
+         */
+        delete: operations["deleteAllData"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your active sessions
+         * @description Settings › Account › Active sessions. One row per sign-in that has not ended, newest first.
+         *     Only what the `sessions` table stores: no device name, location or IP address.
+         */
+        get: operations["listSessions"];
+        put?: never;
+        post?: never;
+        /**
+         * Sign out every other session
+         * @description Revokes every session of the signed-in user except the calling one. `others=true` is
+         *     required, so a bare `DELETE /v1/sessions` never signs anything out by accident.
+         */
+        delete: operations["revokeOtherSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out one session
+         * @description Revokes one of the signed-in user's sessions. Revoking the calling session is the same as
+         *     `POST /v1/auth/logout`. Another user's session is reported as not found.
+         */
+        delete: operations["revokeSession"];
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -309,12 +415,63 @@ export interface paths {
         };
         /**
          * Merchant autocomplete and list
-         * @description Case-insensitive prefix search when `q` is given; otherwise every merchant. Sorted by name.
+         * @description Case-insensitive search when `q` is given (a prefix by default, anywhere in the name with
+         *     `match=contains`); otherwise every merchant. Sorted by name.
          *     Merchants are created implicitly when an expense or template item uses a new `merchant_name`.
+         *     Settings › Merchants sends `include_counts=true&match=contains`; autocomplete leaves both off.
          */
         get: operations["listMerchants"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/merchants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a merchant
+         * @description Every entry and saved trend that uses the merchant shows the new name.
+         *     A name another of the user's merchants already has (compared case-insensitively) gets
+         *     `409 name_taken`; merge the two instead. Changing only the case of its own name is allowed.
+         */
+        patch: operations["renameMerchant"];
+        trace?: never;
+    };
+    "/v1/merchants/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge two or more merchants into one
+         * @description In one transaction: the first id in `ids` is kept and renamed to `name`; every expense,
+         *     refund and template expense item of the other merchants moves to it; saved trends that
+         *     match a merged merchant match the kept one; the other merchant rows are deleted.
+         *     `name` may be any of the merged names in another case, or a new name no other merchant has
+         *     (else `409 name_taken`). Fewer than two ids gets `400 merge_needs_two`; an id that isn't
+         *     one of the user's merchants gets `404 not_found`. Totals are unchanged by a merge.
+         */
+        post: operations["mergeMerchants"];
         delete?: never;
         options?: never;
         head?: never;
@@ -564,7 +721,7 @@ export interface paths {
         };
         /**
          * List templates
-         * @description Sorted by name. Items are not included; fetch one template for its items.
+         * @description Sorted by name. Items are not included; fetch one template for its items. Deleted templates waiting for undo are left out.
          */
         get: operations["listTemplates"];
         put?: never;
@@ -590,14 +747,49 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a template
-         * @description Entries already copied into months are untouched. Past applies keep `template_id: null`.
+         * Delete a template (undoable)
+         * @description No confirmation: the client deletes at once and offers Undo (`restoreTemplate`).
+         *     The template and its items are kept, hidden, for 10 minutes, then removed for good.
+         *     While hidden it is left out of lists, gets, applies and the import template, and its name
+         *     is free to reuse. Entries already copied into months are untouched; once it is removed for
+         *     good, past applies keep `template_id: null`. Deleting the default template makes the oldest
+         *     remaining template the default.
          */
         delete: operations["deleteTemplate"];
         options?: never;
         head?: never;
-        /** Rename a template */
+        /**
+         * Rename a template or make it the default
+         * @description Send `name`, `is_default: true`, or both. Making a template the default clears the flag on
+         *     the user's other templates, so exactly one is the default. A template can't be un-defaulted
+         *     directly: make another one the default instead.
+         */
         patch: operations["renameTemplate"];
+        trace?: never;
+    };
+    "/v1/templates/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo deleting a template
+         * @description Brings back a template deleted in the last 10 minutes, with its items and its default flag
+         *     (if it was the default, it becomes the default again). After the window, `409 restore_expired`.
+         *     `409 name_taken` if a template with the same name was created in the meantime.
+         *     A template that isn't deleted, or isn't the user's, is `404 not_found`.
+         */
+        post: operations["restoreTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/templates/{id}/expense-items": {
@@ -1342,7 +1534,7 @@ export interface components {
                  * @description Stable, machine-readable. Clients branch on this, never on `message`.
                  * @enum {string}
                  */
-                code: "invalid_request" | "invalid_refund_link" | "weak_password" | "unauthenticated" | "invalid_credentials" | "session_expired" | "password_change_required" | "admin_required" | "not_found" | "protected_resource" | "source_has_entries" | "name_taken" | "has_linked_refunds" | "month_not_empty" | "backup_in_progress" | "user_exists" | "backup_not_ready" | "invalid_import_file" | "file_too_large" | "import_in_progress" | "import_wrong_status" | "request_too_large" | "rate_limited" | "not_implemented" | "internal";
+                code: "invalid_request" | "invalid_refund_link" | "weak_password" | "merge_needs_two" | "confirmation_required" | "unauthenticated" | "invalid_credentials" | "session_expired" | "password_change_required" | "admin_required" | "not_found" | "protected_resource" | "source_has_entries" | "name_taken" | "has_linked_refunds" | "month_not_empty" | "backup_in_progress" | "user_exists" | "restore_expired" | "backup_not_ready" | "invalid_import_file" | "file_too_large" | "import_in_progress" | "import_wrong_status" | "request_too_large" | "rate_limited" | "not_implemented" | "internal";
                 /** @description Human-readable; safe to show. Never contains internals. */
                 message: string;
                 details?: {
@@ -1367,6 +1559,116 @@ export interface components {
             /** @enum {string} */
             role: "admin" | "member";
             must_change_password: boolean;
+        };
+        MeUpdate: {
+            /** @description Trimmed. `null` clears it. */
+            display_name?: string | null;
+            /**
+             * Format: email
+             * @description `null` clears it. Used only for display; the app sends no email.
+             */
+            email?: string | null;
+        };
+        /**
+         * @description Grouping and decimal separators for amounts: `comma_dot` is `1,234.56`, `dot_comma` is
+         *     `1.234,56`, `space_comma` is `1 234,56`. Amounts stay integer cents everywhere; this is display only.
+         * @enum {string}
+         */
+        NumberFormat: "comma_dot" | "dot_comma" | "space_comma";
+        /**
+         * @description `mdy` is `MM/DD/YYYY`, `dmy` is `DD/MM/YYYY`, `iso` is `YYYY-MM-DD`. Display only; the API always uses `YYYY-MM-DD`.
+         * @enum {string}
+         */
+        DateFormat: "mdy" | "dmy" | "iso";
+        /** @enum {string} */
+        WeekStart: "sunday" | "monday";
+        /**
+         * @description Which month Summary opens on. `last_viewed` reopens `last_viewed_month` (the current month when it is null).
+         * @enum {string}
+         */
+        LandingMonth: "current" | "last_viewed";
+        /**
+         * @description Which income figure Summary shows by default.
+         * @enum {string}
+         */
+        IncomeView: "gross" | "taxable" | "net";
+        /**
+         * @description Shown with amounts. Display only; there is one currency (no conversion).
+         * @example $
+         */
+        CurrencySymbol: string;
+        /**
+         * @description Per-user preferences, applied app-wide (amounts, dates, week-based views, charts, exports).
+         *     A new user gets the defaults shown here. There is no theme: the app is always dark.
+         * @example {
+         *       "currency_symbol": "$",
+         *       "number_format": "comma_dot",
+         *       "date_format": "mdy",
+         *       "week_start": "sunday",
+         *       "landing_month": "current",
+         *       "last_viewed_month": null,
+         *       "income_view": "net",
+         *       "nav_collapsed": false
+         *     }
+         */
+        Preferences: {
+            /** @default $ */
+            currency_symbol: components["schemas"]["CurrencySymbol"];
+            /** @default comma_dot */
+            number_format: components["schemas"]["NumberFormat"];
+            /** @default mdy */
+            date_format: components["schemas"]["DateFormat"];
+            /** @default sunday */
+            week_start: components["schemas"]["WeekStart"];
+            /** @default current */
+            landing_month: components["schemas"]["LandingMonth"];
+            /** @description The month (`YYYY-MM`) last opened on any client; null until one is. */
+            last_viewed_month: string | null;
+            /** @default net */
+            income_view: components["schemas"]["IncomeView"];
+            /**
+             * @description Settings › Layout › Start with nav collapsed.
+             * @default false
+             */
+            nav_collapsed: boolean;
+        };
+        PreferencesUpdate: {
+            currency_symbol?: components["schemas"]["CurrencySymbol"];
+            number_format?: components["schemas"]["NumberFormat"];
+            date_format?: components["schemas"]["DateFormat"];
+            week_start?: components["schemas"]["WeekStart"];
+            landing_month?: components["schemas"]["LandingMonth"];
+            last_viewed_month?: string | null;
+            income_view?: components["schemas"]["IncomeView"];
+            nav_collapsed?: boolean;
+        };
+        DeleteAllDataRequest: {
+            /**
+             * @description Exactly `DELETE`, as the user typed it.
+             * @example DELETE
+             */
+            confirm: string;
+        };
+        /** @description How many rows were removed. Counts only, never amounts. */
+        DeleteAllDataResult: {
+            /** @description Expenses and refunds. */
+            expenses: number;
+            income_entries: number;
+            templates: number;
+            merchants: number;
+            saved_trends: number;
+            imports: number;
+        };
+        Session: {
+            id: components["schemas"]["Id"];
+            /** @description When this session signed in. */
+            created_at: components["schemas"]["Timestamp"];
+            /** @description 30 days after `created_at`, when the session expires. */
+            ends_at: components["schemas"]["Timestamp"];
+            /** @description The last request made with this session. */
+            last_used_at: components["schemas"]["Timestamp"];
+            /** @description True for the session making this request ("This device"). */
+            current: boolean;
         };
         LoginRequest: {
             username: string;
@@ -1451,6 +1753,27 @@ export interface components {
         Merchant: {
             id: components["schemas"]["Id"];
             name: string;
+            /**
+             * @description Expenses and refunds that use this merchant, all time. Only present when
+             *     `listMerchants` is called with `include_counts=true`.
+             */
+            entry_count?: number;
+        };
+        MerchantUpdate: {
+            name: components["schemas"]["Name"];
+        };
+        MerchantMerge: {
+            /** @description The merchants to merge. The first is kept; the others are deleted. */
+            ids: components["schemas"]["Id"][];
+            /** @description The kept merchant's name after the merge. */
+            name: components["schemas"]["Name"];
+        };
+        MerchantMergeResult: {
+            merchant: components["schemas"]["Merchant"];
+            /** @description Expenses and refunds moved from the merged merchants to the kept one. */
+            entries_changed: number;
+            /** @description Saved trends that now match the kept merchant. */
+            saved_trends_changed: number;
         };
         /**
          * @description Derived from the sign of `amount_cents`; refunds are negative.
@@ -1544,17 +1867,30 @@ export interface components {
             note?: components["schemas"]["Note"];
             confirmed?: boolean;
         };
+        /** @description One row of the template list. `updated_at` is the last edit, including adding, changing or removing an item. */
         TemplateSummary: {
             id: components["schemas"]["Id"];
             name: components["schemas"]["Name"];
+            /** @description The template an empty month offers first. Exactly one of the user's templates is the default. */
+            is_default: boolean;
             expense_item_count: number;
             income_item_count: number;
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
         };
+        TemplateUpdate: {
+            name?: components["schemas"]["Name"];
+            /**
+             * @description Make this the default template. `false` is not accepted.
+             * @constant
+             */
+            is_default?: true;
+        };
         Template: {
             id: components["schemas"]["Id"];
             name: components["schemas"]["Name"];
+            /** @description Exactly one of the user's templates is the default. */
+            is_default: boolean;
             /** @description Sorted by `sort_order`. */
             expense_items: components["schemas"]["TemplateExpenseItem"][];
             /** @description Sorted by `sort_order`. */
@@ -1873,7 +2209,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description Malformed JSON or a value that fails validation (`invalid_request`, `invalid_refund_link`, `invalid_import_file`, `weak_password`). `weak_password` carries a `details` entry for the password field. */
+        /** @description Malformed JSON or a value that fails validation (`invalid_request`, `invalid_refund_link`, `invalid_import_file`, `weak_password`, `merge_needs_two`, `confirmation_required`). `weak_password` carries a `details` entry for the password field. */
         BadRequest: {
             headers: {
                 [name: string]: unknown;
@@ -1967,7 +2303,7 @@ export interface components {
         /**
          * @description A business rule blocked the request. Codes: `protected_resource`, `source_has_entries`,
          *     `name_taken`, `has_linked_refunds`, `month_not_empty`, `backup_in_progress`, `backup_not_ready`,
-         *     `import_in_progress`, `import_wrong_status`, `user_exists`.
+         *     `import_in_progress`, `import_wrong_status`, `user_exists`, `restore_expired`.
          */
         Conflict: {
             headers: {
@@ -2145,6 +2481,202 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updatePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteAllData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAllDataRequest"];
+            };
+        };
+        responses: {
+            /** @description Deleted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteAllDataResult"];
+                };
+            };
+            /** @description The typed confirmation is missing or wrong (`confirmation_required`), or the body is malformed (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "confirmation_required",
+                     *         "message": "Type DELETE to confirm."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Session"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    revokeOtherSessions: {
+        parameters: {
+            query: {
+                /** @description Must be `true`. */
+                others: true;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description How many sessions were signed out. */
+                        revoked: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    revokeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listCategories: {
@@ -2476,8 +3008,12 @@ export interface operations {
     listMerchants: {
         parameters: {
             query?: {
-                /** @description Name prefix, matched case-insensitively. */
+                /** @description Text to search for, matched case-insensitively. */
                 q?: string;
+                /** @description Where `q` must match. `prefix` (the default) is for autocomplete. */
+                match?: "prefix" | "contains";
+                /** @description Also return each merchant's `entry_count`. */
+                include_counts?: boolean;
                 limit?: components["parameters"]["Limit"];
                 /** @description The `next_cursor` from the previous page. */
                 cursor?: components["parameters"]["Cursor"];
@@ -2503,6 +3039,98 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    renameMerchant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MerchantUpdate"];
+            };
+        };
+        responses: {
+            /** @description Renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Merchant"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Another merchant already has this name (`name_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "name_taken",
+                     *         "message": "A merchant with this name already exists. Merge them instead."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    mergeMerchants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MerchantMerge"];
+            };
+        };
+        responses: {
+            /** @description Merged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantMergeResult"];
+                };
+            };
+            /** @description Fewer than two merchants (`merge_needs_two`), or a malformed body (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "merge_needs_two",
+                     *         "message": "Choose at least two merchants to merge."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listExpenses: {
@@ -3091,9 +3719,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    name: components["schemas"]["Name"];
-                };
+                "application/json": components["schemas"]["TemplateUpdate"];
             };
         };
         responses: {
@@ -3111,6 +3737,48 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    restoreTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Template"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The undo window has passed (`restore_expired`), or the name is in use again (`name_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "restore_expired",
+                     *         "message": "This template can no longer be restored."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     createTemplateExpenseItem: {
