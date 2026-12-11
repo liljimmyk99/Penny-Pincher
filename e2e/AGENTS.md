@@ -148,7 +148,7 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 
 | Check | Test |
 | --- | --- |
-| Every screen (Summary with bars and donut, Add entries, Transactions, Yearly, Trends both tabs, Templates, Settings › Categories & income, Import, Export, Settings, Admin both tabs, Page not found) and the sign-in screen with its error pass axe in the dark theme, with a light system preference (dark only, #247) | `a11y` · every screen passes axe |
+| Every screen (Summary with bars and donut, Add entries, Transactions, Yearly, Trends both tabs, Templates, Settings › Categories & income, Import, Settings › Data, Settings, Admin both tabs, Page not found) and the sign-in screen with its error pass axe in the dark theme, with a light system preference (dark only, #247) | `a11y` · every screen passes axe |
 | The income modal, account menu, edit dialog, delete confirmation, a toast, the merchant suggestions and the Add user dialog pass axe in the dark theme | `a11y` · dialogs, menus, the combobox and toasts |
 | Every Tab stop on every screen draws a focus ring (outline or the 3px ring) | `a11y` · keyboard only · focus ring |
 | The account menu, a dialog (focus trapped, returned to its trigger), the merchant combobox, the Bars / Donut toggle and the sidebar links work with the keyboard alone | `a11y` · keyboard only · menus and dialogs |
@@ -186,6 +186,17 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 
 - **The first admin still comes from the CLI** (`createAccount("admin", { role: "admin" })`), as on a real deployment. Each test has its own admin, so the limit on `POST /v1/admin/users` (burst 5 per user) is never reached.
 - The added person signs in in a second browser context, so the admin's session stays open alongside it.
+
+### Settings (`settings.spec.ts`, #254–#258)
+
+| Item | Test |
+|---|---|
+| Settings opens from the account menu; `/export` and `/categories` redirect into it | `settings` · opens from the account menu |
+| "Sign out all other sessions" ends the other sessions | `settings` · signing out all other sessions |
+| Merging merchants moves their entries to the kept one | `settings` · merging merchants |
+| Undo after deleting a template restores it | `settings` · Undo after deleting a template |
+| Delete all data needs `DELETE` typed and keeps categories | `settings` · delete all data |
+| A format preference changes Summary's amounts | `settings` · a preference changes how amounts show |
 
 ### Where the automation differs from the manual checklist
 

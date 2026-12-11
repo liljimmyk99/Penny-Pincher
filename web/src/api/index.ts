@@ -100,6 +100,7 @@ export {
   merchantListQueryKey,
   preferencesQueryKey,
   sessionsQueryKey,
+  useDeleteAllData,
   useHealth,
   useMerchantList,
   useMerchantMutations,

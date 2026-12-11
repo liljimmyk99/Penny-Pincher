@@ -18,7 +18,7 @@ export function renderSection(ui: ReactElement, handler: Handler) {
   const calls: Call[] = [];
   const fetchMock = vi.fn(async (req: Request) => {
     const url = new URL(req.url);
-    const text = req.method === "GET" || req.method === "DELETE" ? "" : await req.clone().text();
+    const text = req.method === "GET" ? "" : await req.clone().text();
     calls.push({ method: req.method, path: url.pathname, search: url.search, body: text ? JSON.parse(text) : undefined });
     const answer = await handler(req, url);
     if (answer) return answer;

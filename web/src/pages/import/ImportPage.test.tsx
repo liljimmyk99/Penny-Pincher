@@ -190,8 +190,8 @@ describe("ImportPage", () => {
     });
     expect(await screen.findByText("Completed")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Undo/ }));
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: /Undo import and delete/ }));
+    await user.click(screen.getByRole("button", { name: "Undo batch a.xlsx" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Undo batch" }));
     await vi.waitFor(() => expect(calls).toContain("POST /v1/imports/3/undo"));
   });
 
@@ -202,8 +202,8 @@ describe("ImportPage", () => {
       if (p.endsWith("/undo")) return Response.json({ error: { code: "import_wrong_status", message: "no" } }, { status: 409 });
       return undefined;
     });
-    await user.click(await screen.findByRole("button", { name: /Undo/ }));
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: /Undo import and delete/ }));
+    await user.click(await screen.findByRole("button", { name: /^Undo batch/ }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Undo batch" }));
     expect(await within(screen.getByRole("alertdialog")).findByRole("alert")).toBeInTheDocument();
   });
 });

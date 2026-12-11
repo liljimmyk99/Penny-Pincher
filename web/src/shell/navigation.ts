@@ -29,5 +29,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
 /** Pages reached from the account menu rather than the sidebar. */
 export const SETTINGS_PATH = "/settings";
 export const IMPORT_PATH = "/import";
-export const EXPORT_PATH = "/export";
+/** Export lives in Settings › Data (#258); the old `/export` redirects there. */
+export const EXPORT_PATH = "/settings/data";
 export const ADMIN_PATH = "/admin";

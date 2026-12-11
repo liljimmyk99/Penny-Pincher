@@ -4,7 +4,6 @@ import { AddEntriesPage } from "./pages/add/AddEntriesPage";
 import { AdminPage } from "./pages/admin/AdminPage";
 import { AdminOnly } from "./pages/AdminOnly";
 import { ImportPage } from "./pages/import/ImportPage";
-import { ExportPage } from "./pages/export/ExportPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SummaryPage } from "./pages/summary/SummaryPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
@@ -56,7 +55,8 @@ export function AppRoutes() {
         <Route path={`${SETTINGS_PATH}/:section`} element={<SettingsPage />} />
         {/* Categories & sources moved into Settings (#254). */}
         <Route path="/categories" element={<Navigate to={`${SETTINGS_PATH}/categories`} replace />} />
-        <Route path={EXPORT_PATH} element={<ExportPage />} />
+        {/* Export moved into Settings › Data (#258). */}
+        <Route path="/export" element={<Navigate to={EXPORT_PATH} replace />} />
         <Route
           path={ADMIN_PATH}
           element={

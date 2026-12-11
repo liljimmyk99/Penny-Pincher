@@ -178,7 +178,7 @@ test.describe("under the Content-Security-Policy", () => {
         ["/templates", "Your templates"],
         ["/settings/categories", "Expense categories"],
         ["/settings", "Settings"],
-        ["/export", "Export data"],
+        ["/settings/data", "Danger zone"],
         ["/admin", "Admin dashboard"],
         ["/nowhere", "Page not found"],
       ] as const) {

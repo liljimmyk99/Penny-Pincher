@@ -164,8 +164,8 @@ test.describe("M8 import", () => {
     expect(await api.expenses(month)).toHaveLength(1 + f.expenseCount);
     expect(await api.income(month)).toHaveLength(f.incomeCount);
 
-    await page.getByRole("button", { name: `Undo import ${FILE}` }).click();
-    await page.getByRole("button", { name: "Undo import and delete entries" }).click();
+    await page.getByRole("button", { name: `Undo batch ${FILE}` }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Undo batch" }).click();
     await expect(page.getByRole("row", { name: new RegExp(FILE) }).getByText("Undone")).toBeVisible();
 
     const left = await api.expenses(month);
