@@ -1,10 +1,11 @@
 import { Menu } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { usePreferences } from "../api";
 import { Brand } from "../components/Brand";
+import { formatsFrom, formatsKey, getFormats, setFormats } from "../lib/format";
 import { SETTINGS_PATH } from "./navigation";
 import { ImportBanner } from "./importBanner/ImportBanner";
 import { AppSidebar } from "./Sidebar";
@@ -38,13 +39,30 @@ export function AppShell() {
           ref={mainRef}
           className="min-w-0 flex-1 px-[clamp(1rem,4vw,2.5rem)] pt-8 pb-12 focus:outline-none"
         >
-          <ImportBanner />
-          <Outlet />
+          <FormatScope>
+            <ImportBanner />
+            <Outlet />
+          </FormatScope>
         </main>
       </div>
       <Toaster />
     </SidebarProvider>
   );
+}
+
+/**
+ * Applies the user's display formats (Settings › Preferences, #256) to
+ * everything inside it: sets lib/format.ts's current formats before the
+ * screens render, and remounts them when a format changes, so every amount
+ * and date is redrawn (their data stays cached). Defaults until the
+ * preferences load.
+ */
+function FormatScope({ children }: { children: ReactNode }) {
+  const prefs = usePreferences().data;
+  const next = prefs?.currency_symbol ? formatsFrom(prefs) : getFormats();
+  const key = formatsKey(next);
+  if (key !== formatsKey(getFormats())) setFormats(next);
+  return <Fragment key={key}>{children}</Fragment>;
 }
 
 /**

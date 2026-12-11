@@ -1,6 +1,6 @@
 import type { Schemas } from "../../api";
 import { MERCHANT_MAX, NOTE_MAX } from "../../lib/limits";
-import { centsToInput, parseCents } from "../../lib/money";
+import { centsToInput, formatCents, parseCents } from "../../lib/money";
 
 /**
  * The editable text of a template row, and turning it back into API bodies.
@@ -91,7 +91,7 @@ export function validateExpense(form: ExpenseForm):
   const day = parseDay(form.day);
   if (day === null) errors.day = DAY_ERROR;
   const amount = parseCents(form.amount);
-  if (amount === null || amount <= 0) errors.amount = "Enter an amount above $0.00.";
+  if (amount === null || amount <= 0) errors.amount = `Enter an amount above ${formatCents(0)}.`;
   const note = form.note.trim();
   if (note.length > NOTE_MAX) errors.note = `Use ${NOTE_MAX} characters or fewer.`;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -123,10 +123,10 @@ export function validateIncome(form: IncomeForm):
   const gross = money(form.gross);
   const taxable = money(form.taxable);
   const net = money(form.net);
-  if (gross === null) errors.gross = "Enter gross pay, $0.00 or more.";
-  if (taxable === null) errors.taxable = "Enter gross taxable, $0.00 or more.";
+  if (gross === null) errors.gross = `Enter gross pay, ${formatCents(0)} or more.`;
+  if (taxable === null) errors.taxable = `Enter gross taxable, ${formatCents(0)} or more.`;
   else if (gross !== null && taxable > gross) errors.taxable = "Gross taxable can’t be more than gross.";
-  if (net === null) errors.net = "Enter net pay, $0.00 or more.";
+  if (net === null) errors.net = `Enter net pay, ${formatCents(0)} or more.`;
   else if (gross !== null && net > gross) errors.net = "Net can’t be more than gross.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {

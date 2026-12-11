@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatCount } from "../../lib/format";
 import { Link, useSearchParams } from "react-router";
 import {
   errorMessage,
@@ -39,7 +40,7 @@ import {
 
 type Trend = Schemas["SavedTrend"];
 
-const count = new Intl.NumberFormat("en-US");
+const count = { format: formatCount };
 const formatValue = (v: number, m: Measure) => (m === "count" ? count.format(v) : formatCents(v));
 const measureLabel = (m: Measure) => (m === "count" ? "Count" : "Amount");
 const shortMonth = (month: string) => monthName(month).slice(0, 3);

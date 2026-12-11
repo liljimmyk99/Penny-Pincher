@@ -9,6 +9,7 @@ import { SessionProvider } from "../../auth/SessionProvider";
 import { fakeAuth, testMe } from "../../test/fakeAuth";
 import { AccountSection } from "./account/AccountSection";
 import { LayoutSection } from "./LayoutSection";
+import { PreferencesSection } from "./PreferencesSection";
 import { ServerSection } from "./ServerSection";
 
 type Handler = (req: Request, url: URL) => Response | Promise<Response | undefined> | undefined;
@@ -141,6 +142,67 @@ describe("Account", () => {
     const { auth, user } = renderSection(<AccountSection />, accountBackend([session("1", true)]));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(auth.signOut).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Preferences", () => {
+  function prefsBackend(start: Partial<Schemas["Preferences"]> = {}) {
+    let prefs = { ...DEFAULT_PREFERENCES, ...start };
+    return async (req: Request, url: URL) => {
+      if (url.pathname !== "/v1/me/preferences") return undefined;
+      if (req.method === "PATCH") prefs = { ...prefs, ...((await req.json()) as object) };
+      return Response.json(prefs);
+    };
+  }
+  const preview = () => screen.getByTestId("format-preview");
+
+  it("previews the chosen formats before saving", async () => {
+    const { calls, user } = renderSection(<PreferencesSection />, prefsBackend());
+    await waitFor(() => expect(preview()).toHaveTextContent("12/31/2026 · $1,234.56 · refund −$12.50 · week starts Sunday"));
+
+    await user.click(screen.getByRole("combobox", { name: "Currency symbol" }));
+    await user.click(screen.getByRole("option", { name: "€ Euro" }));
+    await user.click(screen.getByRole("combobox", { name: "Number format" }));
+    await user.click(screen.getByRole("option", { name: "1.234,56" }));
+    await user.click(screen.getByRole("combobox", { name: "Date format" }));
+    await user.click(screen.getByRole("option", { name: "DD/MM/YYYY" }));
+    await user.click(screen.getByRole("combobox", { name: "First day of week" }));
+    await user.click(screen.getByRole("option", { name: "Monday" }));
+
+    expect(preview()).toHaveTextContent("31/12/2026 · €1.234,56 · refund −€12,50 · week starts Monday");
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([]);
+  });
+
+  it("saves only what changed", async () => {
+    const { calls, user } = renderSection(<PreferencesSection />, prefsBackend());
+    const views = await screen.findByRole("radiogroup", { name: "Default income view on Summary" });
+    await user.click(within(views).getByRole("radio", { name: "Gross" }));
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Default landing month" })).getByRole("radio", { name: "Last viewed" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+
+    expect(await screen.findByText("Preferences saved")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+      { landing_month: "last_viewed", income_view: "gross" },
+    ]);
+  });
+
+  it("resets the form to the defaults", async () => {
+    const { calls, user } = renderSection(
+      <PreferencesSection />,
+      prefsBackend({ currency_symbol: "£", date_format: "iso", nav_collapsed: true }),
+    );
+    await waitFor(() => expect(preview()).toHaveTextContent("2026-12-31 · £1,234.56"));
+    await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    expect(preview()).toHaveTextContent("12/31/2026 · $1,234.56");
+    expect(screen.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+    await screen.findByText("Preferences saved");
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+      { currency_symbol: "$", date_format: "mdy" },
+    ]);
   });
 });
 

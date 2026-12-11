@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { formatCount } from "../../lib/format";
 import { AlertCircle, Check, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
@@ -38,7 +39,7 @@ import {
   type RowField,
 } from "./expenseRows";
 
-const count = new Intl.NumberFormat("en-US");
+const count = { format: formatCount };
 const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;
 
 /**

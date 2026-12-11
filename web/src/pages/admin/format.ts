@@ -25,9 +25,5 @@ export function formatUptime(seconds: number): string {
   return `${seconds}s`;
 }
 
-const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
-
-/** An ISO instant in the viewer's time zone, e.g. "Nov 6, 2026, 3:04 PM". */
-export function formatDateTime(iso: string): string {
-  return dateTime.format(new Date(iso));
-}
+/** An ISO instant in the viewer's time zone and date format, e.g. "11/06/2026, 3:04 PM". */
+export { formatDateTime } from "../../lib/format";

@@ -1,4 +1,5 @@
 import { Check, TriangleAlert, Upload, X } from "lucide-react";
+import { formatCount } from "../../lib/format";
 import { Link } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,7 @@ function timeLeft(seconds: number | null | undefined): string | null {
   return `about ${Math.round(seconds / 60)} min left`;
 }
 
-const entries = (n: number) => `${n.toLocaleString()} ${n === 1 ? "entry" : "entries"}`;
+const entries = (n: number) => `${formatCount(n)} ${n === 1 ? "entry" : "entries"}`;
 
 /** One row: icon, text, then the actions; the Alert's grid becomes a wrapping flex row. */
 const row = "mb-4 flex flex-wrap items-center gap-x-3.5 gap-y-2 overflow-hidden py-2 pr-2 pl-5 text-sm [&>svg]:size-5 [&>svg]:translate-y-0";
@@ -35,7 +36,7 @@ export function ImportBanner() {
         <Upload aria-hidden="true" />
         <AlertDescription className="block min-w-0 flex-1">
           <strong className="font-semibold">Importing {state.name}</strong> · {percent}%
-          {p ? ` · ${p.rows_done.toLocaleString()} of ${entries(p.rows_total)}` : ""}
+          {p ? ` · ${formatCount(p.rows_done)} of ${entries(p.rows_total)}` : ""}
           {left ? ` · ${left}` : ""}
         </AlertDescription>
         <Button asChild variant="ghost" className={action}>
@@ -45,7 +46,7 @@ export function ImportBanner() {
           className="absolute inset-x-0 bottom-0 h-1 rounded-none bg-info-alert-border"
           aria-label="Import progress"
           value={percent}
-          getValueLabel={(value) => (p ? `${value}%, ${p.rows_done.toLocaleString()} of ${entries(p.rows_total)}` : `${value}%`)}
+          getValueLabel={(value) => (p ? `${value}%, ${formatCount(p.rows_done)} of ${entries(p.rows_total)}` : `${value}%`)}
         />
       </Alert>
     );

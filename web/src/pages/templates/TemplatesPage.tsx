@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { formatCount } from "../../lib/format";
 import { useSearchParams } from "react-router";
 import { errorMessage, useTemplateMutations, useTemplates, type Schemas } from "../../api";
 import { DeleteDialog } from "../../components/DeleteDialog";
@@ -13,7 +14,7 @@ import { EditDialog, FormField } from "../transactions/EditDialog";
 import { invalidProps } from "../transactions/form";
 import { TemplateEditor } from "./TemplateEditor";
 
-const count = new Intl.NumberFormat("en-US");
+const count = { format: formatCount };
 const itemCount = (t: Schemas["TemplateSummary"]) => t.expense_item_count + t.income_item_count;
 const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;
 

@@ -1370,8 +1370,11 @@ export interface paths {
          *
          *     Amounts are integer cents, as everywhere else. With no range, exports everything.
          *
-         *     Each amount is a numeric `(cents)` column; a separate `(formatted dollars)` column is text for
-         *     reading only. Refunds are negative. User-entered text that starts with `=`, `+`, `-` or `@` is
+         *     Each amount is a numeric `(cents)` column; a separate `(formatted)` column is text for reading
+         *     only, in the user's `currency_symbol` and `number_format` preferences (`$1,234.56`, `€1.234,56`,
+         *     `$1 234,56` with a narrow no-break space). Refunds are negative (`-$2.34`). Dates in CSV are
+         *     `YYYY-MM-DD`; in `xlsx` they are date cells displayed in the user's `date_format`.
+         *     User-entered text that starts with `=`, `+`, `-` or `@` is
          *     prefixed with `'` so spreadsheets don't run it as a formula. Only the caller's own rows are
          *     exported. `from` after `to` is `400 invalid_request`.
          */

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/xuri/excelize/v2"
 
@@ -18,13 +20,37 @@ import (
 )
 
 // Column headers. Amounts come twice: the integer cents (exact, what every
-// other part of the app uses) and a formatted dollars column for reading.
+// other part of the app uses) and a formatted column for reading, in the
+// user's currency symbol and number format (#256).
 var (
-	expenseHeaders = []string{"ID", "Date", "Category", "Merchant", "Amount (cents)", "Amount (formatted dollars)",
+	expenseHeaders = []string{"ID", "Date", "Category", "Merchant", "Amount (cents)", "Amount (formatted)",
 		"Type", "Note", "Refund of expense ID", "Confirmed"}
 	incomeHeaders = []string{"ID", "Date", "Source", "Gross (cents)", "Gross taxable (cents)", "Net (cents)",
-		"Gross (formatted dollars)", "Gross taxable (formatted dollars)", "Net (formatted dollars)", "Note", "Confirmed"}
+		"Gross (formatted)", "Gross taxable (formatted)", "Net (formatted)", "Note", "Confirmed"}
 )
+
+// exportFormat is how the export renders the formatted amounts and, in
+// Excel, how date cells display. Dates in CSV stay YYYY-MM-DD so a file can
+// be read back the same way everywhere.
+type exportFormat struct {
+	symbol, group, decimal string
+	dateNumFmt             string // Excel number format for date cells
+}
+
+func exportFormatFor(p store.Preferences) exportFormat {
+	f := exportFormat{symbol: p.CurrencySymbol, group: ",", decimal: "."}
+	switch p.NumberFormat {
+	case "dot_comma":
+		f.group, f.decimal = ".", ","
+	case "space_comma":
+		f.group, f.decimal = "\u202f", "," // narrow no-break space, as on the web
+	}
+	f.dateNumFmt = map[string]string{"dmy": "dd/mm/yyyy", "iso": "yyyy-mm-dd"}[p.DateFormat]
+	if f.dateNumFmt == "" {
+		f.dateNumFmt = "mm/dd/yyyy"
+	}
+	return f
+}
 
 // ExportData implements GET /v1/export. The file is built in memory, so any
 // failure still yields a clean 500 instead of a truncated download.
@@ -46,15 +72,20 @@ func (s *Server) ExportData(ctx context.Context, req api.ExportDataRequestObject
 		r.To = dateString(*p.To)
 	}
 
+	prefs, err := s.preferences.Get(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	fmtr := exportFormatFor(prefs)
+
 	var (
 		buf  bytes.Buffer
-		err  error
 		name = "penny-pincher-export"
 	)
 	if p.Format == api.Xlsx {
-		err = writeXLSX(ctx, &buf, s.export, uid, r)
+		err = writeXLSX(ctx, &buf, s.export, uid, r, fmtr)
 	} else {
-		err = writeCSVZip(ctx, &buf, s.export, uid, r)
+		err = writeCSVZip(ctx, &buf, s.export, uid, r, fmtr)
 	}
 	var ve *store.ValidationError
 	if errors.As(err, &ve) {
@@ -74,7 +105,7 @@ func (s *Server) ExportData(ctx context.Context, req api.ExportDataRequestObject
 	return api.ExportData200ApplicationzipResponse{Body: &buf, Headers: hdr, ContentLength: n}, nil
 }
 
-func writeCSVZip(ctx context.Context, w io.Writer, e store.Export, uid int64, r store.ExportRange) error {
+func writeCSVZip(ctx context.Context, w io.Writer, e store.Export, uid int64, r store.ExportRange, fm exportFormat) error {
 	zw := zip.NewWriter(w)
 	f, err := zw.Create("expenses.csv")
 	if err != nil {
@@ -83,7 +114,7 @@ func writeCSVZip(ctx context.Context, w io.Writer, e store.Export, uid int64, r 
 	cw := csv.NewWriter(f)
 	_ = cw.Write(expenseHeaders)
 	if err := e.Expenses(ctx, uid, r, func(x store.ExportExpense) error {
-		return cw.Write(textRow(expenseCells(x)))
+		return cw.Write(textRow(expenseCells(x, fm)))
 	}); err != nil {
 		return err
 	}
@@ -98,7 +129,7 @@ func writeCSVZip(ctx context.Context, w io.Writer, e store.Export, uid int64, r 
 	cw = csv.NewWriter(f)
 	_ = cw.Write(incomeHeaders)
 	if err := e.Income(ctx, uid, r, func(x store.ExportIncome) error {
-		return cw.Write(textRow(incomeCells(x)))
+		return cw.Write(textRow(incomeCells(x, fm)))
 	}); err != nil {
 		return err
 	}
@@ -109,9 +140,13 @@ func writeCSVZip(ctx context.Context, w io.Writer, e store.Export, uid int64, r 
 	return zw.Close()
 }
 
-func writeXLSX(ctx context.Context, w io.Writer, e store.Export, uid int64, r store.ExportRange) error {
+func writeXLSX(ctx context.Context, w io.Writer, e store.Export, uid int64, r store.ExportRange, fm exportFormat) error {
 	f := excelize.NewFile()
 	defer f.Close()
+	dateStyle, err := f.NewStyle(&excelize.Style{CustomNumFmt: &fm.dateNumFmt})
+	if err != nil {
+		return err
+	}
 	const exp, inc = "Expenses", "Income"
 	if err := f.SetSheetName("Sheet1", exp); err != nil {
 		return err
@@ -146,12 +181,12 @@ func writeXLSX(ctx context.Context, w io.Writer, e store.Export, uid int64, r st
 		return sw.Flush()
 	}
 	if err := fill(exp, expenseHeaders, func(add func([]any) error) error {
-		return e.Expenses(ctx, uid, r, func(x store.ExportExpense) error { return add(sheetRow(expenseCells(x))) })
+		return e.Expenses(ctx, uid, r, func(x store.ExportExpense) error { return add(sheetRow(expenseCells(x, fm), dateStyle)) })
 	}); err != nil {
 		return err
 	}
 	if err := fill(inc, incomeHeaders, func(add func([]any) error) error {
-		return e.Income(ctx, uid, r, func(x store.ExportIncome) error { return add(sheetRow(incomeCells(x))) })
+		return e.Income(ctx, uid, r, func(x store.ExportIncome) error { return add(sheetRow(incomeCells(x, fm), dateStyle)) })
 	}); err != nil {
 		return err
 	}
@@ -164,6 +199,7 @@ type cell struct {
 	s     string
 	text  bool
 	exact bool // generated text (dates, formatted amounts): never escaped
+	date  bool // a YYYY-MM-DD date: text in CSV, a real date cell in Excel
 }
 
 func num(n int64) cell    { return cell{n: n} }
@@ -171,19 +207,20 @@ func str(s string) cell   { return cell{s: s, text: true} }
 func blank() cell         { return cell{text: true} }
 func plain(s string) cell { return cell{s: s, text: true, exact: true} }
 func yesNo(b bool) cell   { return plain(map[bool]string{true: "yes", false: "no"}[b]) }
+func date(s string) cell  { return cell{s: s, text: true, exact: true, date: true} }
 
-func expenseCells(x store.ExportExpense) []cell {
+func expenseCells(x store.ExportExpense, fm exportFormat) []cell {
 	ref := blank()
 	if x.RefundedExpenseID != nil {
 		ref = num(*x.RefundedExpenseID)
 	}
-	return []cell{num(x.ID), plain(x.Date), str(x.Category), str(x.Merchant), num(x.AmountCents),
-		plain(formatCents(x.AmountCents)), plain(x.Type), str(x.Note), ref, yesNo(x.Confirmed)}
+	return []cell{num(x.ID), date(x.Date), str(x.Category), str(x.Merchant), num(x.AmountCents),
+		plain(fm.money(x.AmountCents)), plain(x.Type), str(x.Note), ref, yesNo(x.Confirmed)}
 }
 
-func incomeCells(x store.ExportIncome) []cell {
-	return []cell{num(x.ID), plain(x.Date), str(x.Source), num(x.GrossCents), num(x.GrossTaxableCents), num(x.NetCents),
-		plain(formatCents(x.GrossCents)), plain(formatCents(x.GrossTaxableCents)), plain(formatCents(x.NetCents)),
+func incomeCells(x store.ExportIncome, fm exportFormat) []cell {
+	return []cell{num(x.ID), date(x.Date), str(x.Source), num(x.GrossCents), num(x.GrossTaxableCents), num(x.NetCents),
+		plain(fm.money(x.GrossCents)), plain(fm.money(x.GrossTaxableCents)), plain(fm.money(x.NetCents)),
 		str(x.Note), yesNo(x.Confirmed)}
 }
 
@@ -203,11 +240,18 @@ func textRow(cs []cell) []string {
 	return out
 }
 
-// sheetRow renders cells for Excel: numbers stay numeric.
-func sheetRow(cs []cell) []any {
+// sheetRow renders cells for Excel: numbers stay numeric, and dates are real
+// date cells shown in the user's date format.
+func sheetRow(cs []cell, dateStyle int) []any {
 	out := make([]any, len(cs))
 	for i, c := range cs {
 		switch {
+		case c.date:
+			if t, err := time.Parse(time.DateOnly, c.s); err == nil {
+				out[i] = excelize.Cell{StyleID: dateStyle, Value: t}
+			} else {
+				out[i] = c.s
+			}
 		case !c.text:
 			out[i] = c.n
 		case c.exact:
@@ -222,13 +266,23 @@ func sheetRow(cs []cell) []any {
 // safeText stops spreadsheet formula injection; see imports.SafeText.
 func safeText(s string) string { return imports.SafeText(s) }
 
-// formatCents renders integer cents as dollars with two decimals, without floats.
-func formatCents(c int64) string {
+// money renders integer cents in the user's symbol and separators, without
+// floats: 1234567 is "$12,345.67", "€12.345,67" or "$12 345,67". A refund
+// leads with "-" ("-$2.34").
+func (fm exportFormat) money(c int64) string {
 	sign := ""
 	u := uint64(c)
 	if c < 0 {
 		sign = "-"
 		u = -u
 	}
-	return fmt.Sprintf("%s%d.%02d", sign, u/100, u%100)
+	whole := strconv.FormatUint(u/100, 10)
+	var b strings.Builder
+	for i, d := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteString(fm.group)
+		}
+		b.WriteRune(d)
+	}
+	return fmt.Sprintf("%s%s%s%s%02d", sign, fm.symbol, b.String(), fm.decimal, u%100)
 }

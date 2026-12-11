@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { formatCount } from "../../lib/format";
 import {
   errorMessage,
   useCategories,
@@ -25,7 +26,7 @@ type SourceRow = Schemas["IncomeSource"] & { locked: boolean; stats?: Schemas["I
 
 type DeleteTarget = { kind: "category"; row: CategoryRow } | { kind: "source"; row: SourceRow };
 
-const count = new Intl.NumberFormat("en-US");
+const count = { format: formatCount };
 const PENDING = "—";
 const noteClass = "m-0 flex items-start gap-2 px-6 text-[13px] text-muted-foreground";
 

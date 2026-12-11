@@ -122,8 +122,16 @@ test("changing your password from the account menu signs out your other sessions
   const otherApi = await Api.as(account);
   try {
     const elsewhere = await context.newPage();
+    // Transactions saves the month it shows as the last viewed one shortly
+    // after it opens (#256). Let that land first: if it reached the API after
+    // the password change, that device would already be signed out (notice
+    // and all), and the reload below would then find no session and no notice.
+    const lastViewedSaved = elsewhere.waitForResponse(
+      (r) => r.url().endsWith("/v1/me/preferences") && r.request().method() === "PATCH",
+    );
     await signIn(elsewhere, account);
     await expect(elsewhere.getByRole("heading", { level: 1, name: "Transactions" })).toBeVisible();
+    expect((await lastViewedSaved).ok()).toBe(true);
 
     const chosen = newPassword();
     await page.getByRole("button", { name: /Member$/ }).click();

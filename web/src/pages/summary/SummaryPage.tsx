@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
+import { formatCount } from "../../lib/format";
 import { Link } from "react-router";
 import { Plus } from "lucide-react";
-import { errorMessage, useMonthlySummary, type Schemas } from "../../api";
+import { errorMessage, useMonthlySummary, usePreferences, type Schemas } from "../../api";
 import { Donut } from "../../charts/Donut";
 import { RankedBars, type RankedBar } from "../../charts/RankedBars";
 import { rankedBarName, showSavingBadge } from "../../charts/rowNames";
@@ -37,7 +38,7 @@ const VIEWS = [
   { value: "donut", label: "Donut" },
 ] as const;
 
-const count = new Intl.NumberFormat("en-US");
+const count = { format: formatCount };
 const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;
 
 /**
@@ -46,7 +47,8 @@ const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n
  * entries and Transactions.
  */
 export function SummaryPage() {
-  const [month, setMonth] = useMonthParam();
+  const [month, setMonth] = useMonthParam({ landing: true });
+  const incomeView = usePreferences().data?.income_view ?? "net";
   const summary = useMonthlySummary(month);
   // Months the user chose to start blank (this visit only; it's not data).
   const [blank, setBlank] = useState<ReadonlySet<string>>(() => new Set());
@@ -72,7 +74,7 @@ export function SummaryPage() {
             }
           />
         )}
-        <SummaryBody key={month} month={month} data={summary.data} />
+        <SummaryBody key={`${month}:${incomeView}`} month={month} data={summary.data} defaultView={incomeView} />
       </>
     );
 
@@ -97,8 +99,25 @@ export function SummaryPage() {
   );
 }
 
-function SummaryBody({ month, data }: { month: string; data: Summary }) {
+type IncomeView = Schemas["IncomeView"];
+
+/** Which income figure the first tile and the income table lead with (Settings › Preferences, #256). */
+const INCOME_VIEWS = [
+  { value: "gross", label: "Gross" },
+  { value: "taxable", label: "Taxable" },
+  { value: "net", label: "Net" },
+] as const satisfies readonly { value: IncomeView; label: string }[];
+
+const INCOME_TILE: Record<IncomeView, { label: string; cents: (t: Schemas["IncomeTotals"]) => number }> = {
+  gross: { label: "Gross income", cents: (t) => t.gross_cents },
+  taxable: { label: "Taxable income", cents: (t) => t.gross_taxable_cents },
+  net: { label: "Net income", cents: (t) => t.net_cents },
+};
+
+function SummaryBody({ month, data, defaultView }: { month: string; data: Summary; defaultView: IncomeView }) {
   const { income, spending } = data;
+  const [view, setView] = useState<IncomeView>(defaultView);
+  const tile = INCOME_TILE[view];
   const empty = data.is_empty;
   const [openSource, setOpenSource] = useState<string | null>(null);
   const source = income.sources.find((s) => s.income_source_id === openSource);
@@ -108,8 +127,8 @@ function SummaryBody({ month, data }: { month: string; data: Summary }) {
     <>
       <TileRow label={`${formatMonth(month)} totals`}>
         <StatTile
-          label="Net income"
-          value={formatCents(income.combined.net_cents)}
+          label={tile.label}
+          value={formatCents(tile.cents(income.combined))}
           tone={empty ? "muted" : "income"}
           sub={plural(income.combined.entry_count, "entry", "entries")}
         />
@@ -137,7 +156,7 @@ function SummaryBody({ month, data }: { month: string; data: Summary }) {
         />
       </TileRow>
 
-      <IncomeSection month={month} data={data} onOpen={setOpenSource} />
+      <IncomeSection month={month} data={data} view={view} onViewChange={setView} onOpen={setOpenSource} />
 
       <SpendingPanel month={month} data={data} />
 
@@ -174,19 +193,34 @@ const rowButton =
 type IncomeTotals = Schemas["IncomeTotals"];
 
 /** The §6.10 income rows: gross, gross taxable, net and the derived tax rate (blank when gross taxable is 0). */
-const INCOME_ROWS: { label: string; value: (t: IncomeTotals) => string; className?: string }[] = [
-  { label: "Gross", value: (t) => formatCents(t.gross_cents) },
-  { label: "Gross taxable", value: (t) => formatCents(t.gross_taxable_cents) },
-  { label: "Net", value: (t) => formatCents(t.net_cents), className: "font-semibold text-income" },
+const INCOME_ROWS: { label: string; view?: IncomeView; value: (t: IncomeTotals) => string }[] = [
+  { label: "Gross", view: "gross", value: (t) => formatCents(t.gross_cents) },
+  { label: "Gross taxable", view: "taxable", value: (t) => formatCents(t.gross_taxable_cents) },
+  { label: "Net", view: "net", value: (t) => formatCents(t.net_cents) },
   { label: "Tax rate", value: (t) => formatTaxRate(t.gross_taxable_cents, t.net_cents) },
 ];
+
+/** The chosen income view's row stands out in the income colour. */
+const chosenRow = "font-semibold text-income";
 
 /**
  * Income per source as the V2 canvas draws it: one column per source with
  * entries, then "All sources combined", and rows Gross / Gross taxable / Net /
  * Tax rate (root AGENTS.md §6.10). A source's header opens its entries (§6.4).
  */
-function IncomeSection({ month, data, onOpen }: { month: string; data: Summary; onOpen: (id: string) => void }) {
+function IncomeSection({
+  month,
+  data,
+  view,
+  onViewChange,
+  onOpen,
+}: {
+  month: string;
+  data: Summary;
+  view: IncomeView;
+  onViewChange: (view: IncomeView) => void;
+  onOpen: (id: string) => void;
+}) {
   const { sources, combined } = data.income;
   const used = sources.filter((s) => s.entry_count > 0);
   if (used.length === 0)
@@ -198,7 +232,13 @@ function IncomeSection({ month, data, onOpen }: { month: string; data: Summary; 
       </SectionCard>
     );
   return (
-    <SectionCard flush id="summary-income-h" title="Income" description="Select a source to see its entries.">
+    <SectionCard
+      flush
+      id="summary-income-h"
+      title="Income"
+      description="Select a source to see its entries."
+      action={<Segmented label="Income view" value={view} options={INCOME_VIEWS} onChange={onViewChange} />}
+    >
       <Table aria-labelledby="summary-income-h" className="min-w-[420px]">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -225,17 +265,20 @@ function IncomeSection({ month, data, onOpen }: { month: string; data: Summary; 
           </TableRow>
         </TableHeader>
         <TableBody>
-          {INCOME_ROWS.map((row) => (
-            <TableRow key={row.label} className="hover:bg-transparent">
-              <TableHead scope="row" className="pl-6 text-foreground">{row.label}</TableHead>
-              {used.map((s) => (
-                <TableCell key={s.income_source_id} numeric className={cn("px-4", row.className)}>
-                  {row.value(s)}
-                </TableCell>
-              ))}
-              <TableCell numeric className={cn("pr-6 font-semibold", row.className)}>{row.value(combined)}</TableCell>
-            </TableRow>
-          ))}
+          {INCOME_ROWS.map((row) => {
+            const rowClass = row.view === view ? chosenRow : undefined;
+            return (
+              <TableRow key={row.label} className="hover:bg-transparent" data-chosen={row.view === view || undefined}>
+                <TableHead scope="row" className="pl-6 text-foreground">{row.label}</TableHead>
+                {used.map((s) => (
+                  <TableCell key={s.income_source_id} numeric className={cn("px-4", rowClass)}>
+                    {row.value(s)}
+                  </TableCell>
+                ))}
+                <TableCell numeric className={cn("pr-6 font-semibold", rowClass)}>{row.value(combined)}</TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
     </SectionCard>

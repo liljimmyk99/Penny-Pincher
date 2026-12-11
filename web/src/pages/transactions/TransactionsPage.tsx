@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatCount } from "../../lib/format";
 import { Link, useLocation, useSearchParams } from "react-router";
 import {
   errorMessage,
@@ -49,7 +50,7 @@ import { barPercent, categoryTotals, incomeTotals, matchesSearch, shareOf, sumCe
 
 type Target = { kind: "expense"; item: Schemas["Expense"] } | { kind: "income"; item: Schemas["IncomeEntry"] };
 
-const count = new Intl.NumberFormat("en-US");
+const count = { format: formatCount };
 const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;
 
 const REFUND_FILTERS: { value: RefundFilter | null; label: string }[] = [
