@@ -99,6 +99,7 @@ func run() error {
 	}
 	go sweepSessions(ctx, store.Sessions{DB: db}, time.Hour, log)
 	go sweepImports(ctx, store.Imports{DB: db}, 15*time.Minute, log)
+	go sweepTemplates(ctx, store.Templates{DB: db}, 5*time.Minute, log)
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Port),
 		Handler: apihttp.NewRouter(deps),
@@ -163,6 +164,24 @@ func sweepImports(ctx context.Context, imports store.Imports, every time.Duratio
 	for {
 		if _, err := imports.ExpireAllStale(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			log.Error("import expiry failed", "err_type", fmt.Sprintf("%T", err))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// sweepTemplates removes deleted templates whose undo window has passed, with
+// their items. Until then they are hidden; a restore after the window and
+// before the sweep answers restore_expired.
+func sweepTemplates(ctx context.Context, templates store.Templates, every time.Duration, log *slog.Logger) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		if _, err := templates.PurgeDeleted(ctx); err != nil && ctx.Err() == nil {
+			log.Error("template purge failed", "err_type", fmt.Sprintf("%T", err))
 		}
 		select {
 		case <-ctx.Done():

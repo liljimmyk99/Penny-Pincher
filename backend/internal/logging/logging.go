@@ -105,4 +105,5 @@ const (
 const (
 	ActionSessionRevoked       = "session_revoked"
 	ActionOtherSessionsRevoked = "other_sessions_revoked"
+	ActionDeleteAllData        = "delete_all_data"
 )

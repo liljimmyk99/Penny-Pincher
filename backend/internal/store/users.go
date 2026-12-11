@@ -101,7 +101,7 @@ func AddUser(ctx context.Context, db *sql.DB, u NewUser) (int64, error) {
 		}
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO templates (user_id, name) VALUES (?, ?)`, id, DefaultTemplateName); err != nil {
+		`INSERT INTO templates (user_id, name, is_default) VALUES (?, ?, 1)`, id, DefaultTemplateName); err != nil {
 		return 0, fmt.Errorf("seed template: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
