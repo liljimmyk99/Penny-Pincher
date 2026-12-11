@@ -21,7 +21,7 @@ const SCREENS = [
   ["/templates", "Your templates"],
   ["/settings/categories", "Expense categories"],
   ["/import", "Import"],
-  ["/export", "Export data"],
+  ["/settings/data", "Danger zone"],
   ["/settings", "Settings"],
   ["/admin", "Admin dashboard"],
   ["/nowhere", "Page not found"],

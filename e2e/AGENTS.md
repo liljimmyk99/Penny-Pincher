@@ -148,7 +148,7 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 
 | Check | Test |
 | --- | --- |
-| Every screen (Summary with bars and donut, Add entries, Transactions, Yearly, Trends both tabs, Templates, Settings › Categories & income, Import, Export, Settings, Admin both tabs, Page not found) and the sign-in screen with its error pass axe in the dark theme, with a light system preference (dark only, #247) | `a11y` · every screen passes axe |
+| Every screen (Summary with bars and donut, Add entries, Transactions, Yearly, Trends both tabs, Templates, Settings › Categories & income, Import, Settings › Data, Settings, Admin both tabs, Page not found) and the sign-in screen with its error pass axe in the dark theme, with a light system preference (dark only, #247) | `a11y` · every screen passes axe |
 | The income modal, account menu, edit dialog, delete confirmation, a toast, the merchant suggestions and the Add user dialog pass axe in the dark theme | `a11y` · dialogs, menus, the combobox and toasts |
 | Every Tab stop on every screen draws a focus ring (outline or the 3px ring) | `a11y` · keyboard only · focus ring |
 | The account menu, a dialog (focus trapped, returned to its trigger), the merchant combobox, the Bars / Donut toggle and the sidebar links work with the keyboard alone | `a11y` · keyboard only · menus and dialogs |
