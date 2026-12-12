@@ -11,11 +11,19 @@ import { cn } from "@/lib/utils"
  * - Border colours are set explicitly because preflight is not loaded yet (#180).
  */
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+  className,
+  container,
+  ...props
+}: React.ComponentProps<"table"> & {
+  /** Props for the scrolling box, e.g. `tabIndex={0}` with a role and name so a wide table with no focusable cells can be scrolled by keyboard. */
+  container?: React.ComponentProps<"div">
+}) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      {...container}
+      className={cn("relative w-full overflow-x-auto", container?.className)}
     >
       <table
         data-slot="table"

@@ -170,7 +170,7 @@ export function ReviewStage({
       )}
 
       <SectionCard title="By year" flush>
-        <Table className={cn("min-w-[520px]", edgeColumns)}>
+        <Table className={cn("min-w-[520px]", edgeColumns)} container={{ tabIndex: 0, role: "region", "aria-label": "By year" }}>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead scope="col">Year</TableHead>
@@ -245,8 +245,7 @@ export function ReviewStage({
         ) : rows.isSuccess && rows.data.items.length === 0 ? (
           <p className="m-0 text-sm text-muted-foreground">No rows match these filters.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <RowsTable
+          <RowsTable
               rows={rows.data?.items ?? []}
               loading={rows.isPending || rows.isPlaceholderData}
               selection={selection}
@@ -254,7 +253,6 @@ export function ReviewStage({
               onTogglePage={() => setSelection((s) => togglePage(s, rows.data?.items ?? []))}
               onEdit={(r) => setDialog({ selection: { kind: "rows", rows: new Map([[`${r.sheet}:${r.row_number}`, { sheet: r.sheet, row_number: r.row_number }]]) }, row: r })}
             />
-          </div>
         )}
         <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
           <span className="mr-auto text-muted-foreground tabular-nums">
