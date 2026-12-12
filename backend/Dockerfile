@@ -4,7 +4,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-ARG VERSION=dev
+ARG VERSION=1.1.1
 RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X github.com/liljimmyk99/penny-pincher/backend/internal/config.Version=${VERSION}" \
     -o /out/api ./cmd/api
