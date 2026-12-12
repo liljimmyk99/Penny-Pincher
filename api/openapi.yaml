@@ -2782,14 +2782,14 @@ components:
       description: Only the fields present are set; at least one is required.
       properties:
         date: { $ref: '#/components/schemas/ImportDateChange' }
-        category: { type: string, minLength: 1, maxLength: 100, description: An existing category's name (Expenses). }
-        source: { type: string, minLength: 1, maxLength: 100, description: An existing income source's name (Income). }
-        merchant: { type: string, minLength: 1, maxLength: 100, description: Expenses. A name not yet stored is created when the import runs. }
-        amount_cents: { type: integer, format: int64, description: Expenses; negative for a refund, never zero. }
+        category: { type: string, minLength: 1, maxLength: 100, description: "An existing category's name (Expenses)." }
+        source: { type: string, minLength: 1, maxLength: 100, description: "An existing income source's name (Income)." }
+        merchant: { type: string, minLength: 1, maxLength: 100, description: 'Expenses. A name not yet stored is created when the import runs.' }
+        amount_cents: { type: integer, format: int64, description: 'Expenses; negative for a refund, never zero.' }
         gross_cents: { type: integer, format: int64, minimum: 0 }
         gross_taxable_cents: { type: integer, format: int64, minimum: 0 }
         net_cents: { type: integer, format: int64, minimum: 0 }
-        note: { type: string, maxLength: 500, description: An empty string clears the note. }
+        note: { type: string, maxLength: 500, description: 'An empty string clears the note.' }
     ImportMerchantMatch:
       type: object
       required: [kind, similar]
@@ -2829,8 +2829,8 @@ components:
         sheet: { $ref: '#/components/schemas/ImportSheet' }
         row_number: { type: integer, minimum: 2 }
         status: { $ref: '#/components/schemas/ImportRowStatus' }
-        edited: { type: boolean, description: Changed by an edit since the upload. }
-        date: { type: [string, 'null'], format: date, description: Null when the date is not readable. }
+        edited: { type: boolean, description: 'Changed by an edit since the upload.' }
+        date: { type: [string, 'null'], format: date, description: 'Null when the date is not readable.' }
         category: { type: [string, 'null'] }
         merchant: { type: [string, 'null'] }
         source: { type: [string, 'null'] }
@@ -2851,7 +2851,7 @@ components:
       type: object
       required: [id, action, fields, rows_changed, created_at, undone]
       properties:
-        id: { type: integer, minimum: 1, description: Step number, increasing within the import. }
+        id: { type: integer, minimum: 1, description: 'Step number, increasing within the import.' }
         action: { $ref: '#/components/schemas/ImportEditAction' }
         fields:
           type: array
@@ -2859,7 +2859,7 @@ components:
           items: { type: string }
         rows_changed: { type: integer, minimum: 0 }
         created_at: { type: string, format: date-time }
-        undone: { type: boolean, description: At most one step is undone at a time (the one `redo` brings back). }
+        undone: { type: boolean, description: 'At most one step is undone at a time (the one `redo` brings back).' }
     ImportEditHistory:
       type: object
       required: [items, can_undo, can_redo, trimmed]

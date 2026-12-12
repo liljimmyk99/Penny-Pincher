@@ -1142,7 +1142,7 @@ type ImportEditStep struct {
 	// Fields For `edit`, the names of the fields in `changes`; empty for the other actions.
 	Fields []string `json:"fields"`
 
-	// Id Step number
+	// Id Step number, increasing within the import.
 	Id          int `json:"id"`
 	RowsChanged int `json:"rows_changed"`
 
@@ -1244,7 +1244,7 @@ type ImportReviewRow struct {
 
 // ImportRowChanges Only the fields present are set; at least one is required.
 type ImportRowChanges struct {
-	// AmountCents Expenses; negative for a refund
+	// AmountCents Expenses; negative for a refund, never zero.
 	AmountCents *int64 `json:"amount_cents,omitempty"`
 
 	// Category An existing category's name (Expenses).

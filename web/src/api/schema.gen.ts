@@ -1768,7 +1768,7 @@ export interface components {
             merchant?: string;
             /**
              * Format: int64
-             * @description Expenses; negative for a refund
+             * @description Expenses; negative for a refund, never zero.
              */
             amount_cents?: number;
             /** Format: int64 */
@@ -1821,7 +1821,7 @@ export interface components {
         /** @enum {string} */
         ImportEditAction: "edit" | "skip" | "restore" | "revert";
         ImportEditStep: {
-            /** @description Step number */
+            /** @description Step number, increasing within the import. */
             id: number;
             action: components["schemas"]["ImportEditAction"];
             /** @description For `edit`, the names of the fields in `changes`; empty for the other actions. */
