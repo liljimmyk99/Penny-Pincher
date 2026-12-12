@@ -2,6 +2,10 @@ extension APIClient: MerchantsAPI {
     /// The largest page the API serves.
     private static let merchantPage = 1000
 
+    func similarMerchants(name: String) async throws(APIError) -> [String] {
+        try await perform { try await client.similarMerchants(query: .init(name: name)).ok.body.json.similar }
+    }
+
     func merchantList(search: String) async throws(APIError) -> [MerchantSummary] {
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
         var items: [MerchantSummary] = []

@@ -98,6 +98,10 @@ func searchEntryView(e store.SearchEntry) api.SearchEntry {
 	cat, amt := formatID(e.CategoryID), e.Amount
 	out.CategoryId, out.AmountCents = &cat, &amt
 	out.Merchant = &api.Merchant{Id: formatID(e.Merchant.ID), Name: e.Merchant.Name}
+	if e.RefundedID != 0 {
+		orig := formatID(e.RefundedID)
+		out.RefundedExpenseId = &orig
+	}
 	return out
 }
 

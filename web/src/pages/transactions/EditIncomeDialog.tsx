@@ -30,7 +30,12 @@ const LABELS: Record<MoneyField, string> = { gross: "gross", taxable: "gross tax
  * Edits one income entry. Only changed fields are sent (PATCH); saving an
  * unconfirmed template copy also confirms it. Taxable and net can't exceed gross.
  */
-export function EditIncomeDialog({ entry, onClose }: { entry: Schemas["IncomeEntry"]; onClose: () => void }) {
+export type EditableIncome = Pick<
+  Schemas["IncomeEntry"],
+  "id" | "income_source_id" | "date" | "note" | "gross_cents" | "gross_taxable_cents" | "net_cents"
+>;
+
+export function EditIncomeDialog({ entry, onClose }: { entry: EditableIncome; onClose: () => void }) {
   const uid = useId();
   const sources = useIncomeSources();
   const { updateIncome } = useEntryMutations();

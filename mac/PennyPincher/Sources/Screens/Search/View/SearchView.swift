@@ -65,6 +65,12 @@ struct SearchView: View {
         .task(id: query, debounceQuery)
         .onChange(of: viewModel.filter.query, syncQuery)
         .onChange(of: viewModel.wantsFocus, initial: true, focusRequested)
+        .sheet(item: $viewModel.expenseEditor) { editor in
+            ExpenseEditorView(viewModel: editor, onSave: saveExpenseEditor, onCancel: closeEditors)
+        }
+        .sheet(item: $viewModel.incomeEditor) { editor in
+            IncomeEditorView(viewModel: editor, onSave: saveIncomeEditor, onCancel: closeEditors)
+        }
         .sheet(isPresented: sheetPresented) {
             if let binding = draftBinding {
                 BulkEditSheet(
@@ -73,9 +79,10 @@ struct SearchView: View {
                     createsMerchant: viewModel.createsMerchant(binding.wrappedValue.merchant),
                     datePreview: viewModel.datePreview, preview: viewModel.preview, previewLines: viewModel.previewLines,
                     previewError: viewModel.previewError, isPreviewing: viewModel.isPreviewing,
-                    canApply: viewModel.canApplyEdit, onMerchantTyped: { _ in }, onApply: apply, onCancel: cancelEdit
+                    canApply: viewModel.canApplyEdit, onApply: apply, onCancel: cancelEdit
                 )
                 .task(id: binding.wrappedValue.changes, previewDraft)
+                .task(id: binding.wrappedValue.merchant, suggestMerchants)
             }
         }
     }

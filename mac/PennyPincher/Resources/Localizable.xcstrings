@@ -1922,6 +1922,16 @@
         }
       }
     },
+    "search.edit.dayUnset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep each date (step up to pick a day)"
+          }
+        }
+      }
+    },
     "search.edit.exactDate": {
       "localizations": {
         "en": {
@@ -2362,12 +2372,32 @@
         }
       }
     },
+    "search.preview.gross %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gross %@"
+          }
+        }
+      }
+    },
     "search.preview.moreProblems %lld": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "…and %lld more problems."
+          }
+        }
+      }
+    },
+    "search.preview.net %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Net %@"
           }
         }
       }
@@ -2388,6 +2418,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld entries change, %2$lld stay as they are."
+          }
+        }
+      }
+    },
+    "search.preview.taxable %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taxable %@"
           }
         }
       }
@@ -2458,6 +2498,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit %@"
+          }
+        }
+      }
+    },
+    "search.row.gross %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gross %1$@ · Taxable %2$@"
           }
         }
       }

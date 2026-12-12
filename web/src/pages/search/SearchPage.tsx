@@ -17,6 +17,8 @@ import {
 } from "../../api";
 import { toast } from "../../lib/toast";
 import { Page } from "../Page";
+import { EditExpenseDialog } from "../transactions/EditExpenseDialog";
+import { EditIncomeDialog } from "../transactions/EditIncomeDialog";
 import { BulkEditDialog } from "./BulkEditDialog";
 import { EditHistory } from "./EditHistory";
 import { filterFromParams, paramsFromFilter } from "./filters";
@@ -51,7 +53,8 @@ export function SearchPage() {
   const [text, setText] = useState(filter.q ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
-  const [editing, setEditing] = useState<{ entry?: SearchEntry } | null>(null);
+  const [bulkEditing, setBulkEditing] = useState(false);
+  const [editing, setEditing] = useState<SearchEntry | null>(null);
 
   const update = useCallback(
     (next: SearchFilter, replace = true) => setParams(paramsFromFilter(next), { replace }),
@@ -102,6 +105,10 @@ export function SearchPage() {
   const pageSelected = entries.length > 0 && selection.kind === "rows" && entries.every((e) => selection.rows.has(`${e.type}:${e.id}`));
   const canSelectAll = pageSelected && matching > selectionCount(selection) && matching <= MAX_MATCHING;
   const count = selectionCount(selection);
+  const spansMonths =
+    selection.kind === "filter"
+      ? selection.filter.year == null || selection.filter.month == null
+      : new Set(entries.filter((e) => selection.rows.has(`${e.type}:${e.id}`)).map((e) => e.date.slice(0, 7))).size > 1;
 
   function applied(result: BulkEditResult) {
     setSelection(EMPTY_SELECTION);
@@ -167,10 +174,7 @@ export function SearchPage() {
           selection={selection}
           onToggle={(e) => setSelection((s) => toggleEntry(s, e))}
           onTogglePage={() => setSelection((s) => togglePage(s, entries))}
-          onEdit={(e) => {
-            setSelection({ kind: "rows", rows: new Map([[`${e.type}:${e.id}`, { type: e.type, id: e.id }]]) });
-            setEditing({ entry: e });
-          }}
+          onEdit={setEditing}
         />
         {search.hasNextPage && (
           <Button type="button" variant="outline" className="self-center" disabled={search.isFetchingNextPage} onClick={() => void search.fetchNextPage()}>
@@ -217,21 +221,50 @@ export function SearchPage() {
         <SelectionBar
           count={count}
           mobile={mobile}
-          onEdit={() => setEditing({})}
+          onEdit={() => setBulkEditing(true)}
           onClear={() => setSelection(EMPTY_SELECTION)}
         />
       )}
       <SectionCard title="Results" flush>
         <div className="flex flex-col gap-3 px-5 pb-1">{body}</div>
       </SectionCard>
-      {editing && (
+      {bulkEditing && (
         <BulkEditDialog
-          key={editing.entry ? `${editing.entry.type}:${editing.entry.id}` : "many"}
           selection={selection}
-          entry={editing.entry}
+          spansMonths={spansMonths}
           mobile={mobile}
-          onClose={() => setEditing(null)}
+          onClose={() => setBulkEditing(false)}
           onApplied={applied}
+        />
+      )}
+      {editing?.type === "expense" && (
+        <EditExpenseDialog
+          key={editing.id}
+          expense={{
+            id: editing.id,
+            date: editing.date,
+            merchant: editing.merchant!,
+            category_id: editing.category_id!,
+            amount_cents: editing.amount_cents!,
+            note: editing.note ?? null,
+            refunded_expense_id: editing.refunded_expense_id ?? null,
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {editing?.type === "income" && (
+        <EditIncomeDialog
+          key={editing.id}
+          entry={{
+            id: editing.id,
+            income_source_id: editing.income_source_id!,
+            date: editing.date,
+            note: editing.note ?? null,
+            gross_cents: editing.gross_cents!,
+            gross_taxable_cents: editing.gross_taxable_cents!,
+            net_cents: editing.net_cents!,
+          }}
+          onClose={() => setEditing(null)}
         />
       )}
     </Page>

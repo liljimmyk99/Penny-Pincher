@@ -12,6 +12,16 @@ import { Highlight } from "./Highlight";
 import { entryLabel } from "./labels";
 import { isSelected, type Selection } from "./selection";
 
+/** Under an income entry's net: its gross and gross taxable. */
+function GrossLine({ e }: { e: SearchEntry }) {
+  if (e.type !== "income") return null;
+  return (
+    <span className="block text-xs font-normal text-muted-foreground">
+      Gross {formatCents(e.gross_cents ?? 0)} · Taxable {formatCents(e.gross_taxable_cents ?? 0)}
+    </span>
+  );
+}
+
 const isRefund = (e: SearchEntry) => e.type === "expense" && (e.amount_cents ?? 0) < 0;
 
 function Badges({ e }: { e: SearchEntry }) {
@@ -95,6 +105,7 @@ export function ResultsList({
               <span className={cn("font-semibold tabular-nums", isRefund(e) && "text-refund-text", e.type === "income" && "text-income")}>
                 {formatCents(amount(e))}
               </span>
+              <GrossLine e={e} />
               <Button type="button" size="icon-sm" variant="ghost" aria-label={`Edit ${entryLabel(e)}`} onClick={() => onEdit(e)}>
                 <Pencil aria-hidden="true" />
               </Button>
@@ -153,6 +164,7 @@ export function ResultsList({
             </TableCell>
             <TableCell numeric className={cn(isRefund(e) && "text-refund-text", e.type === "income" && "text-income")}>
               {formatCents(amount(e))}
+              <GrossLine e={e} />
             </TableCell>
             <TableCell>
               <Badges e={e} />

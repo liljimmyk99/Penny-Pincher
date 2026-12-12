@@ -40,6 +40,8 @@ type SearchEntry struct {
 	CategoryID int64
 	Merchant   Merchant
 	Amount     int64
+	// RefundedID is the expense a linked refund refunds; 0 otherwise.
+	RefundedID int64
 	SourceID   int64
 	SourceName string
 	Gross      int64
@@ -218,20 +220,21 @@ func searchRows(ctx context.Context, q querier, userID int64, f SearchFilter, af
 		w, a := f.where(expenseBranch, userID, true)
 		parts = append(parts, `SELECT 'expense' AS k, e.id AS id, e.occurred_on AS d, e.category_id AS ref_id,
 			m.name AS name, m.id AS merchant_id, e.amount_cents AS amount, 0 AS gross, 0 AS taxable, 0 AS net,
-			e.note AS note, e.confirmed AS confirmed FROM `+expenseBranch.from+` WHERE `+w)
+			e.note AS note, e.confirmed AS confirmed,
+			e.refunded_expense_id AS refunded FROM `+expenseBranch.from+` WHERE `+w)
 		args = append(args, a...)
 	}
 	if f.includes(KindIncome, false) {
 		w, a := f.where(incomeBranch, userID, true)
 		parts = append(parts, `SELECT 'income' AS k, i.id AS id, i.received_on AS d, i.income_source_id AS ref_id, s.name AS name,
 			0 AS merchant_id, 0 AS amount, i.gross_cents AS gross, i.gross_taxable_cents AS taxable,
-			i.net_cents AS net, i.note AS note, i.confirmed AS confirmed FROM `+incomeBranch.from+` WHERE `+w)
+			i.net_cents AS net, i.note AS note, i.confirmed AS confirmed, NULL AS refunded FROM `+incomeBranch.from+` WHERE `+w)
 		args = append(args, a...)
 	}
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	query := `SELECT k, id, d, ref_id, name, merchant_id, amount, gross, taxable, net, note, confirmed FROM (` +
+	query := `SELECT k, id, d, ref_id, name, merchant_id, amount, gross, taxable, net, note, confirmed, refunded FROM (` +
 		strings.Join(parts, " UNION ALL ") + `)`
 	if after != nil {
 		query += ` WHERE d < ? OR (d = ? AND k > ?) OR (d = ? AND k = ? AND id < ?)`
@@ -253,12 +256,14 @@ func searchRows(ctx context.Context, q querier, userID int64, f SearchFilter, af
 			name string
 			mid  int64
 			note sql.NullString
+			orig sql.NullInt64
 		)
 		if err := rows.Scan(&e.Kind, &e.ID, &e.Date, &ref, &name, &mid, &e.Amount, &e.Gross, &e.Taxable,
-			&e.Net, &note, &e.Confirmed); err != nil {
+			&e.Net, &note, &e.Confirmed, &orig); err != nil {
 			return nil, err
 		}
 		e.Note = strPtr(note)
+		e.RefundedID = orig.Int64
 		if e.Kind == KindExpense {
 			e.CategoryID, e.Merchant = ref, Merchant{ID: mid, Name: name}
 		} else {

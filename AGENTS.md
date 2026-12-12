@@ -162,7 +162,9 @@ Rules:
 16. **Search and bulk edit** (#292; API in #294, clients follow). Global search over saved entries and a bulk edit of what it finds.
     - **Search:** a case-insensitive substring over an expense's merchant and note, an income entry's source and note, and stored merchants. Filters: expenses or income, year, month, category or source, amount range, refunds only. Results are paged and come with per-type counts and a merchants group (name, entries, total).
     - **Bulk edit:** pick entries by id or choose "all matching this search"; only the fields sent change: category or source (existing only), merchant (created if new), date (exact, or day of month keeping each entry's month and year, clamped to the month's last day), amount (income: gross, gross taxable, net) and note. A selection of both expenses and income accepts only date and note. Refunds stay negative. Edited entries become confirmed. The import review's checks apply.
-    - **Preview first:** a dry run returns each entry before and after, and says which merchants would be created, without writing.
+    - **One entry:** Edit on a result row opens the month view's expense or income editor. It is a normal entry edit, so it is not in the search's edit history.
+   - **In the bulk edit:** Date starts as Day of month when the selection may span months (nothing moves until a day is given). A merchant name that isn't stored is flagged as new and offers the closest stored name, by the import review's rules. The preview shows category or source and, for income, gross, gross taxable and net.
+   - **Preview first:** a dry run returns each entry before and after, and says which merchants would be created, without writing.
     - **Undo and redo:** each applied edit is a stored batch with the previous values. Only the newest batch that is not undone can be undone; only the batch undone last can be redone; a new edit clears redo. Entries deleted since are skipped. The last 50 batches are kept.
     - **Not in v1:** fuzzy matching, bulk delete, saved searches, searching templates, categories or settings.
 

@@ -58,7 +58,9 @@ extension SearchEntry {
             incomeSourceName: schema.incomeSourceName,
             grossCents: schema.grossCents.map { Int($0) },
             grossTaxableCents: schema.grossTaxableCents.map { Int($0) },
-            netCents: schema.netCents.map { Int($0) }
+            netCents: schema.netCents.map { Int($0) },
+            refundedExpenseID: schema.refundedExpenseId,
+            merchantID: schema.merchant?.id
         )
     }
 }

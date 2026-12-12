@@ -29,7 +29,12 @@ const ORDER: Field[] = ["date", "merchant", "category", "amount", "note"];
  * unconfirmed template copy also confirms it (api/openapi.yaml). A negative
  * amount is a refund.
  */
-export function EditExpenseDialog({ expense, onClose }: { expense: Schemas["Expense"]; onClose: () => void }) {
+export type EditableExpense = Pick<
+  Schemas["Expense"],
+  "id" | "date" | "merchant" | "category_id" | "amount_cents" | "note" | "refunded_expense_id"
+>;
+
+export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpense; onClose: () => void }) {
   const uid = useId();
   const categories = useCategories();
   const { updateExpense } = useEntryMutations();
