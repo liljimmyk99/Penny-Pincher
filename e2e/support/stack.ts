@@ -225,6 +225,13 @@ export class Api {
    * Uploads a workbook, starts the import and waits for it to finish: a finished
    * import to arrange, without driving the Import screen (import.spec does that).
    */
+  /** Uploads a file and leaves the import in review (not started), for the review screens. */
+  async uploadImport(file: { name: string; mimeType: string; buffer: Buffer }) {
+    const uploaded = await this.ctx.fetch("/v1/imports", { method: "POST", multipart: { file } });
+    if (!uploaded.ok()) throw new Error(`POST /v1/imports: ${uploaded.status()} ${await uploaded.text()}`);
+    return (await uploaded.json()) as ImportRecord;
+  }
+
   async importFile(file: { name: string; mimeType: string; buffer: Buffer }) {
     const uploaded = await this.ctx.fetch("/v1/imports", { method: "POST", multipart: { file } });
     if (!uploaded.ok()) throw new Error(`POST /v1/imports: ${uploaded.status()} ${await uploaded.text()}`);

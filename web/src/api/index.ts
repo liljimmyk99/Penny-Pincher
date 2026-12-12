@@ -29,8 +29,21 @@ export {
 } from "./admin";
 export { useExportData, type ExportFormat, type ExportInput } from "./export";
 export {
+  importEditsQueryKey,
   importQueryKey,
+  importRowsQueryKey,
   importsQueryKey,
+  REVIEW_PAGE_SIZE,
+  useAllImportRows,
+  useImportEdits,
+  useImportReviewActions,
+  useImportRows,
+  type ImportEditHistory,
+  type ImportEditResult,
+  type ImportReviewRow,
+  type ImportRowChanges,
+  type ImportRowFilter,
+  type ImportRowTarget,
   useDownloadImportProblems,
   useDownloadImportTemplate,
   useImport,

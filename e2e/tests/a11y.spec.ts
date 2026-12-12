@@ -8,7 +8,7 @@ import { expect, signIn, submitSignIn, test } from "../support/fixtures";
 import { expectAccessible, expectDark, type AxeOptions } from "../support/a11y";
 import { todayIn } from "../support/dates";
 import { Api, createAccount, type TestAccount } from "../support/stack";
-import { asFile, overlapping, workbook } from "../support/workbooks";
+import { asFile, oneOfEachIssue, overlapping, workbook } from "../support/workbooks";
 
 const today = () => todayIn(undefined);
 
@@ -171,6 +171,47 @@ async function openScreen(page: Page, path: string, heading: string) {
     });
   });
 }
+
+// Import review (#285): the rows table, selection bar, edit dialog and history sheet.
+test.describe("Import review in the dark theme", () => {
+  test.use({ colorScheme: "light" });
+
+  test("review list, selection bar, edit dialog and history pass axe at desktop and phone width", async ({ page }, testInfo) => {
+    const { account, api } = await seededAdmin("import-review-axe");
+    try {
+      const source = (await api.sources()).find((s) => s.name === "Access Job")!.name;
+      const f = oneOfEachIssue(source);
+      await api.uploadImport(asFile("review.xlsx", await workbook(f.expenses, f.income)));
+      await signInTo(page, account, "/import", "Import");
+      for (const [width, height] of [[1280, 800], [375, 812]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.goto("/import");
+        await expect(page.getByRole("checkbox", { name: "Select all rows on this page" })).toBeVisible();
+        await expectDark(page);
+        await expectAccessible(page, testInfo, `dark import review ${width}`);
+
+        await page.getByRole("checkbox", { name: "Select all rows on this page" }).check();
+        await expect(page.getByText(/rows selected$/)).toBeVisible();
+        await expectAccessible(page, testInfo, `dark import review selection ${width}`);
+
+        await page.getByRole("button", { name: "Edit selected" }).click();
+        await expect(page.getByRole("dialog", { name: /^Edit \d+ rows$/ })).toBeVisible();
+        await expectAccessible(page, testInfo, `dark import review edit dialog ${width}`);
+        await closeOverlay(page);
+
+        await page.getByRole("button", { name: "Skip", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
+        await page.getByRole("button", { name: "History" }).click();
+        await expect(page.getByRole("dialog", { name: "Edit history" })).toBeVisible();
+        await expectAccessible(page, testInfo, `dark import review history ${width}`);
+        await closeOverlay(page);
+        await page.getByRole("button", { name: "Undo", exact: true }).click();
+      }
+    } finally {
+      await api.dispose();
+    }
+  });
+});
 
 // Settings (#263): every section and its confirm dialogs, at desktop and phone width,
 // dark only under a light system preference.

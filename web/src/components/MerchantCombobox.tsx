@@ -26,6 +26,8 @@ interface Props {
   /** The input's class: the Input's `cell` variant by default, `inputVariants()` in a form. */
   className?: string;
   autoFocus?: boolean;
+  /** The text of the create item; "Create “name”" by default. */
+  createLabel?: (name: string) => string;
 }
 
 /**
@@ -53,6 +55,7 @@ export function MerchantCombobox({
   onKeyDown,
   className = inputVariants({ variant: "cell" }),
   autoFocus,
+  createLabel,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState("");
@@ -218,7 +221,7 @@ export function MerchantCombobox({
                 className="cursor-pointer whitespace-nowrap data-[selected=true]:bg-selected data-[selected=true]:text-selected-foreground"
               >
                 <Plus aria-hidden="true" />
-                Create “{createName}”
+                {createLabel ? createLabel(createName) : `Create “${createName}”`}
               </CommandItem>
             )}
           </CommandList>

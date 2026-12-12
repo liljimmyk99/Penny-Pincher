@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { filenameFrom, saveBlob } from "../lib/download";
 import { unwrap } from "./client";
 import { useApi } from "./context";
@@ -8,6 +8,13 @@ import type { Schemas } from "./types";
 
 export type ImportRecord = Schemas["Import"];
 export type ImportSummary = Schemas["ImportSummary"];
+
+export type ImportReviewRow = Schemas["ImportReviewRow"];
+export type ImportRowTarget = Schemas["ImportRowTarget"];
+export type ImportRowChanges = Schemas["ImportRowChanges"];
+export type ImportRowFilter = Schemas["ImportRowFilter"];
+export type ImportEditResult = Schemas["ImportEditResult"];
+export type ImportEditHistory = Schemas["ImportEditHistory"];
 
 export const importsQueryKey = ["/v1/imports"] as const;
 export const importQueryKey = (id: string) => ["/v1/imports", id] as const;
@@ -134,4 +141,105 @@ export function useImportMutations() {
     },
   });
   return { upload, start, discard, cancel, undo };
+}
+
+export const REVIEW_PAGE_SIZE = 100;
+
+export const importRowsQueryKey = (id: string, filter: ImportRowFilter, page: number, pageSize: number) =>
+  ["/v1/imports", id, "rows", filter, page, pageSize] as const;
+export const importEditsQueryKey = (id: string) => ["/v1/imports", id, "edits"] as const;
+
+export interface ImportRowsPage {
+  items: ImportReviewRow[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+/** One page of the review list (`status` review only). Keeps the old page while the next loads. */
+export function useImportRows(id: string, filter: ImportRowFilter, page: number, pageSize = REVIEW_PAGE_SIZE) {
+  const api = useApi();
+  return useQuery<ImportRowsPage>({
+    queryKey: importRowsQueryKey(id, filter, page, pageSize),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/v1/imports/{id}/rows", {
+          params: { path: { id }, query: { ...filter, page, page_size: pageSize } },
+          signal,
+        }),
+      ),
+  });
+}
+
+/** Every row of a filter, fetched page by page (for Merchants to check). */
+export function useAllImportRows(id: string, filter: ImportRowFilter, enabled = true) {
+  const api = useApi();
+  return useQuery<ImportReviewRow[]>({
+    queryKey: ["/v1/imports", id, "rows", "all", filter] as const,
+    enabled,
+    queryFn: async ({ signal }) => {
+      const out: ImportReviewRow[] = [];
+      for (let page = 1; ; page++) {
+        const res = await unwrap(
+          api.GET("/v1/imports/{id}/rows", {
+            params: { path: { id }, query: { ...filter, page, page_size: 200 } },
+            signal,
+          }),
+        );
+        out.push(...res.items);
+        if (out.length >= res.total || res.items.length === 0) return out;
+      }
+    },
+  });
+}
+
+export function useImportEdits(id: string) {
+  const api = useApi();
+  return useQuery<ImportEditHistory>({
+    queryKey: importEditsQueryKey(id),
+    queryFn: ({ signal }) => unwrap(api.GET("/v1/imports/{id}/edits", { params: { path: { id } }, signal })),
+  });
+}
+
+/** Edit, skip, restore, revert, undo and redo. Each result updates the cached import, history and rows. */
+export function useImportReviewActions(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const apply = (result: ImportEditResult) => {
+    qc.setQueryData<ImportRecord>(importQueryKey(id), (old) => (old ? { ...old, ...result.import } : old));
+    qc.setQueryData(importEditsQueryKey(id), result.history);
+    // Rows (and the merchant list built from them) changed; the import's problem list too.
+    return Promise.all([
+      qc.invalidateQueries({ queryKey: ["/v1/imports", id, "rows"] }),
+      qc.invalidateQueries({ queryKey: importQueryKey(id), exact: true }),
+      qc.invalidateQueries({ queryKey: importsQueryKey, exact: true }),
+    ]);
+  };
+  const path = { params: { path: { id } } };
+  const edit = useMutation<ImportEditResult, Error, { target: ImportRowTarget; changes: ImportRowChanges }>({
+    mutationFn: (body) => unwrap(api.POST("/v1/imports/{id}/rows/edit", { ...path, body })),
+    onSuccess: apply,
+  });
+  const skip = useMutation<ImportEditResult, Error, ImportRowTarget>({
+    mutationFn: (target) => unwrap(api.POST("/v1/imports/{id}/rows/skip", { ...path, body: { target } })),
+    onSuccess: apply,
+  });
+  const restore = useMutation<ImportEditResult, Error, ImportRowTarget>({
+    mutationFn: (target) => unwrap(api.POST("/v1/imports/{id}/rows/restore", { ...path, body: { target } })),
+    onSuccess: apply,
+  });
+  const revert = useMutation<ImportEditResult, Error, ImportRowTarget>({
+    mutationFn: (target) => unwrap(api.POST("/v1/imports/{id}/rows/revert", { ...path, body: { target } })),
+    onSuccess: apply,
+  });
+  const undo = useMutation<ImportEditResult, Error, void>({
+    mutationFn: () => unwrap(api.POST("/v1/imports/{id}/edits/undo", path)),
+    onSuccess: apply,
+  });
+  const redo = useMutation<ImportEditResult, Error, void>({
+    mutationFn: () => unwrap(api.POST("/v1/imports/{id}/edits/redo", path)),
+    onSuccess: apply,
+  });
+  return { edit, skip, restore, revert, undo, redo };
 }
