@@ -40,6 +40,13 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var exportFormats: [ExportFormat] = []
         var importDetail = ImportFixtures.review
         var importHistory: [ImportSummary] = []
+        /// The review list: the rows, the requests that changed them, and the undo/redo snapshots.
+        var importRows: [ImportReviewRow] = []
+        var rowRequests: [String] = []
+        var rowPageSizes: [Int] = []
+        var editRequests: [(target: ImportRowTarget, changes: ImportRowChanges)] = []
+        var undoStack: [[ImportReviewRow]] = []
+        var redoStack: [[ImportReviewRow]] = []
         var importFile = ExportFile(data: Data([0x50, 0x4B]), fileName: "template.xlsx")
         var uploadedFiles: [(name: String, size: Int)] = []
         var account = Account.member
@@ -638,6 +645,131 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
             state.importDetail.summary.entriesImported = 0
             return state.importDetail
         }
+    }
+
+    // MARK: Import review
+
+    func listImportRows(id: String, filter: ImportRowFilter, page: Int, pageSize: Int) async throws(APIError) -> ImportRowPage {
+        try record("listImportRows")
+        return with { state in
+            state.rowPageSizes.append(pageSize)
+            let matching = state.importRows.filter { Self.matches($0, filter) }
+            let start = min((page - 1) * pageSize, matching.count)
+            let items = Array(matching[start..<min(start + pageSize, matching.count)])
+            return ImportRowPage(items: items, page: page, pageSize: pageSize, total: matching.count)
+        }
+    }
+
+    func editImportRows(id: String, target: ImportRowTarget, changes: ImportRowChanges) async throws(APIError) -> ImportEditResult {
+        try record("editImportRows")
+        return mutate(target, request: "edit") { row in
+            var edited = row
+            if let merchant = changes.merchant { edited.merchant = merchant }
+            if let category = changes.category { edited.category = category }
+            if let source = changes.source { edited.source = source }
+            if let note = changes.note { edited.note = note.isEmpty ? nil : note }
+            if case .exact(let date) = changes.date { edited.date = date }
+            if case .dayOfMonth(let day) = changes.date, let date = row.date {
+                edited.date = String(date.prefix(8)) + (day < 10 ? "0\(day)" : "\(day)")
+            }
+            edited.edited = edited != row
+            return edited
+        } record: { $0.editRequests.append((target, changes)) }
+    }
+
+    func skipImportRows(id: String, target: ImportRowTarget) async throws(APIError) -> ImportEditResult {
+        try record("skipImportRows")
+        return mutate(target, request: "skip") { var row = $0; row.status = .skipped; return row }
+    }
+
+    func restoreImportRows(id: String, target: ImportRowTarget) async throws(APIError) -> ImportEditResult {
+        try record("restoreImportRows")
+        return mutate(target, request: "restore") { var row = $0; if row.status == .skipped { row.status = row.issues.isEmpty ? .ready : .problem }; return row }
+    }
+
+    func revertImportRows(id: String, target: ImportRowTarget) async throws(APIError) -> ImportEditResult {
+        try record("revertImportRows")
+        return mutate(target, request: "revert") { var row = $0; row.edited = false; return row }
+    }
+
+    func listImportEdits(id: String) async throws(APIError) -> ImportEditHistory {
+        try record("listImportEdits")
+        return with { Self.history($0) }
+    }
+
+    func undoImportEdit(id: String) async throws(APIError) -> ImportEditResult {
+        try record("undoImportEdit")
+        return with { state in
+            guard let previous = state.undoStack.popLast() else { return Self.result(state, changed: 0) }
+            state.redoStack.append(state.importRows)
+            state.importRows = previous
+            return Self.result(state, changed: 1)
+        }
+    }
+
+    func redoImportEdit(id: String) async throws(APIError) -> ImportEditResult {
+        try record("redoImportEdit")
+        return with { state in
+            guard let next = state.redoStack.popLast() else { return Self.result(state, changed: 0) }
+            state.undoStack.append(state.importRows)
+            state.importRows = next
+            return Self.result(state, changed: 1)
+        }
+    }
+
+    private func mutate(_ target: ImportRowTarget, request: String, _ change: (ImportReviewRow) -> ImportReviewRow,
+                        record: ((inout State) -> Void)? = nil) -> ImportEditResult {
+        with { state in
+            state.rowRequests.append(request)
+            record?(&state)
+            let before = state.importRows
+            var matched = 0, changed = 0
+            for index in state.importRows.indices {
+                let row = state.importRows[index]
+                let hit: Bool
+                switch target {
+                case .rows(let refs): hit = refs.contains(row.ref)
+                case .filter(let filter): hit = Self.matches(row, filter)
+                }
+                guard hit else { continue }
+                matched += 1
+                let updated = change(row)
+                if updated != row { changed += 1; state.importRows[index] = updated }
+            }
+            if changed > 0 {
+                state.undoStack.append(before)
+                state.redoStack = []
+            }
+            var result = Self.result(state, changed: changed)
+            result.matched = matched
+            result.unchanged = matched - changed
+            return result
+        }
+    }
+
+    private static func matches(_ row: ImportReviewRow, _ filter: ImportRowFilter) -> Bool {
+        if let sheet = filter.sheet, row.sheet != sheet { return false }
+        if let status = filter.status, row.status != status { return false }
+        if let year = filter.year, row.date.map({ CalendarDate.year(of: $0) }) != year { return false }
+        if let month = filter.month, row.date.flatMap({ Int($0.dropFirst(5).prefix(2)) }) != month { return false }
+        if !filter.query.isEmpty {
+            let text = [row.merchant, row.category, row.source, row.note].compactMap { $0 }.joined(separator: " ").lowercased()
+            if !text.contains(filter.query.lowercased()) { return false }
+        }
+        return true
+    }
+
+    private static func history(_ state: State) -> ImportEditHistory {
+        ImportEditHistory(items: [], canUndo: !state.undoStack.isEmpty, canRedo: !state.redoStack.isEmpty, trimmed: false)
+    }
+
+    private static func result(_ state: State, changed: Int) -> ImportEditResult {
+        var summary = state.importDetail.summary
+        summary.rowsReady = state.importRows.filter { $0.status == .ready }.count
+        summary.rowsWithProblems = state.importRows.filter { $0.status == .problem }.count
+        summary.rowsSkipped = state.importRows.filter { $0.status == .skipped }.count
+        return ImportEditResult(matched: changed, changed: changed, unchanged: 0, stillWithProblems: summary.rowsWithProblems,
+                                history: history(state), summary: summary)
     }
 
     // MARK: Merchants

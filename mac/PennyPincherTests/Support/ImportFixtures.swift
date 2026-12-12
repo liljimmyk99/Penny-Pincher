@@ -58,3 +58,26 @@ final class ScriptedEvents: ImportEventSource, @unchecked Sendable {
         }
     }
 }
+
+extension ImportFixtures {
+    /// `count` expense rows (every fourth has a problem) and `income` income rows, in file order.
+    static func rows(expenses count: Int = 6, income: Int = 2, merchantMatch: ImportMerchantMatch = .new) -> [ImportReviewRow] {
+        let expenses = (0..<count).map { index in
+            let problem = index % 4 == 3
+            return ImportReviewRow(
+                sheet: .expenses, rowNumber: index + 2, status: problem ? .problem : .ready, edited: false,
+                date: "2023-0\(index % 3 + 1)-1\(index % 9)", category: problem ? "Pets" : "Food", merchant: "Shop \(index % 2)",
+                source: nil, amountCents: 1_000 + index, grossCents: nil, grossTaxableCents: nil, netCents: nil, note: nil,
+                issues: problem ? [ImportIssue(sheet: .expenses, row: index + 2, column: "Category", code: "unknown_category",
+                                               value: "Pets", message: "Unknown category")] : [],
+                merchantMatch: merchantMatch, possibleDuplicate: false)
+        }
+        let incomes = (0..<income).map { index in
+            ImportReviewRow(
+                sheet: .income, rowNumber: index + 2, status: .ready, edited: false, date: "2023-0\(index + 1)-25",
+                category: nil, merchant: nil, source: "Salary", amountCents: nil, grossCents: 5_000, grossTaxableCents: 4_800,
+                netCents: 4_000, note: nil, issues: [], merchantMatch: .new, possibleDuplicate: false)
+        }
+        return expenses + incomes
+    }
+}

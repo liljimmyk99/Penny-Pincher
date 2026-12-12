@@ -391,6 +391,20 @@ struct PreviewLedgerAPI: LedgerAPI {
     func startImport(id: String) async throws(APIError) -> ImportDetail { PreviewImports.running }
     func cancelImport(id: String) async throws(APIError) -> ImportDetail { PreviewImports.review }
     func undoImport(id: String) async throws(APIError) -> ImportDetail { PreviewImports.review }
+
+    func listImportRows(id: String, filter: ImportRowFilter, page: Int, pageSize: Int) async throws(APIError) -> ImportRowPage {
+        if failing { throw failure }
+        return ImportRowPage(items: PreviewImports.rows, page: 1, pageSize: pageSize, total: PreviewImports.rows.count)
+    }
+    func editImportRows(id: String, target: ImportRowTarget, changes: ImportRowChanges) async throws(APIError) -> ImportEditResult {
+        PreviewImports.result
+    }
+    func skipImportRows(id: String, target: ImportRowTarget) async throws(APIError) -> ImportEditResult { PreviewImports.result }
+    func restoreImportRows(id: String, target: ImportRowTarget) async throws(APIError) -> ImportEditResult { PreviewImports.result }
+    func revertImportRows(id: String, target: ImportRowTarget) async throws(APIError) -> ImportEditResult { PreviewImports.result }
+    func listImportEdits(id: String) async throws(APIError) -> ImportEditHistory { .empty }
+    func undoImportEdit(id: String) async throws(APIError) -> ImportEditResult { PreviewImports.result }
+    func redoImportEdit(id: String) async throws(APIError) -> ImportEditResult { PreviewImports.result }
 }
 
 /// Made-up imports for previews.
@@ -410,6 +424,26 @@ enum PreviewImports {
                  ImportIssue(sheet: .expenses, row: 9, column: "Category", code: "unknown_category", value: "Pets", message: "Unknown category"),
                  ImportIssue(sheet: .income, row: 3, column: "Date", code: "invalid_date", value: "31/02", message: "Invalid date")],
         issuesTruncated: false, progress: nil, failureReason: nil)
+
+    static let rows: [ImportReviewRow] = [
+        ImportReviewRow(sheet: .expenses, rowNumber: 2, status: .ready, edited: false, date: "2024-03-05", category: "Food",
+                        merchant: "Corner Market", source: nil, amountCents: 4_250, grossCents: nil, grossTaxableCents: nil,
+                        netCents: nil, note: nil, issues: [], merchantMatch: ImportMerchantMatch(kind: .exact, similar: []),
+                        possibleDuplicate: false),
+        ImportReviewRow(sheet: .expenses, rowNumber: 4, status: .problem, edited: false, date: "2024-03-09", category: "Pets",
+                        merchant: "Corner Mrket", source: nil, amountCents: 1_999, grossCents: nil, grossTaxableCents: nil,
+                        netCents: nil, note: "Treats",
+                        issues: [ImportIssue(sheet: .expenses, row: 4, column: "Category", code: "unknown_category", value: "Pets",
+                                             message: "Unknown category")],
+                        merchantMatch: ImportMerchantMatch(kind: .similar, similar: ["Corner Market"]), possibleDuplicate: false),
+        ImportReviewRow(sheet: .income, rowNumber: 3, status: .skipped, edited: true, date: "2024-03-31", category: nil,
+                        merchant: nil, source: "Salary", amountCents: nil, grossCents: 500_000, grossTaxableCents: 480_000,
+                        netCents: 380_000, note: nil, issues: [], merchantMatch: .new, possibleDuplicate: true),
+    ]
+
+    static var result: ImportEditResult {
+        ImportEditResult(matched: 1, changed: 1, unchanged: 0, stillWithProblems: 0, history: .empty, summary: summary)
+    }
 
     static var running: ImportDetail {
         var detail = review

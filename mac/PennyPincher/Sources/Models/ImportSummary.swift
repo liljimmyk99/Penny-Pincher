@@ -12,4 +12,6 @@ struct ImportSummary: Equatable, Identifiable, Sendable {
     var rowsReady: Int
     var rowsWithProblems: Int
     var entriesImported: Int
+    /// Rows the person left out during review.
+    var rowsSkipped = 0
 }

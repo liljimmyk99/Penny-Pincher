@@ -10,13 +10,17 @@ final class ImportViewModel {
     static let referencesShown = 5
     static let maxFileBytes = 10 * 1024 * 1024
 
-    @ObservationIgnored private let api: ImportsAPI
+    @ObservationIgnored private let api: ImportReviewAPI
     @ObservationIgnored private let saver: FileSaver
     @ObservationIgnored private let readFile: @MainActor (URL) throws -> Data
     let tracker: ImportTracker
 
     /// The checked file waiting for the person's go-ahead.
-    private(set) var reviewing: ImportDetail?
+    private(set) var reviewing: ImportDetail? {
+        didSet { if reviewing?.id != oldValue?.id { reviewer = reviewing.map(makeReviewer) } }
+    }
+    /// The review list's model while a file waits for the go-ahead.
+    private(set) var reviewer: ImportReviewViewModel?
     private(set) var history: [ImportSummary] = []
     private(set) var isBusy = false
     private(set) var errorMessage: String?
@@ -26,7 +30,7 @@ final class ImportViewModel {
     /// Set by the window: "Open Yearly" after a finished import.
     @ObservationIgnored var openYearly: () -> Void = {}
 
-    init(api: ImportsAPI, tracker: ImportTracker, saver: FileSaver = .savePanel,
+    init(api: ImportReviewAPI, tracker: ImportTracker, saver: FileSaver = .savePanel,
          readFile: @escaping @MainActor (URL) throws -> Data = ImportViewModel.readSelectedFile) {
         self.api = api
         self.tracker = tracker
@@ -124,6 +128,34 @@ final class ImportViewModel {
 
     // MARK: Review
 
+    private func makeReviewer(_ detail: ImportDetail) -> ImportReviewViewModel {
+        let reviewer = ImportReviewViewModel(api: api, importID: detail.id)
+        reviewer.onSummary = { [weak self] summary in self?.reviewing?.summary = summary }
+        reviewer.onRefresh = { [weak self] in
+            guard let self, let id = reviewing?.id, let detail = try? await api.getImport(id: id),
+                  detail.status == .review, reviewing?.id == id else { return }
+            reviewing = detail
+        }
+        reviewer.onWrongStatus = { [weak self] in await self?.followServer() }
+        return reviewer
+    }
+
+    /// The server says the import left review (it expired, or started elsewhere): follow it.
+    private func followServer() async {
+        guard let id = reviewing?.id else { return }
+        if let detail = try? await api.getImport(id: id), detail.status == .review {
+            reviewing = detail
+        } else {
+            reviewing = nil
+            await load()
+        }
+    }
+
+    var canUndoReviewEdit: Bool { stage == .review && (reviewer?.canUndo ?? false) }
+    var canRedoReviewEdit: Bool { stage == .review && (reviewer?.canRedo ?? false) }
+    func undoReviewEdit() { Task { await reviewer?.undo() } }
+    func redoReviewEdit() { Task { await reviewer?.redo() } }
+
     var fileName: String { reviewing?.summary.fileName ?? "" }
     var rowsFound: Int { reviewing?.rowsFound ?? 0 }
     var rowsReady: Int { reviewing?.summary.rowsReady ?? 0 }
@@ -166,6 +198,9 @@ final class ImportViewModel {
             )
         }
     }
+
+    /// Unknown categories and income sources can be mapped to an existing one.
+    func canMap(_ code: String) -> Bool { code == "unknown_category" || code == "unknown_income_source" }
 
     var hasMoreProblemsThanListed: Bool { reviewing?.issuesTruncated ?? false }
 
