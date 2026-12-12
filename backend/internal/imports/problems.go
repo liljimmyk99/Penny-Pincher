@@ -59,8 +59,9 @@ func Problems(rows []store.ImportRow, issues []store.ImportIssue) ([]byte, error
 			sheet, width = IncomeSheet, len(IncomeHeaders)
 		}
 		var cells []string
-		if r.Original != nil {
-			_ = json.Unmarshal([]byte(*r.Original), &cells)
+		// The current cells, so a row fixed during review is not returned as it was uploaded.
+		if src := firstNonNil(r.Cells, r.Original); src != nil {
+			_ = json.Unmarshal([]byte(*src), &cells)
 		}
 		out := make([]any, width+1)
 		for i := 0; i < width; i++ {
@@ -98,4 +99,11 @@ func plainColumn(sheet string, col int) bool {
 		return col == 3
 	}
 	return col >= 2 && col <= 4
+}
+
+func firstNonNil(a, b *string) *string {
+	if a != nil {
+		return a
+	}
+	return b
 }

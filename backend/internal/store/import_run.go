@@ -39,7 +39,12 @@ type ResolvedImportRow struct {
 // running import (ErrImportInProgress); any other status is
 // ErrImportWrongStatus.
 func (x Imports) Start(ctx context.Context, userID, id int64) (Import, error) {
-	res, err := x.DB.ExecContext(ctx, `UPDATE imports SET status = 'running', rows_done = 0
+	tx, err := x.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Import{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE imports SET status = 'running', rows_done = 0
 		WHERE id = ? AND user_id = ? AND status = 'review'`, id, userID)
 	if sqliteCode(err) == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
 		return Import{}, ErrImportInProgress
@@ -52,12 +57,20 @@ func (x Imports) Start(ctx context.Context, userID, id int64) (Import, error) {
 		return Import{}, err
 	}
 	if n == 0 {
-		if _, err := getImport(ctx, x.DB, userID, id); err != nil {
+		if _, err := getImport(ctx, tx, userID, id); err != nil {
 			return Import{}, err
 		}
 		return Import{}, ErrImportWrongStatus
 	}
-	return getImport(ctx, x.DB, userID, id)
+	// The review is over: its edit history (and the row snapshots) goes now.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM import_edits WHERE import_id = ?`, id); err != nil {
+		return Import{}, err
+	}
+	imp, err := getImport(ctx, tx, userID, id)
+	if err != nil {
+		return Import{}, err
+	}
+	return imp, tx.Commit()
 }
 
 // WriteBatch adds the rows as confirmed entries tagged with the import's id

@@ -313,6 +313,7 @@ func importSummary(imp store.Import) api.ImportSummary {
 		Id:               formatID(imp.ID),
 		LastMonth:        nullableOf(imp.LastMonth),
 		RowsReady:        imp.RowsReady,
+		RowsSkipped:      imp.RowsSkipped,
 		RowsWithProblems: imp.RowsWithProblems,
 		Status:           api.ImportStatus(imp.Status),
 	}
@@ -348,6 +349,7 @@ func (s *Server) importResponse(ctx context.Context, uid int64, imp store.Import
 		IssuesTruncated:  more,
 		LastMonth:        nullableOf(imp.LastMonth),
 		RowsReady:        imp.RowsReady,
+		RowsSkipped:      imp.RowsSkipped,
 		RowsWithProblems: imp.RowsWithProblems,
 		Status:           api.ImportStatus(imp.Status),
 		Years:            make([]api.ImportYear, len(years)),

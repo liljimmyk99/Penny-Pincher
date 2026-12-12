@@ -1,6 +1,7 @@
 package imports
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"strconv"
@@ -88,4 +89,14 @@ func decimals(s string) int {
 		return 0
 	}
 	return len(frac)
+}
+
+// FormatCents writes integer cents as dollars the way a cell holds them
+// ("12.50", "-0.05"), using integer arithmetic only. ParseCents reads it back.
+func FormatCents(c int64) string {
+	sign := ""
+	if c < 0 {
+		sign, c = "-", -c
+	}
+	return fmt.Sprintf("%s%d.%02d", sign, c/100, c%100)
 }

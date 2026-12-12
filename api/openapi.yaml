@@ -1936,6 +1936,279 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /v1/imports/{id}/rows:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [imports]
+      operationId: listImportRows
+      summary: Review list - every checked row, with filters and paging
+      description: |
+        Every row found in the file, ready or with problems, in file order (sheet, then row
+        number). Only while the import is in status `review`; any other status is
+        `409 import_wrong_status`. Reading rows does not extend the 24-hour expiry.
+
+        Each row carries its issues, whether it was edited or skipped, a `merchant_match`
+        (against the user's stored merchants only) and a `possible_duplicate` warning (same date
+        and amount and merchant or source as another row of this import that is not skipped, or as
+        an entry already in the app). Duplicates are computed on each read and are warnings only.
+      parameters:
+        - name: sheet
+          in: query
+          schema: { $ref: '#/components/schemas/ImportSheet' }
+        - name: year
+          in: query
+          schema: { $ref: '#/components/schemas/Year' }
+        - name: month
+          in: query
+          description: Month of the year, 1-12. Combine with `year`, or use alone to match that month in every year.
+          schema: { type: integer, minimum: 1, maximum: 12 }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ImportRowStatus' }
+        - name: q
+          in: query
+          description: Case-insensitive text found in the merchant, category, source or note.
+          schema: { type: string, maxLength: 200 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 100 }
+      responses:
+        '200':
+          description: One page of rows.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ImportReviewRow' }
+                  page: { type: integer, minimum: 1 }
+                  page_size: { type: integer, minimum: 1 }
+                  total:
+                    type: integer
+                    minimum: 0
+                    description: Rows matching the filter, across all pages.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/imports/{id}/rows/edit:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [imports]
+      operationId: editImportRows
+      summary: Edit one or many rows
+      description: |
+        Changes only the fields present in `changes`; every other field of every row stays as it
+        was. The target is either an explicit list of rows (up to 1,000, all on one sheet) or
+        `filter` (every row matching it; `filter.sheet` is required). Each edited row is checked
+        again with the same rules as the upload, so an edit can fix a row or break it. Categories
+        and sources must already exist (never created). `category`, `merchant` and `amount_cents`
+        only apply to the Expenses sheet; `source`, `gross_cents`, `gross_taxable_cents` and
+        `net_cents` only to Income; a change that does not fit the sheet is `400`.
+
+        `date` is either `{mode: exact, date}`, or `{mode: day_of_month, day}`, which keeps each
+        row's own month and year and moves it to that day (the last day of the month when the
+        month is shorter). A row with no readable date cannot take a day-of-month change and
+        counts as unchanged. A row whose values do not change counts as unchanged and adds
+        nothing to the history. The whole action is one transaction and one history step. Only
+        in status `review` (`409 import_wrong_status`). Counts as a normal write for rate limiting.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, changes]
+              properties:
+                target: { $ref: '#/components/schemas/ImportRowTarget' }
+                changes: { $ref: '#/components/schemas/ImportRowChanges' }
+      responses:
+        '200':
+          description: Applied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportEditResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/imports/{id}/rows/skip:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [imports]
+      operationId: skipImportRows
+      summary: Leave rows out of the import
+      description: |
+        Marks the target rows skipped: they are not imported when the import starts, and skipped
+        ready rows are not in the problems download. Rows already skipped count as unchanged. The
+        target may span both sheets here. One history step. Only in status `review`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target: { $ref: '#/components/schemas/ImportRowTarget' }
+      responses:
+        '200':
+          description: Applied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportEditResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/imports/{id}/rows/restore:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [imports]
+      operationId: restoreImportRows
+      summary: Put skipped rows back into the import
+      description: Clears the skipped mark. Rows that are not skipped count as unchanged. One history step. Only in status `review`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target: { $ref: '#/components/schemas/ImportRowTarget' }
+      responses:
+        '200':
+          description: Applied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportEditResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/imports/{id}/rows/revert:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [imports]
+      operationId: revertImportRows
+      summary: Put rows back to what the file said
+      description: |
+        Restores each target row's original cells from the upload, checks it again with the
+        current categories and sources, and clears its edited and skipped marks. Rows that are
+        already as uploaded count as unchanged. One history step. Only in status `review`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target: { $ref: '#/components/schemas/ImportRowTarget' }
+      responses:
+        '200':
+          description: Applied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportEditResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/imports/{id}/edits:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [imports]
+      operationId: listImportEdits
+      summary: Edit history
+      description: |
+        The steps taken in this review, newest first. Up to 100 steps and 200,000 stored row
+        snapshots are kept per import; the oldest are dropped and `trimmed` says so. History is
+        deleted with the import (expiry, discard, start). Only in status `review`.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportEditHistory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/imports/{id}/edits/undo:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [imports]
+      operationId: undoImportEdit
+      summary: Undo the latest step
+      description: |
+        Puts back every row the latest step changed. Nothing to undo: `400 invalid_request`.
+        Only one undone step is kept for redo. Only in status `review`.
+      responses:
+        '200':
+          description: Undone.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportEditResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/imports/{id}/edits/redo:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [imports]
+      operationId: redoImportEdit
+      summary: Redo the step that was just undone
+      description: |
+        Only the most recently undone step can be redone, and only until a new edit, skip,
+        restore or revert is made. Nothing to redo: `400 invalid_request`. Only in status `review`.
+      responses:
+        '200':
+          description: Redone.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportEditResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /v1/imports/{id}/start:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -2322,6 +2595,7 @@ components:
         - last_month
         - rows_ready
         - rows_with_problems
+        - rows_skipped
         - entries_imported
       properties:
         id: { $ref: '#/components/schemas/Id' }
@@ -2339,8 +2613,15 @@ components:
         last_month:
           type: [string, 'null']
           description: Latest month among ready rows (`YYYY-MM`).
-        rows_ready: { type: integer, minimum: 0 }
+        rows_ready:
+          type: integer
+          minimum: 0
+          description: Rows that will be imported (ready and not skipped).
         rows_with_problems: { type: integer, minimum: 0 }
+        rows_skipped:
+          type: integer
+          minimum: 0
+          description: Rows the user left out during review (`skip`); they are not imported.
         entries_imported:
           type: integer
           minimum: 0
@@ -2448,6 +2729,164 @@ components:
           type: string
           description: The cell's original text; empty when the cell was blank.
         message: { type: string, description: Human-readable; safe to show. }
+    ImportRowStatus:
+      type: string
+      description: |
+        `ready` will be imported; `problem` has issues and will not be; `skipped` was left out by
+        the user (whether or not it also has problems).
+      enum: [ready, problem, skipped]
+    ImportRowRef:
+      type: object
+      required: [sheet, row_number]
+      properties:
+        sheet: { $ref: '#/components/schemas/ImportSheet' }
+        row_number:
+          type: integer
+          minimum: 2
+          description: The Excel row number (row 1 is the header).
+    ImportRowFilter:
+      type: object
+      description: The same fields as `listImportRows`, all optional.
+      properties:
+        sheet: { $ref: '#/components/schemas/ImportSheet' }
+        year: { $ref: '#/components/schemas/Year' }
+        month: { type: integer, minimum: 1, maximum: 12 }
+        status: { $ref: '#/components/schemas/ImportRowStatus' }
+        q: { type: string, maxLength: 200 }
+    ImportRowTarget:
+      type: object
+      description: Exactly one of `rows` or `filter`.
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: { $ref: '#/components/schemas/ImportRowRef' }
+        filter: { $ref: '#/components/schemas/ImportRowFilter' }
+    ImportDateChange:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [exact, day_of_month] }
+        date:
+          type: string
+          format: date
+          description: Required for `exact`.
+        day:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: Required for `day_of_month`; clamped to the last day of a shorter month.
+    ImportRowChanges:
+      type: object
+      description: Only the fields present are set; at least one is required.
+      properties:
+        date: { $ref: '#/components/schemas/ImportDateChange' }
+        category: { type: string, minLength: 1, maxLength: 100, description: "An existing category's name (Expenses)." }
+        source: { type: string, minLength: 1, maxLength: 100, description: "An existing income source's name (Income)." }
+        merchant: { type: string, minLength: 1, maxLength: 100, description: 'Expenses. A name not yet stored is created when the import runs.' }
+        amount_cents: { type: integer, format: int64, description: 'Expenses; negative for a refund, never zero.' }
+        gross_cents: { type: integer, format: int64, minimum: 0 }
+        gross_taxable_cents: { type: integer, format: int64, minimum: 0 }
+        net_cents: { type: integer, format: int64, minimum: 0 }
+        note: { type: string, maxLength: 500, description: 'An empty string clears the note.' }
+    ImportMerchantMatch:
+      type: object
+      required: [kind, similar]
+      properties:
+        kind:
+          type: string
+          description: |
+            `exact`: a stored merchant has this name (case-insensitive). `similar`: none does, but
+            `similar` lists up to 3 stored names that differ only in case, spacing, punctuation or
+            a small typo. `new`: nothing close; the import creates the merchant. Always `new` with
+            an empty list for income rows and rows with no merchant.
+          enum: [exact, similar, new]
+        similar:
+          type: array
+          maxItems: 3
+          items: { type: string }
+    ImportReviewRow:
+      type: object
+      required:
+        - sheet
+        - row_number
+        - status
+        - edited
+        - date
+        - category
+        - merchant
+        - source
+        - amount_cents
+        - gross_cents
+        - gross_taxable_cents
+        - net_cents
+        - note
+        - issues
+        - merchant_match
+        - possible_duplicate
+      properties:
+        sheet: { $ref: '#/components/schemas/ImportSheet' }
+        row_number: { type: integer, minimum: 2 }
+        status: { $ref: '#/components/schemas/ImportRowStatus' }
+        edited: { type: boolean, description: 'Changed by an edit since the upload.' }
+        date: { type: [string, 'null'], format: date, description: 'Null when the date is not readable.' }
+        category: { type: [string, 'null'] }
+        merchant: { type: [string, 'null'] }
+        source: { type: [string, 'null'] }
+        amount_cents: { type: [integer, 'null'], format: int64 }
+        gross_cents: { type: [integer, 'null'], format: int64 }
+        gross_taxable_cents: { type: [integer, 'null'], format: int64 }
+        net_cents: { type: [integer, 'null'], format: int64 }
+        note: { type: [string, 'null'] }
+        issues:
+          type: array
+          items: { $ref: '#/components/schemas/ImportIssue' }
+        merchant_match: { $ref: '#/components/schemas/ImportMerchantMatch' }
+        possible_duplicate: { type: boolean }
+    ImportEditAction:
+      type: string
+      enum: [edit, skip, restore, revert]
+    ImportEditStep:
+      type: object
+      required: [id, action, fields, rows_changed, created_at, undone]
+      properties:
+        id: { type: integer, minimum: 1, description: 'Step number, increasing within the import.' }
+        action: { $ref: '#/components/schemas/ImportEditAction' }
+        fields:
+          type: array
+          description: For `edit`, the names of the fields in `changes`; empty for the other actions.
+          items: { type: string }
+        rows_changed: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        undone: { type: boolean, description: 'At most one step is undone at a time (the one `redo` brings back).' }
+    ImportEditHistory:
+      type: object
+      required: [items, can_undo, can_redo, trimmed]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ImportEditStep' }
+        can_undo: { type: boolean }
+        can_redo: { type: boolean }
+        trimmed:
+          type: boolean
+          description: True once the oldest steps were dropped to stay within 100 steps or 200,000 row snapshots.
+    ImportEditResult:
+      type: object
+      required: [matched, changed, unchanged, still_with_problems, history, import]
+      properties:
+        matched: { type: integer, minimum: 0, description: Rows the target selected. }
+        changed: { type: integer, minimum: 0, description: Rows whose values or marks changed. }
+        unchanged: { type: integer, minimum: 0, description: Selected rows that needed no change. }
+        still_with_problems:
+          type: integer
+          minimum: 0
+          description: Of the changed rows, how many still have issues after the check.
+        history: { $ref: '#/components/schemas/ImportEditHistory' }
+        import:
+          allOf: [{ $ref: '#/components/schemas/ImportSummary' }]
+          description: The import's figures after the action, so counts need no second request.
     ImportProgress:
       type: object
       required: [status, rows_done, rows_total, current_month, eta_seconds, years]

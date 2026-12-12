@@ -42,6 +42,7 @@ type Import struct {
 	IncomeRows       int
 	RowsReady        int
 	RowsWithProblems int
+	RowsSkipped      int // left out by the user during review
 	RowsDone         int
 	FailureReason    *string
 	CreatedAt        time.Time
@@ -67,7 +68,10 @@ type ImportRow struct {
 	Taxable   *int64
 	Net       *int64
 	Note      *string
-	Original  *string // JSON array of the row's cells as text
+	Original  *string // JSON array of the row's cells as uploaded; revert goes back to it
+	Cells     *string // JSON array of the row's current cells (edits change these)
+	Skipped   bool    // left out by the user during review
+	Edited    bool    // changed by an edit since the upload
 }
 
 // ImportIssue is one problem found in a row.
@@ -98,14 +102,20 @@ type ImportFilter struct {
 // if they do not exist.
 type Imports struct{ DB *sql.DB }
 
-const importCols = `i.id, i.file_name, i.status, i.expense_rows, i.income_rows, i.rows_ready,
+// rows_ready is the figure the user sees: ready rows that are not skipped (the
+// column itself counts every ready row, so the table's CHECK keeps holding).
+const importCols = `i.id, i.file_name, i.status, i.expense_rows, i.income_rows,
+	(SELECT count(*) FROM import_rows r WHERE r.import_id = i.id AND r.user_id = i.user_id
+	  AND r.ready = 1 AND r.skipped = 0),
 	i.rows_with_problems, i.rows_done, i.failure_reason, i.created_at, i.finished_at,
 	(SELECT count(*) FROM expenses e WHERE e.import_id = i.id AND e.user_id = i.user_id)
 	  + (SELECT count(*) FROM income_entries n WHERE n.import_id = i.id AND n.user_id = i.user_id),
 	(SELECT substr(min(r.occurred_on), 1, 7) FROM import_rows r
-	  WHERE r.import_id = i.id AND r.user_id = i.user_id AND r.ready = 1),
+	  WHERE r.import_id = i.id AND r.user_id = i.user_id AND r.ready = 1 AND r.skipped = 0),
 	(SELECT substr(max(r.occurred_on), 1, 7) FROM import_rows r
-	  WHERE r.import_id = i.id AND r.user_id = i.user_id AND r.ready = 1)`
+	  WHERE r.import_id = i.id AND r.user_id = i.user_id AND r.ready = 1 AND r.skipped = 0),
+	(SELECT count(*) FROM import_rows r WHERE r.import_id = i.id AND r.user_id = i.user_id
+	  AND r.skipped = 1)`
 
 // Create stores a checked file in status review: the import, all its rows and
 // all its issues, in one transaction. Nothing is added to the user's entries.
@@ -162,8 +172,8 @@ func (x Imports) Create(ctx context.Context, userID int64, in NewImport) (Import
 
 	rowStmt, err := tx.PrepareContext(ctx, `INSERT INTO import_rows
 		(import_id, user_id, sheet, row_number, ready, occurred_on, category, merchant, source,
-		 amount_cents, gross_cents, gross_taxable_cents, net_cents, note, original)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		 amount_cents, gross_cents, gross_taxable_cents, net_cents, note, original, cells)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return Import{}, err
 	}
@@ -171,7 +181,7 @@ func (x Imports) Create(ctx context.Context, userID int64, in NewImport) (Import
 	for _, r := range in.Rows {
 		if _, err := rowStmt.ExecContext(ctx, id, userID, r.Sheet, r.RowNumber, r.Ready, r.Date,
 			r.Category, r.Merchant, r.Source, r.Amount, r.Gross, r.Taxable, r.Net, r.Note,
-			r.Original); err != nil {
+			r.Original, r.Cells); err != nil {
 			return Import{}, err
 		}
 	}
@@ -274,8 +284,10 @@ func (x Imports) Rows(ctx context.Context, userID, id int64, ready bool) ([]Impo
 		return nil, err
 	}
 	rows, err := x.DB.QueryContext(ctx, `SELECT sheet, row_number, ready, occurred_on, category, merchant,
-			source, amount_cents, gross_cents, gross_taxable_cents, net_cents, note, original
+			source, amount_cents, gross_cents, gross_taxable_cents, net_cents, note, original, cells,
+			skipped, edited
 		FROM import_rows WHERE import_id = ? AND user_id = ? AND ready = ?
+		  AND (ready = 0 OR skipped = 0)
 		ORDER BY CASE WHEN ready = 1 THEN occurred_on END, sheet, row_number`, id, userID, ready)
 	if err != nil {
 		return nil, err
@@ -286,16 +298,16 @@ func (x Imports) Rows(ctx context.Context, userID, id int64, ready bool) ([]Impo
 		var (
 			r                         ImportRow
 			date, cat, mer, src, note sql.NullString
-			orig                      sql.NullString
+			orig, cells               sql.NullString
 			amount, gross, tax, net   sql.NullInt64
 		)
 		if err := rows.Scan(&r.Sheet, &r.RowNumber, &r.Ready, &date, &cat, &mer, &src,
-			&amount, &gross, &tax, &net, &note, &orig); err != nil {
+			&amount, &gross, &tax, &net, &note, &orig, &cells, &r.Skipped, &r.Edited); err != nil {
 			return nil, err
 		}
 		r.Date, r.Category, r.Merchant, r.Source = strPtr(date), strPtr(cat), strPtr(mer), strPtr(src)
 		r.Amount, r.Gross, r.Taxable, r.Net = intPtr(amount), intPtr(gross), intPtr(tax), intPtr(net)
-		r.Note, r.Original = strPtr(note), strPtr(orig)
+		r.Note, r.Original, r.Cells = strPtr(note), strPtr(orig), strPtr(cells)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -344,7 +356,7 @@ func expireStale(ctx context.Context, db *sql.DB, userID *int64, now time.Time) 
 		scope, args = ` AND user_id = ?`, append(args, *userID)
 	}
 	stale := `SELECT id FROM imports WHERE status = ? AND created_at < ?` + scope
-	for _, t := range []string{"import_issues", "import_rows"} {
+	for _, t := range []string{"import_edits", "import_issues", "import_rows"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+t+` WHERE import_id IN (`+stale+`)`, args...); err != nil {
 			return 0, err
 		}
@@ -424,7 +436,7 @@ func scanImport(s interface{ Scan(...any) error }) (Import, error) {
 	)
 	if err := s.Scan(&imp.ID, &imp.FileName, &imp.Status, &imp.ExpenseRows, &imp.IncomeRows,
 		&imp.RowsReady, &imp.RowsWithProblems, &imp.RowsDone, &reason, &created, &fin,
-		&imp.EntriesImported, &first, &last); err != nil {
+		&imp.EntriesImported, &first, &last, &imp.RowsSkipped); err != nil {
 		return Import{}, err
 	}
 	imp.FailureReason, imp.FirstMonth, imp.LastMonth = strPtr(reason), strPtr(first), strPtr(last)
@@ -481,10 +493,10 @@ func (x Imports) Years(ctx context.Context, userID, id int64) ([]ImportYear, err
 		return nil, err
 	}
 	rows, err := x.DB.QueryContext(ctx, `SELECT CAST(substr(occurred_on, 1, 4) AS INTEGER),
-			count(DISTINCT CASE WHEN ready = 1 THEN substr(occurred_on, 1, 7) END),
-			coalesce(sum(ready = 1 AND sheet = 'expenses'), 0),
-			coalesce(sum(ready = 1 AND sheet = 'income'), 0),
-			coalesce(sum(CASE WHEN ready = 1 AND sheet = 'expenses' THEN amount_cents END), 0),
+			count(DISTINCT CASE WHEN ready = 1 AND skipped = 0 THEN substr(occurred_on, 1, 7) END),
+			coalesce(sum(ready = 1 AND skipped = 0 AND sheet = 'expenses'), 0),
+			coalesce(sum(ready = 1 AND skipped = 0 AND sheet = 'income'), 0),
+			coalesce(sum(CASE WHEN ready = 1 AND skipped = 0 AND sheet = 'expenses' THEN amount_cents END), 0),
 			coalesce(sum(ready = 0), 0)
 		FROM import_rows WHERE import_id = ? AND user_id = ? AND occurred_on IS NOT NULL
 		GROUP BY 1 ORDER BY 1`, id, userID)
@@ -512,7 +524,7 @@ func (x Imports) ExistingMonths(ctx context.Context, userID, id int64) ([]Import
 	}
 	rows, err := x.DB.QueryContext(ctx, `WITH f AS (
 			SELECT substr(occurred_on, 1, 7) AS m, count(*) AS n FROM import_rows
-			WHERE import_id = ? AND user_id = ? AND ready = 1 GROUP BY 1)
+			WHERE import_id = ? AND user_id = ? AND ready = 1 AND skipped = 0 GROUP BY 1)
 		SELECT m, n, existing FROM (
 			SELECT f.m AS m, f.n AS n,
 			  (SELECT count(*) FROM expenses e WHERE e.user_id = ? AND e.import_id IS NOT ?
