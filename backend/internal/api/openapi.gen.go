@@ -140,6 +140,8 @@ const (
 	ErrorErrorCodeNameTaken              ErrorErrorCode = "name_taken"
 	ErrorErrorCodeNotFound               ErrorErrorCode = "not_found"
 	ErrorErrorCodeNotImplemented         ErrorErrorCode = "not_implemented"
+	ErrorErrorCodeNotLatestBatch         ErrorErrorCode = "not_latest_batch"
+	ErrorErrorCodeNothingToRedo          ErrorErrorCode = "nothing_to_redo"
 	ErrorErrorCodePasswordChangeRequired ErrorErrorCode = "password_change_required"
 	ErrorErrorCodeProtectedResource      ErrorErrorCode = "protected_resource"
 	ErrorErrorCodeRateLimited            ErrorErrorCode = "rate_limited"
@@ -190,6 +192,10 @@ func (e ErrorErrorCode) Valid() bool {
 	case ErrorErrorCodeNotFound:
 		return true
 	case ErrorErrorCodeNotImplemented:
+		return true
+	case ErrorErrorCodeNotLatestBatch:
+		return true
+	case ErrorErrorCodeNothingToRedo:
 		return true
 	case ErrorErrorCodePasswordChangeRequired:
 		return true
@@ -383,16 +389,16 @@ func (e ImportRowStatus) Valid() bool {
 
 // Defines values for ImportSheet.
 const (
-	Expenses ImportSheet = "expenses"
-	Income   ImportSheet = "income"
+	ImportSheetExpenses ImportSheet = "expenses"
+	ImportSheetIncome   ImportSheet = "income"
 )
 
 // Valid indicates whether the value is a known member of the ImportSheet enum.
 func (e ImportSheet) Valid() bool {
 	switch e {
-	case Expenses:
+	case ImportSheetExpenses:
 		return true
-	case Income:
+	case ImportSheetIncome:
 		return true
 	default:
 		return false
@@ -522,6 +528,24 @@ func (e NumberFormat) Valid() bool {
 	case DotComma:
 		return true
 	case SpaceComma:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchKind.
+const (
+	SearchKindExpense SearchKind = "expense"
+	SearchKindIncome  SearchKind = "income"
+)
+
+// Valid indicates whether the value is a known member of the SearchKind enum.
+func (e SearchKind) Valid() bool {
+	switch e {
+	case SearchKindExpense:
+		return true
+	case SearchKindIncome:
 		return true
 	default:
 		return false
@@ -735,6 +759,152 @@ type BackupStatus string
 
 // BackupKind defines model for BackupKind.
 type BackupKind string
+
+// BulkEditBatch defines model for BulkEditBatch.
+type BulkEditBatch struct {
+	CreatedAt      *Timestamp `json:"created_at,omitempty"`
+	EntriesChanged int        `json:"entries_changed"`
+	Fields         []string   `json:"fields"`
+
+	// Id Opaque identifier.
+	//
+	// Examples: 42
+	Id     Id   `json:"id"`
+	Undone bool `json:"undone"`
+}
+
+// BulkEditChanges Only the fields present are set; at least one is required.
+type BulkEditChanges struct {
+	// AmountCents The size of the amount; refunds stay negative.
+	AmountCents *int64 `json:"amount_cents,omitempty"`
+
+	// CategoryId Opaque identifier.
+	//
+	// Examples: 42
+	CategoryId        *Id               `json:"category_id,omitempty"`
+	Date              *ImportDateChange `json:"date,omitempty"`
+	GrossCents        *int64            `json:"gross_cents,omitempty"`
+	GrossTaxableCents *int64            `json:"gross_taxable_cents,omitempty"`
+	Merchant          *string           `json:"merchant,omitempty"`
+	NetCents          *int64            `json:"net_cents,omitempty"`
+
+	// Note An empty string clears the note.
+	Note *string `json:"note,omitempty"`
+
+	// SourceId Opaque identifier.
+	//
+	// Examples: 42
+	SourceId *Id `json:"source_id,omitempty"`
+}
+
+// BulkEditEntryValues One entry's values on one side of an edit. Same fields as `SearchEntry`.
+type BulkEditEntryValues struct {
+	// AmountCents Integer cents. `$12.34` is `1234`.
+	AmountCents *Cents `json:"amount_cents,omitempty"`
+
+	// CategoryId Opaque identifier.
+	//
+	// Examples: 42
+	CategoryId *Id  `json:"category_id,omitempty"`
+	Confirmed  bool `json:"confirmed"`
+
+	// Date Calendar date, `YYYY-MM-DD`, no time zone.
+	//
+	// Examples: 2026-10-30
+	Date              Date              `json:"date"`
+	GrossCents        *NonNegativeCents `json:"gross_cents,omitempty"`
+	GrossTaxableCents *NonNegativeCents `json:"gross_taxable_cents,omitempty"`
+
+	// IncomeSourceId Opaque identifier.
+	//
+	// Examples: 42
+	IncomeSourceId *Id               `json:"income_source_id,omitempty"`
+	Merchant       *string           `json:"merchant,omitempty"`
+	NetCents       *NonNegativeCents `json:"net_cents,omitempty"`
+	Note           *string           `json:"note,omitempty"`
+}
+
+// BulkEditHistory defines model for BulkEditHistory.
+type BulkEditHistory struct {
+	CanRedo bool            `json:"can_redo"`
+	CanUndo bool            `json:"can_undo"`
+	Items   []BulkEditBatch `json:"items"`
+}
+
+// BulkEditItem defines model for BulkEditItem.
+type BulkEditItem struct {
+	// After One entry's values on one side of an edit. Same fields as `SearchEntry`.
+	After BulkEditEntryValues `json:"after"`
+
+	// Before One entry's values on one side of an edit. Same fields as `SearchEntry`.
+	Before BulkEditEntryValues `json:"before"`
+
+	// Id Opaque identifier.
+	//
+	// Examples: 42
+	Id   Id         `json:"id"`
+	Type SearchKind `json:"type"`
+}
+
+// BulkEditProblem defines model for BulkEditProblem.
+type BulkEditProblem struct {
+	// Code An import problem code, for example `invalid_date`.
+	Code   string `json:"code"`
+	Column string `json:"column"`
+
+	// Id Opaque identifier.
+	//
+	// Examples: 42
+	Id      Id         `json:"id"`
+	Message string     `json:"message"`
+	Type    SearchKind `json:"type"`
+}
+
+// BulkEditRequest defines model for BulkEditRequest.
+type BulkEditRequest struct {
+	// Changes Only the fields present are set; at least one is required.
+	Changes BulkEditChanges `json:"changes"`
+	DryRun  *bool           `json:"dry_run,omitempty"`
+
+	// Target Either `expense_ids` and/or `income_ids` (up to 1,000 each), or `filter`; not both.
+	Target BulkEditTarget `json:"target"`
+}
+
+// BulkEditResult defines model for BulkEditResult.
+type BulkEditResult struct {
+	// Batch The stored batch; absent for a preview or when nothing changed.
+	Batch   *BulkEditBatch `json:"batch,omitempty"`
+	Changed int            `json:"changed"`
+
+	// CreatedMerchants Merchant names that were (or, in a preview, would be) created.
+	CreatedMerchants []string         `json:"created_merchants"`
+	DryRun           bool             `json:"dry_run"`
+	History          *BulkEditHistory `json:"history,omitempty"`
+
+	// Items At most the first 200 changed entries.
+	Items   []BulkEditItem `json:"items"`
+	Matched int            `json:"matched"`
+
+	// Problems Entries that would fail the checks. Only in a preview; an apply with problems is `400`.
+	Problems  []BulkEditProblem `json:"problems"`
+	Unchanged int               `json:"unchanged"`
+}
+
+// BulkEditTarget Either `expense_ids` and/or `income_ids` (up to 1,000 each), or `filter`; not both.
+type BulkEditTarget struct {
+	ExpenseIds *[]Id `json:"expense_ids,omitempty"`
+
+	// Filter The same filters as `GET /v1/search`, as a body.
+	Filter    *SearchFilter `json:"filter,omitempty"`
+	IncomeIds *[]Id         `json:"income_ids,omitempty"`
+}
+
+// BulkEditUndoResult defines model for BulkEditUndoResult.
+type BulkEditUndoResult struct {
+	History  BulkEditHistory `json:"history"`
+	Restored int             `json:"restored"`
+	Skipped  int             `json:"skipped"`
+}
 
 // Category defines model for Category.
 type Category struct {
@@ -1793,6 +1963,96 @@ type SavedTrendUpdate struct {
 	SortOrder *int  `json:"sort_order,omitempty"`
 }
 
+// SearchCounts defines model for SearchCounts.
+type SearchCounts struct {
+	Expenses int `json:"expenses"`
+	Income   int `json:"income"`
+	Total    int `json:"total"`
+}
+
+// SearchEntry One result. `type` is `expense` (which includes refunds: `amount_cents` is negative) or
+// `income`. Expense fields: `category_id`, `merchant`, `amount_cents`. Income fields:
+// `income_source_id`, `income_source_name`, `gross_cents`, `gross_taxable_cents`, `net_cents`.
+type SearchEntry struct {
+	// AmountCents Integer cents. `$12.34` is `1234`.
+	AmountCents *Cents `json:"amount_cents,omitempty"`
+
+	// CategoryId Opaque identifier.
+	//
+	// Examples: 42
+	CategoryId *Id  `json:"category_id,omitempty"`
+	Confirmed  bool `json:"confirmed"`
+
+	// Date Calendar date, `YYYY-MM-DD`, no time zone.
+	//
+	// Examples: 2026-10-30
+	Date              Date              `json:"date"`
+	GrossCents        *NonNegativeCents `json:"gross_cents,omitempty"`
+	GrossTaxableCents *NonNegativeCents `json:"gross_taxable_cents,omitempty"`
+
+	// Id Opaque identifier.
+	//
+	// Examples: 42
+	Id Id `json:"id"`
+
+	// IncomeSourceId Opaque identifier.
+	//
+	// Examples: 42
+	IncomeSourceId   *Id               `json:"income_source_id,omitempty"`
+	IncomeSourceName *string           `json:"income_source_name,omitempty"`
+	Merchant         *Merchant         `json:"merchant,omitempty"`
+	NetCents         *NonNegativeCents `json:"net_cents,omitempty"`
+	Note             *string           `json:"note,omitempty"`
+	Type             SearchKind        `json:"type"`
+}
+
+// SearchFilter The same filters as `GET /v1/search`, as a body.
+type SearchFilter struct {
+	// CategoryId Opaque identifier.
+	//
+	// Examples: 42
+	CategoryId     *Id     `json:"category_id,omitempty"`
+	MaxAmountCents *int64  `json:"max_amount_cents,omitempty"`
+	MinAmountCents *int64  `json:"min_amount_cents,omitempty"`
+	Month          *int    `json:"month,omitempty"`
+	Q              *string `json:"q,omitempty"`
+	RefundsOnly    *bool   `json:"refunds_only,omitempty"`
+
+	// SourceId Opaque identifier.
+	//
+	// Examples: 42
+	SourceId *Id         `json:"source_id,omitempty"`
+	Type     *SearchKind `json:"type,omitempty"`
+	Year     *Year       `json:"year,omitempty"`
+}
+
+// SearchKind defines model for SearchKind.
+type SearchKind string
+
+// SearchMerchant defines model for SearchMerchant.
+type SearchMerchant struct {
+	Entries int `json:"entries"`
+
+	// Id Opaque identifier.
+	//
+	// Examples: 42
+	Id   Id     `json:"id"`
+	Name string `json:"name"`
+
+	// TotalCents Integer cents. `$12.34` is `1234`.
+	TotalCents Cents `json:"total_cents"`
+}
+
+// SearchResult defines model for SearchResult.
+type SearchResult struct {
+	Counts    SearchCounts     `json:"counts"`
+	Items     []SearchEntry    `json:"items"`
+	Merchants []SearchMerchant `json:"merchants"`
+
+	// NextCursor Pass as `cursor` to get the next page; null on the last page.
+	NextCursor nullable.Nullable[NextCursor] `json:"next_cursor"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	// CreatedAt When this session signed in.
@@ -2297,6 +2557,25 @@ type SaveMonthAsTemplateJSONBody struct {
 	Name Name `json:"name"`
 }
 
+// SearchEntriesParams defines parameters for SearchEntries.
+type SearchEntriesParams struct {
+	Q    *string     `form:"q,omitempty" json:"q,omitempty"`
+	Type *SearchKind `form:"type,omitempty" json:"type,omitempty"`
+	Year *Year       `form:"year,omitempty" json:"year,omitempty"`
+
+	// Month Month of the year, 1 to 12.
+	Month          *int   `form:"month,omitempty" json:"month,omitempty"`
+	CategoryId     *Id    `form:"category_id,omitempty" json:"category_id,omitempty"`
+	SourceId       *Id    `form:"source_id,omitempty" json:"source_id,omitempty"`
+	MinAmountCents *int64 `form:"min_amount_cents,omitempty" json:"min_amount_cents,omitempty"`
+	MaxAmountCents *int64 `form:"max_amount_cents,omitempty" json:"max_amount_cents,omitempty"`
+	RefundsOnly    *bool  `form:"refunds_only,omitempty" json:"refunds_only,omitempty"`
+	Limit          *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` from the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // RevokeOtherSessionsParams defines parameters for RevokeOtherSessions.
 type RevokeOtherSessionsParams struct {
 	// Others Must be `true`.
@@ -2348,6 +2627,9 @@ type LoginJSONRequestBody = LoginRequest
 
 // ChangePasswordJSONRequestBody defines body for ChangePassword for application/json ContentType.
 type ChangePasswordJSONRequestBody = ChangePasswordRequest
+
+// ApplyBulkEditJSONRequestBody defines body for ApplyBulkEdit for application/json ContentType.
+type ApplyBulkEditJSONRequestBody = BulkEditRequest
 
 // CreateCategoryJSONRequestBody defines body for CreateCategory for application/json ContentType.
 type CreateCategoryJSONRequestBody = CategoryCreate
@@ -2477,6 +2759,18 @@ type ServerInterface interface {
 	// ChangePassword Change your own password
 	// (POST /v1/auth/password)
 	ChangePassword(w http.ResponseWriter, r *http.Request)
+	// ListBulkEdits List applied bulk edits (edit batches)
+	// (GET /v1/bulk-edits)
+	ListBulkEdits(w http.ResponseWriter, r *http.Request)
+	// ApplyBulkEdit Preview or apply a bulk edit
+	// (POST /v1/bulk-edits)
+	ApplyBulkEdit(w http.ResponseWriter, r *http.Request)
+	// RedoBulkEdit Redo the most recently undone bulk edit
+	// (POST /v1/bulk-edits/{id}/redo)
+	RedoBulkEdit(w http.ResponseWriter, r *http.Request, id Id)
+	// UndoBulkEdit Undo the latest bulk edit
+	// (POST /v1/bulk-edits/{id}/undo)
+	UndoBulkEdit(w http.ResponseWriter, r *http.Request, id Id)
 	// ListCategories List categories
 	// (GET /v1/categories)
 	ListCategories(w http.ResponseWriter, r *http.Request)
@@ -2651,6 +2945,9 @@ type ServerInterface interface {
 	// UpdateSavedTrend Edit a saved trend
 	// (PATCH /v1/saved-trends/{id})
 	UpdateSavedTrend(w http.ResponseWriter, r *http.Request, id Id)
+	// SearchEntries Search expenses, income entries and merchants
+	// (GET /v1/search)
+	SearchEntries(w http.ResponseWriter, r *http.Request, params SearchEntriesParams)
 	// RevokeOtherSessions Sign out every other session
 	// (DELETE /v1/sessions)
 	RevokeOtherSessions(w http.ResponseWriter, r *http.Request, params RevokeOtherSessionsParams)
@@ -2894,6 +3191,86 @@ func (siw *ServerInterfaceWrapper) ChangePassword(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangePassword(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBulkEdits operation middleware
+func (siw *ServerInterfaceWrapper) ListBulkEdits(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBulkEdits(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApplyBulkEdit operation middleware
+func (siw *ServerInterfaceWrapper) ApplyBulkEdit(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyBulkEdit(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RedoBulkEdit operation middleware
+func (siw *ServerInterfaceWrapper) RedoBulkEdit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RedoBulkEdit(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UndoBulkEdit operation middleware
+func (siw *ServerInterfaceWrapper) UndoBulkEdit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoBulkEdit(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4586,6 +4963,169 @@ func (siw *ServerInterfaceWrapper) UpdateSavedTrend(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// SearchEntries operation middleware
+func (siw *ServerInterfaceWrapper) SearchEntries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchEntriesParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "type", r.URL.Query(), &params.Type, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "month" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "month"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "month", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "category_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "category_id", r.URL.Query(), &params.CategoryId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "category_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "category_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "source_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source_id", r.URL.Query(), &params.SourceId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "min_amount_cents" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "min_amount_cents", r.URL.Query(), &params.MinAmountCents, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "min_amount_cents"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "min_amount_cents", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "max_amount_cents" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "max_amount_cents", r.URL.Query(), &params.MaxAmountCents, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "max_amount_cents"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "max_amount_cents", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "refunds_only" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "refunds_only", r.URL.Query(), &params.RefundsOnly, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "refunds_only"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "refunds_only", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchEntries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RevokeOtherSessions operation middleware
 func (siw *ServerInterfaceWrapper) RevokeOtherSessions(w http.ResponseWriter, r *http.Request) {
 
@@ -5383,6 +5923,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/income-entries/{id}", wrapper.DeleteIncomeEntry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/income-entries/{id}", wrapper.GetIncomeEntry)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/income-entries/{id}", wrapper.UpdateIncomeEntry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/search", wrapper.SearchEntries)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bulk-edits", wrapper.ListBulkEdits)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bulk-edits", wrapper.ApplyBulkEdit)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bulk-edits/{id}/undo", wrapper.UndoBulkEdit)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bulk-edits/{id}/redo", wrapper.RedoBulkEdit)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/months/{month}/apply-template", wrapper.ApplyTemplateToMonth)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/months/{month}/confirm-all", wrapper.ConfirmAllInMonth)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/months/{month}/save-as-template", wrapper.SaveMonthAsTemplate)
@@ -6111,6 +6656,292 @@ func (response ChangePassword401JSONResponse) VisitChangePasswordResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBulkEditsRequestObject struct {
+}
+
+type ListBulkEditsResponseObject interface {
+	VisitListBulkEditsResponse(w http.ResponseWriter) error
+}
+
+type ListBulkEdits200JSONResponse BulkEditHistory
+
+func (response ListBulkEdits200JSONResponse) VisitListBulkEditsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBulkEdits401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListBulkEdits401JSONResponse) VisitListBulkEditsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBulkEdits403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListBulkEdits403JSONResponse) VisitListBulkEditsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyBulkEditRequestObject struct {
+	Body *ApplyBulkEditJSONRequestBody
+}
+
+type ApplyBulkEditResponseObject interface {
+	VisitApplyBulkEditResponse(w http.ResponseWriter) error
+}
+
+type ApplyBulkEdit200JSONResponse BulkEditResult
+
+func (response ApplyBulkEdit200JSONResponse) VisitApplyBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyBulkEdit400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ApplyBulkEdit400JSONResponse) VisitApplyBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyBulkEdit401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ApplyBulkEdit401JSONResponse) VisitApplyBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyBulkEdit403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ApplyBulkEdit403JSONResponse) VisitApplyBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyBulkEdit429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ApplyBulkEdit429JSONResponse) VisitApplyBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedoBulkEditRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type RedoBulkEditResponseObject interface {
+	VisitRedoBulkEditResponse(w http.ResponseWriter) error
+}
+
+type RedoBulkEdit200JSONResponse BulkEditUndoResult
+
+func (response RedoBulkEdit200JSONResponse) VisitRedoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedoBulkEdit401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RedoBulkEdit401JSONResponse) VisitRedoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedoBulkEdit403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RedoBulkEdit403JSONResponse) VisitRedoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedoBulkEdit404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RedoBulkEdit404JSONResponse) VisitRedoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedoBulkEdit409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RedoBulkEdit409JSONResponse) VisitRedoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoBulkEditRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type UndoBulkEditResponseObject interface {
+	VisitUndoBulkEditResponse(w http.ResponseWriter) error
+}
+
+type UndoBulkEdit200JSONResponse BulkEditUndoResult
+
+func (response UndoBulkEdit200JSONResponse) VisitUndoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoBulkEdit401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UndoBulkEdit401JSONResponse) VisitUndoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoBulkEdit403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UndoBulkEdit403JSONResponse) VisitUndoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoBulkEdit404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UndoBulkEdit404JSONResponse) VisitUndoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoBulkEdit409JSONResponse struct{ ConflictJSONResponse }
+
+func (response UndoBulkEdit409JSONResponse) VisitUndoBulkEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10576,6 +11407,87 @@ func (response UpdateSavedTrend409JSONResponse) VisitUpdateSavedTrendResponse(w 
 	return err
 }
 
+type SearchEntriesRequestObject struct {
+	Params SearchEntriesParams
+}
+
+type SearchEntriesResponseObject interface {
+	VisitSearchEntriesResponse(w http.ResponseWriter) error
+}
+
+type SearchEntries200JSONResponse SearchResult
+
+func (response SearchEntries200JSONResponse) VisitSearchEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchEntries400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SearchEntries400JSONResponse) VisitSearchEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchEntries401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SearchEntries401JSONResponse) VisitSearchEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchEntries403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SearchEntries403JSONResponse) VisitSearchEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchEntries429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SearchEntries429JSONResponse) VisitSearchEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RevokeOtherSessionsRequestObject struct {
 	Params RevokeOtherSessionsParams
 }
@@ -12034,6 +12946,18 @@ type StrictServerInterface interface {
 	// ChangePassword Change your own password
 	// (POST /v1/auth/password)
 	ChangePassword(ctx context.Context, request ChangePasswordRequestObject) (ChangePasswordResponseObject, error)
+	// ListBulkEdits List applied bulk edits (edit batches)
+	// (GET /v1/bulk-edits)
+	ListBulkEdits(ctx context.Context, request ListBulkEditsRequestObject) (ListBulkEditsResponseObject, error)
+	// ApplyBulkEdit Preview or apply a bulk edit
+	// (POST /v1/bulk-edits)
+	ApplyBulkEdit(ctx context.Context, request ApplyBulkEditRequestObject) (ApplyBulkEditResponseObject, error)
+	// RedoBulkEdit Redo the most recently undone bulk edit
+	// (POST /v1/bulk-edits/{id}/redo)
+	RedoBulkEdit(ctx context.Context, request RedoBulkEditRequestObject) (RedoBulkEditResponseObject, error)
+	// UndoBulkEdit Undo the latest bulk edit
+	// (POST /v1/bulk-edits/{id}/undo)
+	UndoBulkEdit(ctx context.Context, request UndoBulkEditRequestObject) (UndoBulkEditResponseObject, error)
 	// ListCategories List categories
 	// (GET /v1/categories)
 	ListCategories(ctx context.Context, request ListCategoriesRequestObject) (ListCategoriesResponseObject, error)
@@ -12208,6 +13132,9 @@ type StrictServerInterface interface {
 	// UpdateSavedTrend Edit a saved trend
 	// (PATCH /v1/saved-trends/{id})
 	UpdateSavedTrend(ctx context.Context, request UpdateSavedTrendRequestObject) (UpdateSavedTrendResponseObject, error)
+	// SearchEntries Search expenses, income entries and merchants
+	// (GET /v1/search)
+	SearchEntries(ctx context.Context, request SearchEntriesRequestObject) (SearchEntriesResponseObject, error)
 	// RevokeOtherSessions Sign out every other session
 	// (DELETE /v1/sessions)
 	RevokeOtherSessions(ctx context.Context, request RevokeOtherSessionsRequestObject) (RevokeOtherSessionsResponseObject, error)
@@ -12601,6 +13528,113 @@ func (sh *strictHandler) ChangePassword(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangePasswordResponseObject); ok {
 		if err := validResponse.VisitChangePasswordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBulkEdits operation middleware
+func (sh *strictHandler) ListBulkEdits(w http.ResponseWriter, r *http.Request) {
+	var request ListBulkEditsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListBulkEdits(ctx, request.(ListBulkEditsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBulkEdits")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBulkEditsResponseObject); ok {
+		if err := validResponse.VisitListBulkEditsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApplyBulkEdit operation middleware
+func (sh *strictHandler) ApplyBulkEdit(w http.ResponseWriter, r *http.Request) {
+	var request ApplyBulkEditRequestObject
+
+	var body ApplyBulkEditJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApplyBulkEdit(ctx, request.(ApplyBulkEditRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyBulkEdit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApplyBulkEditResponseObject); ok {
+		if err := validResponse.VisitApplyBulkEditResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RedoBulkEdit operation middleware
+func (sh *strictHandler) RedoBulkEdit(w http.ResponseWriter, r *http.Request, id Id) {
+	var request RedoBulkEditRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RedoBulkEdit(ctx, request.(RedoBulkEditRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RedoBulkEdit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RedoBulkEditResponseObject); ok {
+		if err := validResponse.VisitRedoBulkEditResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UndoBulkEdit operation middleware
+func (sh *strictHandler) UndoBulkEdit(w http.ResponseWriter, r *http.Request, id Id) {
+	var request UndoBulkEditRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UndoBulkEdit(ctx, request.(UndoBulkEditRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoBulkEdit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoBulkEditResponseObject); ok {
+		if err := validResponse.VisitUndoBulkEditResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -14247,6 +15281,32 @@ func (sh *strictHandler) UpdateSavedTrend(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSavedTrendResponseObject); ok {
 		if err := validResponse.VisitUpdateSavedTrendResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchEntries operation middleware
+func (sh *strictHandler) SearchEntries(w http.ResponseWriter, r *http.Request, params SearchEntriesParams) {
+	var request SearchEntriesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SearchEntries(ctx, request.(SearchEntriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchEntries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchEntriesResponseObject); ok {
+		if err := validResponse.VisitSearchEntriesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

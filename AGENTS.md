@@ -159,6 +159,13 @@ Rules:
     - **Server:** server URL, connection status (Connected or Unreachable) and app and API versions. Only the Mac app can change the URL (changing it signs you out); on the web it is read-only, since it is the address the page was opened from.
     - Destructive actions (category delete, merchant merge, session sign-out, undo import, delete all data) use a confirm dialog that says what happens. Every list (categories, merchants, sessions, import history) has loading, empty and error states.
 
+16. **Search and bulk edit** (#292; API in #294, clients follow). Global search over saved entries and a bulk edit of what it finds.
+    - **Search:** a case-insensitive substring over an expense's merchant and note, an income entry's source and note, and stored merchants. Filters: expenses or income, year, month, category or source, amount range, refunds only. Results are paged and come with per-type counts and a merchants group (name, entries, total).
+    - **Bulk edit:** pick entries by id or choose "all matching this search"; only the fields sent change: category or source (existing only), merchant (created if new), date (exact, or day of month keeping each entry's month and year, clamped to the month's last day), amount (income: gross, gross taxable, net) and note. A selection of both expenses and income accepts only date and note. Refunds stay negative. Edited entries become confirmed. The import review's checks apply.
+    - **Preview first:** a dry run returns each entry before and after, and says which merchants would be created, without writing.
+    - **Undo and redo:** each applied edit is a stored batch with the previous values. Only the newest batch that is not undone can be undone; only the batch undone last can be redone; a new edit clears redo. Entries deleted since are skipped. The last 50 batches are kept.
+    - **Not in v1:** fuzzy matching, bulk delete, saved searches, searching templates, categories or settings.
+
 ## 7. Scope
 
 **In v1:** everything in section 6; web + Mac clients; online-only; Dockerized backend.
