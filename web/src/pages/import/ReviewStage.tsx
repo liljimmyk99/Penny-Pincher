@@ -8,7 +8,37 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { errorMessage, useDownloadImportProblems, useImportMutations, type ImportRecord } from "../../api";
+import {
+  ApiError,
+  errorMessage,
+  importQueryKey,
+  REVIEW_PAGE_SIZE,
+  useDownloadImportProblems,
+  useImportEdits,
+  useImportMutations,
+  useImportReviewActions,
+  useImportRows,
+  type ImportEditResult,
+  type ImportRecord,
+  type ImportReviewRow,
+  type ImportRowFilter,
+} from "../../api";
+import { useQueryClient, type MutateOptions } from "@tanstack/react-query";
+import { EditRowsDialog, type EditField } from "./review/EditRowsDialog";
+import { HistoryControls } from "./review/HistoryControls";
+import { MerchantsToCheck } from "./review/MerchantsToCheck";
+import { RowFilters } from "./review/RowFilters";
+import { RowsTable } from "./review/RowsTable";
+import { SelectionBar } from "./review/SelectionBar";
+import {
+  EMPTY_SELECTION,
+  selectAllMatching,
+  selectionCount,
+  toggleRow,
+  togglePage,
+  toTarget,
+  type Selection,
+} from "./review/selection";
 import { formatMonth } from "../../lib/dates";
 import { formatCents } from "../../lib/money";
 import { ISSUE_TEXT, MAX_SHOWN, uploadErrorText, XLSX_ACCEPT } from "./hints";
@@ -29,6 +59,48 @@ export function ReviewStage({
   const problems = useDownloadImportProblems();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const actions = useImportReviewActions(record.id);
+  const history = useImportEdits(record.id);
+  const [filter, setFilter] = useState<ImportRowFilter>({});
+  const [page, setPage] = useState(1);
+  const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
+  const [announcement, setAnnouncement] = useState("");
+  const [dialog, setDialog] = useState<{ selection: Selection; row?: ImportReviewRow; focus?: EditField } | null>(null);
+  const rows = useImportRows(record.id, filter, page);
+  const total = rows.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / REVIEW_PAGE_SIZE));
+  const count = selectionCount(selection);
+  const busy = actions.skip.isPending || actions.restore.isPending || actions.revert.isPending || actions.undo.isPending || actions.redo.isPending;
+  const actionError = [actions.skip, actions.restore, actions.revert, actions.undo, actions.redo].find((m) => m.isError)?.error;
+
+  function changeFilter(next: ImportRowFilter) {
+    setFilter(next);
+    setPage(1);
+    setSelection(EMPTY_SELECTION);
+  }
+  function reset() {
+    for (const m of [actions.skip, actions.restore, actions.revert, actions.undo, actions.redo]) m.reset();
+  }
+  // A 409 means the import is no longer in review: refetch it so the page follows the server.
+  function run(start: (opts: MutateOptions<ImportEditResult, Error, never>) => void, verb: string) {
+    reset();
+    start({
+      onSuccess: (r) => {
+        setAnnouncement(`${verb} ${r.changed} ${r.changed === 1 ? "row" : "rows"}${r.unchanged ? `, ${r.unchanged} unchanged` : ""}.`);
+        setSelection(EMPTY_SELECTION);
+      },
+      onError: (e) => {
+        if (e instanceof ApiError && e.code === "import_wrong_status") void qc.invalidateQueries({ queryKey: importQueryKey(record.id) });
+      },
+    });
+  }
+  const years = record.years.map((y) => y.year);
+  const mapTo = (code: "unknown_category" | "unknown_income_source", issues: ImportRecord["issues"]) => {
+    const seen = new Map<string, { sheet: "expenses" | "income"; row_number: number }>();
+    for (const i of issues) seen.set(`${i.sheet}:${i.row}`, { sheet: i.sheet, row_number: i.row });
+    setDialog({ selection: { kind: "rows", rows: seen }, focus: code === "unknown_category" ? "category" : "source" });
+  };
 
   const found = record.rows_ready + record.rows_with_problems;
   const range =
@@ -72,6 +144,7 @@ export function ReviewStage({
       <TileRow label="File summary">
         <StatTile label="Entries found" value={String(found)} />
         <StatTile label="Date range" value={range} />
+        {record.rows_skipped > 0 && <StatTile label="Skipped" value={String(record.rows_skipped)} />}
         <StatTile label="Ready to import" value={String(record.rows_ready)} />
         <StatTile
           label="Need fixing"
@@ -127,6 +200,76 @@ export function ReviewStage({
         </Table>
       </SectionCard>
 
+      <MerchantsToCheck importId={record.id} onDone={setAnnouncement} />
+
+      <SectionCard title="Transactions" contentClassName="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <RowFilters filter={filter} years={years} onChange={changeFilter} />
+          <HistoryControls
+            history={history.data}
+            busy={busy}
+            onUndo={() => run((o) => actions.undo.mutate(undefined, o as never), "Undid a step, changing")}
+            onRedo={() => run((o) => actions.redo.mutate(undefined, o as never), "Redid a step, changing")}
+          />
+        </div>
+        {(count > 0 || announcement) && (
+          <SelectionBar
+            count={count}
+            busy={busy}
+            announcement={announcement}
+            onEdit={() => setDialog({ selection })}
+            onSkip={() => run((o) => actions.skip.mutate(toTarget(selection), o as never), "Skipped")}
+            onRestore={() => run((o) => actions.restore.mutate(toTarget(selection), o as never), "Restored")}
+            onRevert={() => run((o) => actions.revert.mutate(toTarget(selection), o as never), "Reverted")}
+            onClear={() => setSelection(EMPTY_SELECTION)}
+          />
+        )}
+        {selection.kind === "rows" && count > 0 && count === rows.data?.items.length && total > count && (
+          <p className="m-0 text-sm">
+            All {count} rows on this page are selected.{" "}
+            <Button type="button" variant="link" className="h-auto min-h-10 px-1" onClick={() => setSelection(selectAllMatching(filter, total))}>
+              Select all {total} rows matching these filters
+            </Button>
+          </p>
+        )}
+        {selection.kind === "filter" && (
+          <p className="m-0 text-sm">All {selection.count} rows matching these filters are selected.</p>
+        )}
+        {rows.isError ? (
+          <ErrorLine>
+            {errorMessage(rows.error)}{" "}
+            <Button type="button" variant="link" className="h-auto px-1" onClick={() => void rows.refetch()}>
+              Try again
+            </Button>
+          </ErrorLine>
+        ) : rows.isSuccess && rows.data.items.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">No rows match these filters.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <RowsTable
+              rows={rows.data?.items ?? []}
+              loading={rows.isPending || rows.isPlaceholderData}
+              selection={selection}
+              onToggleRow={(r) => setSelection((s) => toggleRow(s, r))}
+              onTogglePage={() => setSelection((s) => togglePage(s, rows.data?.items ?? []))}
+              onEdit={(r) => setDialog({ selection: { kind: "rows", rows: new Map([[`${r.sheet}:${r.row_number}`, { sheet: r.sheet, row_number: r.row_number }]]) }, row: r })}
+            />
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
+          <span className="mr-auto text-muted-foreground tabular-nums">
+            {total} {total === 1 ? "row" : "rows"} · page {page} of {pages}
+          </span>
+          <Button type="button" size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+            Next
+          </Button>
+        </div>
+        {actionError && <ErrorLine>{errorMessage(actionError)}</ErrorLine>}
+      </SectionCard>
+
       {groups.size > 0 && (
         <SectionCard title="Problems" contentClassName="flex flex-col gap-4">
           {[...groups].map(([code, issues]) => {
@@ -137,6 +280,11 @@ export function ReviewStage({
                   {text?.title ?? code} <Badge variant="unconfirmed">{issues.length}</Badge>
                 </h3>
                 {text && <p className="m-0 text-[13px] text-muted-foreground">{text.hint}</p>}
+                {(code === "unknown_category" || code === "unknown_income_source") && (
+                  <Button type="button" size="sm" variant="outline" className="self-start" onClick={() => mapTo(code, issues)}>
+                    Map to…
+                  </Button>
+                )}
                 <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5 text-[13px] tabular-nums">
                   {issues.slice(0, MAX_SHOWN).map((i) => (
                     <li key={`${i.sheet}-${i.row}-${i.column}`}>
@@ -167,6 +315,20 @@ export function ReviewStage({
             Download file with problems marked
           </Button>
         </SectionCard>
+      )}
+
+      {dialog && (
+        <EditRowsDialog
+          importId={record.id}
+          selection={dialog.selection}
+          row={dialog.row}
+          focusField={dialog.focus}
+          onClose={() => setDialog(null)}
+          onDone={(m) => {
+            setAnnouncement(m);
+            setSelection(EMPTY_SELECTION);
+          }}
+        />
       )}
 
       {(error || problems.isError || start.isError) && (
