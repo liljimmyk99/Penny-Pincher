@@ -17,6 +17,8 @@ struct ScreenDetail: View {
             AddEntriesView(viewModel: workspace.addEntries)
         case (.transactions, .some(let workspace)):
             TransactionsView(viewModel: workspace.transactions)
+        case (.search, .some(let workspace)):
+            SearchView(viewModel: workspace.search)
         case (.templates, .some(let workspace)):
             TemplatesView(viewModel: workspace.templates)
         case (.importData, .some(let workspace)):

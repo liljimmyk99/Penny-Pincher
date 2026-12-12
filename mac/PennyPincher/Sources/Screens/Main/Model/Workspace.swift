@@ -12,6 +12,7 @@ final class Workspace {
     let categories: CategoriesViewModel
     let addEntries: AddEntriesViewModel
     let transactions: TransactionsViewModel
+    let search: SearchViewModel
     let templates: TemplatesViewModel
     let summary: SummaryViewModel
     let yearly: YearlyViewModel
@@ -33,6 +34,7 @@ final class Workspace {
         categories = CategoriesViewModel(api: api, today: today)
         addEntries = AddEntriesViewModel(api: api, month: month, today: { CalendarDate.today() })
         transactions = TransactionsViewModel(api: api, month: month)
+        search = SearchViewModel(api: api)
         templates = TemplatesViewModel(api: api, month: month.month)
         summary = SummaryViewModel(api: api, month: month, preferences: preferences, defaults: defaults, today: { CalendarDate.today() })
         yearly = YearlyViewModel(api: api, today: today)
@@ -40,15 +42,17 @@ final class Workspace {
         importTracker = ImportTracker(api: api, source: importEvents, notifier: notifier)
         importer = ImportViewModel(api: api, tracker: importTracker)
         // Entries appear as batches land, so what is on screen is stale once the import ends.
+        search.onEntriesChanged = { [weak self] in self?.entriesChanged(includingSearch: false) }
         importTracker.onFinished = { [weak self] _ in self?.entriesChanged() }
     }
 
     /// Entries were added outside these screens (an import, the menu bar quick
     /// add): Summary and Transactions reload.
-    func entriesChanged() {
-        Task { [summary, transactions] in
+    func entriesChanged(includingSearch: Bool = true) {
+        Task { [summary, transactions, search] in
             await summary.reload()
             await transactions.reload()
+            if includingSearch && search.hasSearched { await search.runSearch(keepingLoaded: search.entries.count) }
         }
     }
 
@@ -72,5 +76,6 @@ final class Workspace {
         await templates.load()
         await yearly.load()
         await importer.load()
+        if search.hasSearched { await search.runSearch() }
     }
 }

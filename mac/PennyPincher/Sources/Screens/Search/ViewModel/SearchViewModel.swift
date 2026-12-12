@@ -1,0 +1,387 @@
+import Foundation
+import Observation
+
+/// What the search screen needs: the search and edits, plus the pickers' categories, income sources and merchants.
+typealias SearchScreenAPI = SearchAPI & CategoriesAPI & MerchantsAPI
+
+/// Search and bulk edit (§6.16, #296): the cursor-paged results, filters,
+/// selection, the edit sheet with its preview, and the edit history.
+@MainActor
+@Observable
+final class SearchViewModel {
+    static let pageSize = 50
+
+    @ObservationIgnored private let api: SearchScreenAPI
+    /// Set by `Workspace`: entries changed (an edit, undo or redo), so other screens reload.
+    @ObservationIgnored var onEntriesChanged: () -> Void = {}
+    @ObservationIgnored private var searchGeneration = 0
+    @ObservationIgnored private var previewGeneration = 0
+
+    private(set) var entries: [SearchEntry] = []
+    private(set) var counts = SearchCounts.zero
+    private(set) var merchants: [SearchMerchant] = []
+    private(set) var nextCursor: String?
+    private(set) var isLoading = false
+    private(set) var loadFailed = false
+    private(set) var hasSearched = false
+    private(set) var isWorking = false
+    /// Shown as an error banner; the selection is kept so the person can retry.
+    private(set) var errorMessage: String?
+    /// The last action's result, read out by VoiceOver.
+    private(set) var resultMessage: String?
+    /// The edit just applied, while Undo is offered in the banner.
+    private(set) var lastApplied: BulkEditBatch?
+    private(set) var history = BulkEditHistory.empty
+
+    private(set) var filter = SearchFilter()
+    private(set) var selection = SearchSelection.empty
+
+    private(set) var categories: [ExpenseCategory] = []
+    private(set) var sources: [IncomeSource] = []
+    private(set) var storedMerchants: [String] = []
+
+    /// The open edit sheet, and its dry run.
+    var draft: BulkEditDraft?
+    private(set) var preview: BulkEditResult?
+    private(set) var previewError: String?
+    private(set) var isPreviewing = false
+    @ObservationIgnored private var draftTarget: BulkEditTarget?
+    @ObservationIgnored private var draftEntries: [SearchEntry] = []
+
+    /// ⌘F: the toolbar search field should take the keyboard (the view clears it once it has).
+    var wantsFocus = false
+
+    init(api: SearchScreenAPI) {
+        self.api = api
+    }
+
+    func requestFocus() { wantsFocus = true }
+
+    // MARK: Loading
+
+    func load() async {
+        async let lists: Void = loadLists()
+        async let hist: Void = loadHistory()
+        await runSearch()
+        await lists
+        await hist
+    }
+
+    private func loadLists() async {
+        categories = (try? await api.categories()) ?? categories
+        sources = (try? await api.incomeSources()) ?? sources
+        if let merchants = try? await api.merchantList(search: "") { storedMerchants = merchants.map(\.name) }
+    }
+
+    func loadHistory() async {
+        if let loaded = try? await api.listBulkEdits() { history = loaded }
+    }
+
+    /// Runs the search from the first page. A newer search wins over one still loading.
+    func runSearch(keepingLoaded keep: Int = 0) async {
+        searchGeneration += 1
+        let generation = searchGeneration
+        isLoading = true
+        defer { if generation == searchGeneration { isLoading = false } }
+        do {
+            var page = try await api.searchEntries(filter, cursor: nil, limit: Self.pageSize)
+            var items = page.items
+            // After an edit, reload as many pages as were showing so scroll position and context stay.
+            while items.count < keep, let cursor = page.nextCursor {
+                page = try await api.searchEntries(filter, cursor: cursor, limit: Self.pageSize)
+                items += page.items
+            }
+            guard generation == searchGeneration else { return }
+            entries = items
+            counts = page.counts
+            merchants = page.merchants
+            nextCursor = page.nextCursor
+            loadFailed = false
+            hasSearched = true
+            dropSelectionOfMissing()
+        } catch {
+            guard generation == searchGeneration else { return }
+            loadFailed = true
+            hasSearched = true
+            errorMessage = (error as? APIError)?.message ?? String(localized: "search.error.load")
+        }
+    }
+
+    func loadMore() async {
+        guard let cursor = nextCursor, !isLoading else { return }
+        let generation = searchGeneration
+        isLoading = true
+        defer { if generation == searchGeneration { isLoading = false } }
+        do {
+            let page = try await api.searchEntries(filter, cursor: cursor, limit: Self.pageSize)
+            guard generation == searchGeneration else { return }
+            let known = Set(entries.map(\.ref))
+            entries += page.items.filter { !known.contains($0.ref) }
+            nextCursor = page.nextCursor
+            counts = page.counts
+        } catch {
+            errorMessage = (error as? APIError)?.message ?? String(localized: "search.error.load")
+        }
+    }
+
+    // MARK: Filters
+
+    /// A new filter clears the selection.
+    func setFilter(_ new: SearchFilter) async {
+        guard new != filter else { return }
+        filter = new
+        selection.clear()
+        await runSearch()
+    }
+
+    func setQuery(_ text: String) async {
+        var next = filter
+        next.query = text
+        await setFilter(next)
+    }
+
+    func clearFilters() async { await setFilter(SearchFilter()) }
+
+    /// Entries the filter matches, over every page: the type tab narrows it.
+    var matchingCount: Int {
+        let kinds = filter.matchableKinds
+        return (kinds.contains(.expense) ? counts.expenses : 0) + (kinds.contains(.income) ? counts.income : 0)
+    }
+
+    var hasResults: Bool { !entries.isEmpty }
+
+    // MARK: Selection
+
+    var selectedCount: Int { selection.count }
+    var hasSelection: Bool { !selection.isEmpty }
+
+    var pageIsSelected: Bool { !entries.isEmpty && entries.allSatisfy { selection.contains($0.ref) } }
+
+    /// After the loaded entries are all picked, offer every entry the filter matches.
+    var offersSelectAllMatching: Bool {
+        pageIsSelected && !selection.isAllMatching && matchingCount > entries.count && matchingCount <= SearchSelection.maxMatching
+    }
+
+    /// More than 20,000 match: the edit has to be narrowed first.
+    var matchingIsTooMany: Bool { pageIsSelected && matchingCount > SearchSelection.maxMatching }
+
+    func isSelected(_ entry: SearchEntry) -> Bool { selection.contains(entry.ref) }
+
+    func setSelected(_ entry: SearchEntry, _ on: Bool) {
+        selection.leaveAllMatching(keeping: entries.map(\.ref))
+        if on != selection.contains(entry.ref), !selection.toggle(entry.ref) { errorMessage = String(localized: "search.error.tooMany") }
+    }
+
+    func selectPage(_ on: Bool) {
+        selection.leaveAllMatching(keeping: [])
+        let refs = entries.map(\.ref)
+        if on == pageIsSelected { return }
+        if !selection.togglePage(refs) { errorMessage = String(localized: "search.error.tooMany") }
+    }
+
+    func selectAllMatching() {
+        selection.selectAllMatching(filter: filter, count: matchingCount, kinds: filter.matchableKinds)
+    }
+
+    func clearSelection() { selection.clear() }
+
+    var selectionText: String { String(localized: "search.selected \(selectedCount)") }
+
+    private func dropSelectionOfMissing() {
+        // An entry edited out of the filter (or deleted) is no longer on screen: keep only what is shown.
+        guard !selection.isAllMatching else { return }
+        let shown = Set(entries.map(\.ref))
+        for ref in selection.refs where !shown.contains(ref) && nextCursor == nil { selection.toggle(ref) }
+    }
+
+    // MARK: Edit sheet
+
+    func edit(entry: SearchEntry) {
+        draftEntries = [entry]
+        draftTarget = .entries([entry.ref])
+        draft = BulkEditDraft(entry: entry)
+        resetPreview()
+    }
+
+    func editSelected() {
+        guard hasSelection else { return }
+        let chosen = selection.isAllMatching ? entries : entries.filter { selection.contains($0.ref) }
+        draftTarget = selection.target
+        draftEntries = chosen
+        if !selection.isAllMatching, selection.count == 1, let only = chosen.first {
+            draft = BulkEditDraft(entry: only)
+        } else {
+            let scope: BulkEditDraft.Scope = selection.isMixed ? .mixed : (selection.kinds.first == .income ? .income : .expenses)
+            let months = Set(chosen.map { CalendarDate.month(of: $0.date) })
+            draft = BulkEditDraft(scope: scope, entryCount: selectedCount,
+                                  maySpanMonths: selection.isAllMatching || months.count > 1 || chosen.count < selection.count)
+        }
+        resetPreview()
+    }
+
+    func cancelEdit() {
+        previewGeneration += 1
+        draft = nil
+        draftTarget = nil
+        draftEntries = []
+        resetPreview()
+    }
+
+    private func resetPreview() {
+        previewGeneration += 1
+        preview = nil
+        previewError = nil
+        isPreviewing = false
+    }
+
+    /// Whether a typed merchant name is not stored yet ("creates a new merchant").
+    func createsMerchant(_ name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespaces).lowercased()
+        return !trimmed.isEmpty && !storedMerchants.contains { $0.lowercased() == trimmed }
+    }
+
+    /// Stored merchants that contain the typed text, prefix matches first.
+    func merchantSuggestions(for text: String) -> [String] {
+        let needle = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !needle.isEmpty else { return Array(storedMerchants.prefix(8)) }
+        let starts = storedMerchants.filter { $0.lowercased().hasPrefix(needle) }
+        let contains = storedMerchants.filter { $0.lowercased().contains(needle) && !$0.lowercased().hasPrefix(needle) }
+        return Array((starts + contains).prefix(8))
+    }
+
+    /// The date sentence under the Date toggle.
+    var datePreview: String? {
+        guard let draft else { return nil }
+        switch draft.dateMode {
+        case .unchanged: return nil
+        case .exact:
+            guard CalendarDate.isValid(draft.exactDate) else { return nil }
+            return String(localized: "search.edit.preview.exact \(draft.entryCount) \(CalendarDate.shortDate(draft.exactDate))")
+        case .dayOfMonth:
+            return String(localized: "search.edit.preview.day \(draft.entryCount) \(draft.day)")
+        }
+    }
+
+    /// Dry run of the sheet's changes (nothing is written). The view calls it when the changes settle.
+    func refreshPreview() async {
+        guard let draft, let target = draftTarget, draft.canApply else {
+            resetPreview()
+            return
+        }
+        previewGeneration += 1
+        let generation = previewGeneration
+        isPreviewing = true
+        previewError = nil
+        do {
+            let result = try await api.applyBulkEdit(target: target, changes: draft.changes, dryRun: true)
+            guard generation == previewGeneration else { return }
+            preview = result
+        } catch {
+            guard generation == previewGeneration else { return }
+            preview = nil
+            previewError = (error as? APIError)?.message ?? String(localized: "search.error.preview")
+        }
+        if generation == previewGeneration { isPreviewing = false }
+    }
+
+    /// The first changed entries of the preview, as "Mar 4 · Corner Market · Food · $12.00" before and after.
+    var previewLines: [BulkEditPreviewLine] {
+        (preview?.items ?? []).map { item in
+            BulkEditPreviewLine(id: item.id, before: describe(item.before), after: describe(item.after))
+        }
+    }
+
+    private func describe(_ values: BulkEditValues) -> String {
+        let category = categories.first { $0.id == values.categoryID }?.name
+        let source = sources.first { $0.id == values.incomeSourceID }?.name
+        let amount = (values.amountCents ?? values.netCents).map { Money.format($0) }
+        let note = values.note.isEmpty ? nil : values.note
+        return [CalendarDate.shortDate(values.date), values.merchant, source, category, amount, note].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    func categoryName(for entry: SearchEntry) -> String {
+        if entry.kind == .income { return entry.incomeSourceName ?? "" }
+        return categories.first { $0.id == entry.categoryID }?.name ?? ""
+    }
+
+    /// Years offered by the year filter: this year and the ones before it with entries are unknown to the
+    /// API, so offer the current year and the ten before.
+    func years(today: String = CalendarDate.today()) -> [Int] {
+        let current = Int(today.prefix(4)) ?? 2026
+        return Array((current - 10...current).reversed())
+    }
+
+    /// Apply is blocked until a preview of the current changes came back without problems.
+    var canApplyEdit: Bool {
+        guard let draft, draft.canApply, !isWorking, !isPreviewing, let preview else { return false }
+        return preview.problems.isEmpty && preview.matched > 0
+    }
+
+    func applyEdit() async {
+        guard canApplyEdit, let draft, let target = draftTarget, !isWorking else { return }
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            let result = try await api.applyBulkEdit(target: target, changes: draft.changes, dryRun: false)
+            if let updated = result.history { history = updated }
+            cancelEdit()
+            selection.clear()
+            lastApplied = result.batch
+            resultMessage = result.batch == nil
+                ? String(localized: "search.result.nothingChanged")
+                : String(localized: "search.result.updated \(result.changed)")
+            if result.batch != nil { onEntriesChanged() }
+            await runSearch(keepingLoaded: entries.count)
+        } catch {
+            errorMessage = (error as? APIError)?.message ?? String(localized: "search.error.apply")
+            await refreshPreview()
+        }
+    }
+
+    // MARK: History
+
+    var canUndo: Bool { history.canUndo && history.undoable != nil && !isWorking }
+    var canRedo: Bool { history.redoable != nil && !isWorking }
+
+    func undo() async {
+        guard canUndo, let batch = history.undoable else { return }
+        await step { try await self.api.undoBulkEdit(id: batch.id) }
+    }
+
+    func redo() async {
+        guard canRedo, let batch = history.redoable else { return }
+        await step { try await self.api.redoBulkEdit(id: batch.id) }
+    }
+
+    /// Undo from the banner: only while that edit is still the newest one not undone.
+    func undoLastApplied() async {
+        guard let batch = lastApplied, history.undoable?.id == batch.id else { lastApplied = nil; return }
+        await undo()
+    }
+
+    func dismissApplied() { lastApplied = nil }
+
+    private func step(_ call: @escaping () async throws -> BulkEditUndoResult) async {
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            let result = try await call()
+            history = result.history
+            lastApplied = nil
+            resultMessage = result.skipped > 0
+                ? String(localized: "search.result.restoredSkipped \(result.restored) \(result.skipped)")
+                : String(localized: "search.result.restored \(result.restored)")
+            selection.clear()
+            onEntriesChanged()
+            await runSearch(keepingLoaded: entries.count)
+        } catch {
+            errorMessage = (error as? APIError)?.message ?? String(localized: "search.error.apply")
+            await loadHistory()
+        }
+    }
+
+    func dismissError() { errorMessage = nil }
+    func dismissResult() { resultMessage = nil }
+}

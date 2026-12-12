@@ -88,6 +88,12 @@ enum PreviewData {
                           api: PreviewLedgerAPI(), onCreated: { _ in })
     }
 
+    static func search(failing: Bool = false) -> SearchViewModel {
+        let viewModel = SearchViewModel(api: PreviewLedgerAPI(failing: failing))
+        Task { await viewModel.load() }
+        return viewModel
+    }
+
     enum ImportState { case upload, review, running, finished }
 
     static func importer(_ state: ImportState = .upload, failing: Bool = false) -> ImportViewModel {

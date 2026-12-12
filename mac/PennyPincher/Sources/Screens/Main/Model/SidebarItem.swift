@@ -6,6 +6,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     case summary
     case addEntries
     case transactions
+    case search
     case yearly
     case trends
     case templates
@@ -18,6 +19,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .summary: "sidebar.summary"
         case .addEntries: "sidebar.addEntries"
         case .transactions: "sidebar.transactions"
+        case .search: "sidebar.search"
         case .yearly: "sidebar.yearly"
         case .trends: "sidebar.trends"
         case .templates: "sidebar.templates"
@@ -30,6 +32,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .summary: "square.grid.2x2"
         case .addEntries: "plus.circle"
         case .transactions: "list.bullet"
+        case .search: "magnifyingglass"
         case .yearly: "calendar"
         case .trends: "chart.bar"
         case .templates: "doc.on.doc"
