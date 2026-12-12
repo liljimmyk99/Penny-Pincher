@@ -5,6 +5,7 @@ import { AdminPage } from "./pages/admin/AdminPage";
 import { AdminOnly } from "./pages/AdminOnly";
 import { ImportPage } from "./pages/import/ImportPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { SearchPage } from "./pages/search/SearchPage";
 import { SummaryPage } from "./pages/summary/SummaryPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { SettingsPage } from "./pages/settings/SettingsPage";
@@ -22,6 +23,7 @@ const DESCRIPTIONS: Record<string, string> = {};
 const SCREENS: Record<string, ReactElement> = {
   "/add": <AddEntriesPage />,
   "/import": <ImportPage />,
+  "/search": <SearchPage />,
   "/summary": <SummaryPage />,
   "/templates": <TemplatesPage />,
   "/transactions": <TransactionsPage />,

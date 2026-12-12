@@ -23,6 +23,7 @@ const NAV_ORDER = [
   "Summary",
   "Add entries",
   "Transactions",
+  "Search",
   "Yearly",
   "Trends",
   "Templates",

@@ -5,6 +5,7 @@ import {
   Copy,
   LayoutDashboard,
   List,
+  Search,
   Upload,
   type LucideIcon,
 } from "lucide-react";
@@ -20,6 +21,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: "/summary", label: "Summary", Icon: LayoutDashboard },
   { path: "/add", label: "Add entries", Icon: CirclePlus },
   { path: "/transactions", label: "Transactions", Icon: List },
+  { path: "/search", label: "Search", Icon: Search },
   { path: "/yearly", label: "Yearly", Icon: Calendar },
   { path: "/trends", label: "Trends", Icon: ChartColumn },
   { path: "/templates", label: "Templates", Icon: Copy },
