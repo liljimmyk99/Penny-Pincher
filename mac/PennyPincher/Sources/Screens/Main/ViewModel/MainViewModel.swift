@@ -171,6 +171,16 @@ final class MainViewModel {
         workspace?.month.next()
     }
 
+    // MARK: Import review (Edit ▸ Undo and Redo)
+
+    /// While an import is in review on the Import screen, Edit ▸ Undo and Redo step through its edits.
+    var importReviewUndo: Bool { detailItem == .importData && (workspace?.importer.canUndoReviewEdit ?? false) }
+    var importReviewRedo: Bool { detailItem == .importData && (workspace?.importer.canRedoReviewEdit ?? false) }
+    var isReviewingImport: Bool { detailItem == .importData && workspace?.importer.stage == .review }
+
+    func undoImportReview() { workspace?.importer.undoReviewEdit() }
+    func redoImportReview() { workspace?.importer.redoReviewEdit() }
+
     // MARK: Account
 
     var account: Account? { session.account }

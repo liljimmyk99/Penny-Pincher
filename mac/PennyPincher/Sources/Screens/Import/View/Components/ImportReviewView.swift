@@ -9,6 +9,8 @@ struct ImportReviewView: View {
     let onUploadFixed: () -> Void
     let onStart: () -> Void
 
+    func map(_ code: String) { Task { await viewModel.reviewer?.mapProblem(code: code) } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ImportReviewHeader(fileName: viewModel.fileName, isBusy: viewModel.isBusy,
@@ -29,9 +31,14 @@ struct ImportReviewView: View {
             }
             Text("import.years.title").font(.headline)
             ImportYearsTable(years: viewModel.years)
+            if let reviewer = viewModel.reviewer {
+                ImportRowsSection(viewModel: reviewer, years: viewModel.years.map(\.year))
+            }
             if !viewModel.problemGroups.isEmpty {
                 Text("import.problems.title").font(.headline)
-                ForEach(viewModel.problemGroups) { ImportProblemGroupView(group: $0) }
+                ForEach(viewModel.problemGroups) { group in
+                    ImportProblemGroupView(group: group, onMap: viewModel.canMap(group.code) ? { map(group.code) } : nil)
+                }
                 if viewModel.hasMoreProblemsThanListed {
                     Text("import.problems.truncated").font(.caption).foregroundStyle(.secondary)
                 }

@@ -3,6 +3,8 @@ import SwiftUI
 /// One kind of problem: what it is, how to fix it and where it is in the file.
 struct ImportProblemGroupView: View {
     let group: ImportProblemGroup
+    /// "Map to…" for unknown categories and income sources.
+    var onMap: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -13,6 +15,10 @@ struct ImportProblemGroupView: View {
                     .padding(.horizontal, 6)
                     .background(Color.unconfirmedBackground, in: .capsule)
                     .foregroundStyle(Color.unconfirmed)
+                if let onMap {
+                    Spacer()
+                    Button("import.problems.map", action: onMap)
+                }
             }
             Text(group.hint).foregroundStyle(.secondary)
             Text(group.references)
