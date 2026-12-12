@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
+	"github.com/liljimmyk99/penny-pincher/backend/internal/imports"
 	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
 )
 
@@ -113,6 +115,26 @@ func (s *Server) MergeMerchants(ctx context.Context, req api.MergeMerchantsReque
 		EntriesChanged:     int(res.EntriesChanged),
 		SavedTrendsChanged: int(res.SavedTrendsChanged),
 	}, nil
+}
+
+// SimilarMerchants implements GET /v1/merchants/similar: the stored merchants
+// close to a typed name, by the import review's rules.
+func (s *Server) SimilarMerchants(ctx context.Context, req api.SimilarMerchantsRequestObject) (api.SimilarMerchantsResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	name := strings.TrimSpace(req.Params.Name)
+	if name == "" || len([]rune(name)) > 100 {
+		return api.SimilarMerchants400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(
+			validationError(&store.ValidationError{Field: "name", Issue: "must be 1 to 100 characters"}))}, nil
+	}
+	stored, err := s.imports.MerchantNames(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	kind, similar := imports.MatchMerchant(name, stored)
+	return api.SimilarMerchants200JSONResponse{Kind: api.ImportMerchantMatchKind(kind), Similar: similar}, nil
 }
 
 func toAPIMerchant(m store.Merchant) api.Merchant {

@@ -209,6 +209,10 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 - **Arranging an import** uses `Api.importFile` (upload, start, wait for `completed`), since the Import screen itself is covered by `import.spec.ts`.
 - **Manual:** the Mac Settings window (#259–#262), and whether each section matches the V2 canvas.
 
+### Search (`search.spec.ts`, #292)
+
+`/` focuses the box; income shows gross and taxable; one row opens the month view's editor; a two-month selection starts on Day of month, gets a merchant suggestion, previews the category change, applies and undoes; axe on the results, dialog, preview and phone width.
+
 ### Where the automation differs from the manual checklist
 
 - **Sign-in is the real thing**, with test-generated passwords. What stays manual: signing in on the deployed tailnet host (its `ts.net` certificate and HSTS, `docs/tailscale.md`), the Mac app's sign-in and Keychain, and the copy button in the sign-in details (the browser's clipboard permission).

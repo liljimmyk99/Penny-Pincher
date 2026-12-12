@@ -2003,7 +2003,10 @@ type SearchEntry struct {
 	Merchant         *Merchant         `json:"merchant,omitempty"`
 	NetCents         *NonNegativeCents `json:"net_cents,omitempty"`
 	Note             *string           `json:"note,omitempty"`
-	Type             SearchKind        `json:"type"`
+
+	// RefundedExpenseId On a refund that is linked, the expense it refunds.
+	RefundedExpenseId *string    `json:"refunded_expense_id,omitempty"`
+	Type              SearchKind `json:"type"`
 }
 
 // SearchFilter The same filters as `GET /v1/search`, as a body.
@@ -2540,6 +2543,11 @@ type ListMerchantsParams struct {
 // ListMerchantsParamsMatch defines parameters for ListMerchants.
 type ListMerchantsParamsMatch string
 
+// SimilarMerchantsParams defines parameters for SimilarMerchants.
+type SimilarMerchantsParams struct {
+	Name string `form:"name" json:"name"`
+}
+
 // ApplyTemplateToMonthJSONBody defines parameters for ApplyTemplateToMonth.
 type ApplyTemplateToMonthJSONBody struct {
 	// ResetMonth The user confirmed deleting all of this month's existing data first.
@@ -2918,6 +2926,9 @@ type ServerInterface interface {
 	// MergeMerchants Merge two or more merchants into one
 	// (POST /v1/merchants/merge)
 	MergeMerchants(w http.ResponseWriter, r *http.Request)
+	// SimilarMerchants Stored merchants close to a typed name
+	// (GET /v1/merchants/similar)
+	SimilarMerchants(w http.ResponseWriter, r *http.Request, params SimilarMerchantsParams)
 	// RenameMerchant Rename a merchant
 	// (PATCH /v1/merchants/{id})
 	RenameMerchant(w http.ResponseWriter, r *http.Request, id Id)
@@ -4753,6 +4764,39 @@ func (siw *ServerInterfaceWrapper) MergeMerchants(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// SimilarMerchants operation middleware
+func (siw *ServerInterfaceWrapper) SimilarMerchants(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SimilarMerchantsParams
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SimilarMerchants(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RenameMerchant operation middleware
 func (siw *ServerInterfaceWrapper) RenameMerchant(w http.ResponseWriter, r *http.Request) {
 
@@ -5910,6 +5954,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/income-sources/{id}", wrapper.DeleteIncomeSource)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/income-sources/{id}", wrapper.UpdateIncomeSource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/merchants", wrapper.ListMerchants)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/merchants/similar", wrapper.SimilarMerchants)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/merchants/{id}", wrapper.RenameMerchant)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/merchants/merge", wrapper.MergeMerchants)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/expenses", wrapper.ListExpenses)
@@ -10731,6 +10776,70 @@ func (response MergeMerchants409JSONResponse) VisitMergeMerchantsResponse(w http
 	return err
 }
 
+type SimilarMerchantsRequestObject struct {
+	Params SimilarMerchantsParams
+}
+
+type SimilarMerchantsResponseObject interface {
+	VisitSimilarMerchantsResponse(w http.ResponseWriter) error
+}
+
+type SimilarMerchants200JSONResponse ImportMerchantMatch
+
+func (response SimilarMerchants200JSONResponse) VisitSimilarMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimilarMerchants400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SimilarMerchants400JSONResponse) VisitSimilarMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimilarMerchants401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SimilarMerchants401JSONResponse) VisitSimilarMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimilarMerchants403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SimilarMerchants403JSONResponse) VisitSimilarMerchantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RenameMerchantRequestObject struct {
 	Id   Id `json:"id"`
 	Body *RenameMerchantJSONRequestBody
@@ -13105,6 +13214,9 @@ type StrictServerInterface interface {
 	// MergeMerchants Merge two or more merchants into one
 	// (POST /v1/merchants/merge)
 	MergeMerchants(ctx context.Context, request MergeMerchantsRequestObject) (MergeMerchantsResponseObject, error)
+	// SimilarMerchants Stored merchants close to a typed name
+	// (GET /v1/merchants/similar)
+	SimilarMerchants(ctx context.Context, request SimilarMerchantsRequestObject) (SimilarMerchantsResponseObject, error)
 	// RenameMerchant Rename a merchant
 	// (PATCH /v1/merchants/{id})
 	RenameMerchant(ctx context.Context, request RenameMerchantRequestObject) (RenameMerchantResponseObject, error)
@@ -15016,6 +15128,32 @@ func (sh *strictHandler) MergeMerchants(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MergeMerchantsResponseObject); ok {
 		if err := validResponse.VisitMergeMerchantsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SimilarMerchants operation middleware
+func (sh *strictHandler) SimilarMerchants(w http.ResponseWriter, r *http.Request, params SimilarMerchantsParams) {
+	var request SimilarMerchantsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SimilarMerchants(ctx, request.(SimilarMerchantsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SimilarMerchants")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SimilarMerchantsResponseObject); ok {
+		if err := validResponse.VisitSimilarMerchantsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

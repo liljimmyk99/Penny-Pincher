@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// What the search screen needs: the search and edits, plus the pickers' categories, income sources and merchants.
-typealias SearchScreenAPI = SearchAPI & CategoriesAPI & MerchantsAPI
+typealias SearchScreenAPI = SearchAPI & CategoriesAPI & MerchantsAPI & EntriesAPI
 
 /// Search and bulk edit (§6.16, #296): the cursor-paged results, filters,
 /// selection, the edit sheet with its preview, and the edit history.
@@ -40,13 +40,19 @@ final class SearchViewModel {
     private(set) var sources: [IncomeSource] = []
     private(set) var storedMerchants: [String] = []
 
-    /// The open edit sheet, and its dry run.
+    /// One row's edit, in the month view's editors.
+    var expenseEditor: ExpenseEditorViewModel?
+    var incomeEditor: IncomeEditorViewModel?
+
+    /// The import review's near matches for the typed merchant.
+    private(set) var similarMerchants: [String] = []
+
+    /// The open bulk edit sheet, and its dry run.
     var draft: BulkEditDraft?
     private(set) var preview: BulkEditResult?
     private(set) var previewError: String?
     private(set) var isPreviewing = false
     @ObservationIgnored private var draftTarget: BulkEditTarget?
-    @ObservationIgnored private var draftEntries: [SearchEntry] = []
 
     /// ⌘F: the toolbar search field should take the keyboard (the view clears it once it has).
     var wantsFocus = false
@@ -197,25 +203,36 @@ final class SearchViewModel {
     // MARK: Edit sheet
 
     func edit(entry: SearchEntry) {
-        draftEntries = [entry]
-        draftTarget = .entries([entry.ref])
-        draft = BulkEditDraft(entry: entry)
-        resetPreview()
+        let onSaved: @MainActor () async -> Void = { [weak self] in await self?.entrySaved() }
+        switch entry.kind {
+        case .expense:
+            expenseEditor = ExpenseEditorViewModel(expense: entry.expense, categories: categories, api: api, onSaved: onSaved)
+        case .income:
+            incomeEditor = IncomeEditorViewModel(entry: entry.incomeEntry, sources: sources, api: api, onSaved: onSaved)
+        }
+    }
+
+    private func entrySaved() async {
+        onEntriesChanged()
+        await runSearch(keepingLoaded: entries.count)
+    }
+
+    func closeEditors() {
+        expenseEditor = nil
+        incomeEditor = nil
     }
 
     func editSelected() {
         guard hasSelection else { return }
         let chosen = selection.isAllMatching ? entries : entries.filter { selection.contains($0.ref) }
         draftTarget = selection.target
-        draftEntries = chosen
-        if !selection.isAllMatching, selection.count == 1, let only = chosen.first {
-            draft = BulkEditDraft(entry: only)
-        } else {
-            let scope: BulkEditDraft.Scope = selection.isMixed ? .mixed : (selection.kinds.first == .income ? .income : .expenses)
-            let months = Set(chosen.map { CalendarDate.month(of: $0.date) })
-            draft = BulkEditDraft(scope: scope, entryCount: selectedCount,
-                                  maySpanMonths: selection.isAllMatching || months.count > 1 || chosen.count < selection.count)
-        }
+        let scope: BulkEditDraft.Scope = selection.isMixed ? .mixed : (selection.kinds.first == .income ? .income : .expenses)
+        let months = Set(chosen.map { CalendarDate.month(of: $0.date) })
+        let spans = selection.isAllMatching
+            ? selection.count > 1 && (filter.year == nil || filter.month == nil)
+            : months.count > 1 || chosen.count < selection.count
+        draft = BulkEditDraft(scope: scope, entryCount: selectedCount, maySpanMonths: spans)
+        similarMerchants = []
         resetPreview()
     }
 
@@ -223,7 +240,7 @@ final class SearchViewModel {
         previewGeneration += 1
         draft = nil
         draftTarget = nil
-        draftEntries = []
+        similarMerchants = []
         resetPreview()
     }
 
@@ -240,13 +257,26 @@ final class SearchViewModel {
         return !trimmed.isEmpty && !storedMerchants.contains { $0.lowercased() == trimmed }
     }
 
-    /// Stored merchants that contain the typed text, prefix matches first.
+    /// Asks for near matches (a typo, other punctuation) of a name that would be created.
+    func loadSimilarMerchants(for name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard createsMerchant(trimmed) else {
+            similarMerchants = []
+            return
+        }
+        let similar = (try? await api.similarMerchants(name: trimmed)) ?? []
+        guard draft?.merchant.trimmingCharacters(in: .whitespaces) == trimmed else { return }
+        similarMerchants = similar
+    }
+
+    /// Near matches first, then stored merchants that contain the typed text, prefix matches first.
     func merchantSuggestions(for text: String) -> [String] {
         let needle = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard !needle.isEmpty else { return Array(storedMerchants.prefix(8)) }
         let starts = storedMerchants.filter { $0.lowercased().hasPrefix(needle) }
         let contains = storedMerchants.filter { $0.lowercased().contains(needle) && !$0.lowercased().hasPrefix(needle) }
-        return Array((starts + contains).prefix(8))
+        let near = createsMerchant(text) ? similarMerchants : []
+        return Array((near + (starts + contains).filter { !near.contains($0) }).prefix(8))
     }
 
     /// The date sentence under the Date toggle.
@@ -258,6 +288,7 @@ final class SearchViewModel {
             guard CalendarDate.isValid(draft.exactDate) else { return nil }
             return String(localized: "search.edit.preview.exact \(draft.entryCount) \(CalendarDate.shortDate(draft.exactDate))")
         case .dayOfMonth:
+            guard draft.day > 0 else { return nil }
             return String(localized: "search.edit.preview.day \(draft.entryCount) \(draft.day)")
         }
     }
@@ -294,9 +325,13 @@ final class SearchViewModel {
     private func describe(_ values: BulkEditValues) -> String {
         let category = categories.first { $0.id == values.categoryID }?.name
         let source = sources.first { $0.id == values.incomeSourceID }?.name
-        let amount = (values.amountCents ?? values.netCents).map { Money.format($0) }
+        let amount = values.amountCents.map { Money.format($0) }
+        let gross = values.grossCents.map { String(localized: "search.preview.gross \(Money.format($0))") }
+        let taxable = values.grossTaxableCents.map { String(localized: "search.preview.taxable \(Money.format($0))") }
+        let net = values.netCents.map { String(localized: "search.preview.net \(Money.format($0))") }
         let note = values.note.isEmpty ? nil : values.note
-        return [CalendarDate.shortDate(values.date), values.merchant, source, category, amount, note].compactMap { $0 }.joined(separator: " · ")
+        return [CalendarDate.shortDate(values.date), values.merchant, source, category, amount, gross, taxable, net, note]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     func categoryName(for entry: SearchEntry) -> String {

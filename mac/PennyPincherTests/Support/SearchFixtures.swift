@@ -14,6 +14,6 @@ enum SearchFixtures {
     }
 
     static func entries(expenses: Int, income: Int = 0) -> [SearchEntry] {
-        (0..<expenses).map { expense($0) } + (0..<income).map { income($0) }
+        (0..<expenses).map { expense($0) } + (0..<income).map { Self.income($0) }
     }
 }

@@ -105,16 +105,18 @@ function PhoneTopBar() {
  * reader users land on the new content. Not on first load.
  */
 function useMainFocusOnNavigation() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const previous = useRef(pathname);
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (previous.current === pathname) return;
     previous.current = pathname;
+    // A screen asked to focus its own control ("/" to Search's box): leave focus there.
+    if ((state as { focus?: boolean } | null)?.focus) return;
     const main = mainRef.current;
     (main?.querySelector<HTMLElement>("h1[tabindex]") ?? main)?.focus();
-  }, [pathname]);
+  }, [pathname, state]);
 
   return mainRef;
 }

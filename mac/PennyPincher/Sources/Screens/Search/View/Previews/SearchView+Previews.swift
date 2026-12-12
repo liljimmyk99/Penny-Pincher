@@ -9,7 +9,7 @@ import SwiftUI
     BulkEditSheet(
         draft: .constant(BulkEditDraft(scope: .expenses, entryCount: 2)), categories: [], sources: [], suggestions: [],
         createsMerchant: true, datePreview: nil, preview: nil, previewLines: [], previewError: nil, isPreviewing: false,
-        canApply: false, onMerchantTyped: { _ in }, onApply: {}, onCancel: {}
+        canApply: false, onApply: {}, onCancel: {}
     )
 }
 

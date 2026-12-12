@@ -231,3 +231,42 @@ func TestBulkEditHTTPDayOfMonthAndIncome(t *testing.T) {
 		t.Fatalf("income = %+v", got.Items[0])
 	}
 }
+
+func TestSimilarMerchantsHTTP(t *testing.T) {
+	f := newSearchHTTP(t)
+	match := func(query, token string, want int) api.ImportMerchantMatch {
+		t.Helper()
+		rec := f.call("GET", "/v1/merchants/similar"+query, token, "")
+		if rec.Code != want {
+			t.Fatalf("similar %s = %d, want %d (%s)", query, rec.Code, want, rec.Body)
+		}
+		var res api.ImportMerchantMatch
+		if want == http.StatusOK {
+			if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return res
+	}
+	if m := match("?name=Corner+Stroe", tokMember, http.StatusOK); m.Kind != "similar" || len(m.Similar) != 1 || m.Similar[0] != "Corner Store" {
+		t.Errorf("typo = %+v", m)
+	}
+	if m := match("?name=shop", tokMember, http.StatusOK); m.Kind != "exact" {
+		t.Errorf("exact = %+v", m)
+	}
+	// Another user's merchants are never suggested.
+	if m := match("?name=Corner+Stroe", tokAdmin, http.StatusOK); m.Kind != "new" || len(m.Similar) != 0 {
+		t.Errorf("other user = %+v", m)
+	}
+	match("?name=++", tokMember, http.StatusBadRequest)
+}
+
+func TestSearchReturnsRefundLink(t *testing.T) {
+	f := newSearchHTTP(t)
+	f.createExpense(tokMember, fmt.Sprintf(
+		`{"date":"2025-04-01","amount_cents":-100,"category_id":%q,"merchant_name":"Linked","refunded_expense_id":%q}`, f.food, f.exp[0].Id))
+	res := f.search("?q=linked")
+	if len(res.Items) != 1 || res.Items[0].RefundedExpenseId == nil || *res.Items[0].RefundedExpenseId != f.exp[0].Id {
+		t.Fatalf("result = %+v", res.Items)
+	}
+}

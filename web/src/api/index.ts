@@ -61,6 +61,7 @@ export {
   useBulkEditActions,
   useBulkEdits,
   useSearch,
+  useSimilarMerchants,
   type BulkEditChanges,
   type BulkEditHistory,
   type BulkEditResult,

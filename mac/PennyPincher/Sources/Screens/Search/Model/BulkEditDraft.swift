@@ -1,7 +1,7 @@
 import Foundation
 
-/// The fields of the edit sheet. A field left empty stays as it is; for one
-/// entry only fields that differ from its prefilled values are sent.
+/// The fields of the bulk edit sheet. A field left empty stays as it is (one
+/// entry is edited in the month view's editors).
 struct BulkEditDraft: Equatable {
     enum DateMode: String, CaseIterable, Identifiable {
         case unchanged, exact, dayOfMonth
@@ -21,42 +21,19 @@ struct BulkEditDraft: Equatable {
     var net = ""
     var note = ""
     var clearNote = false
-    var dateMode = DateMode.unchanged
+    var dateMode: DateMode
     var exactDate = ""
-    var day = 1
+    /// 0 keeps each entry's date.
+    var day = 0
     /// How many entries the sheet edits, and whether they may fall in different months.
-    var entryCount = 1
-    var maySpanMonths = false
-    /// What was prefilled from a single entry; unchanged values are not sent.
-    var original: Values?
-
-    struct Values: Equatable {
-        var categoryID = "", sourceID = "", merchant = "", amount = "", gross = "", grossTaxable = "", net = "", note = ""
-    }
+    var entryCount: Int
+    var maySpanMonths: Bool
 
     init(scope: Scope, entryCount: Int = 1, maySpanMonths: Bool = false) {
         self.scope = scope
         self.entryCount = entryCount
         self.maySpanMonths = maySpanMonths
-    }
-
-    /// Prefills from one entry (a refund shows the size of its amount).
-    init(entry: SearchEntry) {
-        self.init(scope: entry.kind == .expense ? .expenses : .income)
-        var values = Values()
-        values.categoryID = entry.categoryID ?? ""
-        values.sourceID = entry.incomeSourceID ?? ""
-        values.merchant = entry.merchant ?? ""
-        values.amount = entry.amountCents.map { Money.format(abs($0), hideSymbol: true) } ?? ""
-        values.gross = entry.grossCents.map { Money.format($0, hideSymbol: true) } ?? ""
-        values.grossTaxable = entry.grossTaxableCents.map { Money.format($0, hideSymbol: true) } ?? ""
-        values.net = entry.netCents.map { Money.format($0, hideSymbol: true) } ?? ""
-        values.note = entry.note
-        original = values
-        categoryID = values.categoryID; sourceID = values.sourceID; merchant = values.merchant; amount = values.amount
-        gross = values.gross; grossTaxable = values.grossTaxable; net = values.net; note = values.note
-        exactDate = entry.date
-        day = Int(entry.date.suffix(2)) ?? 1
+        dateMode = maySpanMonths ? .dayOfMonth : .unchanged
     }
 
     var allowsFields: Bool { scope != .mixed }
@@ -75,7 +52,7 @@ struct BulkEditDraft: Equatable {
             check("net", net, positive: false)
         }
         if dateMode == .exact && !CalendarDate.isValid(exactDate) { bad.insert("date") }
-        if dateMode == .dayOfMonth && !(1...31).contains(day) { bad.insert("date") }
+        if dateMode == .dayOfMonth && !(0...31).contains(day) { bad.insert("date") }
         return bad
     }
 
@@ -85,29 +62,28 @@ struct BulkEditDraft: Equatable {
         switch dateMode {
         case .unchanged: break
         case .exact: changes.date = .exact(exactDate)
-        case .dayOfMonth: changes.date = .dayOfMonth(day)
+        case .dayOfMonth: changes.date = day > 0 ? .dayOfMonth(day) : nil
         }
         if clearNote {
             changes.note = ""
-        } else if !note.isEmpty, note != original?.note {
+        } else if !note.isEmpty {
             changes.note = note
         }
         guard allowsFields else { return changes }
-        let base = original ?? Values()
-        func text(_ value: String, _ was: String) -> String? {
+        func text(_ value: String) -> String? {
             let trimmed = value.trimmingCharacters(in: .whitespaces)
-            return trimmed.isEmpty || trimmed == was ? nil : trimmed
+            return trimmed.isEmpty ? nil : trimmed
         }
-        func cents(_ value: String, _ was: String) -> Int? { text(value, was).flatMap { Money.parse($0) } }
+        func cents(_ value: String) -> Int? { text(value).flatMap { Money.parse($0) } }
         if scope == .expenses {
-            changes.categoryID = categoryID.isEmpty || categoryID == base.categoryID ? nil : categoryID
-            changes.merchant = text(merchant, base.merchant)
-            changes.amountCents = cents(amount, base.amount)
+            changes.categoryID = categoryID.isEmpty ? nil : categoryID
+            changes.merchant = text(merchant)
+            changes.amountCents = cents(amount)
         } else {
-            changes.sourceID = sourceID.isEmpty || sourceID == base.sourceID ? nil : sourceID
-            changes.grossCents = cents(gross, base.gross)
-            changes.grossTaxableCents = cents(grossTaxable, base.grossTaxable)
-            changes.netCents = cents(net, base.net)
+            changes.sourceID = sourceID.isEmpty ? nil : sourceID
+            changes.grossCents = cents(gross)
+            changes.grossTaxableCents = cents(grossTaxable)
+            changes.netCents = cents(net)
         }
         return changes
     }

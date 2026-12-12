@@ -37,10 +37,13 @@ struct SearchSelectionTests {
     func limit() {
         var selection = SearchSelection.empty
         let page = (0..<1_005).map { ref(.expense, $0) }
-        #expect(selection.togglePage(page) == false)
+        let toggled1 = selection.togglePage(page)
+        #expect(toggled1 == false)
         #expect(selection.count == SearchSelection.maxPerKind)
-        #expect(selection.toggle(ref(.expense, 5_000)) == false)
-        #expect(selection.toggle(ref(.income, 1)))
+        let toggled2 = selection.toggle(ref(.expense, 5_000))
+        #expect(toggled2 == false)
+        let toggled3 = selection.toggle(ref(.income, 1))
+        #expect(toggled3)
     }
 
     @Test("All matching is a filter target that knows what it can match")

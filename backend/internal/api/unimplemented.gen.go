@@ -272,6 +272,10 @@ func (Unimplemented) MergeMerchants(context.Context, MergeMerchantsRequestObject
 	return nil, ErrNotImplemented
 }
 
+func (Unimplemented) SimilarMerchants(context.Context, SimilarMerchantsRequestObject) (SimilarMerchantsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (Unimplemented) RenameMerchant(context.Context, RenameMerchantRequestObject) (RenameMerchantResponseObject, error) {
 	return nil, ErrNotImplemented
 }

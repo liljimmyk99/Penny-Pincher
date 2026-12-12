@@ -429,6 +429,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/merchants/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stored merchants close to a typed name
+         * @description How `name` compares with the user's stored merchants, by the import review's rules, so an
+         *     edit can offer a stored spelling instead of creating a near duplicate. Writes nothing.
+         */
+        get: operations["similarMerchants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/merchants/{id}": {
         parameters: {
             query?: never;
@@ -2022,6 +2043,8 @@ export interface components {
             category_id?: components["schemas"]["Id"];
             merchant?: components["schemas"]["Merchant"];
             amount_cents?: components["schemas"]["Cents"];
+            /** @description On a refund that is linked, the expense it refunds. */
+            refunded_expense_id?: string;
             income_source_id?: components["schemas"]["Id"];
             income_source_name?: string;
             gross_cents?: components["schemas"]["NonNegativeCents"];
@@ -3643,6 +3666,31 @@ export interface operations {
                         items: components["schemas"]["Merchant"][];
                         next_cursor: components["schemas"]["NextCursor"];
                     };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    similarMerchants: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportMerchantMatch"];
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -65,6 +65,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var deleteAllConfirms: [String] = []
         /// Search and bulk edit: the stored entries, the requests, the scripted preview and the history.
         var searchEntries: [SearchEntry] = []
+        var similarMerchants: [String] = []
         var searchMerchants: [SearchMerchant] = []
         var searchRequests: [(filter: SearchFilter, cursor: String?, limit: Int)] = []
         var bulkRequests: [(target: BulkEditTarget, changes: BulkEditChanges, dryRun: Bool)] = []
@@ -782,6 +783,11 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
     }
 
     // MARK: Merchants
+
+    func similarMerchants(name: String) async throws(APIError) -> [String] {
+        try record("similarMerchants")
+        return with { $0.similarMerchants }
+    }
 
     func merchantList(search: String) async throws(APIError) -> [MerchantSummary] {
         try record("merchantList:\(search)")

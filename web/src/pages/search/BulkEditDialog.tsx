@@ -27,12 +27,12 @@ import {
   useCategories,
   useIncomeSources,
   useMerchantSearch,
+  useSimilarMerchants,
   type BulkEditChanges,
   type BulkEditResult,
-  type SearchEntry,
 } from "../../api";
 import { formatShortDate } from "../../lib/dates";
-import { centsToInput, formatCents, parseCents } from "../../lib/money";
+import { formatCents, parseCents } from "../../lib/money";
 import { ErrorLine } from "../import/parts";
 import { dateChange, datePreview, type DateMode } from "../import/review/helpers";
 import { isMixed, selectionCount, selectionKinds, toTarget, type Selection } from "./selection";
@@ -83,26 +83,23 @@ function Frame({
   );
 }
 
-/** How an entry reads in the preview: merchant or source, category, amount. */
-function describe(v: NonNullable<BulkEditResult["items"][number]["before"]>, type: "expense" | "income") {
-  const amount = type === "income" ? v.net_cents : v.amount_cents;
-  return `${formatShortDate(v.date)} · ${type === "expense" ? (v.merchant ?? "") : "income"} · ${amount == null ? "" : formatCents(amount)}${v.note ? ` · ${v.note}` : ""}`;
-}
+type Values = NonNullable<BulkEditResult["items"][number]["before"]>;
 
 /**
- * Edits one entry (`entry`, its values prefilled) or many (#295). Fields left empty stay as they
+ * Edits many entries (#295); one entry uses the month view's editors. Fields left empty stay as they
  * are. A mixed selection can only change Date and Note. "Preview changes" runs the dry run and
  * shows before and after; Apply writes one undoable batch.
  */
 export function BulkEditDialog({
   selection,
-  entry,
+  spansMonths,
   mobile,
   onClose,
   onApplied,
 }: {
   selection: Selection;
-  entry?: SearchEntry;
+  /** The selected entries may fall in different months: Date starts as Day of month. */
+  spansMonths: boolean;
   mobile: boolean;
   onClose: () => void;
   onApplied: (result: BulkEditResult) => void;
@@ -114,54 +111,67 @@ export function BulkEditDialog({
   const expenses = selectionKinds(selection).includes("expense");
   const count = selectionCount(selection);
 
-  const [category, setCategory] = useState(entry?.category_id ?? KEEP);
-  const [source, setSource] = useState(entry?.income_source_id ?? KEEP);
-  const [merchant, setMerchant] = useState(entry?.merchant?.name ?? "");
-  const [amount, setAmount] = useState(entry?.amount_cents != null ? centsToInput(Math.abs(entry.amount_cents)) : "");
-  const [gross, setGross] = useState(entry?.gross_cents != null ? centsToInput(entry.gross_cents) : "");
-  const [taxable, setTaxable] = useState(entry?.gross_taxable_cents != null ? centsToInput(entry.gross_taxable_cents) : "");
-  const [net, setNet] = useState(entry?.net_cents != null ? centsToInput(entry.net_cents) : "");
-  const [note, setNote] = useState(entry?.note ?? "");
+  const [category, setCategory] = useState(KEEP);
+  const [source, setSource] = useState(KEEP);
+  const [merchant, setMerchant] = useState("");
+  const [amount, setAmount] = useState("");
+  const [gross, setGross] = useState("");
+  const [taxable, setTaxable] = useState("");
+  const [net, setNet] = useState("");
+  const [note, setNote] = useState("");
   const [clearNote, setClearNote] = useState(false);
-  const [mode, setMode] = useState<DateMode>("exact");
-  const [exact, setExact] = useState(entry?.date ?? "");
+  const [mode, setMode] = useState<DateMode>(spansMonths ? "day_of_month" : "exact");
+  const [exact, setExact] = useState("");
   const [day, setDay] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BulkEditResult | null>(null);
+
+  /** How an entry reads in the preview: every field an edit can change. */
+  function describe(v: Values, type: "expense" | "income") {
+    const parts: (string | undefined)[] = [formatShortDate(v.date)];
+    if (type === "expense") {
+      parts.push(v.merchant, (categories.data ?? []).find((c) => c.id === v.category_id)?.name);
+      if (v.amount_cents != null) parts.push(formatCents(v.amount_cents));
+    } else {
+      parts.push((sources.data ?? []).find((s) => s.id === v.income_source_id)?.name);
+      if (v.gross_cents != null) parts.push(`Gross ${formatCents(v.gross_cents)}`);
+      if (v.gross_taxable_cents != null) parts.push(`Taxable ${formatCents(v.gross_taxable_cents)}`);
+      if (v.net_cents != null) parts.push(`Net ${formatCents(v.net_cents)}`);
+    }
+    parts.push(v.note ?? undefined);
+    return parts.filter(Boolean).join(" · ");
+  }
 
   // "Creates a new merchant", and the closest stored name as a suggestion.
   const typed = merchant.trim();
   const search = useMerchantSearch(typed);
   const known = search.data ?? [];
   const exactHit = exactMerchant(known, typed);
-  const createsMerchant = expenses && !mixed && typed !== "" && search.isSuccess && !exactHit && typed !== entry?.merchant?.name;
-  const similar = createsMerchant ? known[0] : undefined;
+  const createsMerchant = expenses && !mixed && typed !== "" && search.isSuccess && !exactHit;
+  // The import review's near matches (a typo or other punctuation), then names containing the text.
+  const near = useSimilarMerchants(createsMerchant ? typed : "");
+  const similar = createsMerchant ? (near.data?.similar[0] ?? known[0]?.name) : undefined;
 
-  const money = (text: string, original: number | undefined) => {
-    if (!text.trim()) return undefined;
-    const c = parseCents(text);
-    if (c === null) return NaN;
-    return c === original ? undefined : c;
-  };
+  const money = (text: string) => (text.trim() ? (parseCents(text) ?? NaN) : undefined);
 
   function build(): { changes?: BulkEditChanges; error?: string } {
     const changes: BulkEditChanges = {};
-    const d = dateChange(mode, entry && mode === "exact" && exact === entry.date ? "" : exact, day);
+    const d = dateChange(mode, exact, day);
     if (d.error) return { error: d.error };
     if (d.change) changes.date = d.change;
     if (clearNote) changes.note = "";
-    else if (note !== (entry?.note ?? "")) changes.note = note;
+    else if (note !== "") changes.note = note;
     if (!mixed) {
       if (expenses) {
-        if (category !== KEEP && category !== entry?.category_id) changes.category_id = category;
-        if (typed && typed !== entry?.merchant?.name) changes.merchant = typed;
-        const a = money(amount, entry?.amount_cents == null ? undefined : Math.abs(entry.amount_cents));
+        if (category !== KEEP) changes.category_id = category;
+        if (typed) changes.merchant = typed;
+        const a = money(amount);
         if (a !== undefined) changes.amount_cents = a;
       } else {
-        if (source !== KEEP && source !== entry?.income_source_id) changes.source_id = source;
-        const g = money(gross, entry?.gross_cents);
-        const t = money(taxable, entry?.gross_taxable_cents);
-        const n = money(net, entry?.net_cents);
+        if (source !== KEEP) changes.source_id = source;
+        const g = money(gross);
+        const t = money(taxable);
+        const n = money(net);
         if (g !== undefined) changes.gross_cents = g;
         if (t !== undefined) changes.gross_taxable_cents = t;
         if (n !== undefined) changes.net_cents = n;
@@ -201,9 +211,8 @@ export function BulkEditDialog({
     }
   }
 
-  const oneMonth = selection.kind === "filter" && selection.filter.year != null && selection.filter.month != null;
-  const warnMonths = mode === "exact" && exact !== "" && count > 1 && !oneMonth;
-  const title = entry ? "Edit entry" : `Edit ${count} entries`;
+  const warnMonths = mode === "exact" && exact !== "" && count > 1 && spansMonths;
+  const title = `Edit ${count} ${count === 1 ? "entry" : "entries"}`;
 
   if (result) {
     const blocked = result.problems.length > 0;
@@ -344,8 +353,8 @@ export function BulkEditDialog({
                 {similar && (
                   <span>
                     Did you mean{" "}
-                    <Button type="button" variant="link" className="h-auto p-0" onClick={() => setMerchant(similar.name)}>
-                      {similar.name}
+                    <Button type="button" variant="link" className="h-auto p-0" onClick={() => setMerchant(similar)}>
+                      {similar}
                     </Button>
                     ?
                   </span>

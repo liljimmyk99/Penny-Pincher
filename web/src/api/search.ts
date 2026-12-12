@@ -42,6 +42,18 @@ export function useSearch(filter: SearchFilter, refundsOnly = filter.refunds_onl
   });
 }
 
+/** How a typed merchant name compares with the stored ones, for "Did you mean". */
+export function useSimilarMerchants(name: string) {
+  const api = useApi();
+  const query = name.trim();
+  return useQuery<Schemas["ImportMerchantMatch"]>({
+    queryKey: ["/v1/merchants/similar", query],
+    queryFn: ({ signal }) => unwrap(api.GET("/v1/merchants/similar", { params: { query: { name: query } }, signal })),
+    enabled: query.length > 0 && query.length <= 100,
+    staleTime: 60_000,
+  });
+}
+
 /** The edit history (latest 50 batches, newest first). */
 export function useBulkEdits() {
   const api = useApi();

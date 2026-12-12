@@ -115,4 +115,51 @@ describe("SearchPage", () => {
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(calls.some((c) => c.path === "/v1/bulk-edits/b1/undo")).toBe(true));
   });
+
+  it("shows an income entry's gross and gross taxable", async () => {
+    setup([income]);
+    expect(await screen.findByText("Gross $5,000.00 · Taxable $4,500.00")).toBeInTheDocument();
+  });
+
+  it("edits one row with the month view's editor", async () => {
+    const { user, calls } = setup([expense("1", "Corner Coffee"), income], 2, (c) =>
+      c.method === "PATCH" ? Response.json({}) : undefined,
+    );
+    await user.click(await screen.findByRole("button", { name: /Edit expense Corner Coffee/ }));
+    const dialog = within(screen.getByRole("dialog", { name: "Edit expense" }));
+    await user.type(dialog.getByRole("textbox", { name: /Note/ }), "trip");
+    await user.click(dialog.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH" && c.path === "/v1/expenses/1")).toBe(true));
+    await user.click(screen.getByRole("button", { name: /Edit income/ }));
+    expect(screen.getByRole("dialog", { name: "Edit income entry" })).toBeInTheDocument();
+  });
+
+  it("starts on Day of month across months, previews the category and suggests a stored merchant", async () => {
+    const changed = {
+      ...previewResult,
+      items: [
+        {
+          type: "expense",
+          id: "1",
+          before: { date: "2026-03-10", confirmed: true, merchant: "Corner Coffee", category_id: "c1", amount_cents: 1250 },
+          after: { date: "2026-03-10", confirmed: true, merchant: "Corner Coffee", category_id: "c2", amount_cents: 1250 },
+        },
+      ],
+    };
+    const { user } = setup([expense("1", "Corner Coffee"), expense("2", "Corner Coffee", { date: "2026-02-10" })], 2, (c) => {
+      if (c.path === "/v1/merchants/similar") return Response.json({ kind: "similar", similar: ["Corner Coffee"] });
+      if (c.method === "POST" && c.path === "/v1/bulk-edits") return Response.json(changed);
+      return undefined;
+    });
+    await screen.findByText(/results/);
+    await user.click(screen.getByRole("checkbox", { name: "Select all results on this page" }));
+    await user.click(screen.getByRole("button", { name: "Edit selected" }));
+    expect(screen.getByRole("spinbutton", { name: "Day of month" })).toBeInTheDocument();
+    await user.type(screen.getByRole("combobox", { name: "Merchant" }), "Corner Cofee");
+    await user.click(await screen.findByRole("button", { name: "Corner Coffee" }));
+    await user.click(screen.getByRole("button", { name: "Preview changes" }));
+    const list = within(await screen.findByRole("list", { name: "Changed entries" }));
+    expect(list.getByText(/Food/)).toBeInTheDocument();
+    expect(list.getByText(/Fun/)).toBeInTheDocument();
+  });
 });

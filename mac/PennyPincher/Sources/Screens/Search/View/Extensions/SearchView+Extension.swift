@@ -12,6 +12,15 @@ extension SearchView {
     func selectAllMatching() { viewModel.selectAllMatching() }
     func clearSelection() { viewModel.clearSelection() }
     func cancelEdit() { viewModel.cancelEdit() }
+    func saveExpenseEditor() {
+        guard let editor = viewModel.expenseEditor else { return }
+        Task { if await editor.save() { viewModel.expenseEditor = nil } }
+    }
+    func saveIncomeEditor() {
+        guard let editor = viewModel.incomeEditor else { return }
+        Task { if await editor.save() { viewModel.incomeEditor = nil } }
+    }
+    func closeEditors() { viewModel.closeEditors() }
     func apply() { Task { await viewModel.applyEdit() } }
     func undo() { Task { await viewModel.undo() } }
     func redo() { Task { await viewModel.redo() } }
@@ -44,6 +53,13 @@ extension SearchView {
         guard viewModel.wantsFocus else { return }
         searchFocused = true
         viewModel.wantsFocus = false
+    }
+
+    /// Near matches for the typed merchant, once typing pauses.
+    @Sendable func suggestMerchants() async {
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else { return }
+        await viewModel.loadSimilarMerchants(for: viewModel.draft?.merchant ?? "")
     }
 
     /// The sheet's dry run, 300 ms after the fields settle.

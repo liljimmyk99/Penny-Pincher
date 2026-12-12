@@ -698,6 +698,29 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /v1/merchants/similar:
+    get:
+      tags: [merchants]
+      operationId: similarMerchants
+      summary: Stored merchants close to a typed name
+      description: |
+        How `name` compares with the user's stored merchants, by the import review's rules, so an
+        edit can offer a stored spelling instead of creating a near duplicate. Writes nothing.
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ImportMerchantMatch' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /v1/merchants/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -3113,6 +3136,9 @@ components:
         category_id: { $ref: '#/components/schemas/Id' }
         merchant: { $ref: '#/components/schemas/Merchant' }
         amount_cents: { $ref: '#/components/schemas/Cents' }
+        refunded_expense_id:
+          type: string
+          description: On a refund that is linked, the expense it refunds.
         income_source_id: { $ref: '#/components/schemas/Id' }
         income_source_name: { type: string }
         gross_cents: { $ref: '#/components/schemas/NonNegativeCents' }

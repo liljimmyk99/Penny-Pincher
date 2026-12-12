@@ -13,7 +13,6 @@ struct BulkEditSheet: View {
     let previewError: String?
     let isPreviewing: Bool
     let canApply: Bool
-    let onMerchantTyped: (String) -> Void
     let onApply: () -> Void
     let onCancel: () -> Void
 
@@ -31,7 +30,6 @@ struct BulkEditSheet: View {
                         ForEach(categories) { Text($0.name).tag($0.id) }
                     }
                     TextField("search.edit.merchant", text: $draft.merchant, prompt: Text("search.edit.unchanged"))
-                        .onChange(of: draft.merchant) { _, new in onMerchantTyped(new) }
                     if createsMerchant {
                         Text("search.edit.newMerchant").font(.caption).foregroundStyle(Color.unconfirmed)
                     }
@@ -63,7 +61,13 @@ struct BulkEditSheet: View {
                     DatePicker("search.edit.exactDate", selection: exactDate, displayedComponents: .date)
                         .pickerDateFormat()
                 } else if draft.dateMode == .dayOfMonth {
-                    Stepper("search.edit.day \(draft.day)", value: $draft.day, in: 1...31)
+                    Stepper(value: $draft.day, in: 0...31) {
+                        if draft.day == 0 {
+                            Text("search.edit.dayUnset")
+                        } else {
+                            Text("search.edit.day \(draft.day)")
+                        }
+                    }
                 }
                 if let datePreview {
                     Text(datePreview).font(.caption).foregroundStyle(.secondary)

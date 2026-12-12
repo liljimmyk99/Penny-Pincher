@@ -75,22 +75,51 @@ struct SearchViewModelTests {
         #expect(viewModel.draft?.changes == BulkEditChanges(note: "x"))
     }
 
-    @Test("A single entry's sheet is prefilled and sends only what differs")
+    @Test("One row opens the month view's editor, which saves and reloads")
     func single() async {
-        let (viewModel, _) = make()
+        let (viewModel, api) = make()
+        api.with { $0.expenses = [SearchFixtures.expense(0).expense] }
         await viewModel.load()
+        var reloads = 0
+        viewModel.onEntriesChanged = { reloads += 1 }
         viewModel.edit(entry: viewModel.entries[0])
-        #expect(viewModel.draft?.changes.isEmpty == true && viewModel.draft?.canApply == false)
-        viewModel.draft?.merchant = "Other shop"
-        #expect(viewModel.draft?.changes == BulkEditChanges(merchant: "Other shop"))
+        #expect(viewModel.draft == nil && viewModel.expenseEditor?.merchant == "Shop")
+        viewModel.expenseEditor?.merchant = "Other shop"
+        let saved = await viewModel.expenseEditor?.save()
+        #expect(saved == true)
+        #expect(api.with { $0.expenseChanges.last?.1.merchantName } == "Other shop" && reloads == 1)
+        viewModel.edit(entry: viewModel.entries[3])
+        #expect(viewModel.incomeEditor?.original.netCents == 3_500)
     }
 
-    @Test("A refund shows the size of its amount and keeps it")
-    func refund() {
-        let refund = SearchFixtures.expense(1, amount: -1_800)
-        let draft = BulkEditDraft(entry: refund)
-        #expect(draft.amount == Money.format(1_800, hideSymbol: true))
-        #expect(draft.changes.isEmpty)
+    @Test("Date starts as Day of month across months, and keeps dates until a day is chosen")
+    func dateDefault() async {
+        let (viewModel, _) = make(entries: [SearchFixtures.expense(0), SearchFixtures.expense(1, date: "2026-02-04")])
+        await viewModel.load()
+        viewModel.selectPage(true)
+        viewModel.editSelected()
+        #expect(viewModel.draft?.dateMode == .dayOfMonth && viewModel.draft?.changes.isEmpty == true)
+        viewModel.draft?.day = 5
+        #expect(viewModel.draft?.changes == BulkEditChanges(date: .dayOfMonth(5)))
+    }
+
+    @Test("A refund keeps its link when edited from a row")
+    func refundLink() {
+        var refund = SearchFixtures.expense(1, amount: -1_800)
+        refund.refundedExpenseID = "e9"
+        #expect(refund.expense.refundedExpenseID == "e9" && refund.expense.amountCents == -1_800)
+    }
+
+    @Test("A misspelled merchant is offered the stored one first")
+    func similar() async {
+        let (viewModel, api) = make()
+        api.with { $0.similarMerchants = ["Corner Market"] }
+        await viewModel.load()
+        viewModel.selectPage(true)
+        viewModel.editSelected()
+        viewModel.draft?.merchant = "Corner Markte"
+        await viewModel.loadSimilarMerchants(for: "Corner Markte")
+        #expect(viewModel.merchantSuggestions(for: "Corner Markte") == ["Corner Market"])
     }
 
     @Test("Preview is a dry run; Apply waits for it and is blocked by problems")

@@ -6,6 +6,11 @@ extension PreviewLedgerAPI {
         ExpenseCategory(id: id, name: "Food", color: color, isSaving: false, isProtected: false, sortOrder: 3)
     }
 
+    func similarMerchants(name: String) async throws(APIError) -> [String] {
+        if failing { throw failure }
+        return []
+    }
+
     func merchantList(search: String) async throws(APIError) -> [MerchantSummary] {
         if failing { throw APIError.network() }
         if emptyLists { return [] }

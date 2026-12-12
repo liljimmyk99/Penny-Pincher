@@ -15,6 +15,9 @@ struct SearchEntry: Equatable, Identifiable, Sendable {
     var grossCents: Int?
     var grossTaxableCents: Int?
     var netCents: Int?
+    /// On a linked refund, the expense it refunds.
+    var refundedExpenseID: String?
+    var merchantID: String?
 
     var ref: SearchRef { SearchRef(kind: kind, id: entryID) }
     var id: SearchRef { ref }
