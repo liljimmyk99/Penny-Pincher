@@ -60,6 +60,22 @@ func (Unimplemented) ChangePassword(context.Context, ChangePasswordRequestObject
 	return nil, ErrNotImplemented
 }
 
+func (Unimplemented) ListBulkEdits(context.Context, ListBulkEditsRequestObject) (ListBulkEditsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) ApplyBulkEdit(context.Context, ApplyBulkEditRequestObject) (ApplyBulkEditResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) RedoBulkEdit(context.Context, RedoBulkEditRequestObject) (RedoBulkEditResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) UndoBulkEdit(context.Context, UndoBulkEditRequestObject) (UndoBulkEditResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (Unimplemented) ListCategories(context.Context, ListCategoriesRequestObject) (ListCategoriesResponseObject, error) {
 	return nil, ErrNotImplemented
 }
@@ -289,6 +305,10 @@ func (Unimplemented) GetSavedTrend(context.Context, GetSavedTrendRequestObject) 
 }
 
 func (Unimplemented) UpdateSavedTrend(context.Context, UpdateSavedTrendRequestObject) (UpdateSavedTrendResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) SearchEntries(context.Context, SearchEntriesRequestObject) (SearchEntriesResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 

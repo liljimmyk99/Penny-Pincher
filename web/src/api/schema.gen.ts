@@ -595,6 +595,130 @@ export interface paths {
         patch: operations["updateIncomeEntry"];
         trace?: never;
     };
+    "/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search expenses, income entries and merchants
+         * @description Case-insensitive substring match (`q`) over an expense's merchant name and note, an income
+         *     entry's source name and note, and the stored merchants. SQLite's `LIKE` folds case for
+         *     ASCII only. `q` may be empty to browse by filters alone. Results are sorted by date
+         *     descending, then expenses before income, then newest first.
+         *
+         *     Filters combine with AND. `category_id` only matches expenses and `source_id` only income
+         *     entries; give both to get either. `refunds_only` returns only refunds. `type` limits the
+         *     kind. The amount range compares the size of the amount (refunds by their absolute value);
+         *     for income it compares `net_cents`. `month` without `year` means that month in every year.
+         *
+         *     `counts` ignore `type` (so tabs can show both), but follow every other filter, over all
+         *     pages. `merchants` lists stored merchants whose name matches `q` (empty when `q` is empty),
+         *     most used first, at most 20, with the number and total of their expenses under the other
+         *     filters.
+         */
+        get: operations["searchEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bulk-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List applied bulk edits (edit batches)
+         * @description Newest first, the latest 50. `can_undo` is true when a batch is not undone; `can_redo` when one is.
+         */
+        get: operations["listBulkEdits"];
+        put?: never;
+        /**
+         * Preview or apply a bulk edit
+         * @description Changes only the fields present in `changes`. The target is either lists of entry ids or
+         *     `filter` (every entry the search with that filter returns, at most 20,000). Ids that are
+         *     not the caller's are `400`.
+         *
+         *     `category_id` only applies to expenses and refunds; `merchant`, `amount_cents` too.
+         *     `source_id`, `gross_cents`, `gross_taxable_cents` and `net_cents` only to income entries.
+         *     When the selection holds both kinds, only `date` and `note` are accepted. A change that
+         *     does not fit the selection is `400`. `amount_cents` is the size of the amount (greater
+         *     than zero): an expense gets it, a refund gets it as a negative number, so refunds stay
+         *     negative. `date` is `exact`, or `day_of_month`, which keeps each entry's own month and year
+         *     and clamps 29 to 31 to the last day of a shorter month, as templates do. A merchant name
+         *     that is not stored is created (reported in `created_merchants`). Category and source
+         *     must already exist. An empty `note` clears it.
+         *
+         *     Every changed entry is checked with the same rules as the import review. With
+         *     `dry_run: true` nothing is written and entries that would fail are listed in `problems`;
+         *     otherwise any problem is `400` and nothing is written. An applied edit changes the entries
+         *     in one transaction, confirms them (like editing one), stores a batch with the previous
+         *     values, and drops the batch that was waiting for redo. Entries whose values would not
+         *     change are counted as `unchanged` and left alone. A selection that matches nothing is
+         *     a no-op (`matched: 0`, no batch). `items` holds at most the first 200 changed entries.
+         */
+        post: operations["applyBulkEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bulk-edits/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo the latest bulk edit
+         * @description Only the newest batch that is not undone can be undone (`409 not_latest_batch`). Restores
+         *     each entry's previous values. An entry deleted since, or whose category, source or
+         *     merchant no longer exists, is skipped and counted in `skipped`. Merchants the edit created
+         *     stay. Any batch that was waiting for redo is dropped, so only this one can be redone.
+         */
+        post: operations["undoBulkEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bulk-edits/{id}/redo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redo the most recently undone bulk edit
+         * @description Only the batch that was undone last can be redone (`409 nothing_to_redo`). Skips entries as undo does.
+         */
+        post: operations["redoBulkEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/months/{month}/apply-template": {
         parameters: {
             query?: never;
@@ -1868,13 +1992,157 @@ export interface components {
                 rows_total: number;
             }[];
         };
+        /** @enum {string} */
+        SearchKind: "expense" | "income";
+        /** @description The same filters as `GET /v1/search`, as a body. */
+        SearchFilter: {
+            q?: string;
+            type?: components["schemas"]["SearchKind"];
+            year?: components["schemas"]["Year"];
+            month?: number;
+            category_id?: components["schemas"]["Id"];
+            source_id?: components["schemas"]["Id"];
+            /** Format: int64 */
+            min_amount_cents?: number;
+            /** Format: int64 */
+            max_amount_cents?: number;
+            refunds_only?: boolean;
+        };
+        /**
+         * @description One result. `type` is `expense` (which includes refunds: `amount_cents` is negative) or
+         *     `income`. Expense fields: `category_id`, `merchant`, `amount_cents`. Income fields:
+         *     `income_source_id`, `income_source_name`, `gross_cents`, `gross_taxable_cents`, `net_cents`.
+         */
+        SearchEntry: {
+            type: components["schemas"]["SearchKind"];
+            id: components["schemas"]["Id"];
+            date: components["schemas"]["Date"];
+            note?: string;
+            confirmed: boolean;
+            category_id?: components["schemas"]["Id"];
+            merchant?: components["schemas"]["Merchant"];
+            amount_cents?: components["schemas"]["Cents"];
+            income_source_id?: components["schemas"]["Id"];
+            income_source_name?: string;
+            gross_cents?: components["schemas"]["NonNegativeCents"];
+            gross_taxable_cents?: components["schemas"]["NonNegativeCents"];
+            net_cents?: components["schemas"]["NonNegativeCents"];
+        };
+        SearchCounts: {
+            expenses: number;
+            income: number;
+            total: number;
+        };
+        SearchMerchant: {
+            id: components["schemas"]["Id"];
+            name: string;
+            entries: number;
+            total_cents: components["schemas"]["Cents"];
+        };
+        SearchResult: {
+            items: components["schemas"]["SearchEntry"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            counts: components["schemas"]["SearchCounts"];
+            merchants: components["schemas"]["SearchMerchant"][];
+        };
+        /** @description Either `expense_ids` and/or `income_ids` (up to 1,000 each), or `filter`; not both. */
+        BulkEditTarget: {
+            expense_ids?: components["schemas"]["Id"][];
+            income_ids?: components["schemas"]["Id"][];
+            filter?: components["schemas"]["SearchFilter"];
+        };
+        /** @description Only the fields present are set; at least one is required. */
+        BulkEditChanges: {
+            date?: components["schemas"]["ImportDateChange"];
+            category_id?: components["schemas"]["Id"];
+            source_id?: components["schemas"]["Id"];
+            merchant?: string;
+            /**
+             * Format: int64
+             * @description The size of the amount; refunds stay negative.
+             */
+            amount_cents?: number;
+            /** Format: int64 */
+            gross_cents?: number;
+            /** Format: int64 */
+            gross_taxable_cents?: number;
+            /** Format: int64 */
+            net_cents?: number;
+            /** @description An empty string clears the note. */
+            note?: string;
+        };
+        BulkEditRequest: {
+            target: components["schemas"]["BulkEditTarget"];
+            changes: components["schemas"]["BulkEditChanges"];
+            /** @default false */
+            dry_run: boolean;
+        };
+        /** @description One entry's values on one side of an edit. Same fields as `SearchEntry`. */
+        BulkEditEntryValues: {
+            date: components["schemas"]["Date"];
+            note?: string;
+            confirmed: boolean;
+            category_id?: components["schemas"]["Id"];
+            merchant?: string;
+            amount_cents?: components["schemas"]["Cents"];
+            income_source_id?: components["schemas"]["Id"];
+            gross_cents?: components["schemas"]["NonNegativeCents"];
+            gross_taxable_cents?: components["schemas"]["NonNegativeCents"];
+            net_cents?: components["schemas"]["NonNegativeCents"];
+        };
+        BulkEditItem: {
+            type: components["schemas"]["SearchKind"];
+            id: components["schemas"]["Id"];
+            before: components["schemas"]["BulkEditEntryValues"];
+            after: components["schemas"]["BulkEditEntryValues"];
+        };
+        BulkEditProblem: {
+            type: components["schemas"]["SearchKind"];
+            id: components["schemas"]["Id"];
+            column: string;
+            /** @description An import problem code, for example `invalid_date`. */
+            code: string;
+            message: string;
+        };
+        BulkEditBatch: {
+            id: components["schemas"]["Id"];
+            created_at: components["schemas"]["Timestamp"];
+            fields: string[];
+            entries_changed: number;
+            undone: boolean;
+        };
+        BulkEditHistory: {
+            items: components["schemas"]["BulkEditBatch"][];
+            can_undo: boolean;
+            can_redo: boolean;
+        };
+        BulkEditResult: {
+            dry_run: boolean;
+            matched: number;
+            changed: number;
+            unchanged: number;
+            /** @description Merchant names that were (or, in a preview, would be) created. */
+            created_merchants: string[];
+            /** @description At most the first 200 changed entries. */
+            items: components["schemas"]["BulkEditItem"][];
+            /** @description Entries that would fail the checks. Only in a preview; an apply with problems is `400`. */
+            problems: components["schemas"]["BulkEditProblem"][];
+            /** @description The stored batch; absent for a preview or when nothing changed. */
+            batch?: components["schemas"]["BulkEditBatch"];
+            history?: components["schemas"]["BulkEditHistory"];
+        };
+        BulkEditUndoResult: {
+            restored: number;
+            skipped: number;
+            history: components["schemas"]["BulkEditHistory"];
+        };
         Error: {
             error: {
                 /**
                  * @description Stable, machine-readable. Clients branch on this, never on `message`.
                  * @enum {string}
                  */
-                code: "invalid_request" | "invalid_refund_link" | "weak_password" | "merge_needs_two" | "confirmation_required" | "unauthenticated" | "invalid_credentials" | "session_expired" | "password_change_required" | "admin_required" | "not_found" | "protected_resource" | "source_has_entries" | "name_taken" | "has_linked_refunds" | "month_not_empty" | "backup_in_progress" | "user_exists" | "restore_expired" | "backup_not_ready" | "invalid_import_file" | "file_too_large" | "import_in_progress" | "import_wrong_status" | "request_too_large" | "rate_limited" | "not_implemented" | "internal";
+                code: "invalid_request" | "invalid_refund_link" | "weak_password" | "merge_needs_two" | "confirmation_required" | "unauthenticated" | "invalid_credentials" | "session_expired" | "password_change_required" | "admin_required" | "not_found" | "protected_resource" | "source_has_entries" | "name_taken" | "has_linked_refunds" | "month_not_empty" | "backup_in_progress" | "user_exists" | "restore_expired" | "backup_not_ready" | "invalid_import_file" | "file_too_large" | "import_in_progress" | "import_wrong_status" | "not_latest_batch" | "nothing_to_redo" | "request_too_large" | "rate_limited" | "not_implemented" | "internal";
                 /** @description Human-readable; safe to show. Never contains internals. */
                 message: string;
                 details?: {
@@ -2643,7 +2911,8 @@ export interface components {
         /**
          * @description A business rule blocked the request. Codes: `protected_resource`, `source_has_entries`,
          *     `name_taken`, `has_linked_refunds`, `month_not_empty`, `backup_in_progress`, `backup_not_ready`,
-         *     `import_in_progress`, `import_wrong_status`, `user_exists`, `restore_expired`.
+         *     `import_in_progress`, `import_wrong_status`, `user_exists`, `restore_expired`,
+         *     `not_latest_batch`, `nothing_to_redo`.
          */
         Conflict: {
             headers: {
@@ -3791,6 +4060,146 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    searchEntries: {
+        parameters: {
+            query?: {
+                q?: string;
+                type?: components["schemas"]["SearchKind"];
+                year?: components["schemas"]["Year"];
+                /** @description Month of the year, 1 to 12. */
+                month?: number;
+                category_id?: components["schemas"]["Id"];
+                source_id?: components["schemas"]["Id"];
+                min_amount_cents?: number;
+                max_amount_cents?: number;
+                refunds_only?: boolean;
+                limit?: components["parameters"]["Limit"];
+                /** @description The `next_cursor` from the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listBulkEdits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditHistory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    applyBulkEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Previewed or applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    undoBulkEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditUndoResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    redoBulkEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditUndoResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     applyTemplateToMonth: {

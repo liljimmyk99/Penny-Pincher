@@ -50,7 +50,8 @@ func DeleteAllData(ctx context.Context, db *sql.DB, userID int64) (DeletedCounts
 		{"expenses", &c.Expenses},
 		{"income_entries", &c.IncomeEntries},
 		{"saved_trends", &c.SavedTrends},
-		{"templates", nil}, // items go by cascade
+		{"bulk_edits", nil}, // snapshots go by cascade
+		{"templates", nil},  // items go by cascade
 		{"template_applies", nil},
 		{"merchants", &c.Merchants},
 		{"imports", &c.Imports}, // rows and issues go by cascade

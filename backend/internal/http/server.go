@@ -35,6 +35,8 @@ type Server struct {
 	admin         store.Admin
 	export        store.Export
 	imports       store.Imports
+	search        store.Search
+	bulkEdits     store.BulkEdits
 	runner        *importrun.Runner
 	backups       Backups
 	sessions      store.Sessions
@@ -94,6 +96,8 @@ func NewRouter(d Deps) http.Handler {
 		admin:         store.Admin{DB: d.Data},
 		export:        store.Export{DB: d.Data},
 		imports:       store.Imports{DB: d.Data},
+		search:        store.Search{DB: d.Data},
+		bulkEdits:     store.BulkEdits{DB: d.Data},
 		runner:        d.ImportRunner,
 		backups:       d.Backups,
 		sessions:      store.Sessions{DB: d.Data, Now: d.Now},

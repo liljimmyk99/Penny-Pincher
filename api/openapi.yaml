@@ -86,6 +86,8 @@ tags:
     description: Custom trends and per-category monthly totals for this year and last.
   - name: saved-trends
     description: Trends the user saved to reopen later.
+  - name: search
+    description: Global search over entries and merchants, and bulk edit of saved entries with undo and redo.
   - name: admin
     description: Admins only. Members get `403 admin_required`. The user routes list users, add one with an initial password, and reset a password. They return account details only, never entries or amounts.
   - name: imports
@@ -1023,6 +1025,169 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------------------
+  # Search and bulk edit (#294, parent #292)
+  # ---------------------------------------------------------------------------
+  /v1/search:
+    get:
+      tags: [search]
+      operationId: searchEntries
+      summary: Search expenses, income entries and merchants
+      description: |
+        Case-insensitive substring match (`q`) over an expense's merchant name and note, an income
+        entry's source name and note, and the stored merchants. SQLite's `LIKE` folds case for
+        ASCII only. `q` may be empty to browse by filters alone. Results are sorted by date
+        descending, then expenses before income, then newest first.
+
+        Filters combine with AND. `category_id` only matches expenses and `source_id` only income
+        entries; give both to get either. `refunds_only` returns only refunds. `type` limits the
+        kind. The amount range compares the size of the amount (refunds by their absolute value);
+        for income it compares `net_cents`. `month` without `year` means that month in every year.
+
+        `counts` ignore `type` (so tabs can show both), but follow every other filter, over all
+        pages. `merchants` lists stored merchants whose name matches `q` (empty when `q` is empty),
+        most used first, at most 20, with the number and total of their expenses under the other
+        filters.
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/SearchKind' }
+        - name: year
+          in: query
+          schema: { $ref: '#/components/schemas/Year' }
+        - name: month
+          in: query
+          description: Month of the year, 1 to 12.
+          schema: { type: integer, minimum: 1, maximum: 12 }
+        - name: category_id
+          in: query
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: source_id
+          in: query
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: min_amount_cents
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: max_amount_cents
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: refunds_only
+          in: query
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/bulk-edits:
+    get:
+      tags: [search]
+      operationId: listBulkEdits
+      summary: List applied bulk edits (edit batches)
+      description: Newest first, the latest 50. `can_undo` is true when a batch is not undone; `can_redo` when one is.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkEditHistory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [search]
+      operationId: applyBulkEdit
+      summary: Preview or apply a bulk edit
+      description: |
+        Changes only the fields present in `changes`. The target is either lists of entry ids or
+        `filter` (every entry the search with that filter returns, at most 20,000). Ids that are
+        not the caller's are `400`.
+
+        `category_id` only applies to expenses and refunds; `merchant`, `amount_cents` too.
+        `source_id`, `gross_cents`, `gross_taxable_cents` and `net_cents` only to income entries.
+        When the selection holds both kinds, only `date` and `note` are accepted. A change that
+        does not fit the selection is `400`. `amount_cents` is the size of the amount (greater
+        than zero): an expense gets it, a refund gets it as a negative number, so refunds stay
+        negative. `date` is `exact`, or `day_of_month`, which keeps each entry's own month and year
+        and clamps 29 to 31 to the last day of a shorter month, as templates do. A merchant name
+        that is not stored is created (reported in `created_merchants`). Category and source
+        must already exist. An empty `note` clears it.
+
+        Every changed entry is checked with the same rules as the import review. With
+        `dry_run: true` nothing is written and entries that would fail are listed in `problems`;
+        otherwise any problem is `400` and nothing is written. An applied edit changes the entries
+        in one transaction, confirms them (like editing one), stores a batch with the previous
+        values, and drops the batch that was waiting for redo. Entries whose values would not
+        change are counted as `unchanged` and left alone. A selection that matches nothing is
+        a no-op (`matched: 0`, no batch). `items` holds at most the first 200 changed entries.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BulkEditRequest' }
+      responses:
+        '200':
+          description: Previewed or applied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkEditResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/bulk-edits/{id}/undo:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [search]
+      operationId: undoBulkEdit
+      summary: Undo the latest bulk edit
+      description: |
+        Only the newest batch that is not undone can be undone (`409 not_latest_batch`). Restores
+        each entry's previous values. An entry deleted since, or whose category, source or
+        merchant no longer exists, is skipped and counted in `skipped`. Merchants the edit created
+        stay. Any batch that was waiting for redo is dropped, so only this one can be redone.
+      responses:
+        '200':
+          description: Undone.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkEditUndoResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/bulk-edits/{id}/redo:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [search]
+      operationId: redoBulkEdit
+      summary: Redo the most recently undone bulk edit
+      description: Only the batch that was undone last can be redone (`409 nothing_to_redo`). Skips entries as undo does.
+      responses:
+        '200':
+          description: Redone.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkEditUndoResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   # ---------------------------------------------------------------------------
   # Month actions
@@ -2500,7 +2665,8 @@ components:
       description: |
         A business rule blocked the request. Codes: `protected_resource`, `source_has_entries`,
         `name_taken`, `has_linked_refunds`, `month_not_empty`, `backup_in_progress`, `backup_not_ready`,
-        `import_in_progress`, `import_wrong_status`, `user_exists`, `restore_expired`.
+        `import_in_progress`, `import_wrong_status`, `user_exists`, `restore_expired`,
+        `not_latest_batch`, `nothing_to_redo`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -2915,6 +3081,186 @@ components:
               rows_done: { type: integer, minimum: 0 }
               rows_total: { type: integer, minimum: 0 }
 
+    SearchKind:
+      type: string
+      enum: [expense, income]
+    SearchFilter:
+      type: object
+      description: The same filters as `GET /v1/search`, as a body.
+      properties:
+        q: { type: string, maxLength: 200 }
+        type: { $ref: '#/components/schemas/SearchKind' }
+        year: { $ref: '#/components/schemas/Year' }
+        month: { type: integer, minimum: 1, maximum: 12 }
+        category_id: { $ref: '#/components/schemas/Id' }
+        source_id: { $ref: '#/components/schemas/Id' }
+        min_amount_cents: { type: integer, format: int64, minimum: 0 }
+        max_amount_cents: { type: integer, format: int64, minimum: 0 }
+        refunds_only: { type: boolean }
+    SearchEntry:
+      type: object
+      required: [type, id, date, confirmed]
+      description: |
+        One result. `type` is `expense` (which includes refunds: `amount_cents` is negative) or
+        `income`. Expense fields: `category_id`, `merchant`, `amount_cents`. Income fields:
+        `income_source_id`, `income_source_name`, `gross_cents`, `gross_taxable_cents`, `net_cents`.
+      properties:
+        type: { $ref: '#/components/schemas/SearchKind' }
+        id: { $ref: '#/components/schemas/Id' }
+        date: { $ref: '#/components/schemas/Date' }
+        note: { type: string }
+        confirmed: { type: boolean }
+        category_id: { $ref: '#/components/schemas/Id' }
+        merchant: { $ref: '#/components/schemas/Merchant' }
+        amount_cents: { $ref: '#/components/schemas/Cents' }
+        income_source_id: { $ref: '#/components/schemas/Id' }
+        income_source_name: { type: string }
+        gross_cents: { $ref: '#/components/schemas/NonNegativeCents' }
+        gross_taxable_cents: { $ref: '#/components/schemas/NonNegativeCents' }
+        net_cents: { $ref: '#/components/schemas/NonNegativeCents' }
+    SearchCounts:
+      type: object
+      required: [expenses, income, total]
+      properties:
+        expenses: { type: integer, minimum: 0 }
+        income: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+    SearchMerchant:
+      type: object
+      required: [id, name, entries, total_cents]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        entries: { type: integer, minimum: 0 }
+        total_cents: { $ref: '#/components/schemas/Cents' }
+    SearchResult:
+      type: object
+      required: [items, next_cursor, counts, merchants]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SearchEntry' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        counts: { $ref: '#/components/schemas/SearchCounts' }
+        merchants:
+          type: array
+          items: { $ref: '#/components/schemas/SearchMerchant' }
+    BulkEditTarget:
+      type: object
+      description: Either `expense_ids` and/or `income_ids` (up to 1,000 each), or `filter`; not both.
+      properties:
+        expense_ids:
+          type: array
+          maxItems: 1000
+          items: { $ref: '#/components/schemas/Id' }
+        income_ids:
+          type: array
+          maxItems: 1000
+          items: { $ref: '#/components/schemas/Id' }
+        filter: { $ref: '#/components/schemas/SearchFilter' }
+    BulkEditChanges:
+      type: object
+      description: Only the fields present are set; at least one is required.
+      properties:
+        date: { $ref: '#/components/schemas/ImportDateChange' }
+        category_id: { $ref: '#/components/schemas/Id' }
+        source_id: { $ref: '#/components/schemas/Id' }
+        merchant: { type: string, minLength: 1, maxLength: 100 }
+        amount_cents: { type: integer, format: int64, minimum: 1, description: 'The size of the amount; refunds stay negative.' }
+        gross_cents: { type: integer, format: int64, minimum: 0 }
+        gross_taxable_cents: { type: integer, format: int64, minimum: 0 }
+        net_cents: { type: integer, format: int64, minimum: 0 }
+        note: { type: string, maxLength: 500, description: An empty string clears the note. }
+    BulkEditRequest:
+      type: object
+      required: [target, changes]
+      properties:
+        target: { $ref: '#/components/schemas/BulkEditTarget' }
+        changes: { $ref: '#/components/schemas/BulkEditChanges' }
+        dry_run: { type: boolean, default: false }
+    BulkEditEntryValues:
+      type: object
+      required: [date, confirmed]
+      description: One entry's values on one side of an edit. Same fields as `SearchEntry`.
+      properties:
+        date: { $ref: '#/components/schemas/Date' }
+        note: { type: string }
+        confirmed: { type: boolean }
+        category_id: { $ref: '#/components/schemas/Id' }
+        merchant: { type: string }
+        amount_cents: { $ref: '#/components/schemas/Cents' }
+        income_source_id: { $ref: '#/components/schemas/Id' }
+        gross_cents: { $ref: '#/components/schemas/NonNegativeCents' }
+        gross_taxable_cents: { $ref: '#/components/schemas/NonNegativeCents' }
+        net_cents: { $ref: '#/components/schemas/NonNegativeCents' }
+    BulkEditItem:
+      type: object
+      required: [type, id, before, after]
+      properties:
+        type: { $ref: '#/components/schemas/SearchKind' }
+        id: { $ref: '#/components/schemas/Id' }
+        before: { $ref: '#/components/schemas/BulkEditEntryValues' }
+        after: { $ref: '#/components/schemas/BulkEditEntryValues' }
+    BulkEditProblem:
+      type: object
+      required: [type, id, column, code, message]
+      properties:
+        type: { $ref: '#/components/schemas/SearchKind' }
+        id: { $ref: '#/components/schemas/Id' }
+        column: { type: string }
+        code: { type: string, description: 'An import problem code, for example `invalid_date`.' }
+        message: { type: string }
+    BulkEditBatch:
+      type: object
+      required: [id, created_at, fields, entries_changed, undone]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        fields:
+          type: array
+          items: { type: string }
+        entries_changed: { type: integer, minimum: 0 }
+        undone: { type: boolean }
+    BulkEditHistory:
+      type: object
+      required: [items, can_undo, can_redo]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/BulkEditBatch' }
+        can_undo: { type: boolean }
+        can_redo: { type: boolean }
+    BulkEditResult:
+      type: object
+      required: [dry_run, matched, changed, unchanged, created_merchants, items, problems]
+      properties:
+        dry_run: { type: boolean }
+        matched: { type: integer, minimum: 0 }
+        changed: { type: integer, minimum: 0 }
+        unchanged: { type: integer, minimum: 0 }
+        created_merchants:
+          type: array
+          description: Merchant names that were (or, in a preview, would be) created.
+          items: { type: string }
+        items:
+          type: array
+          description: At most the first 200 changed entries.
+          items: { $ref: '#/components/schemas/BulkEditItem' }
+        problems:
+          type: array
+          description: Entries that would fail the checks. Only in a preview; an apply with problems is `400`.
+          items: { $ref: '#/components/schemas/BulkEditProblem' }
+        batch:
+          description: The stored batch; absent for a preview or when nothing changed.
+          allOf: [{ $ref: '#/components/schemas/BulkEditBatch' }]
+        history: { $ref: '#/components/schemas/BulkEditHistory' }
+    BulkEditUndoResult:
+      type: object
+      required: [restored, skipped, history]
+      properties:
+        restored: { type: integer, minimum: 0 }
+        skipped: { type: integer, minimum: 0 }
+        history: { $ref: '#/components/schemas/BulkEditHistory' }
     Error:
       type: object
       required: [error]
@@ -2951,6 +3297,8 @@ components:
                 - file_too_large
                 - import_in_progress
                 - import_wrong_status
+                - not_latest_batch
+                - nothing_to_redo
                 - request_too_large
                 - rate_limited
                 - not_implemented

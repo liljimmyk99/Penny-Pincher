@@ -558,12 +558,11 @@ func editState(cur rowState, ch RowChanges, reval Revalidate) (rowState, error) 
 			if cur.Date == nil {
 				return cur, nil // no readable month to put the day in
 			}
-			t, err := time.Parse(time.DateOnly, *cur.Date)
-			if err != nil {
+			moved, ok := dayOfMonthDate(*cur.Date, ch.Date.Day)
+			if !ok {
 				return cur, nil
 			}
-			last := time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
-			set(0, fmt.Sprintf("%04d-%02d-%02d", t.Year(), int(t.Month()), min(ch.Date.Day, last)))
+			set(0, moved)
 		}
 	}
 	if income {
