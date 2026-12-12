@@ -77,9 +77,18 @@ jobs:
         run: npx --yes @redocly/cli@2.75.0 lint
 
   e2e:
-    name: End-to-end (M1 smoke gate on the Docker stack)
+    name: End-to-end (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Each leg builds its own stack and database (#301). resilience depends on smoke
+    # in playwright.config.ts, so it runs with --no-deps or it would run smoke again.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: smoke-1, name: "smoke 1 of 2", args: "--project=smoke --shard=1/2" }
+          - { id: smoke-2, name: "smoke 2 of 2", args: "--project=smoke --shard=2/2" }
+          - { id: rest, name: "security and resilience", args: "--project=security --project=resilience --no-deps" }
     defaults:
       run:
         working-directory: e2e
@@ -95,16 +104,16 @@ jobs:
         run: npm run typecheck
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      # Builds and starts e2e/compose.yml (API, web, Caddy), runs every spec, tears it down.
+      # Builds and starts e2e/compose.yml (API, web, Caddy), runs this leg's specs, tears it down.
       - name: Playwright
-        run: npm test
+        run: npm test -- ${{ matrix.args }}
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --no-color
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.id }}
           path: e2e/playwright-report
           retention-days: 14
 
