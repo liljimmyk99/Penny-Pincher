@@ -173,7 +173,7 @@ struct MainViewModelTests {
     func sidebarOrder() async {
         let (viewModel, _, _) = await makeViewModel()
         #expect(viewModel.sidebarItems.map { String(localized: $0.title) } == [
-            "Summary", "Add entries", "Transactions", "Yearly", "Trends", "Templates", "Import",
+            "Summary", "Add entries", "Transactions", "Search", "Yearly", "Trends", "Templates", "Import",
         ])
     }
 }

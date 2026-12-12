@@ -63,6 +63,15 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         /// Deleted templates waiting for Undo.
         var deletedTemplates: [Template] = []
         var deleteAllConfirms: [String] = []
+        /// Search and bulk edit: the stored entries, the requests, the scripted preview and the history.
+        var searchEntries: [SearchEntry] = []
+        var searchMerchants: [SearchMerchant] = []
+        var searchRequests: [(filter: SearchFilter, cursor: String?, limit: Int)] = []
+        var bulkRequests: [(target: BulkEditTarget, changes: BulkEditChanges, dryRun: Bool)] = []
+        var bulkPreview: BulkEditResult?
+        var bulkHistory = BulkEditHistory.empty
+        var bulkUndone: [String] = []
+        var bulkRedone: [String] = []
     }
 
     func with<T>(_ body: (inout State) -> T) -> T { lock.withLock { body(&state) } }
@@ -876,6 +885,75 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
             $0.preferenceUpdates.append(update)
             $0.preferences = $0.preferences.applying(update)
             return $0.preferences
+        }
+    }
+
+    // MARK: Search and bulk edit
+
+    func searchEntries(_ filter: SearchFilter, cursor: String?, limit: Int) async throws(APIError) -> SearchPage {
+        try record("searchEntries")
+        return with { state in
+            state.searchRequests.append((filter, cursor, limit))
+            let needle = filter.query.lowercased()
+            let matching = state.searchEntries.filter { entry in
+                (filter.kind == nil || filter.kind == entry.kind)
+                    && (needle.isEmpty || (entry.merchant ?? "").lowercased().contains(needle) || entry.note.lowercased().contains(needle))
+            }
+            let start = cursor.flatMap(Int.init) ?? 0
+            let end = min(start + limit, matching.count)
+            let items = Array(matching[min(start, matching.count)..<end])
+            let expenses = matching.filter { $0.kind == .expense }.count
+            return SearchPage(items: items, nextCursor: end < matching.count ? String(end) : nil,
+                              counts: SearchCounts(expenses: expenses, income: matching.count - expenses, total: matching.count),
+                              merchants: needle.isEmpty ? [] : state.searchMerchants)
+        }
+    }
+
+    func listBulkEdits() async throws(APIError) -> BulkEditHistory {
+        try record("listBulkEdits")
+        return with { $0.bulkHistory }
+    }
+
+    func applyBulkEdit(target: BulkEditTarget, changes: BulkEditChanges, dryRun: Bool) async throws(APIError) -> BulkEditResult {
+        try record(dryRun ? "previewBulkEdit" : "applyBulkEdit")
+        return with { state in
+            state.bulkRequests.append((target, changes, dryRun))
+            if let scripted = state.bulkPreview, dryRun { return scripted }
+            let count: Int
+            switch target {
+            case .entries(let refs): count = refs.count
+            case .filter: count = state.searchEntries.count
+            }
+            var batch: BulkEditBatch?
+            if !dryRun {
+                batch = BulkEditBatch(id: "batch\(state.bulkHistory.items.count + 1)", createdAt: .now, fields: [], entriesChanged: count,
+                                      undone: false)
+                state.bulkHistory = BulkEditHistory(items: [batch!] + state.bulkHistory.items, canUndo: true, canRedo: false)
+            }
+            return BulkEditResult(dryRun: dryRun, matched: count, changed: count, unchanged: 0, createdMerchants: [], items: [],
+                                  problems: [], batch: batch, history: dryRun ? nil : state.bulkHistory)
+        }
+    }
+
+    func undoBulkEdit(id: String) async throws(APIError) -> BulkEditUndoResult {
+        try record("undoBulkEdit")
+        return with { state in
+            state.bulkUndone.append(id)
+            var items = state.bulkHistory.items
+            if let index = items.firstIndex(where: { $0.id == id }) { items[index].undone = true }
+            state.bulkHistory = BulkEditHistory(items: items, canUndo: items.contains { !$0.undone }, canRedo: true)
+            return BulkEditUndoResult(restored: 1, skipped: 0, history: state.bulkHistory)
+        }
+    }
+
+    func redoBulkEdit(id: String) async throws(APIError) -> BulkEditUndoResult {
+        try record("redoBulkEdit")
+        return with { state in
+            state.bulkRedone.append(id)
+            var items = state.bulkHistory.items
+            if let index = items.firstIndex(where: { $0.id == id }) { items[index].undone = false }
+            state.bulkHistory = BulkEditHistory(items: items, canUndo: true, canRedo: false)
+            return BulkEditUndoResult(restored: 1, skipped: 0, history: state.bulkHistory)
         }
     }
 }

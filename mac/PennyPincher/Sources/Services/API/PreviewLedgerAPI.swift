@@ -10,7 +10,7 @@ struct PreviewLedgerAPI: LedgerAPI {
     /// No merchants and no templates, for the Settings lists' empty states.
     var emptyLists = false
 
-    private var failure: APIError { APIError.network() }
+    var failure: APIError { APIError.network() }
 
     private var categoryList: [ExpenseCategory] {
         ["Saving", "Housing", "Utilities", "Food", "Transportation", "Entertainment", "Debt", "Other"]

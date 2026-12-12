@@ -25,4 +25,4 @@ protocol EntriesAPI: Sendable {
 }
 
 /// What the entry screens need: their pickers come from `CategoriesAPI`.
-typealias LedgerAPI = CategoriesAPI & EntriesAPI & TemplatesAPI & SummariesAPI & TrendsAPI & ExportAPI & ImportsAPI & SettingsAPI & MerchantsAPI
+typealias LedgerAPI = CategoriesAPI & EntriesAPI & TemplatesAPI & SummariesAPI & TrendsAPI & ExportAPI & ImportsAPI & SettingsAPI & MerchantsAPI & SearchAPI

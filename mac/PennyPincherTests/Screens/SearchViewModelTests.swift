@@ -1,0 +1,203 @@
+import Foundation
+import Testing
+@testable import PennyPincher
+
+@MainActor
+@Suite("Search view model")
+struct SearchViewModelTests {
+    private func make(entries: [SearchEntry] = SearchFixtures.entries(expenses: 3, income: 1),
+                      api: FakeLedgerAPI = FakeLedgerAPI()) -> (SearchViewModel, FakeLedgerAPI) {
+        api.with {
+            $0.searchEntries = entries
+            $0.categories = [ExpenseCategory(id: "c1", name: "Food", color: nil, isSaving: false, isProtected: false, sortOrder: 0),
+                             ExpenseCategory(id: "c2", name: "Other", color: nil, isSaving: false, isProtected: true, sortOrder: 1)]
+            $0.sources = [IncomeSource(id: "s1", name: "Job", isProtected: false, hasEntries: true, sortOrder: 0)]
+        }
+        return (SearchViewModel(api: api), api)
+    }
+
+    @Test("Loads the first page, the pickers and the history")
+    func load() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        #expect(viewModel.entries.count == 4 && viewModel.counts.total == 4)
+        #expect(viewModel.categories.count == 2 && viewModel.sources.count == 1)
+        #expect(api.calls.contains("listBulkEdits"))
+    }
+
+    @Test("Pages by cursor without repeating entries")
+    func paging() async {
+        let (viewModel, api) = make(entries: SearchFixtures.entries(expenses: 70))
+        await viewModel.load()
+        #expect(viewModel.entries.count == SearchViewModel.pageSize && viewModel.nextCursor != nil)
+        await viewModel.loadMore()
+        #expect(viewModel.entries.count == 70 && viewModel.nextCursor == nil)
+        #expect(api.with { $0.searchRequests.last?.cursor } == "50")
+    }
+
+    @Test("The text and filters are sent, and a new filter clears the selection")
+    func filters() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        viewModel.setSelected(viewModel.entries[0], true)
+        #expect(viewModel.selectedCount == 1)
+        var filter = viewModel.filter
+        filter.kind = .expense
+        filter.year = 2026
+        await viewModel.setFilter(filter)
+        #expect(viewModel.selectedCount == 0)
+        #expect(api.with { $0.searchRequests.last?.filter } == filter)
+        await viewModel.setQuery("shop")
+        #expect(api.with { $0.searchRequests.last?.filter.query } == "shop")
+    }
+
+    @Test("Selecting the loaded entries offers all matching, which selects the count over every page")
+    func selectAllMatching() async {
+        let (viewModel, _) = make(entries: SearchFixtures.entries(expenses: 70))
+        await viewModel.load()
+        viewModel.selectPage(true)
+        #expect(viewModel.selectedCount == 50 && viewModel.offersSelectAllMatching)
+        viewModel.selectAllMatching()
+        #expect(viewModel.selectedCount == 70 && !viewModel.offersSelectAllMatching)
+        viewModel.setSelected(viewModel.entries[0], false)
+        #expect(!viewModel.selection.isAllMatching && viewModel.selectedCount == 49)
+    }
+
+    @Test("A mixed selection can only change the date and note")
+    func mixed() async {
+        let (viewModel, _) = make()
+        await viewModel.load()
+        viewModel.selectPage(true)
+        viewModel.editSelected()
+        #expect(viewModel.draft?.scope == .mixed)
+        viewModel.draft?.categoryID = "c2"
+        viewModel.draft?.note = "x"
+        #expect(viewModel.draft?.changes == BulkEditChanges(note: "x"))
+    }
+
+    @Test("A single entry's sheet is prefilled and sends only what differs")
+    func single() async {
+        let (viewModel, _) = make()
+        await viewModel.load()
+        viewModel.edit(entry: viewModel.entries[0])
+        #expect(viewModel.draft?.changes.isEmpty == true && viewModel.draft?.canApply == false)
+        viewModel.draft?.merchant = "Other shop"
+        #expect(viewModel.draft?.changes == BulkEditChanges(merchant: "Other shop"))
+    }
+
+    @Test("A refund shows the size of its amount and keeps it")
+    func refund() {
+        let refund = SearchFixtures.expense(1, amount: -1_800)
+        let draft = BulkEditDraft(entry: refund)
+        #expect(draft.amount == Money.format(1_800, hideSymbol: true))
+        #expect(draft.changes.isEmpty)
+    }
+
+    @Test("Preview is a dry run; Apply waits for it and is blocked by problems")
+    func preview() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        viewModel.selectPage(true)
+        viewModel.editSelected()
+        viewModel.draft?.dateMode = .exact
+        viewModel.draft?.exactDate = "2026-03-15"
+        #expect(!viewModel.canApplyEdit)
+        await viewModel.refreshPreview()
+        #expect(api.with { $0.bulkRequests.last?.dryRun } == true)
+        #expect(viewModel.canApplyEdit)
+
+        api.with {
+            $0.bulkPreview = BulkEditResult(dryRun: true, matched: 4, changed: 4, unchanged: 0, createdMerchants: [], items: [],
+                                            problems: [BulkEditProblem(kind: .expense, entryID: "e0", column: "date", code: "invalid_date", message: "Bad date")],
+                                            batch: nil, history: nil)
+        }
+        await viewModel.refreshPreview()
+        #expect(!viewModel.canApplyEdit)
+    }
+
+    @Test("Apply sends only the changed fields, clears the selection and offers Undo")
+    func apply() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        var reloads = 0
+        viewModel.onEntriesChanged = { reloads += 1 }
+        viewModel.selectPage(true)
+        viewModel.editSelected()
+        viewModel.draft?.note = "moved"
+        await viewModel.refreshPreview()
+        await viewModel.applyEdit()
+        let request = api.with { $0.bulkRequests.last }
+        #expect(request?.dryRun == false && request?.changes == BulkEditChanges(note: "moved"))
+        #expect(viewModel.selectedCount == 0 && viewModel.draft == nil)
+        #expect(viewModel.lastApplied != nil && viewModel.canUndo && reloads == 1)
+    }
+
+    @Test("A typed merchant that is not stored creates a new one")
+    func newMerchant() async {
+        let (viewModel, api) = make()
+        api.with { $0.merchantSummaries = [MerchantSummary(id: "m1", name: "Corner Market", entryCount: 3)] }
+        await viewModel.load()
+        #expect(!viewModel.createsMerchant("corner market"))
+        #expect(viewModel.createsMerchant("Brand New"))
+        #expect(viewModel.merchantSuggestions(for: "cor") == ["Corner Market"])
+    }
+
+    @Test("A failed apply keeps the sheet and the selection and says so")
+    func applyFails() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        viewModel.selectPage(true)
+        viewModel.editSelected()
+        viewModel.draft?.note = "x"
+        await viewModel.refreshPreview()
+        api.with { $0.failures["applyBulkEdit"] = APIError(code: "invalid_request", status: 400, message: "Nope") }
+        await viewModel.applyEdit()
+        #expect(viewModel.errorMessage == "Nope" && viewModel.draft != nil && viewModel.selectedCount == 4)
+    }
+
+    @Test("Undo takes back the newest edit, Redo puts back the one undone last")
+    func undoRedo() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        for note in ["a", "b"] {
+            viewModel.selectPage(true)
+            viewModel.editSelected()
+            viewModel.draft?.note = note
+            await viewModel.refreshPreview()
+            await viewModel.applyEdit()
+        }
+        #expect(viewModel.history.items.count == 2 && viewModel.canUndo && !viewModel.canRedo)
+        await viewModel.undo()
+        #expect(api.with { $0.bulkUndone } == ["batch2"] && viewModel.canRedo)
+        await viewModel.redo()
+        #expect(api.with { $0.bulkRedone } == ["batch2"] && !viewModel.canRedo)
+    }
+
+    @Test("A conflict from undo shows its message and reloads the history")
+    func undoConflict() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        viewModel.selectPage(true)
+        viewModel.editSelected()
+        viewModel.draft?.note = "a"
+        await viewModel.refreshPreview()
+        await viewModel.applyEdit()
+        api.with { $0.failures["undoBulkEdit"] = APIError(code: "not_latest_batch", status: 409, message: "Not the newest edit") }
+        await viewModel.undo()
+        #expect(viewModel.errorMessage == "Not the newest edit")
+        #expect(api.calls.filter { $0 == "listBulkEdits" }.count == 2)
+    }
+
+    @Test("Undo from the banner works only while that edit is the newest")
+    func bannerUndo() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        viewModel.selectPage(true)
+        viewModel.editSelected()
+        viewModel.draft?.note = "a"
+        await viewModel.refreshPreview()
+        await viewModel.applyEdit()
+        await viewModel.undoLastApplied()
+        #expect(api.with { $0.bulkUndone } == ["batch1"] && viewModel.lastApplied == nil)
+    }
+}
