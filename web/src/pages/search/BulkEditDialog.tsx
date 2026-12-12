@@ -1,0 +1,438 @@
+import { TriangleAlert } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { FormField } from "@/components/FormField";
+import { MerchantCombobox } from "@/components/MerchantCombobox";
+import { MoneyInput } from "@/components/MoneyInput";
+import { Segmented } from "@/components/Segmented";
+import {
+  errorMessage,
+  exactMerchant,
+  useBulkEditActions,
+  useCategories,
+  useIncomeSources,
+  useMerchantSearch,
+  type BulkEditChanges,
+  type BulkEditResult,
+  type SearchEntry,
+} from "../../api";
+import { formatShortDate } from "../../lib/dates";
+import { centsToInput, formatCents, parseCents } from "../../lib/money";
+import { ErrorLine } from "../import/parts";
+import { dateChange, datePreview, type DateMode } from "../import/review/helpers";
+import { isMixed, selectionCount, selectionKinds, toTarget, type Selection } from "./selection";
+
+const KEEP = "__keep__";
+
+/** The dialog on desktop, a bottom sheet on a phone (#295). */
+function Frame({
+  mobile,
+  title,
+  description,
+  onClose,
+  children,
+  footer,
+}: {
+  mobile: boolean;
+  title: string;
+  description: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer: ReactNode;
+}) {
+  if (mobile) {
+    return (
+      <Sheet open onOpenChange={(o) => !o && onClose()}>
+        <SheetContent side="bottom" className="max-h-[90vh] overflow-auto">
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+            <SheetDescription>{description}</SheetDescription>
+          </SheetHeader>
+          <div className="flex flex-col gap-4 px-4">{children}</div>
+          <SheetFooter>{footer}</SheetFooter>
+        </SheetContent>
+      </Sheet>
+    );
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="w-[min(600px,calc(100vw-32px))]">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">{children}</div>
+        <DialogFooter>{footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** How an entry reads in the preview: merchant or source, category, amount. */
+function describe(v: NonNullable<BulkEditResult["items"][number]["before"]>, type: "expense" | "income") {
+  const amount = type === "income" ? v.net_cents : v.amount_cents;
+  return `${formatShortDate(v.date)} · ${type === "expense" ? (v.merchant ?? "") : "income"} · ${amount == null ? "" : formatCents(amount)}${v.note ? ` · ${v.note}` : ""}`;
+}
+
+/**
+ * Edits one entry (`entry`, its values prefilled) or many (#295). Fields left empty stay as they
+ * are. A mixed selection can only change Date and Note. "Preview changes" runs the dry run and
+ * shows before and after; Apply writes one undoable batch.
+ */
+export function BulkEditDialog({
+  selection,
+  entry,
+  mobile,
+  onClose,
+  onApplied,
+}: {
+  selection: Selection;
+  entry?: SearchEntry;
+  mobile: boolean;
+  onClose: () => void;
+  onApplied: (result: BulkEditResult) => void;
+}) {
+  const { preview, apply } = useBulkEditActions();
+  const categories = useCategories();
+  const sources = useIncomeSources();
+  const mixed = isMixed(selection);
+  const expenses = selectionKinds(selection).includes("expense");
+  const count = selectionCount(selection);
+
+  const [category, setCategory] = useState(entry?.category_id ?? KEEP);
+  const [source, setSource] = useState(entry?.income_source_id ?? KEEP);
+  const [merchant, setMerchant] = useState(entry?.merchant?.name ?? "");
+  const [amount, setAmount] = useState(entry?.amount_cents != null ? centsToInput(Math.abs(entry.amount_cents)) : "");
+  const [gross, setGross] = useState(entry?.gross_cents != null ? centsToInput(entry.gross_cents) : "");
+  const [taxable, setTaxable] = useState(entry?.gross_taxable_cents != null ? centsToInput(entry.gross_taxable_cents) : "");
+  const [net, setNet] = useState(entry?.net_cents != null ? centsToInput(entry.net_cents) : "");
+  const [note, setNote] = useState(entry?.note ?? "");
+  const [clearNote, setClearNote] = useState(false);
+  const [mode, setMode] = useState<DateMode>("exact");
+  const [exact, setExact] = useState(entry?.date ?? "");
+  const [day, setDay] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<BulkEditResult | null>(null);
+
+  // "Creates a new merchant", and the closest stored name as a suggestion.
+  const typed = merchant.trim();
+  const search = useMerchantSearch(typed);
+  const known = search.data ?? [];
+  const exactHit = exactMerchant(known, typed);
+  const createsMerchant = expenses && !mixed && typed !== "" && search.isSuccess && !exactHit && typed !== entry?.merchant?.name;
+  const similar = createsMerchant ? known[0] : undefined;
+
+  const money = (text: string, original: number | undefined) => {
+    if (!text.trim()) return undefined;
+    const c = parseCents(text);
+    if (c === null) return NaN;
+    return c === original ? undefined : c;
+  };
+
+  function build(): { changes?: BulkEditChanges; error?: string } {
+    const changes: BulkEditChanges = {};
+    const d = dateChange(mode, entry && mode === "exact" && exact === entry.date ? "" : exact, day);
+    if (d.error) return { error: d.error };
+    if (d.change) changes.date = d.change;
+    if (clearNote) changes.note = "";
+    else if (note !== (entry?.note ?? "")) changes.note = note;
+    if (!mixed) {
+      if (expenses) {
+        if (category !== KEEP && category !== entry?.category_id) changes.category_id = category;
+        if (typed && typed !== entry?.merchant?.name) changes.merchant = typed;
+        const a = money(amount, entry?.amount_cents == null ? undefined : Math.abs(entry.amount_cents));
+        if (a !== undefined) changes.amount_cents = a;
+      } else {
+        if (source !== KEEP && source !== entry?.income_source_id) changes.source_id = source;
+        const g = money(gross, entry?.gross_cents);
+        const t = money(taxable, entry?.gross_taxable_cents);
+        const n = money(net, entry?.net_cents);
+        if (g !== undefined) changes.gross_cents = g;
+        if (t !== undefined) changes.gross_taxable_cents = t;
+        if (n !== undefined) changes.net_cents = n;
+      }
+    }
+    if (Object.values(changes).some((v) => typeof v === "number" && (Number.isNaN(v) || v < 0))) {
+      return { error: "Enter amounts as positive numbers, for example 12.50." };
+    }
+    if (changes.amount_cents === 0) return { error: "An amount must be more than zero." };
+    if (Object.keys(changes).length === 0) return { error: "Fill in at least one field to change." };
+    return { changes };
+  }
+
+  const [changes, setChanges] = useState<BulkEditChanges | null>(null);
+
+  async function onPreview(e?: FormEvent) {
+    e?.preventDefault();
+    setError(null);
+    const built = build();
+    if (built.error || !built.changes) return setError(built.error ?? null);
+    try {
+      setResult(await preview.mutateAsync({ target: toTarget(selection), changes: built.changes }));
+      setChanges(built.changes);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function onApply() {
+    if (!changes) return;
+    setError(null);
+    try {
+      onApplied(await apply.mutateAsync({ target: toTarget(selection), changes }));
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  const oneMonth = selection.kind === "filter" && selection.filter.year != null && selection.filter.month != null;
+  const warnMonths = mode === "exact" && exact !== "" && count > 1 && !oneMonth;
+  const title = entry ? "Edit entry" : `Edit ${count} entries`;
+
+  if (result) {
+    const blocked = result.problems.length > 0;
+    return (
+      <Frame
+        mobile={mobile}
+        title="Preview changes"
+        description="Nothing is saved until you apply."
+        onClose={onClose}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setResult(null)}>
+              Back
+            </Button>
+            <Button type="button" disabled={blocked || result.changed === 0 || apply.isPending} onClick={() => void onApply()}>
+              Apply to {result.changed} {result.changed === 1 ? "entry" : "entries"}
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 text-sm" data-testid="preview-summary">
+          {result.matched} matched · {result.changed} will change · {result.unchanged} already match
+        </p>
+        {result.created_merchants.length > 0 && (
+          <Alert role="note">
+            <AlertDescription>
+              Creates {result.created_merchants.length === 1 ? "a new merchant" : "new merchants"}:{" "}
+              {result.created_merchants.map((m) => (
+                <Badge key={m} variant="selected" className="mr-1">
+                  {m}
+                </Badge>
+              ))}
+            </AlertDescription>
+          </Alert>
+        )}
+        {blocked && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              <p className="m-0 font-semibold">
+                {result.problems.length} {result.problems.length === 1 ? "entry fails" : "entries fail"} the checks. Go back and
+                change the edit.
+              </p>
+              <ul className="m-0 mt-1 list-disc pl-5">
+                {result.problems.slice(0, 5).map((p) => (
+                  <li key={`${p.type}:${p.id}:${p.column}`}>{p.message}</li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        )}
+        <ol aria-label="Changed entries" className="m-0 flex max-h-[280px] list-none flex-col gap-2 overflow-auto p-0">
+          {result.items.map((it) => (
+            <li key={`${it.type}:${it.id}`} className="rounded-md border border-solid border-border p-2 text-sm">
+              <span className="block text-muted-foreground line-through">{describe(it.before, it.type)}</span>
+              <span className="block font-medium">{describe(it.after, it.type)}</span>
+            </li>
+          ))}
+        </ol>
+        {result.changed > result.items.length && (
+          <p className="m-0 text-xs text-muted-foreground">Showing the first {result.items.length} changes.</p>
+        )}
+        {error && <ErrorLine>{error}</ErrorLine>}
+      </Frame>
+    );
+  }
+
+  return (
+    <Frame
+      mobile={mobile}
+      title={title}
+      description="Fields you leave empty stay as they are. You can undo the edit afterwards."
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="button" disabled={preview.isPending} onClick={() => void onPreview()}>
+            Preview changes
+          </Button>
+        </>
+      }
+    >
+      <form className="flex flex-col gap-4" noValidate onSubmit={(e) => void onPreview(e)}>
+        {mixed && (
+          <Alert role="note">
+            <AlertDescription>
+              The selection has both expenses and income, so only Date and Note can change. Select one kind to change the
+              other fields.
+            </AlertDescription>
+          </Alert>
+        )}
+        {!mixed && expenses && (
+          <>
+            <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+              <FormField label="Category">
+                {(c) => (
+                  <Select value={category} onValueChange={setCategory}>
+                    <SelectTrigger {...c} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={KEEP}>Keep current</SelectItem>
+                      {(categories.data ?? []).map((cat) => (
+                        <SelectItem key={cat.id} value={cat.id}>
+                          {cat.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </FormField>
+              <FormField label="Amount" description="The size of the amount; refunds stay negative.">
+                {(c) => <MoneyInput {...c} value={amount} onValueChange={(t) => setAmount(t)} />}
+              </FormField>
+            </div>
+            <FormField
+              label="Merchant"
+              description={typed ? undefined : "Leave empty to keep each merchant."}
+            >
+              {(c) => (
+                <MerchantCombobox
+                  id="search-edit-merchant"
+                  label="Merchant"
+                  value={merchant}
+                  invalid={false}
+                  describedBy={c["aria-describedby"]}
+                  className="h-11 w-full rounded-md border border-solid border-input bg-card px-3 text-sm"
+                  onChange={setMerchant}
+                  onPick={(m) => setMerchant(m.name)}
+                  onCommit={() => undefined}
+                />
+              )}
+            </FormField>
+            {createsMerchant && (
+              <p className="m-0 flex flex-wrap items-center gap-2 text-sm" data-testid="new-merchant">
+                <Badge variant="selected">Creates a new merchant</Badge>
+                {similar && (
+                  <span>
+                    Did you mean{" "}
+                    <Button type="button" variant="link" className="h-auto p-0" onClick={() => setMerchant(similar.name)}>
+                      {similar.name}
+                    </Button>
+                    ?
+                  </span>
+                )}
+              </p>
+            )}
+          </>
+        )}
+        {!mixed && !expenses && (
+          <>
+            <FormField label="Income source">
+              {(c) => (
+                <Select value={source} onValueChange={setSource}>
+                  <SelectTrigger {...c} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={KEEP}>Keep current</SelectItem>
+                    {(sources.data ?? []).map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </FormField>
+            <div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">
+              <FormField label="Gross">{(c) => <MoneyInput {...c} value={gross} onValueChange={(t) => setGross(t)} />}</FormField>
+              <FormField label="Gross taxable">
+                {(c) => <MoneyInput {...c} value={taxable} onValueChange={(t) => setTaxable(t)} />}
+              </FormField>
+              <FormField label="Net">{(c) => <MoneyInput {...c} value={net} onValueChange={(t) => setNet(t)} />}</FormField>
+            </div>
+          </>
+        )}
+
+        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+          <legend className="mb-1.5 p-0 text-sm font-medium">Date</legend>
+          <Segmented<DateMode>
+            label="Date mode"
+            value={mode}
+            options={[
+              { value: "exact", label: "Exact date" },
+              { value: "day_of_month", label: "Day of month" },
+            ]}
+            onChange={setMode}
+            className="self-start"
+          />
+          {mode === "exact" ? (
+            <Input type="date" aria-label="Exact date" value={exact} onChange={(e) => setExact(e.target.value)} />
+          ) : (
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={31}
+              aria-label="Day of month"
+              placeholder="1 to 31"
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+            />
+          )}
+          <p className="m-0 text-[13px] text-muted-foreground">{datePreview(mode, exact, day).replace(/rows?/g, "entries")}</p>
+          {warnMonths && (
+            <Alert role="note" className="border-unconfirmed-pill bg-unconfirmed-tint text-foreground">
+              <TriangleAlert aria-hidden="true" className="text-unconfirmed-text" />
+              <AlertDescription className="text-foreground">
+                The selected entries may be in different months. They will all move to this one date.
+              </AlertDescription>
+            </Alert>
+          )}
+        </fieldset>
+
+        <FormField label="Note" description="Leave empty to keep each note.">
+          {(c) => <Input {...c} value={note} maxLength={500} disabled={clearNote} onChange={(e) => setNote(e.target.value)} />}
+        </FormField>
+        <div className="flex items-center gap-2">
+          <Checkbox id="search-edit-clear-note" checked={clearNote} onCheckedChange={(v) => setClearNote(v === true)} />
+          <Label htmlFor="search-edit-clear-note">Clear the note</Label>
+        </div>
+        <p className="m-0 text-sm text-muted-foreground">
+          Will update {count} {count === 1 ? "entry" : "entries"}. Edited entries become confirmed.
+        </p>
+        {error && <ErrorLine>{error}</ErrorLine>}
+        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+      </form>
+    </Frame>
+  );
+}

@@ -54,6 +54,22 @@ export {
   type ImportSummary,
 } from "./imports";
 export { followImport, refreshAfterImport, useImportProgress, readSse, type ImportProgress } from "./importEvents";
+export {
+  bulkEditsQueryKey,
+  SEARCH_PAGE_SIZE,
+  searchQueryKey,
+  useBulkEditActions,
+  useBulkEdits,
+  useSearch,
+  type BulkEditChanges,
+  type BulkEditHistory,
+  type BulkEditResult,
+  type BulkEditTarget,
+  type BulkEditUndoResult,
+  type SearchEntry,
+  type SearchFilter,
+  type SearchResult,
+} from "./search";
 export { useMe, meQueryKey } from "./me";
 export { createQueryClient } from "./queryClient";
 export {

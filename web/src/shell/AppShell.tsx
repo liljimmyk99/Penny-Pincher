@@ -18,6 +18,7 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useStartCollapsed();
   const mainRef = useMainFocusOnNavigation();
   useSettingsShortcut();
+  useSearchShortcut();
 
   const onOpenChange = (open: boolean) => setCollapsed(!open);
 
@@ -127,6 +128,30 @@ function useSettingsShortcut() {
       if (!(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
       navigate(SETTINGS_PATH);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navigate]);
+}
+
+/** True while typing in a field or with a dialog open, where "/" is just a character. */
+function typingOrModal(target: EventTarget | null): boolean {
+  const el = target instanceof HTMLElement ? target : null;
+  if (el?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return true;
+  return document.querySelector("[role='dialog'], [role='alertdialog']") !== null;
+}
+
+/** "/" jumps to Search with the box focused (#295). */
+function useSearchShortcut() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (typingOrModal(event.target)) return;
+      event.preventDefault();
+      const box = document.getElementById("search-q");
+      if (box) box.focus();
+      else navigate("/search", { state: { focus: true } });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

@@ -1,0 +1,82 @@
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { unwrap } from "./client";
+import { useApi } from "./context";
+import { meQueryKey } from "./me";
+import type { Schemas } from "./types";
+
+export type SearchFilter = Schemas["SearchFilter"];
+export type SearchEntry = Schemas["SearchEntry"];
+export type SearchResult = Schemas["SearchResult"];
+export type BulkEditChanges = Schemas["BulkEditChanges"];
+export type BulkEditTarget = Schemas["BulkEditTarget"];
+export type BulkEditResult = Schemas["BulkEditResult"];
+export type BulkEditHistory = Schemas["BulkEditHistory"];
+export type BulkEditUndoResult = Schemas["BulkEditUndoResult"];
+
+export const SEARCH_PAGE_SIZE = 50;
+export const searchQueryKey = (filter: SearchFilter) => ["/v1/search", filter] as const;
+export const bulkEditsQueryKey = ["/v1/bulk-edits"] as const;
+
+/** The search, a page at a time (cursor). The list keeps showing the last result while a new filter loads. */
+export function useSearch(filter: SearchFilter, refundsOnly = filter.refunds_only === true) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: searchQueryKey({ ...filter, refunds_only: refundsOnly || undefined }),
+    initialPageParam: undefined as string | undefined,
+    placeholderData: keepPreviousData,
+    getNextPageParam: (last: SearchResult) => last.next_cursor ?? undefined,
+    queryFn: ({ pageParam, signal }) =>
+      unwrap(
+        api.GET("/v1/search", {
+          params: {
+            query: {
+              ...filter,
+              refunds_only: refundsOnly || undefined,
+              limit: SEARCH_PAGE_SIZE,
+              cursor: pageParam,
+            },
+          },
+          signal,
+        }),
+      ),
+  });
+}
+
+/** The edit history (latest 50 batches, newest first). */
+export function useBulkEdits() {
+  const api = useApi();
+  return useQuery<BulkEditHistory>({
+    queryKey: bulkEditsQueryKey,
+    queryFn: ({ signal }) => unwrap(api.GET("/v1/bulk-edits", { signal })),
+  });
+}
+
+/**
+ * Preview (dry run), apply, undo and redo. Applying, undoing and redoing change entries, so
+ * everything except the signed-in user is refetched; a preview writes nothing.
+ */
+export function useBulkEditActions() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const refresh = (history?: BulkEditHistory) => {
+    if (history) qc.setQueryData(bulkEditsQueryKey, history);
+    return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== meQueryKey[0] });
+  };
+  type Edit = { target: BulkEditTarget; changes: BulkEditChanges };
+  const preview = useMutation<BulkEditResult, Error, Edit>({
+    mutationFn: (edit) => unwrap(api.POST("/v1/bulk-edits", { body: { ...edit, dry_run: true } })),
+  });
+  const apply = useMutation<BulkEditResult, Error, Edit>({
+    mutationFn: (edit) => unwrap(api.POST("/v1/bulk-edits", { body: { ...edit, dry_run: false } })),
+    onSuccess: (r) => refresh(r.history),
+  });
+  const undo = useMutation<BulkEditUndoResult, Error, string>({
+    mutationFn: (id) => unwrap(api.POST("/v1/bulk-edits/{id}/undo", { params: { path: { id } } })),
+    onSuccess: (r) => refresh(r.history),
+  });
+  const redo = useMutation<BulkEditUndoResult, Error, string>({
+    mutationFn: (id) => unwrap(api.POST("/v1/bulk-edits/{id}/redo", { params: { path: { id } } })),
+    onSuccess: (r) => refresh(r.history),
+  });
+  return { preview, apply, undo, redo };
+}

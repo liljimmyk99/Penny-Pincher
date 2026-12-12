@@ -216,7 +216,7 @@ Rules:
 
 - **Settings screen and an always-dark app** (decided 2026-12-11, #247; use case §6.15)
   - **Dark only.** The app always uses its dark theme on web and Mac. The Light / Dark / System choice is removed from the account menu, from Settings and from the Mac Settings window. The light design boards are historical; the dark boards are the reference. Removing the light tokens and the theme switcher is implementation work for the #247 issues.
-  - **Navigation:** the sidebar drops "Categories & sources" (now a Settings section) and has no Settings item. Settings opens from the account menu (and ⌘, on Mac). Sidebar order: Summary, Add entries, Transactions, Yearly, Trends, Templates, Import.
+  - **Navigation:** the sidebar drops "Categories & sources" (now a Settings section) and has no Settings item. Settings opens from the account menu (and ⌘, on Mac). Sidebar order: Summary, Add entries, Transactions, Search, Yearly, Trends, Templates, Import.
   - **Sessions show only stored data:** sign-in time, end date, last used and "this device". Device names, locations and IPs are not collected, so no migration is needed for them.
   - **Template delete is undone, not confirmed:** delete happens at once and the message offers Undo. Other destructive actions keep their confirm dialogs.
   - **Mac-only settings** (launch at login, menu bar quick add and its shortcut) are stored on the Mac; everything else is stored per user on the server. The server URL is edited only in the Mac app.
