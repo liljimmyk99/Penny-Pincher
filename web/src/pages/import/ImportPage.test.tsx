@@ -15,6 +15,7 @@ const review: ImportRecord = {
   first_month: "2023-01",
   last_month: "2024-12",
   rows_ready: 10,
+  rows_skipped: 0,
   rows_with_problems: 8,
   entries_imported: 0,
   expense_rows: 15,

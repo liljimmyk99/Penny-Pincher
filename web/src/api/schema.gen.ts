@@ -1238,6 +1238,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/imports/{id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Review list - every checked row, with filters and paging
+         * @description Every row found in the file, ready or with problems, in file order (sheet, then row
+         *     number). Only while the import is in status `review`; any other status is
+         *     `409 import_wrong_status`. Reading rows does not extend the 24-hour expiry.
+         *
+         *     Each row carries its issues, whether it was edited or skipped, a `merchant_match`
+         *     (against the user's stored merchants only) and a `possible_duplicate` warning (same date
+         *     and amount and merchant or source as another row of this import that is not skipped, or as
+         *     an entry already in the app). Duplicates are computed on each read and are warnings only.
+         */
+        get: operations["listImportRows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports/{id}/rows/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit one or many rows
+         * @description Changes only the fields present in `changes`; every other field of every row stays as it
+         *     was. The target is either an explicit list of rows (up to 1,000, all on one sheet) or
+         *     `filter` (every row matching it; `filter.sheet` is required). Each edited row is checked
+         *     again with the same rules as the upload, so an edit can fix a row or break it. Categories
+         *     and sources must already exist (never created). `category`, `merchant` and `amount_cents`
+         *     only apply to the Expenses sheet; `source`, `gross_cents`, `gross_taxable_cents` and
+         *     `net_cents` only to Income; a change that does not fit the sheet is `400`.
+         *
+         *     `date` is either `{mode: exact, date}`, or `{mode: day_of_month, day}`, which keeps each
+         *     row's own month and year and moves it to that day (the last day of the month when the
+         *     month is shorter). A row with no readable date cannot take a day-of-month change and
+         *     counts as unchanged. A row whose values do not change counts as unchanged and adds
+         *     nothing to the history. The whole action is one transaction and one history step. Only
+         *     in status `review` (`409 import_wrong_status`). Counts as a normal write for rate limiting.
+         */
+        post: operations["editImportRows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports/{id}/rows/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave rows out of the import
+         * @description Marks the target rows skipped: they are not imported when the import starts, and skipped
+         *     ready rows are not in the problems download. Rows already skipped count as unchanged. The
+         *     target may span both sheets here. One history step. Only in status `review`.
+         */
+        post: operations["skipImportRows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports/{id}/rows/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put skipped rows back into the import
+         * @description Clears the skipped mark. Rows that are not skipped count as unchanged. One history step. Only in status `review`.
+         */
+        post: operations["restoreImportRows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports/{id}/rows/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put rows back to what the file said
+         * @description Restores each target row's original cells from the upload, checks it again with the
+         *     current categories and sources, and clears its edited and skipped marks. Rows that are
+         *     already as uploaded count as unchanged. One history step. Only in status `review`.
+         */
+        post: operations["revertImportRows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports/{id}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Edit history
+         * @description The steps taken in this review, newest first. Up to 100 steps and 200,000 stored row
+         *     snapshots are kept per import; the oldest are dropped and `trimmed` says so. History is
+         *     deleted with the import (expiry, discard, start). Only in status `review`.
+         */
+        get: operations["listImportEdits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports/{id}/edits/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo the latest step
+         * @description Puts back every row the latest step changed. Nothing to undo: `400 invalid_request`.
+         *     Only one undone step is kept for redo. Only in status `review`.
+         */
+        post: operations["undoImportEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/imports/{id}/edits/redo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redo the step that was just undone
+         * @description Only the most recently undone step can be redone, and only until a new edit, skip,
+         *     restore or revert is made. Nothing to redo: `400 invalid_request`. Only in status `review`.
+         */
+        post: operations["redoImportEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/imports/{id}/start": {
         parameters: {
             query?: never;
@@ -1450,8 +1654,11 @@ export interface components {
             first_month: string | null;
             /** @description Latest month among ready rows (`YYYY-MM`). */
             last_month: string | null;
+            /** @description Rows that will be imported (ready and not skipped). */
             rows_ready: number;
             rows_with_problems: number;
+            /** @description Rows the user left out during review (`skip`); they are not imported. */
+            rows_skipped: number;
             /** @description Entries of this import currently in the app (0 once cancelled, failed or undone). */
             entries_imported: number;
         };
@@ -1514,6 +1721,136 @@ export interface components {
             value: string;
             /** @description Human-readable; safe to show. */
             message: string;
+        };
+        /**
+         * @description `ready` will be imported; `problem` has issues and will not be; `skipped` was left out by
+         *     the user (whether or not it also has problems).
+         * @enum {string}
+         */
+        ImportRowStatus: "ready" | "problem" | "skipped";
+        ImportRowRef: {
+            sheet: components["schemas"]["ImportSheet"];
+            /** @description The Excel row number (row 1 is the header). */
+            row_number: number;
+        };
+        /** @description The same fields as `listImportRows`, all optional. */
+        ImportRowFilter: {
+            sheet?: components["schemas"]["ImportSheet"];
+            year?: components["schemas"]["Year"];
+            month?: number;
+            status?: components["schemas"]["ImportRowStatus"];
+            q?: string;
+        };
+        /** @description Exactly one of `rows` or `filter`. */
+        ImportRowTarget: {
+            rows?: components["schemas"]["ImportRowRef"][];
+            filter?: components["schemas"]["ImportRowFilter"];
+        };
+        ImportDateChange: {
+            /** @enum {string} */
+            mode: "exact" | "day_of_month";
+            /**
+             * Format: date
+             * @description Required for `exact`.
+             */
+            date?: string;
+            /** @description Required for `day_of_month`; clamped to the last day of a shorter month. */
+            day?: number;
+        };
+        /** @description Only the fields present are set; at least one is required. */
+        ImportRowChanges: {
+            date?: components["schemas"]["ImportDateChange"];
+            /** @description An existing category's name (Expenses). */
+            category?: string;
+            /** @description An existing income source's name (Income). */
+            source?: string;
+            /** @description Expenses. A name not yet stored is created when the import runs. */
+            merchant?: string;
+            /**
+             * Format: int64
+             * @description Expenses; negative for a refund
+             */
+            amount_cents?: number;
+            /** Format: int64 */
+            gross_cents?: number;
+            /** Format: int64 */
+            gross_taxable_cents?: number;
+            /** Format: int64 */
+            net_cents?: number;
+            /** @description An empty string clears the note. */
+            note?: string;
+        };
+        ImportMerchantMatch: {
+            /**
+             * @description `exact`: a stored merchant has this name (case-insensitive). `similar`: none does, but
+             *     `similar` lists up to 3 stored names that differ only in case, spacing, punctuation or
+             *     a small typo. `new`: nothing close; the import creates the merchant. Always `new` with
+             *     an empty list for income rows and rows with no merchant.
+             * @enum {string}
+             */
+            kind: "exact" | "similar" | "new";
+            similar: string[];
+        };
+        ImportReviewRow: {
+            sheet: components["schemas"]["ImportSheet"];
+            row_number: number;
+            status: components["schemas"]["ImportRowStatus"];
+            /** @description Changed by an edit since the upload. */
+            edited: boolean;
+            /**
+             * Format: date
+             * @description Null when the date is not readable.
+             */
+            date: string | null;
+            category: string | null;
+            merchant: string | null;
+            source: string | null;
+            /** Format: int64 */
+            amount_cents: number | null;
+            /** Format: int64 */
+            gross_cents: number | null;
+            /** Format: int64 */
+            gross_taxable_cents: number | null;
+            /** Format: int64 */
+            net_cents: number | null;
+            note: string | null;
+            issues: components["schemas"]["ImportIssue"][];
+            merchant_match: components["schemas"]["ImportMerchantMatch"];
+            possible_duplicate: boolean;
+        };
+        /** @enum {string} */
+        ImportEditAction: "edit" | "skip" | "restore" | "revert";
+        ImportEditStep: {
+            /** @description Step number */
+            id: number;
+            action: components["schemas"]["ImportEditAction"];
+            /** @description For `edit`, the names of the fields in `changes`; empty for the other actions. */
+            fields: string[];
+            rows_changed: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description At most one step is undone at a time (the one `redo` brings back). */
+            undone: boolean;
+        };
+        ImportEditHistory: {
+            items: components["schemas"]["ImportEditStep"][];
+            can_undo: boolean;
+            can_redo: boolean;
+            /** @description True once the oldest steps were dropped to stay within 100 steps or 200,000 row snapshots. */
+            trimmed: boolean;
+        };
+        ImportEditResult: {
+            /** @description Rows the target selected. */
+            matched: number;
+            /** @description Rows whose values or marks changed. */
+            changed: number;
+            /** @description Selected rows that needed no change. */
+            unchanged: number;
+            /** @description Of the changed rows, how many still have issues after the check. */
+            still_with_problems: number;
+            history: components["schemas"]["ImportEditHistory"];
+            /** @description The import's figures after the action, so counts need no second request. */
+            import: components["schemas"]["ImportSummary"];
         };
         ImportProgress: {
             status: components["schemas"]["ImportStatus"];
@@ -4526,6 +4863,268 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listImportRows: {
+        parameters: {
+            query?: {
+                sheet?: components["schemas"]["ImportSheet"];
+                year?: components["schemas"]["Year"];
+                /** @description Month of the year, 1-12. Combine with `year`, or use alone to match that month in every year. */
+                month?: number;
+                status?: components["schemas"]["ImportRowStatus"];
+                /** @description Case-insensitive text found in the merchant, category, source or note. */
+                q?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ImportReviewRow"][];
+                        page: number;
+                        page_size: number;
+                        /** @description Rows matching the filter, across all pages. */
+                        total: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    editImportRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    target: components["schemas"]["ImportRowTarget"];
+                    changes: components["schemas"]["ImportRowChanges"];
+                };
+            };
+        };
+        responses: {
+            /** @description Applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportEditResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    skipImportRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    target: components["schemas"]["ImportRowTarget"];
+                };
+            };
+        };
+        responses: {
+            /** @description Applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportEditResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    restoreImportRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    target: components["schemas"]["ImportRowTarget"];
+                };
+            };
+        };
+        responses: {
+            /** @description Applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportEditResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    revertImportRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    target: components["schemas"]["ImportRowTarget"];
+                };
+            };
+        };
+        responses: {
+            /** @description Applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportEditResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listImportEdits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportEditHistory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    undoImportEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportEditResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    redoImportEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportEditResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     startImport: {

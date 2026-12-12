@@ -73,5 +73,6 @@ Read the root `AGENTS.md` first. This folder holds the OpenAPI spec (`openapi.ya
   - upload (`multipart/form-data`) checks every row and returns status `review`; nothing is saved until `start`
   - `start` (202, runs in the background), `events` (Server-Sent Events: `progress`, then `finished`), `cancel` (rolls back), `undo` (deletes the batch), `problems` (`.xlsx` of rows with problems), discard a `review` import
   - `409 import_in_progress` (one running import per user), `409 import_wrong_status`, `400 invalid_import_file`, `413 file_too_large`
+  - Review (only in `review`): `GET imports/{id}/rows` (filters, paging), `POST rows/edit|skip|restore|revert` (target = explicit rows up to 1,000 or a filter), `GET edits`, `POST edits/undo|redo`; all actions return `ImportEditResult` (counts, history state, updated import summary)
 - `export` (CSV/Excel; built last)
 - `/healthz` (no auth)

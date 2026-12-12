@@ -161,11 +161,11 @@ func (c *checker) sheet(f *excelize.File, name, kind string, headers []string, a
 		}
 		row.Sheet, row.RowNumber = kind, rowNum
 		row.Ready = len(issues) == 0
-		if !row.Ready {
-			orig, _ := json.Marshal(vals)
-			o := string(orig)
-			row.Original = &o
-		}
+		// Every row keeps its cells (not only rows with problems) so review can
+		// revert it and edit from the text.
+		orig, _ := json.Marshal(vals)
+		o, c := string(orig), string(orig)
+		row.Original, row.Cells = &o, &c
 		for i := range issues {
 			issues[i].Sheet, issues[i].RowNumber = kind, rowNum
 		}
