@@ -211,6 +211,19 @@ final class MainViewModel {
         workspace?.addEntries.requestFocus()
     }
 
+    /// Edit ▸ Find (⌘F): opens Search with the toolbar field focused.
+    func findEntries() {
+        guard canAddEntries else { return }
+        selection = .search
+        workspace?.search.requestFocus()
+    }
+
+    var canUndoBulkEdit: Bool { detailItem == .search && (workspace?.search.canUndo ?? false) }
+    var canRedoBulkEdit: Bool { detailItem == .search && (workspace?.search.canRedo ?? false) }
+    var isSearching: Bool { detailItem == .search }
+    func undoBulkEdit() { Task { await workspace?.search.undo() } }
+    func redoBulkEdit() { Task { await workspace?.search.redo() } }
+
     /// The banner's View/Try again.
     func showImport() {
         selection = .importData

@@ -13,14 +13,19 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n")
                 .disabled(!(main?.canAddEntries ?? false))
         }
+        CommandGroup(after: .textEditing) {
+            Button("menu.find") { main?.findEntries() }
+                .keyboardShortcut("f")
+                .disabled(!(main?.canAddEntries ?? false))
+        }
         // The standard Undo and Redo, except while an import is in review and no text is being edited.
         CommandGroup(replacing: .undoRedo) {
             Button("menu.undo") { undo() }
                 .keyboardShortcut("z")
-                .disabled(reviewUndoActive ? !(main?.importReviewUndo ?? false) : false)
+                .disabled(reviewUndoActive ? !(main?.importReviewUndo ?? false) : (searchUndoActive ? !(main?.canUndoBulkEdit ?? false) : false))
             Button("menu.redo") { redo() }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(reviewUndoActive ? !(main?.importReviewRedo ?? false) : false)
+                .disabled(reviewUndoActive ? !(main?.importReviewRedo ?? false) : (searchUndoActive ? !(main?.canRedoBulkEdit ?? false) : false))
         }
         CommandGroup(after: .sidebar) {
             Divider()
@@ -35,13 +40,16 @@ struct AppCommands: Commands {
 
     private var reviewUndoActive: Bool { (main?.isReviewingImport ?? false) && !Self.isEditingText }
 
+    /// Search's edit history takes Undo and Redo while no text is being edited.
+    private var searchUndoActive: Bool { (main?.isSearching ?? false) && !Self.isEditingText }
+
     private static var isEditingText: Bool { NSApp.keyWindow?.firstResponder is NSText }
 
     private func undo() {
-        if reviewUndoActive { main?.undoImportReview() } else { NSApp.sendAction(Selector(("undo:")), to: nil, from: nil) }
+        if reviewUndoActive { main?.undoImportReview() } else if searchUndoActive { main?.undoBulkEdit() } else { NSApp.sendAction(Selector(("undo:")), to: nil, from: nil) }
     }
 
     private func redo() {
-        if reviewUndoActive { main?.redoImportReview() } else { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+        if reviewUndoActive { main?.redoImportReview() } else if searchUndoActive { main?.redoBulkEdit() } else { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
     }
 }
