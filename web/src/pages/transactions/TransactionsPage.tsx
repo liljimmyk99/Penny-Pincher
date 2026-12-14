@@ -236,7 +236,7 @@ function RowActions({
   onConfirm?: () => void;
 }) {
   return (
-    <div className="inline-flex flex-wrap items-center justify-end gap-1">
+    <div className="inline-flex items-center justify-end gap-1 max-md:flex-wrap">
       {onConfirm && (
         <Button variant="outline" size="sm" className="border-brand text-unconfirmed-text hover:text-unconfirmed-text" aria-label={`Confirm ${name}`} onClick={onConfirm}>
           <CheckIcon aria-hidden="true" />

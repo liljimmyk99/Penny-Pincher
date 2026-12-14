@@ -169,7 +169,7 @@ export function ManageTable<T extends ManageRow>({
         className={cn(
           "min-w-[560px]",
           stackedTable,
-          "max-md:[&_tr]:flex max-md:[&_tr]:flex-wrap max-md:[&_tr]:items-center max-md:[&_tr]:gap-x-1 max-md:[&_td[data-label]]:order-1 max-md:[&_td[data-label]]:basis-[45%] max-md:[&_td[data-label]]:grow max-md:[&_th[scope=row]]:flex-1",
+          "max-md:[&_tr]:flex max-md:[&_tr]:flex-wrap max-md:[&_tr]:items-center max-md:[&_tr]:gap-x-1 max-md:[&_td[data-label]]:order-1 max-md:[&_td[data-label]]:basis-[45%] max-md:[&_td[data-label]]:grow max-md:[&_th[scope=row]]:flex-1 max-md:[&_tr]:before:order-1 max-md:[&_tr]:before:basis-full max-md:[&_tr]:before:content-['']",
         )}
       >
         <TableCaption className="sr-only">{caption}</TableCaption>
