@@ -11,8 +11,12 @@ export const adminStatusQueryKey = ["admin", "status"] as const;
 export const backupsQueryKey = ["admin", "backups"] as const;
 export const adminUsersQueryKey = ["admin", "users"] as const;
 
-/** How often the backups list refreshes while a backup is running. */
-const RUNNING_POLL_MS = 2000;
+/**
+ * How often the backups list refreshes while a backup is running. Progress
+ * comes from the `/events` stream (backupEvents.ts); this slow poll is only the
+ * fallback if the stream drops.
+ */
+const RUNNING_POLL_MS = 5000;
 
 export function useAdminStatus() {
   const api = useApi();
@@ -22,7 +26,7 @@ export function useAdminStatus() {
   });
 }
 
-/** Newest first. Polls while any backup is still running. */
+/** Newest first. Polls slowly while any backup is still running. */
 export function useBackups() {
   const api = useApi();
   return useQuery<Schemas["Backup"][]>({

@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiProvider, createApiClient, type Schemas } from "../../api";
 import { AdminPage } from "./AdminPage";
@@ -42,7 +42,42 @@ const status: Schemas["AdminStatus"] = {
   },
 };
 
-function renderPage(items: Schemas["Backup"][], overrides: { status?: Schemas["AdminStatus"]; download?: Response } = {}) {
+function sse(...frames: [string, unknown][]) {
+  const enc = new TextEncoder();
+  return new Response(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(enc.encode(": ping\n\n"));
+        for (const [event, data] of frames) c.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        c.close();
+      },
+    }),
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+}
+
+/** A stream that sends its frames and then stays open. */
+function openSse(...frames: [string, unknown][]) {
+  const enc = new TextEncoder();
+  return new Response(
+    new ReadableStream({
+      start(c) {
+        for (const [event, data] of frames) c.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      },
+    }),
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+}
+
+function renderPage(
+  items: Schemas["Backup"][],
+  overrides: {
+    status?: Schemas["AdminStatus"];
+    download?: Response;
+    events?: (id: string) => Response;
+    list?: () => Schemas["Backup"][];
+  } = {},
+) {
   const calls: string[] = [];
   const fetch = (async (req: Request) => {
     const { pathname } = new URL(req.url);
@@ -53,7 +88,11 @@ function renderPage(items: Schemas["Backup"][], overrides: { status?: Schemas["A
       items = [started, ...items];
       return Response.json(started, { status: 202 });
     }
-    if (pathname === "/v1/admin/backups") return Response.json({ items });
+    if (pathname === "/v1/admin/backups") return Response.json({ items: overrides.list?.() ?? items });
+    if (pathname.endsWith("/events")) {
+      const id = pathname.split("/")[4];
+      return overrides.events?.(id) ?? new Response(null, { status: 500 });
+    }
     if (pathname.endsWith("/download")) return overrides.download ?? new Response("x", { status: 200 });
     return Response.json({ error: { code: "not_found", message: "no" } }, { status: 404 });
   }) as unknown as typeof globalThis.fetch;
@@ -94,6 +133,106 @@ describe("AdminPage", () => {
     await user.click(await screen.findByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(calls).toContain("POST /v1/admin/backups"));
     expect(await screen.findByText("Backup started")).toBeInTheDocument();
+  });
+
+  const running = (extra: Partial<Schemas["Backup"]> = {}) =>
+    backup("run-1", "manual", { status: "running", finished_at: null, size_bytes: null, ...extra });
+  const done = (extra: Partial<Schemas["Backup"]> = {}) =>
+    backup("manual-20261101", "manual", {
+      location: "/backups/manual/pp.sqlite.age",
+      host_path: "/srv/pp/backups/manual/pp.sqlite.age",
+      copy_command: "scp host:/srv/pp/backups/manual/pp.sqlite.age .",
+      duration_ms: 65000,
+      ...extra,
+    });
+
+  it("shows the running step and bar from streamed events, picking up a running backup on load", async () => {
+    renderPage([running(), backup("1", "weekly")], {
+      events: () => openSse(["progress", running({ phase: "encrypt", bytes_done: 1024, bytes_total: 4096 })]),
+    });
+    const panel = await screen.findByRole("region", { name: "Backup progress" });
+    expect(await within(panel).findByText("Encrypting…")).toBeInTheDocument();
+    const bar = within(panel).getByRole("progressbar", { name: "Encrypting" });
+    expect(bar).toHaveAttribute("aria-valuenow", "25");
+    expect(within(panel).getByText("1.0 KB of 4.0 KB")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Backing up…" })).toBeDisabled();
+  });
+
+  it("shows an indeterminate bar without a total", async () => {
+    renderPage([running()], { events: () => openSse(["progress", running({ phase: "snapshot" })]) });
+    const bar = await screen.findByRole("progressbar", { name: "Taking a snapshot" });
+    expect(bar).not.toHaveAttribute("aria-valuenow");
+  });
+
+  it("counts the elapsed time up every second", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-11-01T10:00:05Z") });
+    try {
+      renderPage([running()], { events: () => openSse(["progress", running({ phase: "snapshot" })]) });
+      const panel = await screen.findByRole("region", { name: "Backup progress" });
+      expect(within(panel).getByText("0:05")).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(within(panel).getByText("0:08")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("after Back up now, shows where it was saved and the scp line, each with a copy button", async () => {
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const { user } = renderPage([backup("1", "weekly")], {
+      events: (id) => {
+        expect(id).toBe("9");
+        return sse(["progress", running({ id: "9", phase: "save" })], ["finished", done()]);
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Back up now" }));
+    const result = await screen.findByRole("region", { name: "Backup result" });
+    expect(within(result).getByText("Backup finished in 1:05")).toBeInTheDocument();
+    expect(within(result).getByText("/srv/pp/backups/manual/pp.sqlite.age")).toBeInTheDocument();
+    expect(within(result).getByText("scp host:/srv/pp/backups/manual/pp.sqlite.age .")).toBeInTheDocument();
+    expect(within(result).queryByText(/inside the API container/)).not.toBeInTheDocument();
+    await user.click(within(result).getByRole("button", { name: "Copy: Saved to" }));
+    expect(writeText).toHaveBeenLastCalledWith("/srv/pp/backups/manual/pp.sqlite.age");
+    await user.click(within(result).getByRole("button", { name: "Copy: Copy it to your computer" }));
+    expect(writeText).toHaveBeenLastCalledWith("scp host:/srv/pp/backups/manual/pp.sqlite.age .");
+    expect(await screen.findByText("Backup finished")).toBeInTheDocument();
+  });
+
+  it("shows the container path with a note, and no scp line, without host settings", async () => {
+    renderPage([running()], {
+      events: () => sse(["finished", done({ host_path: null, copy_command: null })]),
+    });
+    const result = await screen.findByRole("region", { name: "Backup result" });
+    expect(within(result).getByText("/backups/manual/pp.sqlite.age")).toBeInTheDocument();
+    expect(within(result).getByText(/inside the API container/)).toBeInTheDocument();
+    expect(within(result).queryByText("Copy it to your computer")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the list when the stream drops", async () => {
+    let calls = 0;
+    renderPage([], {
+      // Drops after one progress event, before `finished`.
+      events: () => sse(["progress", running({ phase: "encrypt" })]),
+      // Running at first; the refetch after the drop finds it finished under its stored id.
+      list: () => (calls++ === 0 ? [running()] : [done()]),
+    });
+    const result = await screen.findByRole("region", { name: "Backup result" });
+    expect(within(result).getByText("/srv/pp/backups/manual/pp.sqlite.age")).toBeInTheDocument();
+    // The table shows the stored backup with its location.
+    const table = screen.getByRole("table", { name: /backup snapshots/i });
+    expect(within(table).getByText("Location: /srv/pp/backups/manual/pp.sqlite.age")).toBeInTheDocument();
+  });
+
+  it("shows the failure message", async () => {
+    renderPage([running()], {
+      events: () =>
+        sse(["finished", backup("run-1", "manual", { status: "failed", size_bytes: null, error_message: "disk full" })]),
+    });
+    const result = await screen.findByRole("alert");
+    expect(within(result).getByText("Backup failed")).toBeInTheDocument();
+    expect(within(result).getByText("disk full")).toBeInTheDocument();
   });
 
   it("has no Firebase link or sign-in provider tile", async () => {

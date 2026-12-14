@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import {
   errorMessage,
   useAdminStatus,
+  useBackupEvents,
   useBackups,
   useDownloadBackup,
   useStartBackup,
@@ -20,6 +21,7 @@ import {
 } from "../../api";
 import { toast } from "../../lib/toast";
 import { Page } from "../Page";
+import { BackupProgress } from "./BackupProgress";
 import { UsersSection } from "./UsersSection";
 import { formatBytes, formatDateTime, formatUptime } from "./format";
 
@@ -154,16 +156,35 @@ function BackupsSection() {
   const start = useStartBackup();
   const download = useDownloadBackup();
   const [watching, setWatching] = useState<string | null>(null);
+  const events = useBackupEvents(watching);
+  const list = backups.data;
 
-  // Confirm a manual backup with a toast once it finishes.
-  const watched = watching ? backups.data?.find((b) => b.id === watching) : undefined;
-  const finished = watched && watched.status !== "running" ? watched.status : null;
+  // On load (or when a scheduled backup starts), follow whatever the list shows
+  // as running, so a reload picks the progress back up. (State adjusted during
+  // render, React's pattern for deriving from changed data.)
+  const runningInList = list?.find((b) => b.status === "running");
+  const shownFinished = events.backup !== null && events.backup.status !== "running";
+  if (runningInList && (watching === null || (shownFinished && runningInList.id !== watching))) {
+    setWatching(runningInList.id);
+  }
+
+  // The stream is preferred; if it drops, the slow list poll takes over. A
+  // finished backup gets a new id, so it is also matched by kind and start time.
+  const watchedStart = events.backup ?? list?.find((b) => b.id === watching);
+  const fromList = watching
+    ? (list?.find((b) => b.id === watching) ??
+      (watchedStart &&
+        list?.find((b) => b.kind === watchedStart.kind && b.started_at === watchedStart.started_at)))
+    : undefined;
+  const current = events.dropped ? (fromList ?? events.backup) : (events.backup ?? fromList);
+
+  // Confirm with a toast once the watched backup finishes.
+  const finished = current && current.status !== "running" ? current.status : null;
   useEffect(() => {
-    // Fires once per watched backup: a finished status never changes again.
     if (!finished) return;
     if (finished === "succeeded") toast("Backup finished");
     else toast.error("Backup failed");
-  }, [finished]);
+  }, [finished, watching]);
 
   async function backUpNow() {
     download.reset();
@@ -177,7 +198,8 @@ function BackupsSection() {
   }
 
   const error = start.isError ? start.error : download.isError ? download.error : null;
-  const running = start.isPending || backups.data?.some((b) => b.status === "running") === true;
+  const running =
+    start.isPending || current?.status === "running" || backups.data?.some((b) => b.status === "running") === true;
 
   return (
     <SectionCard
@@ -190,6 +212,7 @@ function BackupsSection() {
       }
       flush
     >
+      {current && <BackupProgress backup={current} />}
       {error && (
         <div className="px-5">
           <LoadError message={errorMessage(error)} />
@@ -229,6 +252,11 @@ function BackupsSection() {
                 <TableCell>
                   <span className="flex flex-col items-start gap-1">
                     <Badge variant={STATUS_BADGE[b.status]}>{statusLabel(b.status)}</Badge>
+                    {b.status === "succeeded" && (b.host_path ?? b.location) && (
+                      <span className="text-xs break-all whitespace-normal text-muted-foreground">
+                        Location: {b.host_path ?? b.location}
+                      </span>
+                    )}
                     {b.error_message && (
                       <span className="text-xs whitespace-normal text-muted-foreground">{b.error_message}</span>
                     )}
