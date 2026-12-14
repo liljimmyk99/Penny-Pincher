@@ -71,7 +71,7 @@ tags:
   - name: income-sources
     description: Where income comes from. "Other" is protected; a source with entries can only be renamed.
   - name: merchants
-    description: Per-user merchants for autocomplete and the Settings list. Created implicitly from `merchant_name`; renamed or merged from Settings.
+    description: Per-user merchants for autocomplete and the Settings list. Created implicitly from `merchant_name`; renamed, merged or (when unused) deleted from Settings.
   - name: expenses
     description: Expenses and refunds (negative amounts), singly or in batches.
   - name: income-entries
@@ -756,6 +756,29 @@ paths:
                 error:
                   code: name_taken
                   message: A merchant with this name already exists. Merge them instead.
+    delete:
+      tags: [merchants]
+      operationId: deleteMerchant
+      summary: Delete an unused merchant
+      description: |
+        Only a merchant no expense, refund or template expense item uses can be deleted; one in
+        use gets `409 merchant_in_use` (merge or rename it instead). Saved trends that match the
+        merchant are deleted with it. An id that isn't one of the user's merchants gets
+        `404 not_found`.
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Entries or template items use the merchant (`merchant_in_use`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: merchant_in_use
+                  message: This merchant has entries and cannot be deleted. Merge or rename it instead.
 
   /v1/merchants/merge:
     post:
@@ -2686,7 +2709,7 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
       description: |
-        A business rule blocked the request. Codes: `protected_resource`, `source_has_entries`,
+        A business rule blocked the request. Codes: `protected_resource`, `source_has_entries`, `merchant_in_use`,
         `name_taken`, `has_linked_refunds`, `month_not_empty`, `backup_in_progress`, `backup_not_ready`,
         `import_in_progress`, `import_wrong_status`, `user_exists`, `restore_expired`,
         `not_latest_batch`, `nothing_to_redo`.
@@ -3312,6 +3335,7 @@ components:
                 - not_found
                 - protected_resource
                 - source_has_entries
+                - merchant_in_use
                 - name_taken
                 - has_linked_refunds
                 - month_not_empty
@@ -3651,6 +3675,18 @@ components:
           description: |
             Expenses and refunds that use this merchant, all time. Only present when
             `listMerchants` is called with `include_counts=true`.
+        template_item_count:
+          type: integer
+          minimum: 0
+          description: |
+            Template expense items that use this merchant. Only present with `include_counts=true`.
+            A merchant can be deleted only when this and `entry_count` are 0.
+        saved_trend_count:
+          type: integer
+          minimum: 0
+          description: |
+            Saved trends that match this merchant (deleted with it). Only present with
+            `include_counts=true`.
     MerchantUpdate:
       type: object
       required: [name]

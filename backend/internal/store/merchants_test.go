@@ -196,3 +196,60 @@ func TestMergeMerchants(t *testing.T) {
 		t.Fatalf("B's merchants = %+v", out)
 	}
 }
+
+func TestDeleteMerchant(t *testing.T) {
+	f := newExpFixture(t)
+	ctx := context.Background()
+	// A merchant whose only expense was deleted is unused.
+	stray := f.add(f.a, f.in(f.a, "2026-03-01", 100, "Cofee Shop"))
+	if err := f.x.Delete(ctx, f.a, stray.ID); err != nil {
+		t.Fatal(err)
+	}
+	used := f.add(f.a, f.in(f.a, "2026-03-01", 100, "Bakery")).Merchant
+	refunded := f.add(f.a, f.in(f.a, "2026-03-02", -50, "Refund Only")).Merchant
+	tmpl, err := Templates{DB: f.db}.Create(ctx, f.a, "Month")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := Templates{DB: f.db}.CreateExpenseItem(ctx, f.a, tmpl.ID, NewTemplateExpenseItem{
+		CategoryID: f.byName(f.a, "Food").ID, MerchantName: "Gym", DayOfMonth: 3, AmountCents: 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := SavedTrends{DB: f.db}
+	trend, err := st.Create(ctx, f.a, NewSavedTrend{Name: "Coffee", MatchType: "merchant", MerchantID: &stray.Merchant.ID, Measure: "amount"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	all, _, _ := f.m.List(ctx, f.a, ListOptions{IncludeCounts: true}, Page{})
+	for _, m := range all {
+		if m.ID == stray.Merchant.ID && (m.EntryCount != 0 || m.TemplateItemCount != 0 || m.SavedTrendCount != 1) {
+			t.Fatalf("stray counts = %+v", m)
+		}
+		if m.ID == item.Merchant.ID && m.TemplateItemCount != 1 {
+			t.Fatalf("template counts = %+v", m)
+		}
+	}
+
+	for name, id := range map[string]int64{"expense": used.ID, "refund": refunded.ID, "template item": item.Merchant.ID} {
+		if err := f.m.Delete(ctx, f.a, id); !errors.Is(err, ErrMerchantInUse) {
+			t.Fatalf("%s in use: %v", name, err)
+		}
+	}
+	if err := f.m.Delete(ctx, f.b, stray.Merchant.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("B deletes A's merchant: %v", err)
+	}
+	if err := f.m.Delete(ctx, f.a, stray.Merchant.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.Delete(ctx, f.a, stray.Merchant.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted twice: %v", err)
+	}
+	if _, err := st.Get(ctx, f.a, trend.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("saved trend survived: %v", err)
+	}
+	if out, _, _ := f.m.List(ctx, f.a, ListOptions{Query: "cofee"}, Page{}); len(out) != 0 {
+		t.Fatalf("autocomplete still suggests it: %+v", out)
+	}
+}

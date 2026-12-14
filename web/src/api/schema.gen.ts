@@ -462,7 +462,14 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete an unused merchant
+         * @description Only a merchant no expense, refund or template expense item uses can be deleted; one in
+         *     use gets `409 merchant_in_use` (merge or rename it instead). Saved trends that match the
+         *     merchant are deleted with it. An id that isn't one of the user's merchants gets
+         *     `404 not_found`.
+         */
+        delete: operations["deleteMerchant"];
         options?: never;
         head?: never;
         /**
@@ -2165,7 +2172,7 @@ export interface components {
                  * @description Stable, machine-readable. Clients branch on this, never on `message`.
                  * @enum {string}
                  */
-                code: "invalid_request" | "invalid_refund_link" | "weak_password" | "merge_needs_two" | "confirmation_required" | "unauthenticated" | "invalid_credentials" | "session_expired" | "password_change_required" | "admin_required" | "not_found" | "protected_resource" | "source_has_entries" | "name_taken" | "has_linked_refunds" | "month_not_empty" | "backup_in_progress" | "user_exists" | "restore_expired" | "backup_not_ready" | "invalid_import_file" | "file_too_large" | "import_in_progress" | "import_wrong_status" | "not_latest_batch" | "nothing_to_redo" | "request_too_large" | "rate_limited" | "not_implemented" | "internal";
+                code: "invalid_request" | "invalid_refund_link" | "weak_password" | "merge_needs_two" | "confirmation_required" | "unauthenticated" | "invalid_credentials" | "session_expired" | "password_change_required" | "admin_required" | "not_found" | "protected_resource" | "source_has_entries" | "merchant_in_use" | "name_taken" | "has_linked_refunds" | "month_not_empty" | "backup_in_progress" | "user_exists" | "restore_expired" | "backup_not_ready" | "invalid_import_file" | "file_too_large" | "import_in_progress" | "import_wrong_status" | "not_latest_batch" | "nothing_to_redo" | "request_too_large" | "rate_limited" | "not_implemented" | "internal";
                 /** @description Human-readable; safe to show. Never contains internals. */
                 message: string;
                 details?: {
@@ -2389,6 +2396,16 @@ export interface components {
              *     `listMerchants` is called with `include_counts=true`.
              */
             entry_count?: number;
+            /**
+             * @description Template expense items that use this merchant. Only present with `include_counts=true`.
+             *     A merchant can be deleted only when this and `entry_count` are 0.
+             */
+            template_item_count?: number;
+            /**
+             * @description Saved trends that match this merchant (deleted with it). Only present with
+             *     `include_counts=true`.
+             */
+            saved_trend_count?: number;
         };
         MerchantUpdate: {
             name: components["schemas"]["Name"];
@@ -2932,7 +2949,7 @@ export interface components {
             };
         };
         /**
-         * @description A business rule blocked the request. Codes: `protected_resource`, `source_has_entries`,
+         * @description A business rule blocked the request. Codes: `protected_resource`, `source_has_entries`, `merchant_in_use`,
          *     `name_taken`, `has_linked_refunds`, `month_not_empty`, `backup_in_progress`, `backup_not_ready`,
          *     `import_in_progress`, `import_wrong_status`, `user_exists`, `restore_expired`,
          *     `not_latest_batch`, `nothing_to_redo`.
@@ -3696,6 +3713,46 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteMerchant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Entries or template items use the merchant (`merchant_in_use`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "merchant_in_use",
+                     *         "message": "This merchant has entries and cannot be deleted. Merge or rename it instead."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     renameMerchant: {

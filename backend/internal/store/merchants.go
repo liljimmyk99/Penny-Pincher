@@ -15,6 +15,10 @@ type Merchant struct {
 	// EntryCount is how many expenses and refunds use the merchant, all
 	// time. Filled only when ListOptions.IncludeCounts is set.
 	EntryCount int
+	// TemplateItemCount and SavedTrendCount count the template expense items
+	// and saved trends that use it. Filled only with IncludeCounts.
+	TemplateItemCount int
+	SavedTrendCount   int
 }
 
 // ListOptions narrow and enrich Merchants.List.
@@ -63,9 +67,11 @@ func (m Merchants) List(ctx context.Context, userID int64, opts ListOptions, pag
 		args = append(args, parts[0])
 	}
 	args = append(args, limit+1)
-	count := "0"
+	count := "0, 0, 0"
 	if opts.IncludeCounts {
-		count = `(SELECT count(*) FROM expenses e WHERE e.user_id = m.user_id AND e.merchant_id = m.id)`
+		count = `(SELECT count(*) FROM expenses e WHERE e.user_id = m.user_id AND e.merchant_id = m.id),
+			(SELECT count(*) FROM template_expense_items t WHERE t.user_id = m.user_id AND t.merchant_id = m.id),
+			(SELECT count(*) FROM saved_trends st WHERE st.user_id = m.user_id AND st.merchant_id = m.id)`
 	}
 	rows, err := m.DB.QueryContext(ctx,
 		`SELECT m.id, m.name, `+count+` FROM merchants m WHERE `+strings.Join(where, " AND ")+
@@ -77,7 +83,7 @@ func (m Merchants) List(ctx context.Context, userID int64, opts ListOptions, pag
 	out := []Merchant{}
 	for rows.Next() {
 		var mer Merchant
-		if err := rows.Scan(&mer.ID, &mer.Name, &mer.EntryCount); err != nil {
+		if err := rows.Scan(&mer.ID, &mer.Name, &mer.EntryCount, &mer.TemplateItemCount, &mer.SavedTrendCount); err != nil {
 			return nil, "", err
 		}
 		out = append(out, mer)
@@ -118,6 +124,34 @@ func (m Merchants) Rename(ctx context.Context, userID, id int64, name string) (M
 		return Merchant{}, mapConstraint(err)
 	}
 	return Merchant{ID: id, Name: name}, tx.Commit()
+}
+
+// Delete removes one of the user's merchants that no expense, refund or
+// template expense item uses (else ErrMerchantInUse). Saved trends matching it
+// are deleted with it (ON DELETE CASCADE).
+func (m Merchants) Delete(ctx context.Context, userID, id int64) error {
+	tx, err := m.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := checkMerchants(ctx, tx, userID, []int64{id}); err != nil {
+		return err
+	}
+	var inUse bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM expenses WHERE user_id = ? AND merchant_id = ?)
+		     OR EXISTS (SELECT 1 FROM template_expense_items WHERE user_id = ? AND merchant_id = ?)`,
+		userID, id, userID, id).Scan(&inUse); err != nil {
+		return err
+	}
+	if inUse {
+		return ErrMerchantInUse
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM merchants WHERE id = ? AND user_id = ?`, id, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // MergeResult is what a merge changed.
