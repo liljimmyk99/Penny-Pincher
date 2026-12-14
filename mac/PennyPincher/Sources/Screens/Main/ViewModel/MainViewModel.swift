@@ -241,10 +241,6 @@ final class MainViewModel {
         await workspace?.importTracker.resume()
     }
 
-    func importTransactions() {
-        selection = .importData
-    }
-
     func openExport() {
         exporter.reset()
         showsExport = true

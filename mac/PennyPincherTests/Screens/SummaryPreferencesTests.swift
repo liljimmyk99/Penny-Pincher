@@ -65,7 +65,7 @@ struct SummaryPreferencesTests {
         #expect(!api.calls.contains("preferences"))
     }
 
-    @Test("Income starts on the preferred view: the first tile and the source rows", arguments: [
+    @Test("Income shows in the preferred view: the first tile and the source rows", arguments: [
         (Preferences.IncomeView.gross, "Gross income", "$3,000.00"),
         (.taxable, "Taxable income", "$2,700.00"),
         (.net, "Net income", "$2,000.00"),
@@ -80,15 +80,12 @@ struct SummaryPreferencesTests {
         #expect(viewModel.combinedRow?.valueText == value)
     }
 
-    @Test("Switching the view on Summary lasts until the month changes")
-    func switchView() async {
-        let (viewModel, _, _) = make { $0.preferences.incomeView = .gross }
+    @Test("A changed income view preference applies to the loaded month")
+    func changedView() async throws {
+        let (viewModel, preferences, _) = make { $0.preferences.incomeView = .gross }
         await viewModel.load()
-        viewModel.incomeView = .net
+        try await preferences.update(PreferencesUpdate(incomeView: .net))
         #expect(viewModel.tiles[0].valueText == "$2,000.00")
-        viewModel.month.month = "2026-08"
-        await viewModel.monthChanged()
-        #expect(viewModel.incomeView == .gross)
     }
 
     @Test("Saves the month on screen as the last viewed one, only once known and when it differs")

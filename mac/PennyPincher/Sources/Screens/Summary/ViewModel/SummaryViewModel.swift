@@ -16,11 +16,10 @@ final class SummaryViewModel {
     private(set) var phase: LoadPhase = .loading
     private(set) var summary: MonthlySummary?
     var chartMode: ChartMode = .bars
-    /// Which income figure the first tile and the source rows lead with; starts
-    /// from Settings › Preferences' "Default income view" on every month (as web remounts it).
-    var incomeView: Preferences.IncomeView = .net
-    /// True once the landing month and income view came from the preferences
-    /// (or there are none to wait for).
+    /// Which income figure the first tile and the source rows lead with:
+    /// Settings › Preferences' "Default income view".
+    var incomeView: Preferences.IncomeView { preferences?.preferences.incomeView ?? .net }
+    /// True once the landing month came from the preferences (or there are none to wait for).
     private(set) var hasStarted = false
     /// Highlight only: selecting a category shows nothing extra.
     private(set) var highlightedCategoryID: String?
@@ -74,7 +73,6 @@ final class SummaryViewModel {
     func load() async {
         if summary == nil { phase = .loading }
         await start()
-        if let preferences { incomeView = preferences.preferences.incomeView }
         do throws(APIError) {
             try await loadMonth()
             phase = .loaded
@@ -101,7 +99,6 @@ final class SummaryViewModel {
         try? await preferences.load()
         guard preferences.isLoaded else { return }
         let prefs = preferences.preferences
-        incomeView = prefs.incomeView
         if prefs.landingMonth == .lastViewed, let last = prefs.lastViewedMonth, CalendarDate.isMonth(last),
            month.month == startMonth {
             month.month = last
@@ -110,7 +107,6 @@ final class SummaryViewModel {
 
     func monthChanged() async {
         highlightedCategoryID = nil
-        if let preferences { incomeView = preferences.preferences.incomeView }
         incomeDetail = nil
         statusMessage = nil
         do throws(APIError) {

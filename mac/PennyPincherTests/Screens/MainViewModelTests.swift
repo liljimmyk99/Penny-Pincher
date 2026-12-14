@@ -88,8 +88,6 @@ struct MainViewModelTests {
         #expect(viewModel.canAddEntries)
         viewModel.newExpense()
         #expect(viewModel.selection == .addEntries)
-        viewModel.importTransactions()
-        #expect(viewModel.selection == .importData)
 
         viewModel.signOut()
         #expect(session.phase == .signedOut(nil))

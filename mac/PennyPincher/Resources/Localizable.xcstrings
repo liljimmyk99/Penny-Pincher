@@ -111,16 +111,6 @@
         }
       }
     },
-    "account.import": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import transactions"
-          }
-        }
-      }
-    },
     "account.role.admin": {
       "localizations": {
         "en": {
@@ -4131,7 +4121,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unconfirmed · from template"
+            "value": "Unconfirmed"
           }
         }
       }
@@ -7028,16 +7018,6 @@
         }
       }
     },
-    "summary.income.view": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Income view"
-          }
-        }
-      }
-    },
     "preferences.dateFormat.mdy": {
       "localizations": {
         "en": {
@@ -7324,16 +7304,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Default income view on Summary"
-          }
-        }
-      }
-    },
-    "preferences.incomeView.hint": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can still switch on the Summary page."
           }
         }
       }
@@ -8268,66 +8238,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export"
-          }
-        }
-      }
-    },
-    "settings.data.import": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import"
-          }
-        }
-      }
-    },
-    "settings.data.import.step1": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download the Excel template (Expenses and Income sheets)."
-          }
-        }
-      }
-    },
-    "settings.data.import.step2": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upload it on the Import screen, fix any flagged rows, then import."
-          }
-        }
-      }
-    },
-    "settings.data.import.open": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upload file…"
-          }
-        }
-      }
-    },
-    "settings.data.import.footer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Max 10 MB. Imported entries are added alongside the ones already there."
-          }
-        }
-      }
-    },
-    "settings.data.history.empty": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imports you run show here, with Undo for each batch."
           }
         }
       }

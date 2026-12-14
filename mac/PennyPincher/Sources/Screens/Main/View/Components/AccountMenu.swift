@@ -1,11 +1,10 @@
 import SwiftUI
 
 /// The signed-in person in the sidebar footer, and their menu: Settings,
-/// Import transactions, Export data, Admin dashboard (admins only, opens the
-/// web app), Change password and Sign out.
+/// Export data, Admin dashboard (admins only, opens the web app), Change
+/// password and Sign out.
 struct AccountMenu: View {
     let viewModel: MainViewModel
-    let onImport: () -> Void
     let onExport: () -> Void
     let onAdminDashboard: () -> Void
     let onChangePassword: () -> Void
@@ -21,7 +20,6 @@ struct AccountMenu: View {
             SettingsLink {
                 Label("account.settings", systemImage: "gearshape")
             }
-            Button("account.import", systemImage: "square.and.arrow.down", action: onImport)
             Button("account.export", systemImage: "square.and.arrow.up", action: onExport)
             if viewModel.isAdmin {
                 Button("account.admin", systemImage: "shield", action: onAdminDashboard)
