@@ -9,7 +9,8 @@ const lastMonth = () => shiftMonth(thisMonth(), -1);
 
 const expenseRow = (page: Page, merchant: string) => page.getByRole("table", { name: "Expenses" }).locator("tbody tr").filter({ hasText: merchant });
 const footer = (page: Page) => page.getByRole("region", { name: /^Expenses/ }).getByRole("status");
-const categoryButton = (page: Page, name: string) => page.locator("[data-slot=category-row]").filter({ hasText: name });
+const categoryChip = (page: Page, name: string) =>
+  page.getByRole("group", { name: "Filter by category" }).getByRole("button", { name: new RegExp(`^${name} \\d`) });
 
 /** Marks the document, so a later check can tell whether the page reloaded. */
 const markDocument = (page: Page) => page.evaluate(() => ((window as unknown as { __e2e: number }).__e2e = 1));
@@ -42,8 +43,6 @@ test("editing an amount updates the totals without a reload", async ({ signedIn:
   await expect(dialog).toBeHidden();
 
   await expect(footer(page)).toHaveText("2 expenses · $35.00");
-  await expect(categoryButton(page, "Food")).toContainText("$15.00");
-  await expect(page.locator("[data-slot=category-total]")).toContainText("$35.00");
   await notReloaded(page);
 });
 
@@ -80,7 +79,7 @@ test("delete asks for confirmation first", async ({ signedIn: page, api }) => {
   expect(await api.expenses(thisMonth())).toHaveLength(0);
 });
 
-test("the category filter works and category totals add up to the grand total", async ({ signedIn: page, api }) => {
+test("the category chips filter the list, with counts and the total shown", async ({ signedIn: page, api }) => {
   const day = `${thisMonth()}-04`;
   const entries = [
     { merchant: "Grocer A", category: "Food", amount_cents: 1999 },
@@ -93,16 +92,11 @@ test("the category filter works and category totals add up to the grand total", 
   for (const e of entries) await api.createExpense({ date: day, ...e });
   await page.reload();
   const total = entries.reduce((sum, e) => sum + e.amount_cents, 0);
-  await expect(page.locator("[data-slot=category-row]")).toHaveCount(4); // loaded: Food, Housing, Entertainment, Saving
+  await expect(categoryChip(page, "Food")).toHaveText("Food 2");
+  expect(parseMoney((await footer(page).innerText()).split("·")[1]!)).toBe(total);
 
-  // Every category's total, summed, equals "Total spent" and the list footer.
-  const shown = await page.locator("[data-slot=category-row] [data-col=total]").allTextContents();
-  expect(shown.map(parseMoney).reduce((a, b) => a + b, 0)).toBe(total);
-  expect(parseMoney(await page.locator("[data-slot=category-total] [data-col=total]").first().innerText())).toBe(total);
-  await expect(footer(page)).toHaveText(`6 expenses · ${(await page.locator("[data-slot=category-total] [data-col=total]").first().innerText()).trim()}`);
-
-  // Filtering by Food shows only Food, by the row button or the chip.
-  await categoryButton(page, "Food").click();
+  // Filtering by Food shows only Food.
+  await categoryChip(page, "Food").click();
   await expect(page).toHaveURL(/category=/);
   const rows = page.getByRole("table", { name: "Expenses" }).locator("tbody tr");
   await expect(rows).toHaveCount(2);

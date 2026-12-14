@@ -44,7 +44,6 @@ export function YearlyPage() {
   return (
     <Page
       title="Yearly"
-      eyebrow={String(year)}
       actions={
         <div role="group" aria-label="Year" className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-1">
           <Button

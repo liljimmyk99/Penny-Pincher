@@ -1,14 +1,14 @@
 import { Badge } from "@/components/ui/badge";
 
 /**
- * "Unconfirmed · from template" (#176): a template copy the user hasn't checked
- * yet. The brand-orange dot is decorative; the text says the same.
+ * "Unconfirmed" (#176, #320): a template copy the user hasn't checked yet. The
+ * brand-orange dot is decorative; the text says the same.
  */
-export function UnconfirmedBadge({ children = "Unconfirmed · from template" }: { children?: string }) {
+export function UnconfirmedBadge() {
   return (
     <Badge variant="unconfirmed">
       <span aria-hidden="true" className="size-1.5 rounded-full bg-brand" />
-      {children}
+      Unconfirmed
     </Badge>
   );
 }

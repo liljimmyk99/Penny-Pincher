@@ -43,10 +43,7 @@ const STATUS_BADGE = {
 export function AdminPage() {
   const [tab, setTab] = useState<"status" | "users">("status");
   return (
-    <Page
-      title="Admin dashboard"
-      eyebrow="Admin"
-    >
+    <Page title="Admin dashboard">
       <Tabs value={tab} onValueChange={(v) => setTab(v === "users" ? "users" : "status")} className="gap-6">
         <TabsList
           variant="line"
@@ -122,7 +119,7 @@ function Tile({
 }) {
   return (
     <Card className="min-w-[220px] flex-1 gap-2 px-5 py-[18px]">
-      <h2 className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{title}</h2>
+      <h2 className="m-0 text-[13px] font-semibold text-muted-foreground">{title}</h2>
       <p
         className={cn(
           "m-0 flex items-center gap-2 text-xl leading-tight font-bold tracking-[-0.01em]",

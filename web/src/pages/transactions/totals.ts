@@ -52,15 +52,3 @@ export function matchesSearch(expense: Schemas["Expense"], query: string): boole
     expense.merchant.name.toLocaleLowerCase().includes(q) || (expense.note ?? "").toLocaleLowerCase().includes(q)
   );
 }
-
-/** A category's share of the month's spending, "34%"; "—" when nothing was spent. */
-export function shareOf(partCents: number, totalCents: number): string {
-  if (totalCents <= 0) return "—";
-  return `${Math.round((partCents / totalCents) * 100)}%`;
-}
-
-/** Bar length as a percent of the largest positive total; categories that net to zero or less get no bar. */
-export function barPercent(cents: number, maxCents: number): number {
-  if (cents <= 0 || maxCents <= 0) return 0;
-  return Math.max(2, Math.round((cents / maxCents) * 100));
-}

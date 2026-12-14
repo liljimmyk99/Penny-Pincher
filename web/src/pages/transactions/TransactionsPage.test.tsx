@@ -198,7 +198,8 @@ const incomeTable = () => within(screen.getByRole("region", { name: /^Income/ })
 const expenseTable = () => within(screen.getByRole("region", { name: /^Expenses/ })).getByRole("table");
 const expenseRows = () => within(expenseTable()).getAllByRole("row").slice(1);
 const merchantsShown = () => expenseRows().map((r) => within(r).getAllByRole("cell")[1].textContent);
-const categoryButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}, `) });
+const categoryChip = (name: string) =>
+  within(screen.getByRole("group", { name: "Filter by category" })).getByRole("button", { name: new RegExp(`^${name} \\d`) });
 const footer = () => within(screen.getByRole("region", { name: /^Expenses/ })).getByRole("status");
 
 async function ready() {
@@ -217,7 +218,7 @@ describe("TransactionsPage: income", () => {
     expect(rows).toHaveLength(4); // header, two entries, total
     expect(rows[1]).toHaveTextContent("Mar 15Employer APaycheck$3,000.00$2,800.00$2,100.0025.0%");
     // No taxable income: no tax rate.
-    expect(rows[2]).toHaveTextContent("Mar 5Side job—Unconfirmed · from template$500.00$0.00$500.00—");
+    expect(rows[2]).toHaveTextContent("Mar 5Side job—Unconfirmed$500.00$0.00$500.00—");
     expect(rows[2]).toHaveAttribute("data-variant", "unconfirmed");
     expect(rows[3]).toHaveTextContent("Total$3,500.00$2,800.00$2,600.007.1%");
   });
@@ -232,15 +233,22 @@ describe("TransactionsPage: income", () => {
 });
 
 describe("TransactionsPage: spending", () => {
-  it("totals each category, with refunds lowering their own category", async () => {
+  it("lists a chip with a count for each category that has entries, and no category chart", async () => {
     renderPage();
     await ready();
 
-    expect(categoryButton("Saving")).toHaveAccessibleName("Saving, $300.00, 90% of spending");
-    expect(categoryButton("Food")).toHaveAccessibleName("Food, $4.50, 1% of spending");
-    expect(categoryButton("Household")).toHaveAccessibleName("Household, $30.00, 9% of spending");
-    expect(screen.queryByRole("button", { name: /^Other, / })).not.toBeInTheDocument();
-    expect(screen.getByText("Total spent").parentElement).toHaveTextContent("$334.50");
+    const chips = within(screen.getByRole("group", { name: "Filter by category" }));
+    expect(chips.getAllByRole("button").map((b) => b.textContent)).toEqual(["All categories 4", "Saving 1", "Food 1", "Household 2"]);
+    expect(screen.queryByRole("region", { name: "Spending by category" })).not.toBeInTheDocument();
+  });
+
+  it("shows no refund tiles in a month without refunds", async () => {
+    renderPage(undefined, (state) => {
+      state.expenses = state.expenses.filter((e) => e.amount_cents > 0);
+    });
+    await ready();
+
+    expect(screen.queryByRole("region", { name: "Refunds this month" })).not.toBeInTheDocument();
   });
 
   it("styles refunds and flags unconfirmed template copies", async () => {
@@ -251,7 +259,7 @@ describe("TransactionsPage: spending", () => {
       "Corner Coffee",
       "Corner StorePartial refundRefund for Corner Store · Mar 12 · $50.00",
       "Corner StorePartly refunded · −$20.00 on Mar 14 · net $30.00",
-      "BrokerageUnconfirmed · from template",
+      "BrokerageUnconfirmed",
     ]);
     const [, refund, original, unconfirmed] = expenseRows();
     expect(refund).toHaveAttribute("data-refund");
@@ -266,16 +274,13 @@ describe("TransactionsPage: spending", () => {
     expect(unconfirmed).toHaveAttribute("data-variant", "unconfirmed");
   });
 
-  it("filters the expense list from a category row or chip, and clears it again", async () => {
+  it("filters the expense list from a category chip, and clears it again", async () => {
     const { user } = renderPage();
     await ready();
 
     const chips = within(screen.getByRole("group", { name: "Filter by category" }));
-    expect(chips.getAllByRole("button").map((b) => b.textContent)).toEqual(["All categories 4", "Saving 1", "Food 1", "Household 2"]);
-
-    await user.click(categoryButton("Household"));
-    expect(categoryButton("Household")).toHaveAttribute("aria-pressed", "true");
-    expect(chips.getByRole("button", { name: "Household 2" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(categoryChip("Household"));
+    expect(categoryChip("Household")).toHaveAttribute("aria-pressed", "true");
     expect(merchantsShown()).toEqual([
       "Corner StorePartial refundRefund for Corner Store · Mar 12 · $50.00",
       "Corner StorePartly refunded · −$20.00 on Mar 14 · net $30.00",
@@ -283,11 +288,8 @@ describe("TransactionsPage: spending", () => {
     expect(footer()).toHaveTextContent("Showing 2 of 4 expenses · $30.00");
     expect(screen.getByTestId("location")).toHaveTextContent("category=3");
 
-    await user.click(categoryButton("Household"));
-    expect(merchantsShown()).toHaveLength(4);
-
     await user.click(chips.getByRole("button", { name: "Saving 1" }));
-    expect(merchantsShown()).toEqual(["BrokerageUnconfirmed · from template"]);
+    expect(merchantsShown()).toEqual(["BrokerageUnconfirmed"]);
     await user.click(chips.getByRole("button", { name: "All categories 4" }));
     expect(merchantsShown()).toHaveLength(4);
     expect(footer()).toHaveTextContent("4 expenses · $334.50");
@@ -323,7 +325,6 @@ describe("TransactionsPage: months", () => {
     renderPage("/transactions?month=2019-01");
     expect(await screen.findByText(/No income logged in January/)).toBeInTheDocument();
     expect(await screen.findByText(/No expenses logged in January/)).toBeInTheDocument();
-    expect(screen.getByText("Nothing spent this month yet.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Add entries" })).toHaveAttribute("href", "/add?month=2019-01");
   });
 });
@@ -345,8 +346,9 @@ describe("TransactionsPage: edit and delete", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(backend.calls).toEqual([{ method: "PATCH", path: "/v1/expenses/e1", body: { amount_cents: 1205, category_id: "3" } }]);
-    await waitFor(() => expect(categoryButton("Household")).toHaveAccessibleName(/^Household, \$42\.05,/));
-    expect(screen.queryByRole("button", { name: /^Food, / })).not.toBeInTheDocument();
+    await waitFor(() => expect(categoryChip("Household")).toHaveTextContent("Household 3"));
+    expect(screen.queryByRole("button", { name: /^Food \d/ })).not.toBeInTheDocument();
+    expect(footer()).toHaveTextContent("4 expenses · ");
   });
 
   it("validates before saving and shows the server's refusal", async () => {
@@ -385,7 +387,8 @@ describe("TransactionsPage: edit and delete", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(backend.calls).toEqual([{ method: "DELETE", path: "/v1/expenses/e2", body: undefined }]);
     await waitFor(() => expect(merchantsShown()).toHaveLength(3));
-    expect(categoryButton("Household")).toHaveAccessibleName(/^Household, −\$20\.00,/);
+    await userEvent.click(categoryChip("Household"));
+    expect(footer()).toHaveTextContent("−$20.00");
   });
 
   it("cancels a delete without calling the API", async () => {

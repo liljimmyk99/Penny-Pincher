@@ -15,7 +15,7 @@ const toneClass = {
 export type StatTileTone = keyof typeof toneClass;
 
 type StatTileProps = {
-  /** What the figure is ("Net income"); shown as a small uppercase label. */
+  /** What the figure is ("Net income"); shown as a small label, in sentence case. */
   label: ReactNode;
   /** The figure, already formatted (money through the shared formatter). */
   value: ReactNode;
@@ -33,7 +33,7 @@ type StatTileProps = {
 export function StatTile({ label, value, sub, tone = "default", className }: StatTileProps) {
   return (
     <Card data-slot="stat-tile" data-tone={tone} className={cn("min-w-[200px] flex-1 gap-1.5 px-5 py-[18px] max-md:min-w-0 max-md:basis-[calc(50%-0.5rem)] max-md:px-3", className)}>
-      <p data-slot="stat-tile-label" className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{label}</p>
+      <p data-slot="stat-tile-label" className="m-0 text-[13px] font-semibold text-muted-foreground">{label}</p>
       <p data-slot="stat-tile-value" className={cn("m-0 text-[26px] leading-tight font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:anywhere] max-md:text-xl", toneClass[tone])}>{value}</p>
       {sub != null && <p data-slot="stat-tile-sub" className="m-0 text-[13px] text-muted-foreground">{sub}</p>}
     </Card>

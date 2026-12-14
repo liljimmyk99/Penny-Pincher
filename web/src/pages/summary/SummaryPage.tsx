@@ -81,7 +81,6 @@ export function SummaryPage() {
   return (
     <Page
       title="Summary"
-      eyebrow={formatMonth(month)}
       actions={
         <>
           <MonthSwitcher month={month} onChange={setMonth} />

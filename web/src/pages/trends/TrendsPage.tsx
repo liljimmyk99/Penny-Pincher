@@ -67,7 +67,7 @@ export function TrendsPage() {
     setParams((p) => { p.set("tab", next); return p; }, { replace: true });
 
   return (
-    <Page title="Trends" eyebrow="Spending over time">
+    <Page title="Trends">
       <Tabs value={tab} onValueChange={(v) => setTab(v === "category" ? "category" : "custom")} className="gap-4">
         <TabsList variant="line" aria-label="Trend views" className="w-full justify-start border-b border-solid border-x-0 border-t-0 border-border">
           <TabsTrigger value="custom" className="flex-none px-4">Custom trends</TabsTrigger>

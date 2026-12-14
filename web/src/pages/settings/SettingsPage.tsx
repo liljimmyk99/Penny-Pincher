@@ -33,7 +33,7 @@ export function SettingsPage() {
 
   if (mobile) {
     return (
-      <Page title={section.label} eyebrow="Settings">
+      <Page title={section.label}>
         <Link
           to="/settings"
           className="-mt-3 inline-flex min-h-11 w-fit items-center gap-1 text-sm font-semibold text-link no-underline hover:text-link-hover"

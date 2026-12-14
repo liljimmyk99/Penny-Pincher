@@ -185,7 +185,7 @@ export function SearchPage() {
     );
 
   return (
-    <Page title="Search" eyebrow="Find and edit entries" actions={<EditHistory />}>
+    <Page title="Search" actions={<EditHistory />}>
       <form role="search" className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
         <div className="relative">
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

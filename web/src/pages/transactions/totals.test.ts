@@ -1,5 +1,5 @@
 import type { Schemas } from "../../api";
-import { barPercent, categoryTotals, incomeTotals, matchesSearch, shareOf } from "./totals";
+import { categoryTotals, incomeTotals, matchesSearch } from "./totals";
 
 const stamp = "2020-01-01T00:00:00Z";
 
@@ -64,18 +64,5 @@ describe("matchesSearch", () => {
     expect(matchesSearch(e, "  ")).toBe(true);
     expect(matchesSearch(e, "fuel")).toBe(false);
     expect(matchesSearch(expense("b", "1", 100), "groc")).toBe(false);
-  });
-});
-
-describe("shareOf and barPercent", () => {
-  it("rounds shares and shows nothing when nothing was spent", () => {
-    expect(shareOf(2500, 10000)).toBe("25%");
-    expect(shareOf(-500, 0)).toBe("—");
-  });
-
-  it("sizes bars against the largest total and hides non-positive ones", () => {
-    expect(barPercent(5000, 10000)).toBe(50);
-    expect(barPercent(1, 100000)).toBe(2);
-    expect(barPercent(-100, 10000)).toBe(0);
   });
 });
