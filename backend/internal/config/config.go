@@ -3,6 +3,8 @@ package config
 
 import (
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -29,13 +31,23 @@ type Config struct {
 	// RateLimitLogin overrides the per-username sign-in limit (RATE_LIMIT_LOGIN).
 	RateLimitLogin ratelimit.Rule
 
-	// Backup settings. Backups are enabled only when BackupRecipient is set;
-	// then the S3 settings are required too (see Backup.Validate).
+	// Backup settings. Backups are enabled only when the recipient is set;
+	// then at least one destination (a folder or S3) is required too.
 	Backup Backup
 }
 
-// Backup configures encrypted off-server snapshots (AGENTS.md section 8).
+// Backup configures encrypted snapshots (AGENTS.md section 8, #308).
 type Backup struct {
+	// Dir is the folder inside the container (BACKUP_DIR), on the encrypted
+	// volume. HostDir is the same folder's path on the host (BACKUP_HOST_DIR)
+	// and SSHHost the SSH name shown in the scp line (BACKUP_SSH_HOST); both
+	// are only shown to admins. GroupGID (BACKUP_GROUP_GID, -1 when unset) is
+	// the group that may read the folder.
+	Dir      string
+	HostDir  string
+	SSHHost  string
+	GroupGID int
+
 	// Recipient is the age public key ("age1..."). The server never holds the
 	// private key, so it cannot read past backups.
 	Recipient string
@@ -53,18 +65,47 @@ type Backup struct {
 // Enabled reports whether backups are configured.
 func (b Backup) Enabled() bool { return b.Recipient != "" }
 
-// Validate checks that an enabled configuration is complete.
+// S3Enabled reports whether an S3 bucket is configured (any BACKUP_S3_*
+// setting given; Validate then requires the rest).
+func (b Backup) S3Enabled() bool {
+	return b.Endpoint != "" || b.Bucket != "" || b.AccessKey != "" || b.SecretKey != ""
+}
+
+var (
+	// safePath is an absolute path of plain characters, so it can be shown
+	// and put in an scp line without surprises.
+	safePath = regexp.MustCompile(`^/[A-Za-z0-9._/-]*$`)
+	// sshHost is "host" or "user@host" (an ~/.ssh/config alias, a DNS name or
+	// an IPv4 address); no leading dash, so it can't become an scp option.
+	sshHost = regexp.MustCompile(`^([A-Za-z0-9_][A-Za-z0-9._-]{0,31}@)?[A-Za-z0-9][A-Za-z0-9.-]{0,252}$`)
+)
+
+// Validate checks that an enabled configuration is complete and safe.
 func (b Backup) Validate() error {
+	if b.Dir != "" && (!filepath.IsAbs(b.Dir) || !safePath.MatchString(b.Dir)) {
+		return fmt.Errorf("BACKUP_DIR must be an absolute path of letters, digits, '.', '_', '-' and '/'")
+	}
+	if b.HostDir != "" && (!safePath.MatchString(b.HostDir) || strings.Contains(b.HostDir, "..")) {
+		return fmt.Errorf("BACKUP_HOST_DIR must be an absolute path of letters, digits, '.', '_', '-' and '/', without '..'")
+	}
+	if b.SSHHost != "" && !sshHost.MatchString(b.SSHHost) {
+		return fmt.Errorf("BACKUP_SSH_HOST must be a host name or user@host")
+	}
 	if !b.Enabled() {
 		return nil
 	}
-	for name, v := range map[string]string{
-		"BACKUP_S3_ENDPOINT": b.Endpoint, "BACKUP_S3_BUCKET": b.Bucket,
-		"BACKUP_S3_ACCESS_KEY": b.AccessKey, "BACKUP_S3_SECRET_KEY": b.SecretKey,
-	} {
-		if v == "" {
-			return fmt.Errorf("%s is required when BACKUP_AGE_RECIPIENT is set", name)
+	if b.S3Enabled() {
+		for _, kv := range [][2]string{
+			{"BACKUP_S3_ENDPOINT", b.Endpoint}, {"BACKUP_S3_BUCKET", b.Bucket},
+			{"BACKUP_S3_ACCESS_KEY", b.AccessKey}, {"BACKUP_S3_SECRET_KEY", b.SecretKey},
+		} {
+			if kv[1] == "" {
+				return fmt.Errorf("%s is required when any BACKUP_S3_* setting is set", kv[0])
+			}
 		}
+	}
+	if b.Dir == "" && !b.S3Enabled() {
+		return fmt.Errorf("BACKUP_AGE_RECIPIENT is set but there is nowhere to save backups: set BACKUP_DIR (or the BACKUP_S3_* settings)")
 	}
 	return nil
 }
@@ -91,6 +132,17 @@ func Load(getenv func(string) string) (Config, error) {
 		AccessKey: getenv("BACKUP_S3_ACCESS_KEY"),
 		SecretKey: getenv("BACKUP_S3_SECRET_KEY"),
 		Insecure:  getenv("BACKUP_S3_INSECURE") == "1",
+		Dir:       strings.TrimRight(getenv("BACKUP_DIR"), "/"),
+		HostDir:   strings.TrimRight(getenv("BACKUP_HOST_DIR"), "/"),
+		SSHHost:   getenv("BACKUP_SSH_HOST"),
+		GroupGID:  -1,
+	}
+	if v := getenv("BACKUP_GROUP_GID"); v != "" {
+		g, err := strconv.Atoi(v)
+		if err != nil || g < 0 || g > 1<<31-1 {
+			return c, fmt.Errorf("invalid BACKUP_GROUP_GID %q: want a group id number", v)
+		}
+		c.Backup.GroupGID = g
 	}
 	if err := c.Backup.Validate(); err != nil {
 		return c, err

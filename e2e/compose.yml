@@ -20,6 +20,7 @@ services:
     build: ../backend
     volumes:
       - api-data:/data
+      - backups:/backups
     tmpfs:
       - /tmp
     mem_limit: 768m
@@ -36,6 +37,12 @@ services:
       # Tests sign in as the same few users again and again. The lock-out after
       # 10 failures in a row keeps its production value (auth.spec.ts checks it).
       RATE_LIMIT_LOGIN: "500/1000"
+      # Backups to a folder only, no S3 (#308). A throwaway test public key;
+      # its private key was never kept, so nothing here can be decrypted.
+      BACKUP_AGE_RECIPIENT: age1tfw345gd5yfcug5ydxyf26h0up9req99zctztm6k5h7y8jv8rv8qruwyjt
+      BACKUP_DIR: /backups
+      BACKUP_HOST_DIR: /srv/penny-pincher/backups
+      BACKUP_SSH_HOST: macmini
     expose:
       - "8080"
     healthcheck:
@@ -93,3 +100,4 @@ services:
 
 volumes:
   api-data:
+  backups:

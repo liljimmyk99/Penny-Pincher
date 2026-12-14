@@ -82,6 +82,7 @@ var adminRoutes = []struct{ method, path string }{
 	{"GET", "/v1/admin/backups"},
 	{"POST", "/v1/admin/backups"},
 	{"GET", "/v1/admin/backups/abc/download"},
+	{"GET", "/v1/admin/backups/abc/events"},
 	{"GET", "/v1/admin/users"},
 	{"POST", "/v1/admin/users"},
 }
