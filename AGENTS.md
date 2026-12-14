@@ -130,7 +130,7 @@ Rules:
       - **Trends by category:** this-year vs. last-year paired bars per month, with the biggest-movers diverging bars beside them.
 12. **Admin panel** (admins only, web only), limited in v1 to app status and backups:
     - Status: API health and version (from `/healthz`), database size and last write, backup schedule and last run.
-    - Backups: a list of snapshots, "Back up now", and download of the encrypted snapshot.
+    - Backups: a list of snapshots, "Back up now", and download of the encrypted snapshot. While a backup runs the panel shows live progress (step, a bar where it can be measured, elapsed time). When it finishes it shows where the file was saved on the server and a ready-to-run `scp` line, each with a copy button (#308).
     - **Users (add users and reset passwords):** a list of the app's users (name, username, email, role, whether they must change their password, added date), an **Add user** form and a **Reset password** action on each row.
       - **Add user:** username (unique, case-insensitive), optional display name and email, a role (`admin` | `member`) and an **initial password** (at least 12 characters, with a Generate button). A checkbox, on by default, makes the person choose their own at first sign-in. Seeding is the same as for the CLI (default categories, "Other" category and income source, empty template). A taken username is refused (`user_exists`).
       - **Reset password:** the admin sets a new password (same rules and checkbox). All of that user's sessions are revoked. A confirmation shows the new sign-in details **once**, with a copy button; the admin passes them on, since there is no email.
@@ -189,7 +189,7 @@ Rules:
 - **Data encrypted at rest:** the database, Caddy's certificates, `.env` and secrets live on an encrypted volume; plaintext backup snapshots never touch disk. See section 10 and `docs/encryption.md`.
 - Token verification on every API request; all data access scoped by `user_id`
 - Account admin tasks in v1 (list users, add users, password resets) are done in the admin panel or the `api user` CLI. Passwords are stored only as argon2id hashes, and never logged. Expose a `/healthz` endpoint for app status, which the admin panel also reads.
-- Backups: weekly (Sundays) and monthly (the 1st) snapshots of the SQLite database, encrypted, stored off the server. Keep the last 8 weekly and 12 monthly. Admins can also start one manually from the admin panel. Restore must be tested.
+- Backups: weekly (Sundays) and monthly (the 1st) snapshots of the SQLite database, encrypted, stored in a folder on the encrypted volume (#308). An off-server copy (S3) is a future option; for now the owner copies files off over SSH. Keep the last 8 weekly and 12 monthly. Admins can also start one manually from the admin panel. Restore must be tested.
 - Admins never see other users' entries through the app. Backup downloads are the encrypted archive only.
 - Secrets in environment files, never committed
 - No financial data in logs
@@ -215,6 +215,13 @@ Rules:
 ## 10. Decisions and open decisions
 
 ### Decided
+
+- **Backups go to a folder on the server, with live progress** (decided 2026-12-14, #308; runbook: `docs/backups.md`)
+  - **Destination:** `BACKUP_DIR` (container path, `/backups`), bind-mounted from `/srv/penny-pincher/backups` on the encrypted volume. Same `weekly/`, `monthly/` and `manual/` folders, names and retention. Only the `age`-encrypted file is written there, through a temp name, `fsync` and rename; the plaintext copy stays in the `/tmp` tmpfs.
+  - **S3 is a future option.** The `BACKUP_S3_*` code and settings keep working (S3 alone as before, or the folder plus an S3 `upload` step), but backups no longer need them, and no S3 UI is added. Backups are configured when `BACKUP_AGE_RECIPIENT` and at least one destination are set.
+  - **Where to copy it from:** `BACKUP_HOST_DIR` (the folder's host path) and `BACKUP_SSH_HOST` (the SSH name) let the admin panel show the host path and an `scp` line. They appear only in admin responses, never in `error_message` or logs. Without `BACKUP_HOST_DIR` the container path is shown with a note; without `BACKUP_SSH_HOST` there is no `scp` line.
+  - **Group read:** with `BACKUP_GROUP_GID` the folders are `0750` and the files `0640` in that group, so a host user in it can `scp` without `sudo`. The files are encrypted, so this exposes no data. Without it they stay `0700`/`0600`.
+  - **Progress:** `GET /v1/admin/backups/{id}/events` (SSE, like import progress) sends the phase (`snapshot`, `encrypt`, `save`, `upload` with S3 only, `prune`), bytes done and total where measurable, then `finished` with the final backup. The `snapshot` step's total is `page_count × page_size`, and progress is the temp file's size checked on a ticker (`VACUUM INTO` has no callback).
 
 - **Settings screen and an always-dark app** (decided 2026-12-11, #247; use case §6.15)
   - **Dark only.** The app always uses its dark theme on web and Mac. The Light / Dark / System choice is removed from the account menu, from Settings and from the Mac Settings window. The light design boards are historical; the dark boards are the reference. Removing the light tokens and the theme switcher is implementation work for the #247 issues.

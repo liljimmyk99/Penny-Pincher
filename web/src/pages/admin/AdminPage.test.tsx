@@ -17,6 +17,13 @@ function backup(id: string, kind: Schemas["Backup"]["kind"], extra: Partial<Sche
     finished_at: stamp,
     size_bytes: 2048,
     error_message: null,
+    location: null,
+    host_path: null,
+    copy_command: null,
+    phase: null,
+    bytes_done: null,
+    bytes_total: null,
+    duration_ms: null,
     ...extra,
   };
 }

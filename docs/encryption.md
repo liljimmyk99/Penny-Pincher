@@ -23,7 +23,7 @@ Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Why the shared-hos
 | Container logs and image layers | Docker's default data-root on the OS disk, **not encrypted**. They hold no financial data: the API logs only ids, IPs and paths, and Caddy's access log drops query strings, tokens, cookies and the Referer (`docs/security.md`). |
 | The code checkout (`/opt/stacks/penny-pincher`) | The OS disk. It is the public repo plus the `.env` symlink; nothing secret. |
 | Plaintext snapshot during a backup | `tmpfs` (memory only) at the API's `/tmp`, so it never touches disk. |
-| Off-server backups | `age`-encrypted to a public key; see `docs/backups.md`. |
+| Backup snapshots | `age`-encrypted to a public key, in `/srv/penny-pincher/backups` on the encrypted volume (#308); see `docs/backups.md`. |
 
 **What this protects, and what it doesn't.** LUKS protects the data when the server is off or the disk is removed: a stolen or discarded disk, a disk snapshot, a disk moved to another machine. It does not protect a running, unlocked server from someone with root access. Nothing does: the API needs the plaintext to work.
 

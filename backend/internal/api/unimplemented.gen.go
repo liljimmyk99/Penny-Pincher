@@ -32,6 +32,10 @@ func (Unimplemented) DownloadBackup(context.Context, DownloadBackupRequestObject
 	return nil, ErrNotImplemented
 }
 
+func (Unimplemented) StreamBackupEvents(context.Context, StreamBackupEventsRequestObject) (StreamBackupEventsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (Unimplemented) GetAdminStatus(context.Context, GetAdminStatusRequestObject) (GetAdminStatusResponseObject, error) {
 	return nil, ErrNotImplemented
 }
