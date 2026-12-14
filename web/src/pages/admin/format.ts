@@ -27,3 +27,12 @@ export function formatUptime(seconds: number): string {
 
 /** An ISO instant in the viewer's time zone and date format, e.g. "11/06/2026, 3:04 PM". */
 export { formatDateTime } from "../../lib/format";
+
+/** Elapsed or total time: 5 -> "0:05", 125 -> "2:05", 3725 -> "1:02:05". */
+export function formatElapsed(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}

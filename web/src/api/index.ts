@@ -53,6 +53,7 @@ export {
   type ImportRecord,
   type ImportSummary,
 } from "./imports";
+export { followBackup, useBackupEvents, type BackupEvents } from "./backupEvents";
 export { followImport, refreshAfterImport, useImportProgress, readSse, type ImportProgress } from "./importEvents";
 export {
   bulkEditsQueryKey,
