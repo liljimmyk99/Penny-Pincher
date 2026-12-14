@@ -198,6 +198,7 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 | A format preference changes Summary's amounts | `settings` · a preference changes how amounts show |
 | Deleting a category moves its expenses to Other | `categories` · delete (on `/settings/categories`) |
 | Merging merchants moves their entries to the kept one | `settings` · merging merchants |
+| Deleting an unused merchant removes it; a merchant entries use has a disabled Delete that says why | `settings` · deleting an unused merchant |
 | Undo after deleting a template restores it | `settings` · Undo after deleting a template |
 | Undoing an import from Settings › Data removes its entries and keeps a hand-added one | `settings` · undoing an import from Settings › Data |
 | Delete all data needs `DELETE` typed and keeps categories | `settings` · delete all data |

@@ -2,3 +2,20 @@ import { formatCount } from "../../../lib/format";
 
 /** "1 entry", "1,234 entries". */
 export const entriesLabel = (n: number) => `${formatCount(n)} ${n === 1 ? "entry" : "entries"}`;
+
+/** "1 saved trend", "3 saved trends". */
+export const savedTrendsLabel = (n: number) => `${formatCount(n)} saved ${n === 1 ? "trend" : "trends"}`;
+
+/** Why a merchant can't be deleted, or null when it can. */
+export function deleteBlockedReason(m: { entry_count?: number; template_item_count?: number }): string | null {
+  const entries = m.entry_count ?? 0;
+  const items = m.template_item_count ?? 0;
+  if (entries + items === 0) return null;
+  const uses = [
+    entries > 0 ? entriesLabel(entries) : null,
+    items > 0 ? `${formatCount(items)} template ${items === 1 ? "item" : "items"}` : null,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  return `Used by ${uses}, so it can't be deleted. Merge it into another merchant or rename it instead.`;
+}

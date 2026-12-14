@@ -24,6 +24,16 @@ function merchantsBackend(start: Merchant[]) {
       merchants = merchants.filter((m) => !ids.slice(1).includes(m.id)).map((m) => (m.id === kept.id ? kept : m));
       return Response.json({ merchant: kept, entries_changed: changed, saved_trends_changed: 0 });
     }
+    if (url.pathname.startsWith("/v1/merchants/") && req.method === "DELETE") {
+      const id = url.pathname.split("/").pop()!;
+      const m = merchants.find((x) => x.id === id);
+      if (!m) return Response.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
+      if ((m.entry_count ?? 0) + (m.template_item_count ?? 0) > 0 || m.name === "Raced") {
+        return conflict("merchant_in_use", "Entries or template items use this merchant.");
+      }
+      merchants = merchants.filter((x) => x.id !== id);
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname.startsWith("/v1/merchants/") && req.method === "PATCH") {
       const id = url.pathname.split("/").pop()!;
       const { name } = (await req.json()) as { name: string };
@@ -116,6 +126,66 @@ describe("Settings › Merchants", () => {
     await user.type(field, "Village Bakery{Enter}");
     await waitFor(() => expect(item("Village Bakery")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Rename Village Bakery" })).toHaveFocus();
+  });
+
+  it("deletes an unused merchant after a confirm and refreshes the list", async () => {
+    const unused: Merchant[] = [...sample, { id: "5", name: "Old Kiosk", entry_count: 0, template_item_count: 0, saved_trend_count: 0 }];
+    const { calls, queryClient, user } = renderSection(<MerchantsSection />, merchantsBackend(unused));
+    queryClient.setQueryData(["expenses", "month", "2026-03"], { items: [] });
+    await screen.findByRole("list", { name: "Merchants" });
+
+    const del = screen.getByRole("button", { name: "Delete Old Kiosk" });
+    expect(del).not.toHaveAttribute("aria-disabled");
+    await user.click(del);
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete “Old Kiosk”?" });
+    expect(dialog).not.toHaveTextContent("saved trend");
+    await user.click(within(dialog).getByRole("button", { name: "Delete merchant" }));
+
+    expect(await screen.findByText("Deleted “Old Kiosk”")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "DELETE" && c.path === "/v1/merchants/5")).toBe(true);
+    expect(queryClient.getQueryState(["expenses", "month", "2026-03"])?.isInvalidated).toBe(true);
+    await waitFor(() => expect(screen.queryByText("Old Kiosk")).not.toBeInTheDocument());
+  });
+
+  it("says how many saved trends go with the merchant", async () => {
+    const { user } = renderSection(
+      <MerchantsSection />,
+      merchantsBackend([{ id: "9", name: "Old Kiosk", entry_count: 0, template_item_count: 0, saved_trend_count: 2 }]),
+    );
+    await user.click(await screen.findByRole("button", { name: "Delete Old Kiosk" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete “Old Kiosk”?" });
+    expect(dialog).toHaveTextContent("2 saved trends for this merchant will also be removed.");
+  });
+
+  it("disables delete for a merchant in use, saying why", async () => {
+    const { calls, user } = renderSection(
+      <MerchantsSection />,
+      merchantsBackend([
+        { id: "1", name: "Corner Store", entry_count: 3, template_item_count: 1 },
+        { id: "2", name: "Rent Co", entry_count: 0, template_item_count: 1 },
+      ]),
+    );
+    await screen.findByRole("list", { name: "Merchants" });
+    const del = screen.getByRole("button", { name: "Delete Corner Store" });
+    expect(del).toHaveAttribute("aria-disabled", "true");
+    expect(del).toHaveAccessibleDescription(
+      "Used by 3 entries and 1 template item, so it can't be deleted. Merge it into another merchant or rename it instead.",
+    );
+    expect(screen.getByRole("button", { name: "Delete Rent Co" })).toHaveAccessibleDescription(/^Used by 1 template item,/);
+    await user.click(del);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
+  it("explains a merchant that came into use before the delete", async () => {
+    const { user } = renderSection(
+      <MerchantsSection />,
+      merchantsBackend([{ id: "7", name: "Raced", entry_count: 0, template_item_count: 0 }]),
+    );
+    await user.click(await screen.findByRole("button", { name: "Delete Raced" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete merchant" }));
+    expect(await within(dialog).findByText(/now use this merchant, so it can't be deleted/)).toBeInTheDocument();
   });
 
   it("shows the empty and error states", async () => {
