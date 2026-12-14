@@ -34,6 +34,9 @@ services:
     pids_limit: 256
     volumes:
       - api-data:/data # SQLite file lives here (DB_PATH=/data/spend.db)
+      # Encrypted snapshots (BACKUP_DIR, #308). docker-compose.prod.yml binds
+      # the encrypted /srv/penny-pincher/backups here instead.
+      - backups:/backups
     # Memory-only /tmp: backups write a plaintext VACUUM INTO copy here before
     # encrypting it, and it must never touch disk (docs/encryption.md).
     tmpfs:
@@ -41,8 +44,13 @@ services:
     environment:
       PORT: "8080"
       DB_PATH: ${DB_PATH:-/data/spend.db}
-      # Encrypted off-server backups (docs/backups.md). Unset = disabled.
+      # Encrypted backups (docs/backups.md). No recipient = disabled. They are
+      # saved to BACKUP_DIR; the BACKUP_S3_* settings add an optional S3 copy.
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_DIR: /backups
+      BACKUP_HOST_DIR: ${BACKUP_HOST_DIR:-}
+      BACKUP_SSH_HOST: ${BACKUP_SSH_HOST:-}
+      BACKUP_GROUP_GID: ${BACKUP_GROUP_GID:-}
       BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
       BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
       BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
@@ -129,5 +137,6 @@ services:
 
 volumes:
   api-data:
+  backups:
   caddy-data:
   caddy-dev-data:

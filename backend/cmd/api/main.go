@@ -95,7 +95,7 @@ func run() error {
 		deps.Backups = bsvc // only when set: a nil *Service in the interface would not be nil
 		go bsvc.RunScheduled(ctx, 15*time.Minute, log)
 	} else {
-		log.Warn("backups are not configured; set BACKUP_AGE_RECIPIENT and BACKUP_S3_*")
+		log.Warn("backups are not configured; set BACKUP_AGE_RECIPIENT and BACKUP_DIR")
 	}
 	go sweepSessions(ctx, store.Sessions{DB: db}, time.Hour, log)
 	go sweepImports(ctx, store.Imports{DB: db}, 15*time.Minute, log)

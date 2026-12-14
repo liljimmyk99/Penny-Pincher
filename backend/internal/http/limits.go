@@ -105,7 +105,7 @@ func streamingRoute(r *http.Request) bool {
 	p := r.URL.Path
 	return p == "/v1/export" ||
 		(strings.HasPrefix(p, "/v1/imports/") && strings.HasSuffix(p, "/events")) ||
-		(strings.HasPrefix(p, "/v1/admin/backups/") && strings.HasSuffix(p, "/download"))
+		(strings.HasPrefix(p, "/v1/admin/backups/") && (strings.HasSuffix(p, "/download") || strings.HasSuffix(p, "/events")))
 }
 
 // edge runs before authentication: it sets the connection deadlines for the

@@ -3,9 +3,11 @@ package http
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/mail"
 	"strings"
 	"time"
@@ -24,6 +26,7 @@ type Backups interface {
 	Runs(ctx context.Context) ([]backup.Run, error)
 	LastRun(ctx context.Context) *backup.Run
 	Open(ctx context.Context, id string) (backup.Download, error)
+	Subscribe(ctx context.Context, id string) (*backup.Subscription, error)
 }
 
 var _ Backups = (*backup.Service)(nil)
@@ -77,7 +80,116 @@ func toAPIBackup(r backup.Run) api.Backup {
 		msg = &r.Error
 	}
 	b.ErrorMessage = nullableOf(msg)
+	if r.Phase != "" {
+		p := api.BackupPhase(r.Phase)
+		b.Phase = nullableOf(&p)
+	} else {
+		b.Phase = nullableOf[api.BackupPhase](nil)
+	}
+	b.BytesDone = nullableOf(r.BytesDone)
+	b.BytesTotal = nullableOf(r.BytesTotal)
+	b.Location = nullableOf(strPtr(r.Location))
+	b.HostPath = nullableOf(strPtr(r.HostPath))
+	b.CopyCommand = nullableOf(strPtr(r.CopyCommand))
+	var ms *int64
+	if r.Duration != nil {
+		v := r.Duration.Milliseconds()
+		ms = &v
+	}
+	b.DurationMs = nullableOf(ms)
 	return b
+}
+
+func strPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// StreamBackupEvents implements GET /v1/admin/backups/{id}/events (admins
+// only, enforced by the auth middleware): `progress` events while the backup
+// runs, then one `finished` event with the final Backup, which carries the
+// stored id. A finished backup gets `finished` at once.
+func (s *Server) StreamBackupEvents(ctx context.Context, req api.StreamBackupEventsRequestObject) (api.StreamBackupEventsResponseObject, error) {
+	notFound := api.StreamBackupEvents404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+		newError(api.ErrorErrorCodeNotFound, "Backup not found."))}
+	if s.backups == nil {
+		return notFound, nil
+	}
+	sub, err := s.backups.Subscribe(ctx, req.Id)
+	if errors.Is(err, backup.ErrNotFound) {
+		return notFound, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &backupEventStream{ctx: ctx, sub: sub}, nil
+}
+
+type backupEventStream struct {
+	ctx context.Context
+	sub *backup.Subscription
+}
+
+func (e *backupEventStream) VisitStreamBackupEventsResponse(w http.ResponseWriter) error {
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
+	send := func(event string, v any) error {
+		data, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, data); err != nil {
+			return err
+		}
+		return rc.Flush()
+	}
+	finish := func() error {
+		return send("finished", toAPIBackup(e.sub.Final(context.WithoutCancel(e.ctx))))
+	}
+	select {
+	case <-e.sub.Done():
+		finish()
+		return nil
+	default:
+	}
+	ping := time.NewTicker(streamPing)
+	defer ping.Stop()
+	for {
+		// The service notifies a few times a second at most, and at once on a
+		// step change, so every notification is sent.
+		changed := e.sub.Changed() // before reading, so no update is missed
+		cur := e.sub.Current()
+		if cur.Status == backup.StatusRunning {
+			if err := send("progress", toAPIBackup(cur)); err != nil {
+				return nil // client went away
+			}
+		}
+	wait:
+		for {
+			select {
+			case <-changed:
+				break wait
+			case <-ping.C:
+				if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+					return nil
+				}
+				if err := rc.Flush(); err != nil {
+					return nil
+				}
+			case <-e.sub.Done():
+				finish()
+				return nil
+			case <-e.ctx.Done():
+				return nil
+			}
+		}
+	}
 }
 
 // GetAdminStatus implements GET /v1/admin/status (admins only, enforced by

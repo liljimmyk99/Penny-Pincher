@@ -77,3 +77,41 @@ func TestBackupInsecureOnlyInTestMode(t *testing.T) {
 		t.Fatalf("test mode: got %+v, %v", c.Backup, err)
 	}
 }
+
+func TestBackupFolderConfig(t *testing.T) {
+	ok := map[string]string{"BACKUP_AGE_RECIPIENT": "age1x", "BACKUP_DIR": "/backups/",
+		"BACKUP_HOST_DIR": "/srv/penny-pincher/backups", "BACKUP_SSH_HOST": "admin@mac-mini.local", "BACKUP_GROUP_GID": "1500"}
+	c, err := Load(env(ok))
+	if err != nil || c.Backup.Dir != "/backups" || c.Backup.GroupGID != 1500 || c.Backup.S3Enabled() {
+		t.Fatalf("folder only: got %+v, %v", c.Backup, err)
+	}
+	if c, _ := Load(env(map[string]string{})); c.Backup.GroupGID != -1 {
+		t.Fatalf("no group: %d", c.Backup.GroupGID)
+	}
+	bad := []map[string]string{
+		{"BACKUP_DIR": "backups"},
+		{"BACKUP_DIR": "/back ups"},
+		{"BACKUP_HOST_DIR": "/srv/$(id)"},
+		{"BACKUP_HOST_DIR": "/srv/../etc"},
+		{"BACKUP_HOST_DIR": "relative/dir"},
+		{"BACKUP_SSH_HOST": "-oProxyCommand=x"},
+		{"BACKUP_SSH_HOST": "mac mini"},
+		{"BACKUP_SSH_HOST": "host;rm"},
+		{"BACKUP_GROUP_GID": "staff"},
+		{"BACKUP_GROUP_GID": "-1"},
+		{"BACKUP_S3_ENDPOINT": "s3.example.com"}, // partial S3 with a folder
+	}
+	for _, b := range bad {
+		m := map[string]string{"BACKUP_AGE_RECIPIENT": "age1x", "BACKUP_DIR": "/backups"}
+		for k, v := range b {
+			m[k] = v
+		}
+		if _, err := Load(env(m)); err == nil {
+			t.Errorf("%v: want error", b)
+		}
+	}
+	// Recipient but no destination.
+	if _, err := Load(env(map[string]string{"BACKUP_AGE_RECIPIENT": "age1x", "BACKUP_HOST_DIR": "/srv/b"})); err == nil {
+		t.Error("no destination: want error")
+	}
+}

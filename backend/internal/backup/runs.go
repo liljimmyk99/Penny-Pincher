@@ -40,6 +40,19 @@ type Run struct {
 	// Error is a short, fixed reason for a failed run. Never the error text,
 	// which could carry bucket or path details.
 	Error string
+
+	// While running: the step and its bytes (total nil when not known).
+	Phase      Phase
+	BytesDone  *int64
+	BytesTotal *int64
+
+	// Only for a succeeded snapshot in the folder: its path in the container,
+	// on the host (with BACKUP_HOST_DIR) and an scp line (with BACKUP_SSH_HOST).
+	Location    string
+	HostPath    string
+	CopyCommand string
+	// Duration is known for runs finished by this process.
+	Duration *time.Duration
 }
 
 const failedMessage = "The backup failed. Check the server logs."
@@ -59,10 +72,57 @@ func knownKind(k Kind) bool { return k == Weekly || k == Monthly || k == Manual 
 func (s *Service) runFromResult(r Result) Run {
 	fin := r.Finished
 	out := Run{ID: r.ID, Kind: r.Kind, Started: r.At, Finished: &fin, Status: StatusSucceeded}
+	if r.Duration > 0 {
+		d := r.Duration
+		out.Duration = &d
+	}
 	if r.Err != nil {
 		out.Status, out.Error = StatusFailed, failedMessage
 	}
 	return out
+}
+
+// locate fills the location fields of a succeeded run stored under key.
+func (s *Service) locate(r *Run, key string) {
+	if r.Status != StatusSucceeded {
+		return
+	}
+	d, ok := s.Bucket.(*LocalDir)
+	if !ok {
+		return
+	}
+	p, err := d.Path(key)
+	if err != nil {
+		return
+	}
+	r.Location = p
+	if s.HostDir == "" {
+		return
+	}
+	r.HostPath = path.Join(s.HostDir, key)
+	if s.SSHHost != "" {
+		r.CopyCommand = "scp " + s.SSHHost + ":" + ShellQuote(r.HostPath) + " ."
+	}
+}
+
+// ShellQuote quotes s for a POSIX shell. Paths are validated to safe
+// characters already; this keeps the scp line safe regardless.
+func ShellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// finalRun is the Run of a finished result: a succeeded run carries its
+// stored snapshot's id, size and location.
+func (s *Service) finalRun(ctx context.Context, res Result) Run {
+	r := s.runFromResult(res)
+	if r.Status == StatusSucceeded && res.Key != "" {
+		r.ID = idForKey(res.Key)
+		if o, ok := s.find(ctx, res.Key); ok {
+			r.Size = &o.Size
+		}
+		s.locate(&r, res.Key)
+	}
+	return r
 }
 
 // LastRun returns the most recent run in this process (running, or the last to
@@ -71,21 +131,18 @@ func (s *Service) runFromResult(r Result) Run {
 func (s *Service) LastRun(ctx context.Context) *Run {
 	s.mu.Lock()
 	cur, last := s.running, s.last
+	var r Run
+	if cur != nil {
+		r = cur.runLocked()
+	}
 	s.mu.Unlock()
 	if cur != nil {
-		r := cur.run()
 		return &r
 	}
 	if last == nil {
 		return nil
 	}
-	r := s.runFromResult(*last)
-	if r.Status == StatusSucceeded && last.Key != "" {
-		r.ID = idForKey(last.Key)
-		if o, ok := s.find(ctx, last.Key); ok {
-			r.Size = &o.Size
-		}
-	}
+	r = s.finalRun(ctx, *last)
 	return &r
 }
 
@@ -103,14 +160,28 @@ func (s *Service) Runs(ctx context.Context) ([]Run, error) {
 			size := o.Size
 			t := o.Time
 			have[o.Key] = true
-			out = append(out, Run{ID: idForKey(o.Key), Kind: k, Status: StatusSucceeded, Started: o.Time, Finished: &t, Size: &size})
+			r := Run{ID: idForKey(o.Key), Kind: k, Status: StatusSucceeded, Started: o.Time, Finished: &t, Size: &size}
+			s.locate(&r, o.Key)
+			out = append(out, r)
 		}
 	}
 	s.mu.Lock()
 	cur, last := s.running, s.last
+	var cr Run
+	if cur != nil {
+		cr = cur.runLocked()
+	}
+	if last != nil && last.Err == nil && last.Duration > 0 {
+		for i := range out {
+			if out[i].ID == idForKey(last.Key) {
+				d := last.Duration
+				out[i].Duration = &d
+			}
+		}
+	}
 	s.mu.Unlock()
 	if cur != nil {
-		out = append(out, cur.run())
+		out = append(out, cr)
 	}
 	if last != nil && last.Err != nil && (last.Key == "" || !have[last.Key]) {
 		out = append(out, s.runFromResult(*last))
@@ -169,4 +240,94 @@ func (s *Service) Open(ctx context.Context, id string) (Download, error) {
 		return Download{}, fmt.Errorf("get snapshot: %w", err)
 	}
 	return Download{Body: body, Name: path.Base(o.Key), Size: o.Size}, nil
+}
+
+// Subscription follows one backup's progress (the admin events stream).
+type Subscription struct {
+	s   *Service
+	j   *job // nil for a stored snapshot
+	fin *Run // set for a stored snapshot
+}
+
+var closedCh = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
+
+// Subscribe follows the backup with id: a running or recently finished run
+// ("run-" id) or a stored snapshot. A finished one is Done at once.
+// Unknown ids get ErrNotFound.
+func (s *Service) Subscribe(ctx context.Context, id string) (*Subscription, error) {
+	if strings.HasPrefix(id, "run-") {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.running != nil && s.running.id == id {
+			return &Subscription{s: s, j: s.running}, nil
+		}
+		for _, j := range s.recent {
+			if j.id == id {
+				return &Subscription{s: s, j: j}, nil
+			}
+		}
+		return nil, ErrNotFound
+	}
+	key, ok := keyForID(id)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	o, ok := s.find(ctx, key)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	t, size := o.Time, o.Size
+	r := Run{ID: id, Kind: Kind(strings.SplitN(key, "/", 2)[0]), Status: StatusSucceeded, Started: t, Finished: &t, Size: &size}
+	s.mu.Lock()
+	for _, j := range s.recent {
+		if j.result.Key == key && j.result.Err == nil {
+			r = s.runFromResult(*j.result)
+			r.ID, r.Size = id, &size
+		}
+	}
+	s.mu.Unlock()
+	s.locate(&r, key)
+	return &Subscription{s: s, fin: &r}, nil
+}
+
+// Changed is closed at the next progress notification. Read it before
+// Current so no update is missed.
+func (u *Subscription) Changed() <-chan struct{} {
+	if u.j == nil {
+		return closedCh
+	}
+	u.s.mu.Lock()
+	defer u.s.mu.Unlock()
+	return u.j.changed
+}
+
+// Done is closed when the backup has finished.
+func (u *Subscription) Done() <-chan struct{} {
+	if u.j == nil {
+		return closedCh
+	}
+	return u.j.finished
+}
+
+// Current is the running backup's state now.
+func (u *Subscription) Current() Run {
+	if u.j == nil {
+		return *u.fin
+	}
+	u.s.mu.Lock()
+	defer u.s.mu.Unlock()
+	if u.j.result != nil {
+		return u.s.runFromResult(*u.j.result)
+	}
+	return u.j.runLocked()
+}
+
+// Final is the finished backup, with its stored id when it succeeded. Call it
+// after Done.
+func (u *Subscription) Final(ctx context.Context) Run {
+	if u.j == nil {
+		return *u.fin
+	}
+	<-u.j.finished
+	return u.s.finalRun(ctx, *u.j.result)
 }

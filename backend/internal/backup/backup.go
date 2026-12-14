@@ -1,9 +1,9 @@
-// Package backup takes encrypted snapshots of the SQLite database and keeps
-// them off the server (AGENTS.md section 8, decisions of 2026-11-06).
+// Package backup takes encrypted snapshots of the SQLite database
+// (AGENTS.md section 8, decisions of 2026-11-06 and #308).
 //
 // A snapshot is made with VACUUM INTO (a consistent copy of a live WAL
-// database), encrypted to an age public key, and uploaded to an
-// S3-compatible bucket. The server never holds the private key and never
+// database), encrypted to an age public key, and saved to a folder on the
+// encrypted volume (LocalDir), an S3-compatible bucket, or both. The server never holds the private key and never
 // decrypts. Nothing here logs data from the database.
 package backup
 
@@ -48,7 +48,7 @@ type Object struct {
 	Time time.Time // from the key, UTC
 }
 
-// Bucket is the off-server storage. Keys are "<kind>/<name>".
+// Bucket is snapshot storage: a folder (LocalDir) or S3. Keys are "<kind>/<name>".
 type Bucket interface {
 	Put(ctx context.Context, key string, r io.Reader, size int64) error
 	List(ctx context.Context, prefix string) ([]Object, error)
@@ -65,18 +65,29 @@ type Result struct {
 
 	ID       string    // job id, see Run.ID
 	Finished time.Time // when the run ended
+	Duration time.Duration
 }
 
 // Service takes and prunes snapshots.
 type Service struct {
-	DB        *sql.DB
-	Bucket    Bucket
+	DB *sql.DB
+	// Bucket is where snapshots are stored, listed and downloaded from: the
+	// folder (LocalDir) when BACKUP_DIR is set, else S3.
+	Bucket Bucket
+	// Mirror is an extra copy (S3 when both BACKUP_DIR and BACKUP_S3_* are
+	// set): written after Bucket as the upload step, and pruned too.
+	Mirror Bucket
+	// HostDir is BACKUP_DIR's path on the host and SSHHost the SSH name to
+	// show (BACKUP_HOST_DIR, BACKUP_SSH_HOST). Both are validated by config.
+	HostDir   string
+	SSHHost   string
 	Recipient age.Recipient
 	TempDir   string // where plaintext snapshots briefly live; defaults to os.TempDir()
 	Now       func() time.Time
 
 	mu      sync.Mutex
 	running *job
+	recent  []*job // finished runs, oldest first
 	seq     int
 	last    *Result
 }
@@ -119,14 +130,15 @@ func parseKey(key string) (time.Time, bool) {
 	return t, err == nil
 }
 
-// Run takes one snapshot of the given kind, uploads it, then prunes. It is
+// Run takes one snapshot of the given kind, stores it, then prunes. It is
 // safe to call from several goroutines; a second concurrent call gets ErrBusy.
 func (s *Service) Run(ctx context.Context, kind Kind) (Result, error) {
 	job, err := s.begin(kind)
 	if err != nil {
 		return Result{}, err
 	}
-	return s.finish(job, ctx), job.err
+	res := s.finish(job, ctx)
+	return res, res.Err
 }
 
 // Start begins a snapshot in the background and returns at once with the
@@ -137,20 +149,81 @@ func (s *Service) Start(kind Kind) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
+	s.mu.Lock()
+	r := job.runLocked()
+	s.mu.Unlock()
 	go s.finish(job, context.Background())
-	return job.run(), nil
+	return r, nil
 }
 
+// Phase is the step a running backup is on.
+type Phase string
+
+const (
+	PhaseSnapshot Phase = "snapshot"
+	PhaseEncrypt  Phase = "encrypt"
+	PhaseSave     Phase = "save"
+	PhaseUpload   Phase = "upload" // only with an S3 bucket
+	PhasePrune    Phase = "prune"
+)
+
+// notifyGap spaces progress notifications within a phase; a phase change is
+// always notified at once.
+const notifyGap = 250 * time.Millisecond
+
+// job is the running backup. Its progress fields are guarded by Service.mu.
 type job struct {
 	s    *Service
 	kind Kind
 	id   string
 	at   time.Time
-	err  error
+
+	phase    Phase
+	done     int64
+	total    int64 // -1: not known
+	notified time.Time
+	changed  chan struct{} // closed and replaced on each notification
+	finished chan struct{} // closed when the run has ended
+	result   *Result
 }
 
-func (j *job) run() Run {
-	return Run{ID: j.id, Kind: j.kind, Status: StatusRunning, Started: j.at}
+// runLocked is the job as the admin panel shows it. Callers hold s.mu.
+func (j *job) runLocked() Run {
+	r := Run{ID: j.id, Kind: j.kind, Status: StatusRunning, Started: j.at, Phase: j.phase}
+	if j.phase != "" {
+		d := j.done
+		r.BytesDone = &d
+		if j.total >= 0 {
+			t := j.total
+			r.BytesTotal = &t
+		}
+	}
+	return r
+}
+
+// setPhase moves the job to a new step and notifies at once.
+func (j *job) setPhase(p Phase, total int64) {
+	j.s.mu.Lock()
+	j.phase, j.done, j.total = p, 0, total
+	j.notifyLocked()
+	j.s.mu.Unlock()
+}
+
+// setDone records progress in the current step, notifying at most every
+// notifyGap.
+func (j *job) setDone(done int64) {
+	j.s.mu.Lock()
+	j.done = done
+	if time.Since(j.notified) >= notifyGap {
+		j.notifyLocked()
+	}
+	j.s.mu.Unlock()
+}
+
+func (j *job) notifyLocked() {
+	j.notified = time.Now()
+	close(j.changed)
+	j.changed = make(chan struct{})
 }
 
 // begin reserves the single backup slot.
@@ -162,19 +235,29 @@ func (s *Service) begin(kind Kind) (*job, error) {
 	}
 	at := s.now()
 	s.seq++
-	j := &job{s: s, kind: kind, at: at, id: fmt.Sprintf("run-%d-%d", at.UnixNano(), s.seq)}
+	j := &job{s: s, kind: kind, at: at, id: fmt.Sprintf("run-%d-%d", at.UnixNano(), s.seq),
+		total: -1, changed: make(chan struct{}), finished: make(chan struct{})}
 	s.running = j
 	return j, nil
 }
 
+// recentRuns is how many finished runs are remembered for late subscribers.
+const recentRuns = 16
+
 // finish takes the snapshot for j and releases the slot.
 func (s *Service) finish(j *job, ctx context.Context) Result {
-	key, err := s.run(ctx, j.kind, j.at)
-	j.err = err
-	res := Result{Kind: j.kind, Key: key, At: j.at, Err: err, ID: j.id, Finished: s.now()}
+	start := time.Now()
+	key, err := s.run(ctx, j)
+	res := Result{Kind: j.kind, Key: key, At: j.at, Err: err, ID: j.id, Finished: s.now(), Duration: time.Since(start)}
 	s.mu.Lock()
 	s.running = nil
 	s.last = &res
+	j.result = &res
+	s.recent = append(s.recent, j)
+	if len(s.recent) > recentRuns {
+		s.recent = s.recent[len(s.recent)-recentRuns:]
+	}
+	close(j.finished)
 	s.mu.Unlock()
 	return res
 }
@@ -186,48 +269,126 @@ func (s *Service) now() time.Time {
 	return time.Now().UTC()
 }
 
-func (s *Service) run(ctx context.Context, kind Kind, at time.Time) (string, error) {
+// progressReader counts bytes read into the job's current step.
+type progressReader struct {
+	r io.Reader
+	j *job
+	n int64
+}
+
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	if n > 0 {
+		p.n += int64(n)
+		p.j.setDone(p.n)
+	}
+	return n, err
+}
+
+func (s *Service) run(ctx context.Context, j *job) (string, error) {
 	dir, err := os.MkdirTemp(s.TempDir, "snapshot-*")
 	if err != nil {
-		return "", err
+		return "", scrub(err)
 	}
 	defer os.RemoveAll(dir)
 
+	// snapshot: VACUUM INTO has no progress callback, so the total is the live
+	// database's size and a ticker reads the copy's size as it grows.
+	var pages, pageSize int64
+	s.DB.QueryRowContext(ctx, "PRAGMA page_count").Scan(&pages)
+	s.DB.QueryRowContext(ctx, "PRAGMA page_size").Scan(&pageSize)
+	total := int64(-1)
+	if pages > 0 && pageSize > 0 {
+		total = pages * pageSize
+	}
+	j.setPhase(PhaseSnapshot, total)
 	plain := filepath.Join(dir, "snapshot.sqlite")
-	if _, err := s.DB.ExecContext(ctx, "VACUUM INTO ?", plain); err != nil {
+	stop := make(chan struct{})
+	ticked := make(chan struct{})
+	go func() {
+		defer close(ticked)
+		t := time.NewTicker(100 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				if st, err := os.Stat(plain); err == nil {
+					j.setDone(st.Size())
+				}
+			}
+		}
+	}()
+	_, err = s.DB.ExecContext(ctx, "VACUUM INTO ?", plain)
+	close(stop)
+	<-ticked
+	if err != nil {
 		return "", fmt.Errorf("snapshot database: %w", err)
 	}
+	pst, err := os.Stat(plain)
+	if err != nil {
+		return "", scrub(err)
+	}
+	j.setDone(pst.Size())
+
+	j.setPhase(PhaseEncrypt, pst.Size())
 	enc := filepath.Join(dir, "snapshot.sqlite.age")
-	if err := encryptFile(plain, enc, s.Recipient); err != nil {
-		return "", err
+	if err := encryptFile(plain, enc, s.Recipient, j); err != nil {
+		return "", scrub(err)
 	}
 	os.Remove(plain) // plaintext leaves disk as soon as it is encrypted
 
-	f, err := os.Open(enc)
-	if err != nil {
-		return "", err
+	key := keyFor(j.kind, j.at)
+	_, local := s.Bucket.(*LocalDir)
+	first := PhaseSave
+	if !local {
+		first = PhaseUpload // S3 only: storing it is the upload
 	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return "", err
+	if err := s.put(ctx, j, first, s.Bucket, key, enc); err != nil {
+		return "", fmt.Errorf("store snapshot: %w", err)
 	}
-	key := keyFor(kind, at)
-	if err := s.Bucket.Put(ctx, key, f, st.Size()); err != nil {
-		return "", fmt.Errorf("upload snapshot: %w", err)
+	if s.Mirror != nil {
+		if err := s.put(ctx, j, PhaseUpload, s.Mirror, key, enc); err != nil {
+			return key, fmt.Errorf("upload snapshot: %w", err)
+		}
 	}
-	if err := s.Prune(ctx, kind); err != nil {
-		return key, fmt.Errorf("prune %s snapshots: %w", kind, err)
+	j.setPhase(PhasePrune, -1)
+	if err := s.Prune(ctx, j.kind); err != nil {
+		return key, fmt.Errorf("prune %s snapshots: %w", j.kind, err)
 	}
 	return key, nil
 }
 
-func encryptFile(src, dst string, rcpt age.Recipient) error {
-	in, err := os.Open(src)
+func (s *Service) put(ctx context.Context, j *job, phase Phase, b Bucket, key, file string) error {
+	f, err := os.Open(file)
+	if err != nil {
+		return scrub(err)
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return scrub(err)
+	}
+	j.setPhase(phase, st.Size())
+	pr := &progressReader{r: f, j: j}
+	if err := b.Put(ctx, key, pr, st.Size()); err != nil {
+		return err
+	}
+	j.setDone(st.Size())
+	return nil
+}
+
+func encryptFile(src, dst string, rcpt age.Recipient, j *job) error {
+	f, err := os.Open(src)
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer f.Close()
+	var in io.Reader = f
+	if j != nil {
+		in = &progressReader{r: f, j: j}
+	}
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -263,13 +424,29 @@ func (s *Service) Prune(ctx context.Context, kind Kind) error {
 			return err
 		}
 	}
+	if s.Mirror == nil {
+		return nil
+	}
+	mobjs, err := listParsed(ctx, s.Mirror, kind)
+	if err != nil {
+		return err
+	}
+	for _, o := range mobjs[min(keep, len(mobjs)):] {
+		if err := s.Mirror.Delete(ctx, o.Key); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // List returns the snapshots of kind, newest first. Objects whose names don't
 // parse are ignored (and so never pruned).
 func (s *Service) List(ctx context.Context, kind Kind) ([]Object, error) {
-	objs, err := s.Bucket.List(ctx, string(kind)+"/")
+	return listParsed(ctx, s.Bucket, kind)
+}
+
+func listParsed(ctx context.Context, b Bucket, kind Kind) ([]Object, error) {
+	objs, err := b.List(ctx, string(kind)+"/")
 	if err != nil {
 		return nil, err
 	}

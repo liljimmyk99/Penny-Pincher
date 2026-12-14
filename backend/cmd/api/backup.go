@@ -16,7 +16,7 @@ import (
 )
 
 const backupUsage = `usage:
-  api backup now                      take a manual encrypted snapshot and upload it
+  api backup now                      take a manual encrypted snapshot and save it
   api backup restore --in <file.sqlite.age> --identity <age-key-file> --out <new.db>`
 
 // newBackupService builds the snapshot service, or nil when backups are not
@@ -29,11 +29,26 @@ func newBackupService(cfg config.Backup, db *sql.DB, tempDir string) (*backup.Se
 	if err != nil {
 		return nil, err
 	}
-	bucket, err := backup.NewS3(cfg.Endpoint, cfg.Bucket, cfg.Region, cfg.AccessKey, cfg.SecretKey, cfg.Insecure)
-	if err != nil {
-		return nil, err
+	svc := &backup.Service{DB: db, Recipient: rcpt, TempDir: tempDir, HostDir: cfg.HostDir, SSHHost: cfg.SSHHost}
+	var s3 backup.Bucket
+	if cfg.S3Enabled() {
+		b, err := backup.NewS3(cfg.Endpoint, cfg.Bucket, cfg.Region, cfg.AccessKey, cfg.SecretKey, cfg.Insecure)
+		if err != nil {
+			return nil, err
+		}
+		s3 = b
 	}
-	return &backup.Service{DB: db, Bucket: bucket, Recipient: rcpt, TempDir: tempDir}, nil
+	if cfg.Dir != "" {
+		// Fails start-up clearly when the folder isn't writable.
+		dir, err := backup.NewLocalDir(cfg.Dir, cfg.GroupGID)
+		if err != nil {
+			return nil, err
+		}
+		svc.Bucket, svc.Mirror = dir, s3 // folder first; S3, when set, as a copy
+	} else {
+		svc.Bucket = s3
+	}
+	return svc, nil
 }
 
 // runBackup handles `api backup ...`. "restore" needs the private key and no
@@ -49,13 +64,13 @@ func runBackup(ctx context.Context, cfg config.Config, db *sql.DB, args []string
 			return err
 		}
 		if svc == nil {
-			return errors.New("backups are not configured: set BACKUP_AGE_RECIPIENT and the BACKUP_S3_* variables")
+			return errors.New("backups are not configured: set BACKUP_AGE_RECIPIENT and BACKUP_DIR (or the BACKUP_S3_* variables)")
 		}
 		res, err := svc.Run(ctx, backup.Manual)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "uploaded", res.Key)
+		fmt.Fprintln(out, "saved", res.Key)
 		return nil
 	case "restore":
 		return runRestore(ctx, args[1:], out)

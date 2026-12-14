@@ -14,6 +14,15 @@ services:
       # Replaces the api-data volume (same container path). spend.db lives
       # here; the folder must be owned by uid 65532, the image's nonroot user.
       - /srv/penny-pincher/data:/data
+      # Replaces the backups volume: encrypted snapshots on the encrypted
+      # volume (docs/backups.md). Create it owned by uid 65532; with
+      # BACKUP_GROUP_GID set, give it that group so SSH users in it can scp
+      # the files without sudo.
+      - /srv/penny-pincher/backups:/backups
+    # The API joins the backup group so it can hand files to it. Unset, it
+    # falls back to 65532, the image's own group, which changes nothing.
+    group_add:
+      - "${BACKUP_GROUP_GID:-65532}"
 
   proxy:
     volumes:
