@@ -1192,9 +1192,46 @@ export interface paths {
         put?: never;
         /**
          * Back up now
-         * @description Starts a manual backup and returns immediately. Poll the list for its status.
+         * @description Starts a manual backup and returns immediately with a running `Backup` (its id starts
+         *     with `run-`). Follow it with `streamBackupEvents`, or poll the list as a fallback.
          */
         post: operations["startBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/backups/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Live backup progress (Server-Sent Events)
+         * @description Admin only. A `text/event-stream`, read like `streamImportEvents` (bearer token, so web
+         *     clients use `fetch` and a stream reader).
+         *
+         *     Events:
+         *
+         *     - `progress`: data is the running `Backup` (`phase`, `bytes_done`, `bytes_total`,
+         *       `started_at`). Sent right after connecting, on every phase change, and at most about
+         *       four a second in between.
+         *     - `finished`: data is the final `Backup` (status `succeeded` or `failed`). A running
+         *       backup's id starts with `run-`; the finished one carries the stored id, which the
+         *       client swaps in. The server then closes the stream.
+         *     - A comment line (`: ping`) every 15 seconds keeps proxies from closing an idle stream.
+         *
+         *     For a backup that has already finished (either id), the server sends `finished` at once
+         *     and closes. `404` for an unknown id.
+         */
+        get: operations["streamBackupEvents"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2792,9 +2829,37 @@ export interface components {
             finished_at: string | null;
             /** Format: int64 */
             size_bytes: number | null;
-            /** @description Short, safe reason when `status` is failed. */
+            /** @description Short, safe reason when `status` is failed. Never contains a path. */
             error_message: string | null;
+            /** @description The file's path inside the API container (under `BACKUP_DIR`). Set only when `status` is succeeded and the backup is in the folder. */
+            location: string | null;
+            /** @description The file's path on the server host (under `BACKUP_HOST_DIR`). Null when `BACKUP_HOST_DIR` is not set or the backup did not succeed. */
+            host_path: string | null;
+            /** @description A ready-to-run `scp <BACKUP_SSH_HOST>:<host_path> .` line, shell-quoted. Null without `BACKUP_SSH_HOST` or `host_path`. */
+            copy_command: string | null;
+            /** @description The current step while `status` is running; null otherwise. */
+            phase: components["schemas"]["BackupPhase"] | null;
+            /**
+             * Format: int64
+             * @description Bytes done in the current phase, when it can be measured.
+             */
+            bytes_done: number | null;
+            /**
+             * Format: int64
+             * @description Bytes in the current phase, when known. Null means indeterminate.
+             */
+            bytes_total: number | null;
+            /**
+             * Format: int64
+             * @description Total run time, once finished.
+             */
+            duration_ms: number | null;
         };
+        /**
+         * @description `upload` happens only when an S3 bucket is configured.
+         * @enum {string}
+         */
+        BackupPhase: "snapshot" | "encrypt" | "save" | "upload" | "prune";
         AdminUser: {
             id: components["schemas"]["Id"];
             username: string;
@@ -5110,6 +5175,31 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    streamBackupEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     downloadBackup: {

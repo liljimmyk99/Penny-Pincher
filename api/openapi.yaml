@@ -1878,7 +1878,9 @@ paths:
       tags: [admin]
       operationId: startBackup
       summary: Back up now
-      description: Starts a manual backup and returns immediately. Poll the list for its status.
+      description: |
+        Starts a manual backup and returns immediately with a running `Backup` (its id starts
+        with `run-`). Follow it with `streamBackupEvents`, or poll the list as a fallback.
       responses:
         '202':
           description: Started
@@ -1889,6 +1891,48 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /v1/admin/backups/{id}/events:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [admin]
+      operationId: streamBackupEvents
+      summary: Live backup progress (Server-Sent Events)
+      description: |
+        Admin only. A `text/event-stream`, read like `streamImportEvents` (bearer token, so web
+        clients use `fetch` and a stream reader).
+
+        Events:
+
+        - `progress`: data is the running `Backup` (`phase`, `bytes_done`, `bytes_total`,
+          `started_at`). Sent right after connecting, on every phase change, and at most about
+          four a second in between.
+        - `finished`: data is the final `Backup` (status `succeeded` or `failed`). A running
+          backup's id starts with `run-`; the finished one carries the stored id, which the
+          client swaps in. The server then closes the stream.
+        - A comment line (`: ping`) every 15 seconds keeps proxies from closing an idle stream.
+
+        For a backup that has already finished (either id), the server sends `finished` at once
+        and closes. `404` for an unknown id.
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  Server-Sent Events. Example:
+
+                      event: progress
+                      data: {"id":"run-1","status":"running","phase":"encrypt","bytes_done":1048576,"bytes_total":4194304, ...}
+
+                      event: finished
+                      data: {"id":"bWFudWFs...","status":"succeeded","host_path":"/srv/penny-pincher/backups/manual/...", ...}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/admin/backups/{id}/download:
     parameters:
@@ -4296,7 +4340,7 @@ components:
       enum: [weekly, monthly, manual]
     Backup:
       type: object
-      required: [id, kind, status, started_at, finished_at, size_bytes, error_message]
+      required: [id, kind, status, started_at, finished_at, size_bytes, error_message, location, host_path, copy_command, phase, bytes_done, bytes_total, duration_ms]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         kind: { $ref: '#/components/schemas/BackupKind' }
@@ -4312,7 +4356,37 @@ components:
           format: int64
         error_message:
           type: [string, 'null']
-          description: Short, safe reason when `status` is failed.
+          description: Short, safe reason when `status` is failed. Never contains a path.
+        location:
+          type: [string, 'null']
+          description: The file's path inside the API container (under `BACKUP_DIR`). Set only when `status` is succeeded and the backup is in the folder.
+        host_path:
+          type: [string, 'null']
+          description: The file's path on the server host (under `BACKUP_HOST_DIR`). Null when `BACKUP_HOST_DIR` is not set or the backup did not succeed.
+        copy_command:
+          type: [string, 'null']
+          description: A ready-to-run `scp <BACKUP_SSH_HOST>:<host_path> .` line, shell-quoted. Null without `BACKUP_SSH_HOST` or `host_path`.
+        phase:
+          oneOf:
+            - $ref: '#/components/schemas/BackupPhase'
+            - type: 'null'
+          description: The current step while `status` is running; null otherwise.
+        bytes_done:
+          type: [integer, 'null']
+          format: int64
+          description: Bytes done in the current phase, when it can be measured.
+        bytes_total:
+          type: [integer, 'null']
+          format: int64
+          description: Bytes in the current phase, when known. Null means indeterminate.
+        duration_ms:
+          type: [integer, 'null']
+          format: int64
+          description: Total run time, once finished.
+    BackupPhase:
+      type: string
+      enum: [snapshot, encrypt, save, upload, prune]
+      description: "`upload` happens only when an S3 bucket is configured."
     AdminUser:
       type: object
       required: [id, username, email, display_name, role, must_change_password, created_at]

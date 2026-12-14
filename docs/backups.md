@@ -1,10 +1,10 @@
 # Backups and restore runbook
 
-Policy: AGENTS.md §8 and the 2026-11-06 backup decision. Snapshots are SQLite `VACUUM INTO` copies, encrypted with [age](https://age-encryption.org), stored in an S3-compatible bucket. The server holds only the **public** key, so it can never read past backups.
+Policy: AGENTS.md §8 and the 2026-11-06 backup decision. Snapshots are SQLite `VACUUM INTO` copies, encrypted with [age](https://age-encryption.org), stored in a folder on the server's encrypted volume (`BACKUP_DIR`, #308). An S3-compatible bucket can be added as an extra copy, but isn't required. The server holds only the **public** key, so it can never read past backups.
 
 ## Quick reference
 
-**Back up now** (manual snapshot, goes to `manual/` in the bucket):
+**Back up now** (manual snapshot, goes to `manual/` in the folder):
 
 ```bash
 docker compose exec api /api backup now
@@ -24,15 +24,23 @@ Then swap `restored.db` in for `spend.db` with the API stopped. Full steps are b
 | `monthly/` | the 1st, from 03:00                | last 12  |
 | `manual/`  | `api backup now` / admin "Back up now" | not pruned |
 
-The API checks every 15 minutes whether a weekly or monthly snapshot is due and decides from the bucket's contents, so a restart never skips or doubles a run. Names look like `weekly/penny-pincher-20261108T030000Z-weekly.sqlite.age`.
+The API checks every 15 minutes whether a weekly or monthly snapshot is due and decides from the folder's contents, so a restart never skips or doubles a run. Names look like `weekly/penny-pincher-20261108T030000Z-weekly.sqlite.age`.
 
 ## One-time setup
 
 1. Install age (`brew install age`) and, **on your own machine, not the server**, run `age-keygen -o backup-key.txt`. It prints the public key (`age1...`).
 2. Store `backup-key.txt` offline (password manager and a second copy). Without it backups cannot be opened; anyone who has it can read every backup.
-3. Create a private bucket on your S3-compatible provider (B2, R2, Wasabi, AWS S3) and a key limited to that bucket.
-4. In `.env` set `BACKUP_AGE_RECIPIENT` (the public key) and the `BACKUP_S3_*` values (see `.env.example`), then restart the API. The log line "backups are not configured" disappears.
-5. Take a first snapshot to check the setup:
+3. On the server, create the folder on the encrypted volume, and (optional) a group whose members may copy backups without `sudo`:
+
+```bash
+sudo groupadd --system pp-backups        # note its GID: getent group pp-backups
+sudo usermod -aG pp-backups "$USER"      # each SSH user who copies backups
+sudo install -d -o 65532 -g pp-backups -m 0750 /srv/penny-pincher/backups
+```
+
+4. In `.env` set `BACKUP_AGE_RECIPIENT` (the public key), `BACKUP_DIR=/backups`, `BACKUP_HOST_DIR=/srv/penny-pincher/backups`, `BACKUP_SSH_HOST` (the name you `ssh` to, e.g. `macmini`) and `BACKUP_GROUP_GID` (the group's GID), then restart the API. Without `BACKUP_GROUP_GID` the files are `0600` and copying them needs `sudo`. The API refuses to start if `BACKUP_DIR` isn't writable. The log line "backups are not configured" disappears.
+5. Optional extra copy in S3 (future option): also set the `BACKUP_S3_*` values (see `.env.example`). Each backup then gets an `upload` step after the local save.
+6. Take a first snapshot to check the setup:
 
 ```bash
 docker compose exec api /api backup now
@@ -42,7 +50,7 @@ docker compose exec api /api backup now
 
 Do this on a machine that has the private key. The API container does not need to be involved.
 
-1. Download the snapshot: from the bucket, or (once the admin panel ships) via "Download". It is the encrypted `.sqlite.age` file.
+1. Get the snapshot. After "Back up now" the admin panel shows its path on the server and an `scp` line to copy (for example `scp macmini:/srv/penny-pincher/backups/manual/penny-pincher-20261213T101500Z-manual.sqlite.age .`). "Download" in the panel works too. It is the encrypted `.sqlite.age` file.
 2. Decrypt into a new database file and verify it:
 
 ```bash
@@ -61,3 +69,5 @@ Required before v1 ships (AGENTS.md §8). Last done: 2026-11-06, on a scratch di
 - Restoring over an existing file was refused; a wrong key failed to decrypt.
 
 Repeat against the real bucket after the first deployment (issue #42), and note the date here.
+
+**Folder drill (#308):** `scp` a snapshot off the Mac mini as a user in the backup group (no `sudo`), restore it with `api backup restore`, and note the date and result here. Not yet done.
