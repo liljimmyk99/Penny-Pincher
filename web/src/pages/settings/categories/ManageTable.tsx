@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { stackedTable } from "@/components/tableStyles";
+import { cn } from "@/lib/utils";
 import { moveAmongUnlocked } from "./reorder";
 
 export interface ManageRow {
@@ -162,7 +164,14 @@ export function ManageTable<T extends ManageRow>({
 
   return (
     <div>
-      <Table className="min-w-[560px]">
+      {/* Phone: handle, colour, name and actions on one line, then the figures two to a line. */}
+      <Table
+        className={cn(
+          "min-w-[560px]",
+          stackedTable,
+          "max-md:[&_tr]:flex max-md:[&_tr]:flex-wrap max-md:[&_tr]:items-center max-md:[&_tr]:gap-x-1 max-md:[&_td[data-label]]:order-1 max-md:[&_td[data-label]]:basis-[45%] max-md:[&_td[data-label]]:grow max-md:[&_th[scope=row]]:flex-1 max-md:[&_tr]:before:order-1 max-md:[&_tr]:before:basis-full max-md:[&_tr]:before:content-['']",
+        )}
+      >
         <TableCaption className="sr-only">{caption}</TableCaption>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -272,7 +281,7 @@ export function ManageTable<T extends ManageRow>({
                   )}
                 </TableHead>
                 {columns.map((c) => (
-                  <TableCell key={c.header} numeric>
+                  <TableCell key={c.header} numeric data-label={c.header}>
                     {c.cell(row)}
                   </TableCell>
                 ))}
@@ -359,7 +368,7 @@ export function ManageTable<T extends ManageRow>({
             {leading && <TableCell className="px-0" />}
             <TableHead scope="row" className="text-foreground">{footer.label}</TableHead>
             {footer.cells.map((cell, i) => (
-              <TableCell key={i} numeric>
+              <TableCell key={i} numeric data-label={columns[i]?.header}>
                 {cell}
               </TableCell>
             ))}

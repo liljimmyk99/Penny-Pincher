@@ -98,26 +98,28 @@ export function SearchFilters({ filter, onChange }: { filter: SearchFilter; onCh
           ))}
         </SelectContent>
       </Select>
-      <MoneyInput
-        aria-label="Minimum amount"
-        placeholder="Min"
-        className="w-[120px]"
-        value={min}
-        onValueChange={(t) => {
-          setMin(t);
-          set({ min_amount_cents: cents(t) });
-        }}
-      />
-      <MoneyInput
-        aria-label="Maximum amount"
-        placeholder="Max"
-        className="w-[120px]"
-        value={max}
-        onValueChange={(t) => {
-          setMax(t);
-          set({ max_amount_cents: cents(t) });
-        }}
-      />
+      <div className="flex gap-3">
+        <MoneyInput
+          aria-label="Minimum amount"
+          placeholder="Min"
+          className="w-[120px]"
+          value={min}
+          onValueChange={(t) => {
+            setMin(t);
+            set({ min_amount_cents: cents(t) });
+          }}
+        />
+        <MoneyInput
+          aria-label="Maximum amount"
+          placeholder="Max"
+          className="w-[120px]"
+          value={max}
+          onValueChange={(t) => {
+            setMax(t);
+            set({ max_amount_cents: cents(t) });
+          }}
+        />
+      </div>
       {hasFilters(filter) && (
         <Button
           type="button"

@@ -16,6 +16,8 @@ import { formatCents } from "../../lib/money";
 import { isApplePlatform } from "../../shell/platform";
 import { MerchantCombobox } from "../../components/MerchantCombobox";
 import { MoneyInput } from "../../components/MoneyInput";
+import { stackedFields, stackedTable } from "../../components/tableStyles";
+import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 import { Card, CardDescription } from "../../components/ui/card";
@@ -259,7 +261,7 @@ export function ExpenseBatch({ month }: { month: string }) {
         </Alert>
       )}
 
-      <Table className="min-w-[720px]">
+      <Table className={cn("min-w-[720px]", stackedTable, stackedFields, "max-md:[&_tr]:grid-cols-2 max-md:[&_tr]:items-start")}>
         <caption className="sr-only">New expenses</caption>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -295,7 +297,7 @@ export function ExpenseBatch({ month }: { month: string }) {
             const cell = "align-top whitespace-normal";
             return (
               <TableRow key={row.key} variant={refund ? "refund" : "default"} className="hover:bg-transparent">
-                <TableCell className={cell}>
+                <TableCell className={cn(cell, "max-md:col-span-2")} data-label="Date">
                   <Input
                     ref={register(row, "date")}
                     variant="cell"
@@ -309,7 +311,7 @@ export function ExpenseBatch({ month }: { month: string }) {
                     onKeyDown={(ev) => onRowKeyDown(ev, row)}
                   />
                 </TableCell>
-                <TableCell className={cell}>
+                <TableCell className={cn(cell, "max-md:col-span-2")} data-label="Merchant">
                   <MerchantCombobox
                     id={`exp-${row.key}-merchant`}
                     className={cellInput}
@@ -350,7 +352,7 @@ export function ExpenseBatch({ month }: { month: string }) {
                     />
                   )}
                 </TableCell>
-                <TableCell className={cell}>
+                <TableCell className={cell} data-label="Category">
                   <Select
                     value={row.categoryId}
                     onValueChange={(categoryId) => update(row.key, { categoryId, categoryTouched: true }, ["category"])}
@@ -378,7 +380,7 @@ export function ExpenseBatch({ month }: { month: string }) {
                     </SelectContent>
                   </Select>
                 </TableCell>
-                <TableCell className={cell}>
+                <TableCell className={cell} data-label="Amount">
                   <MoneyInput
                     ref={register(row, "amount")}
                     variant="cell"
@@ -393,7 +395,7 @@ export function ExpenseBatch({ month }: { month: string }) {
                     onKeyDown={(ev) => onRowKeyDown(ev, row)}
                   />
                 </TableCell>
-                <TableCell className={cell}>
+                <TableCell className={cn(cell, "max-md:col-span-2")} data-label="Note">
                   <Input
                     ref={register(row, "note")}
                     variant="cell"
@@ -417,7 +419,7 @@ export function ExpenseBatch({ month }: { month: string }) {
                     </ul>
                   )}
                 </TableCell>
-                <TableCell className={cell}>
+                <TableCell className={cn(cell, "max-md:col-span-2 max-md:text-right!")}>
                   {(rows.length > 1 || !isBlank(row)) && (
                     <Button
                       variant="ghost"

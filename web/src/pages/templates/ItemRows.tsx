@@ -6,6 +6,7 @@ import { MoneyInput } from "@/components/MoneyInput";
 import { Input, inputVariants } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { stackedFields } from "@/components/tableStyles";
 import { MerchantCombobox } from "../../components/MerchantCombobox";
 import { serverErrors } from "../transactions/form";
 import {
@@ -25,9 +26,24 @@ import {
 type Mutations = ReturnType<typeof useTemplateItemMutations>;
 
 /** A row of the editor's grid (the column headings use it too). */
-export const ROW = "grid min-w-[820px] items-center gap-x-2.5 px-5 py-[3px]";
-export const EXPENSE_GRID = "grid-cols-[minmax(160px,1fr)_minmax(140px,1fr)_160px_64px_120px_92px]";
-export const INCOME_GRID = "grid-cols-[150px_minmax(120px,1fr)_64px_116px_116px_116px_92px]";
+export const ROW = "grid min-w-[820px] items-center gap-x-2.5 px-5 py-[3px] max-md:min-w-0";
+export const EXPENSE_GRID = "grid-cols-[minmax(160px,1fr)_minmax(140px,1fr)_160px_64px_120px_92px] max-md:grid-cols-2";
+export const INCOME_GRID = "grid-cols-[150px_minmax(120px,1fr)_64px_116px_116px_116px_92px] max-md:grid-cols-2";
+
+/** Below 768px an item's row is a card (#320). */
+const CARD = cn(stackedFields, "max-md:items-end max-md:gap-y-2 max-md:py-3 max-md:[border-bottom:1px_solid_var(--border)]");
+
+/** A field of a row; on a phone, where the column headings are gone, it shows its own. */
+function Cell({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <div className={cn("min-w-0 md:contents", wide && "max-md:col-span-2")}>
+      <span aria-hidden="true" className="mb-0.5 block text-xs font-medium text-muted-foreground md:hidden">
+        {label}
+      </span>
+      {children}
+    </div>
+  );
+}
 
 /** Day of month: the quiet `cell` Input (#175), right-aligned like the numbers. */
 const DAY_CELL = "text-right font-semibold tabular-nums";
@@ -209,72 +225,82 @@ export function ExpenseItemRow({
     <div
       role="group"
       aria-label={item ? label : "New expense item"}
-      className={cn(ROW, EXPENSE_GRID, !item && "bg-muted")}
+      className={cn(ROW, EXPENSE_GRID, CARD, !item && "bg-muted")}
       onBlur={(e) => leftRow(e) && void commit("leave")}
     >
-      <MerchantCombobox
-        id={`${id}-merchant`}
-        label={`Name, ${label}`}
-        value={form.merchant}
-        invalid={!!errors.merchant}
-        describedBy={errIds("merchant")}
-        className={inputVariants({ variant: "cell" })}
-        inputRef={firstRef}
-        onChange={(merchant) => update({ merchant })}
-        onPick={(m) => update({ merchant: m.name })}
-        onCommit={() => {}}
-        onKeyDown={onEnter}
-        autoFocus={autoFocus}
-      />
-      <Input
-        variant="cell"
-        aria-label={`Note, ${label}`}
-        aria-invalid={errors.note ? true : undefined}
-        aria-describedby={errIds("note")}
-        placeholder="Note (optional)"
-        value={form.note}
-        onChange={(e) => update({ note: e.target.value })}
-        onKeyDown={onEnter}
-      />
-      <Select value={form.categoryId} onValueChange={(categoryId) => update({ categoryId })}>
-        <SelectTrigger
+      <Cell label="Name" wide>
+        <MerchantCombobox
+          id={`${id}-merchant`}
+          label={`Name, ${label}`}
+          value={form.merchant}
+          invalid={!!errors.merchant}
+          describedBy={errIds("merchant")}
+          className={inputVariants({ variant: "cell" })}
+          inputRef={firstRef}
+          onChange={(merchant) => update({ merchant })}
+          onPick={(m) => update({ merchant: m.name })}
+          onCommit={() => {}}
+          onKeyDown={onEnter}
+          autoFocus={autoFocus}
+        />
+      </Cell>
+      <Cell label="Note" wide>
+        <Input
           variant="cell"
-          className="w-full"
-          aria-label={`Category, ${label}`}
-          aria-invalid={errors.categoryId ? true : undefined}
-          aria-describedby={errIds("categoryId")}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {categories.map((c) => (
-            <SelectItem key={c.id} value={c.id}>
-              {c.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Input
-        variant="cell"
-        className={DAY_CELL}
-        inputMode="numeric"
-        aria-label={`Day of month, ${label}`}
-        aria-invalid={errors.day ? true : undefined}
-        aria-describedby={errIds("day")}
-        value={form.day}
-        maxLength={2}
-        onChange={(e) => update({ day: e.target.value })}
-        onKeyDown={onEnter}
-      />
-      <MoneyInput
-        variant="cell"
-        aria-label={`Amount, ${label}`}
-        aria-invalid={errors.amount ? true : undefined}
-        aria-describedby={errIds("amount")}
-        value={form.amount}
-        onValueChange={(amount) => update({ amount })}
-        onKeyDown={onEnter}
-      />
+          aria-label={`Note, ${label}`}
+          aria-invalid={errors.note ? true : undefined}
+          aria-describedby={errIds("note")}
+          placeholder="Note (optional)"
+          value={form.note}
+          onChange={(e) => update({ note: e.target.value })}
+          onKeyDown={onEnter}
+        />
+      </Cell>
+      <Cell label="Category">
+        <Select value={form.categoryId} onValueChange={(categoryId) => update({ categoryId })}>
+          <SelectTrigger
+            variant="cell"
+            className="w-full"
+            aria-label={`Category, ${label}`}
+            aria-invalid={errors.categoryId ? true : undefined}
+            aria-describedby={errIds("categoryId")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {categories.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Cell>
+      <Cell label="Day">
+        <Input
+          variant="cell"
+          className={DAY_CELL}
+          inputMode="numeric"
+          aria-label={`Day of month, ${label}`}
+          aria-invalid={errors.day ? true : undefined}
+          aria-describedby={errIds("day")}
+          value={form.day}
+          maxLength={2}
+          onChange={(e) => update({ day: e.target.value })}
+          onKeyDown={onEnter}
+        />
+      </Cell>
+      <Cell label="Amount" wide>
+        <MoneyInput
+          variant="cell"
+          aria-label={`Amount, ${label}`}
+          aria-invalid={errors.amount ? true : undefined}
+          aria-describedby={errIds("amount")}
+          value={form.amount}
+          onValueChange={(amount) => update({ amount })}
+          onKeyDown={onEnter}
+        />
+      </Cell>
       <RowActions
         draft={!item}
         label={label}
@@ -369,54 +395,60 @@ export function IncomeItemRow({
     <div
       role="group"
       aria-label={item ? label : "New income item"}
-      className={cn(ROW, INCOME_GRID, !item && "bg-muted")}
+      className={cn(ROW, INCOME_GRID, CARD, !item && "bg-muted")}
       onBlur={(e) => leftRow(e) && void commit("leave")}
     >
-      <Select value={form.sourceId} onValueChange={(sourceId) => update({ sourceId })}>
-        <SelectTrigger
-          ref={firstRef}
+      <Cell label="Source">
+        <Select value={form.sourceId} onValueChange={(sourceId) => update({ sourceId })}>
+          <SelectTrigger
+            ref={firstRef}
+            variant="cell"
+            className="w-full"
+            aria-label={`Source, ${label}`}
+            aria-invalid={errors.sourceId ? true : undefined}
+            aria-describedby={errIds("sourceId")}
+            autoFocus={autoFocus}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {sources.map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                {s.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Cell>
+      <Cell label="Label">
+        <Input
           variant="cell"
-          className="w-full"
-          aria-label={`Source, ${label}`}
-          aria-invalid={errors.sourceId ? true : undefined}
-          aria-describedby={errIds("sourceId")}
-          autoFocus={autoFocus}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {sources.map((s) => (
-            <SelectItem key={s.id} value={s.id}>
-              {s.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Input
-        variant="cell"
-        aria-label={`Label, ${label}`}
-        aria-invalid={errors.label ? true : undefined}
-        aria-describedby={errIds("label")}
-        placeholder="Label (optional)"
-        value={form.label}
-        onChange={(e) => update({ label: e.target.value })}
-        onKeyDown={onEnter}
-      />
-      <Input
-        variant="cell"
-        className={DAY_CELL}
-        inputMode="numeric"
-        aria-label={`Day of month, ${label}`}
-        aria-invalid={errors.day ? true : undefined}
-        aria-describedby={errIds("day")}
-        value={form.day}
-        maxLength={2}
-        onChange={(e) => update({ day: e.target.value })}
-        onKeyDown={onEnter}
-      />
-      {money("gross", "Gross")}
-      {money("taxable", "Gross taxable")}
-      {money("net", "Net")}
+          aria-label={`Label, ${label}`}
+          aria-invalid={errors.label ? true : undefined}
+          aria-describedby={errIds("label")}
+          placeholder="Label (optional)"
+          value={form.label}
+          onChange={(e) => update({ label: e.target.value })}
+          onKeyDown={onEnter}
+        />
+      </Cell>
+      <Cell label="Day">
+        <Input
+          variant="cell"
+          className={DAY_CELL}
+          inputMode="numeric"
+          aria-label={`Day of month, ${label}`}
+          aria-invalid={errors.day ? true : undefined}
+          aria-describedby={errIds("day")}
+          value={form.day}
+          maxLength={2}
+          onChange={(e) => update({ day: e.target.value })}
+          onKeyDown={onEnter}
+        />
+      </Cell>
+      <Cell label="Gross">{money("gross", "Gross")}</Cell>
+      <Cell label="Gross taxable">{money("taxable", "Gross taxable")}</Cell>
+      <Cell label="Net">{money("net", "Net")}</Cell>
       <RowActions
         draft={!item}
         label={label}
@@ -443,7 +475,7 @@ function RowActions({
   // the row (and save a draft that is being discarded). Keep focus where it is.
   const keepFocus = (e: MouseEvent) => e.preventDefault();
   return (
-    <span className="inline-flex justify-end gap-1" onMouseDown={keepFocus}>
+    <span className="inline-flex justify-end gap-1 max-md:col-span-2" onMouseDown={keepFocus}>
       {draft && (
         <Button variant="ghost" size="icon-sm" className="text-income" aria-label={`Save ${label}`} onClick={onSave}>
           <CheckIcon aria-hidden="true" />
