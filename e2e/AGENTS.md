@@ -175,6 +175,16 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 - **Session expiry** ages the session in the database (`ageSession`, through `dbtool`) while the API runs. The hourly sweep that deletes old sessions could in theory run between the edit and the request; it runs once at start-up and then hourly, so in practice it doesn't.
 - **The lock-out** is checked rather than the per-username rate (8 attempts, then one per 12 s), because `compose.yml` raises that rate with `RATE_LIMIT_LOGIN` for the rest of the suite. The lock-out keeps its production values, so the test uses its own user. The backend tests cover the rate itself.
 
+### Admin panel · Back up now (`admin-backups.spec.ts`, #308)
+
+The stack backs up to the `backups` volume only (no S3), with a throwaway age public key whose private key was never kept.
+
+| Gate item | Test |
+| --- | --- |
+| Back up now shows progress, then "Saved to" with the host path and the `scp macmini:'…' .` line, each with a copy button; the stored backup has `location`, `host_path` and `copy_command`; its event stream ends with `finished`; an unknown id is `404`; Download gives the age-encrypted file, never plaintext | `admin-backups` · back up now |
+| A member gets `403` on the events route | `admin-backups` · member |
+| Not automated: copying with `scp` as a backup-group user without `sudo` and restoring it (the restore drill, `docs/backups.md`) | manual, on the Mac mini |
+
 ### Admin panel · Users tab (`admin-users.spec.ts`, #157, #190)
 
 | Check | Test |
