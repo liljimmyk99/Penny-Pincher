@@ -12,7 +12,6 @@ struct MainView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     AccountMenu(
                         viewModel: viewModel,
-                        onImport: importTransactions,
                         onExport: openExport,
                         onAdminDashboard: openAdminDashboard,
                         onChangePassword: openChangePassword,

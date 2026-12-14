@@ -14,10 +14,6 @@ extension MainView {
         openSettings()
     }
 
-    func importTransactions() {
-        viewModel.importTransactions()
-    }
-
     func openExport() {
         viewModel.openExport()
     }

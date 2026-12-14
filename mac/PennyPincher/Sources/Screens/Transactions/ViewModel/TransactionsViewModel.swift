@@ -183,8 +183,10 @@ final class TransactionsViewModel {
         categoryFilter = categoryFilter == id ? nil : id
     }
 
-    var refundTiles: RefundTiles {
+    /// Nil in a month without refunds: the tiles are hidden.
+    var refundTiles: RefundTiles? {
         let totals = Refunds.totals(expenses)
+        guard totals.refundCount > 0 else { return nil }
         return RefundTiles(
             refundsText: Money.format(totals.refundCents),
             refundsDetail: String(localized: "transactions.tile.refundsDetail \(totals.refundCount) \(totals.linkedCount)"),

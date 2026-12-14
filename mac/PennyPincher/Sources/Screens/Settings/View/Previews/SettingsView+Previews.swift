@@ -61,10 +61,6 @@ import SwiftUI
     SettingsView(viewModel: PreviewData.settings(.data))
 }
 
-#Preview("Data · history failed", traits: .dark) {
-    SettingsView(viewModel: PreviewData.settings(.data, failing: true))
-}
-
 #Preview("Delete all data", traits: .dark) {
     DeleteAllDataSheet(text: .constant("DELE"), error: nil, isDeleting: false, canDelete: false,
                        onEdited: {}, onDelete: {}, onCancel: {})

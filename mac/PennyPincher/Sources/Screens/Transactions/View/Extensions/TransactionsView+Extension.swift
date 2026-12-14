@@ -6,6 +6,16 @@ extension TransactionsView {
         CGFloat(min(viewModel.incomeEntries.count, 5)) * 24 + 32
     }
 
+    func headerResized(_ height: CGFloat) {
+        headerHeight = height
+    }
+
+    /// What the header leaves of the window (less spacing and padding), but never
+    /// so little that the expense list is squeezed: then the page scrolls.
+    func remainingHeight(of pageHeight: CGFloat) -> CGFloat {
+        max(320, pageHeight - headerHeight - 44)
+    }
+
     func load() async {
         await viewModel.load()
     }

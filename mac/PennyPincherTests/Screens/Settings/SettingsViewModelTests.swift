@@ -53,7 +53,6 @@ struct SettingsViewModelTests {
         #expect(templates != nil && viewModel.templates === templates)
         let data = viewModel.data
         #expect(data != nil && viewModel.data === data)
-        #expect(data?.importer === viewModel.data?.importer)
     }
 
     @Test("The selection follows the navigator")

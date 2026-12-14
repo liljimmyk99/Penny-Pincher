@@ -12,11 +12,8 @@ struct DataSettingsViewModelTests {
     }
 
     private func make() -> (DataSettingsViewModel, Counter) {
-        let tracker = ImportTracker(api: api, source: NoImportEvents())
-        let saver = FileSaver { _ in true }
-        let importer = ImportViewModel(api: api, tracker: tracker, saver: saver)
         let viewModel = DataSettingsViewModel(api: api, accountID: "u1",
-                                              exporter: ExportViewModel(api: api, saver: saver), importer: importer)
+                                              exporter: ExportViewModel(api: api, saver: FileSaver { _ in true }))
         let reloads = Counter()
         viewModel.onDataDeleted = { reloads.count += 1 }
         return (viewModel, reloads)
@@ -63,28 +60,6 @@ struct DataSettingsViewModelTests {
     ])
     func summary(result: DeleteAllDataResult, text: String) {
         #expect(DataSettingsViewModel.summary(result) == text)
-    }
-
-    @Test("Import history loads, and Undo batch goes through the confirmation")
-    func history() async throws {
-        let (viewModel, reloads) = make()
-        await viewModel.load()
-        #expect(viewModel.historyPhase == .loaded)
-        #expect(viewModel.history.count == 1)
-        let batch = try #require(viewModel.history.first)
-        viewModel.askUndo(batch)
-        #expect(viewModel.importer.undoCandidate == batch)
-        await viewModel.undoImport()
-        #expect(api.calls.contains("undoImport"))
-        #expect(reloads.count == 1)
-    }
-
-    @Test("A history that can't load shows the error state")
-    func historyFails() async {
-        let (viewModel, _) = make()
-        api.with { $0.failures["listImports:all"] = .network() }
-        await viewModel.load()
-        #expect(viewModel.historyPhase.errorMessage == APIError.network().message)
     }
 
     @Test("Export saves the file and says so")

@@ -1,4 +1,4 @@
-/// The three tiles above Spending by category.
+/// The three tiles above Spending by category, in a month with refunds.
 struct RefundTiles: Equatable {
     var refundsText: String
     var refundsDetail: String

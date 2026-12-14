@@ -51,9 +51,6 @@ struct PreferencesSectionView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                Text("preferences.incomeView.hint")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 FieldError(message: viewModel.errorMessage)
             } header: {
                 Text("preferences.defaults")

@@ -87,6 +87,14 @@ struct TransactionsViewModelTests {
         #expect(TransactionsViewModel.share(5, of: 0) == "—")
     }
 
+    @Test("A month without refunds has no refund tiles")
+    func noRefundTiles() async {
+        let api = Fixture.ledger { $0.expenses = [Fixture.expense("e1", "2026-10-02", 1_000)] }
+        let viewModel = TransactionsViewModel(api: api, month: month)
+        await viewModel.load()
+        #expect(viewModel.refundTiles == nil)
+    }
+
     @Test("Tiles, income rows and totals")
     func tiles() async {
         let viewModel = await loaded()

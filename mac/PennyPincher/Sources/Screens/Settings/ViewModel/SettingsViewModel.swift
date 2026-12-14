@@ -105,9 +105,7 @@ final class SettingsViewModel {
         guard let api, let workspace = main?.workspace else { return nil }
         if let cachedData, cachedData.accountID == workspace.accountID { return cachedData }
         let created = DataSettingsViewModel(api: api, accountID: workspace.accountID,
-                                            exporter: ExportViewModel(api: api, saver: saver),
-                                            importer: workspace.importer)
-        created.openImport = { [weak main] in main?.importTransactions() }
+                                            exporter: ExportViewModel(api: api, saver: saver))
         created.onDataDeleted = { [weak self, weak workspace] in
             await workspace?.dataChanged()
             await self?.cachedTemplates?.load()
