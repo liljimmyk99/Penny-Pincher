@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AlertCircleIcon, GitMergeIcon, PencilIcon, SearchIcon } from "lucide-react";
+import { AlertCircleIcon, GitMergeIcon, PencilIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage, useMerchantList, useMerchantMutations, type Schemas } from "../../../api";
 import { LoadError } from "../../../components/LoadError";
 import { LoadingSection } from "../../../components/LoadingSection";
 import { SectionCard } from "../../../components/SectionCard";
 import { StatusLine } from "../../../components/StatusLine";
 import { toast } from "../../../lib/toast";
-import { entriesLabel } from "./labels";
+import { DeleteDialog } from "./DeleteDialog";
+import { deleteBlockedReason, entriesLabel } from "./labels";
 import { MergeDialog } from "./MergeDialog";
 
 type Merchant = Schemas["Merchant"];
@@ -25,8 +27,8 @@ function useDebounced<T>(value: T, ms = 200): T {
 }
 
 /**
- * Settings › Merchants (#257): search, entry counts, rename in place, and
- * merge two or more into one name. Selection is kept across searches, so
+ * Settings › Merchants (#257, #309): search, entry counts, rename in place,
+ * merge two or more into one name, and delete one nothing uses. Selection is kept across searches, so
  * spellings found by different searches can be merged together.
  */
 export function MerchantsSection() {
@@ -36,7 +38,8 @@ export function MerchantsSection() {
   const [selected, setSelected] = useState<Map<string, Merchant>>(new Map());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [merging, setMerging] = useState(false);
-  const { rename, merge } = useMerchantMutations();
+  const [deleting, setDeleting] = useState<Merchant | null>(null);
+  const { rename, merge, remove } = useMerchantMutations();
 
   function toggle(m: Merchant, on: boolean) {
     setSelected((cur) => {
@@ -60,6 +63,13 @@ export function MerchantsSection() {
     toast(
       `Merged ${chosen.length} merchants into “${result.merchant.name}”. ${entriesLabel(result.entries_changed)} changed.`,
     );
+  }
+
+  async function onDelete(m: Merchant) {
+    await remove.mutateAsync(m.id);
+    setDeleting(null);
+    toggle(m, false);
+    toast(`Deleted “${m.name}”`);
   }
 
   let body;
@@ -93,6 +103,10 @@ export function MerchantsSection() {
             renaming={renaming === m.id}
             onToggle={(on) => toggle(m, on)}
             onStartRename={() => setRenaming(m.id)}
+            onDelete={() => {
+              remove.reset();
+              setDeleting(m);
+            }}
             onEndRename={() => setRenaming(null)}
             onRename={async (name) => {
               await rename.mutateAsync({ id: m.id, name });
@@ -133,7 +147,7 @@ export function MerchantsSection() {
           {chosen.length > 0 && `${chosen.length} selected`}
         </span>
       </div>
-      {body}
+      <TooltipProvider delayDuration={200}>{body}</TooltipProvider>
       {merging && (
         <MergeDialog
           merchants={chosen}
@@ -143,6 +157,18 @@ export function MerchantsSection() {
           onCancel={() => {
             merge.reset();
             setMerging(false);
+          }}
+        />
+      )}
+      {deleting && (
+        <DeleteDialog
+          merchant={latest.get(deleting.id) ?? deleting}
+          pending={remove.isPending}
+          error={remove.error ? errorMessage(remove.error) : null}
+          onDelete={() => void onDelete(deleting).catch(() => {})}
+          onCancel={() => {
+            remove.reset();
+            setDeleting(null);
           }}
         />
       )}
@@ -158,6 +184,7 @@ function MerchantRow({
   onStartRename,
   onEndRename,
   onRename,
+  onDelete,
 }: {
   merchant: Merchant;
   checked: boolean;
@@ -166,7 +193,9 @@ function MerchantRow({
   onStartRename: () => void;
   onEndRename: () => void;
   onRename: (name: string) => Promise<void>;
+  onDelete: () => void;
 }) {
+  const blocked = deleteBlockedReason(m);
   const id = `merchant-${m.id}`;
   const renameButton = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState(m.name);
@@ -262,6 +291,42 @@ function MerchantRow({
           >
             <PencilIcon aria-hidden="true" />
           </Button>
+          {blocked ? (
+            // aria-disabled, not disabled, so it stays focusable and the tooltip says why.
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="cursor-not-allowed text-muted-foreground opacity-50 hover:bg-transparent"
+                  aria-label={`Delete ${m.name}`}
+                  aria-disabled="true"
+                  aria-describedby={`${id}-blocked`}
+                  onClick={(e) => e.preventDefault()}
+                >
+                  <Trash2Icon aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
+                {blocked}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="hover:bg-danger-alert hover:text-danger-alert-foreground"
+              aria-label={`Delete ${m.name}`}
+              onClick={onDelete}
+            >
+              <Trash2Icon aria-hidden="true" />
+            </Button>
+          )}
+          {blocked && (
+            <span id={`${id}-blocked`} className="sr-only">
+              {blocked}
+            </span>
+          )}
         </>
       )}
     </li>

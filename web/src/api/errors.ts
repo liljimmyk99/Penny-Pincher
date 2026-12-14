@@ -91,6 +91,7 @@ const MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   weak_password: "That password is too weak. Use at least 12 characters.",
   password_change_required: "You need to choose a new password before you can continue.",
   admin_required: "Only admins can do that.",
+  merchant_in_use: "Entries or template items now use this merchant, so it can't be deleted. Merge or rename it instead.",
   not_found: "That item no longer exists. It may have been deleted.",
   not_implemented: "This isn't available yet.",
   rate_limited: "Too many requests, try again in a moment.",

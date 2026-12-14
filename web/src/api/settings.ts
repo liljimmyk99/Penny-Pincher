@@ -128,7 +128,7 @@ export function useMerchantList(q: string) {
 }
 
 /**
- * Renaming or merging merchants changes what Transactions, Trends, saved
+ * Renaming, merging or deleting merchants changes what Transactions, Trends, saved
  * trends and autocomplete show, so every cached list is refetched.
  */
 export function useMerchantMutations() {
@@ -144,7 +144,12 @@ export function useMerchantMutations() {
     mutationFn: (body: Schemas["MerchantMerge"]) => unwrap(api.POST("/v1/merchants/merge", { body })),
     onSuccess,
   });
-  return { rename, merge };
+  // 409 merchant_in_use when entries or template items use it; saved trends that match it go too.
+  const remove = useMutation({
+    mutationFn: (id: string) => unwrap(api.DELETE("/v1/merchants/{id}", { params: { path: { id } } })),
+    onSuccess,
+  });
+  return { rename, merge, remove };
 }
 
 /**
