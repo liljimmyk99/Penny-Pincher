@@ -13,7 +13,7 @@ export function AddEntriesPage() {
   const [month, setMonth] = useMonthParam();
 
   return (
-    <Page title="Add entries" eyebrow="Log spending & income" actions={<MonthSwitcher month={month} onChange={setMonth} />}>
+    <Page title="Add entries" actions={<MonthSwitcher month={month} onChange={setMonth} />}>
       {/* Side by side only when the batch table fits beside the income card, so its Note
           column is never cut off (#179). A container query, as the sidebar may be collapsed. */}
       <div className="@container">

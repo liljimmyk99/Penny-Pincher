@@ -320,7 +320,7 @@ describe("new month: start from a template", () => {
     await waitFor(() => expect(expenseRows()).toHaveLength(2));
     for (const row of [...expenseRows(), ...incomeRows()]) {
       expect(row).toHaveAttribute("data-variant", "unconfirmed");
-      expect(row).toHaveTextContent("Unconfirmed · from template");
+      expect(row).toHaveTextContent("Unconfirmed");
     }
     expect(expenseRows()[0]).toHaveTextContent("Apr 30Brokerage");
   });

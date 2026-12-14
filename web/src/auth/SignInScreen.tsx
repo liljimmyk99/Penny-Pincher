@@ -1,4 +1,4 @@
-import { ChartLine, CircleAlert, CirclePlus, Copy, Lock } from "lucide-react";
+import { CircleAlert, Lock } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { FormField } from "@/components/FormField";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -147,24 +147,6 @@ export function AuthLayout({ children, footer }: { children: ReactNode; footer?:
   );
 }
 
-const FEATURES = [
-  {
-    icon: <CirclePlus />,
-    title: "Log as you go, or in batches",
-    text: "Quick entry for one expense, a table for a whole receipt pile.",
-  },
-  {
-    icon: <Copy />,
-    title: "Start each month from a template",
-    text: "Rent, bills and paychecks drop in, ready to confirm.",
-  },
-  {
-    icon: <ChartLine />,
-    title: "See where it goes",
-    text: "Monthly and yearly summaries, plus trends for anything you track.",
-  },
-];
-
 export function BrandPanel() {
   return (
     <section
@@ -172,27 +154,9 @@ export function BrandPanel() {
       className="flex min-w-0 flex-[1_1_100%] flex-col justify-between gap-12 border-r border-sidebar-border bg-sidebar p-4 text-sidebar-foreground min-[601px]:flex-[1_1_480px] min-[601px]:p-[clamp(32px,6vw,72px)]"
     >
       <Brand />
-      <div className="hidden max-w-[460px] flex-col gap-8 min-[601px]:flex">
-        <h2 className="m-0 text-[clamp(30px,3.4vw,42px)] leading-[1.12] font-extrabold tracking-[-0.025em]">
-          Every paycheck and purchase, one month at a time.
-        </h2>
-        <ul className="m-0 flex list-none flex-col gap-[22px] p-0">
-          {FEATURES.map((f) => (
-            <li key={f.title} className="flex items-start gap-3.5">
-              <span
-                aria-hidden="true"
-                className="flex size-10 flex-none items-center justify-center rounded-md bg-white/8 text-brand-on-sidebar [&_svg]:size-5"
-              >
-                {f.icon}
-              </span>
-              <span className="flex flex-col gap-1 text-sm text-sidebar-muted-foreground">
-                <b className="text-base text-sidebar-foreground">{f.title}</b>
-                <span>{f.text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <h2 className="m-0 hidden max-w-[460px] text-[clamp(30px,3.4vw,42px)] leading-[1.12] font-extrabold tracking-[-0.025em] min-[601px]:block">
+        Every paycheck and purchase, one month at a time.
+      </h2>
       <span className="hidden text-[13px] text-sidebar-muted-foreground min-[601px]:inline">Self-hosted</span>
     </section>
   );

@@ -90,14 +90,15 @@ Rules:
 4. Land on the **current month** summary:
    - Income total per source. Tapping a source opens a modal listing that month's income entries (gross, taxable, net).
    - Spending total per category, plus overall income, total spent, and left over. Tapping a category amount only highlights its row; it shows no extra information.
-5. Details view: every expense for the month. Refunds look visually different. Unconfirmed items are flagged.
+5. Details view: every expense for the month, filtered by category chips (no spending-by-category chart; Summary has it). Refunds look visually different, and the refund totals show only in months that have refunds. Unconfirmed items are flagged.
+   - Screens carry no line above a page title that only restates it, tile labels are sentence case, and the sign-in screen lists no selling points (decided 2026-12-14, #320).
 6. Browse any past month.
 7. Edit and delete expenses and income entries.
 8. Manage categories, income sources, and templates. (Income sources with entries can be renamed but not deleted; see section 5.) Categories and income sources are managed in **Settings** (15), not from their own sidebar item.
 9. Start a month from a template:
    - Every template item is copied into the month as a real entry, dated on the item's **day of month**.
    - If that day doesn't exist in the month (29, 30 or 31 in a shorter month), the entry is dated on the **last day of the month** instead.
-   - Copies are marked **not yet confirmed** and stay visibly flagged until the user edits or confirms them. "Confirm all as-is" confirms them in one step.
+   - Copies are marked **not yet confirmed** (shown as "Unconfirmed") and stay visibly flagged until the user edits or confirms them. "Confirm all as-is" confirms them in one step.
    - Right after copying, the user can **undo**. This deletes the entries that copy created that are still unconfirmed.
    - Editing a month never changes the template. "Save this month as a template" is supported; it copies the month's expenses and income entries and **skips refunds**.
    - An empty new month offers to copy the template or start blank.

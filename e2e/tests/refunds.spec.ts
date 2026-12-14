@@ -58,7 +58,7 @@ test("a refund linked to last month's expense counts this month; the original sh
   const r = row(page, "Gadget Shop", "refund");
   await expect(r.locator("[data-tag]")).toHaveText(`From ${monthName(lastMonth())}${lastMonth().slice(0, 4) === thisMonth().slice(0, 4) ? "" : ` ${lastMonth().slice(0, 4)}`}`);
   await expect(r.locator("[data-slot=refund-for]")).toContainText("Refund for Gadget Shop");
-  await expect(page.locator("[data-slot=category-row]").filter({ hasText: "Entertainment" })).toContainText("−$30.00");
+  await expect(page.getByRole("region", { name: /^Expenses/ }).getByRole("status")).toContainText("−$30.00");
   const tiles = page.getByRole("region", { name: "Refunds this month" });
   await expect(tiles).toContainText("−$30.00");
   await expect(tiles).toContainText("1 refund · 1 linked to an expense");
@@ -69,7 +69,7 @@ test("a refund linked to last month's expense counts this month; the original sh
   await expect(o.locator("[data-col=amount]")).toHaveText("$100.00");
   await expect(o.locator("[data-slot=refund-status]")).toContainText("Partly refunded · −$30.00");
   await expect(o.locator("[data-slot=refund-status]")).toContainText("net $70.00");
-  await expect(page.locator("[data-slot=category-row]").filter({ hasText: "Entertainment" })).toContainText("$100.00");
+  await expect(page.getByRole("region", { name: /^Expenses/ }).getByRole("status")).toContainText("$100.00");
   expect((await api.expense(original.id)).refunded_total_cents).toBe(-3000);
 });
 

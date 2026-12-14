@@ -47,7 +47,7 @@ import {
   refundTotals,
   type RefundFilter,
 } from "./refunds";
-import { barPercent, categoryTotals, incomeTotals, matchesSearch, shareOf, sumCents } from "./totals";
+import { categoryTotals, incomeTotals, matchesSearch, sumCents } from "./totals";
 
 type Target = { kind: "expense"; item: Schemas["Expense"] } | { kind: "income"; item: Schemas["IncomeEntry"] };
 
@@ -132,7 +132,6 @@ export function TransactionsPage() {
   return (
     <Page
       title="Transactions"
-      eyebrow="Every entry for the month"
       actions={
         <>
           <MonthSwitcher month={month} onChange={setMonth} />
@@ -371,7 +370,7 @@ function IncomeSection({
   );
 }
 
-/* ---- Spending by category and the expense list -------------------------- */
+/* ---- The expense list --------------------------------------------------- */
 
 interface SpendingProps {
   month: string;
@@ -415,99 +414,26 @@ function SpendingSections({ month, categoryFilter, ...rest }: SpendingProps) {
   return (
     <>
       <RefundTiles month={month} expenses={all} />
-      <CategorySection totals={totals} totalCents={sumCents(all.map((e) => e.amount_cents))} selected={selected} onFilter={rest.onFilter} />
       <ExpenseSection month={month} expenses={all} totals={totals} categories={byId} selected={selected} {...rest} />
     </>
   );
 }
 
-/** Refunds this month, and spending before and after them (web/AGENTS.md "Refunds"). */
+/** Refunds this month, and spending before and after them; only in a month with refunds (web/AGENTS.md "Refunds"). */
 function RefundTiles({ month, expenses }: { month: string; expenses: Schemas["Expense"][] }) {
   const t = refundTotals(expenses);
+  if (t.refundCount === 0) return null;
   return (
     <section className="flex flex-wrap gap-4" aria-label="Refunds this month">
       <StatTile
         label="Refunds this month"
         value={formatCents(t.refundCents)}
-        tone={t.refundCents < 0 ? "refund" : "default"}
-        sub={t.refundCount === 0 ? "No refunds" : `${plural(t.refundCount, "refund", "refunds")} · ${count.format(t.linkedCount)} linked to an expense`}
+        tone="refund"
+        sub={`${plural(t.refundCount, "refund", "refunds")} · ${count.format(t.linkedCount)} linked to an expense`}
       />
       <StatTile label="Spent before refunds" value={formatCents(t.beforeCents)} sub={`Every expense logged in ${monthName(month)}`} />
       <StatTile label="Spent after refunds" value={formatCents(t.afterCents)} sub="What Summary and Trends show" />
     </section>
-  );
-}
-
-/** The category rows' columns: name, bar, total, share. */
-const catGrid =
-  "grid w-full grid-cols-[minmax(96px,180px)_minmax(60px,1fr)_minmax(96px,auto)_84px] items-center gap-x-4 px-2.5 max-sm:grid-cols-[minmax(0,1fr)_auto_64px] max-sm:[&>[data-bar]]:hidden";
-
-function CategorySection({
-  totals,
-  totalCents,
-  selected,
-  onFilter,
-}: {
-  totals: ReturnType<typeof categoryTotals>;
-  totalCents: number;
-  selected: string | null;
-  onFilter: (categoryId: string | null) => void;
-}) {
-  const max = Math.max(0, ...totals.map((t) => t.totalCents));
-  return (
-    <SectionCard flush
-      id="tx-cat-h"
-      title="Spending by category"
-      description={totals.length > 0 ? "Choose a category to filter the expense list." : undefined}
-    >
-      {totals.length === 0 ? (
-        <p className={statusLine}>Nothing spent this month yet.</p>
-      ) : (
-        <div className="flex flex-col gap-0.5 px-3.5">
-          <div className={cn(catGrid, "min-h-7 text-xs font-semibold tracking-[0.05em] text-muted-foreground uppercase")} aria-hidden="true">
-            <span>Category</span>
-            <span data-bar />
-            <span className="text-right">Total</span>
-            <span className="text-right">% of spend</span>
-          </div>
-          {totals.map(({ category, totalCents: cents }) => {
-            const on = category.id === selected;
-            const share = shareOf(cents, totalCents);
-            return (
-              <button
-                key={category.id}
-                type="button"
-                data-slot="category-row"
-                className={cn(
-                  catGrid,
-                  "min-h-11 cursor-pointer rounded-md border border-solid border-transparent bg-transparent text-left text-sm text-foreground outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/35",
-                  on && "border-ring bg-selected text-selected-foreground hover:bg-selected",
-                )}
-                aria-pressed={on}
-                aria-label={`${category.name}, ${formatCents(cents)}, ${share === "—" ? "no share" : `${share} of spending`}`}
-                onClick={() => onFilter(on ? null : category.id)}
-              >
-                <span className="truncate font-semibold">{category.name}</span>{" "}
-                <span data-bar className="block h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                  <span
-                    className={cn("block h-full rounded-full", category.is_saving ? "bg-saving-bar" : "bg-spent")}
-                    style={{ width: `${barPercent(cents, max)}%` }}
-                  />
-                </span>{" "}
-                <span data-col="total" className="text-right font-semibold whitespace-nowrap tabular-nums">{formatCents(cents)}</span>{" "}
-                <span data-col="share" className="text-right font-medium whitespace-nowrap text-muted-foreground tabular-nums">{share}</span>
-              </button>
-            );
-          })}
-          <div data-slot="category-total" className={cn(catGrid, "mt-1 min-h-11 [border-top:1px_solid_var(--border)] font-bold")}>
-            <span>Total spent</span>
-            <span data-bar />
-            <span data-col="total" className="text-right whitespace-nowrap tabular-nums">{formatCents(totalCents)}</span>
-            <span className="text-right whitespace-nowrap tabular-nums">{totalCents > 0 ? "100%" : "—"}</span>
-          </div>
-        </div>
-      )}
-    </SectionCard>
   );
 }
 

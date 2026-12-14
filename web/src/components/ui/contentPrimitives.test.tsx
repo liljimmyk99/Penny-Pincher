@@ -36,7 +36,7 @@ describe("StatTile", () => {
     render(<StatTile label="Net income" value="$4,210.00" sub="3 paychecks" tone="income" />);
     const value = screen.getByText("$4,210.00");
     expect(value).toHaveClass("text-[26px]", "font-bold", "tabular-nums", "text-income");
-    expect(screen.getByText("Net income")).toHaveClass("uppercase");
+    expect(screen.getByText("Net income")).not.toHaveClass("uppercase");
     expect(screen.getByText("3 paychecks")).toHaveClass("text-muted-foreground");
     expect(value.closest("[data-slot=stat-tile]")).toHaveAttribute("data-tone", "income");
   });

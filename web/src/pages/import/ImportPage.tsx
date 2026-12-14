@@ -58,7 +58,7 @@ export function ImportPage() {
 
   const showHistory = step === 1 || (step === 3 && record?.status !== "running");
   return (
-    <Page title="Import" eyebrow="Excel">
+    <Page title="Import">
       <StepIndicator current={step} />
       {body}
       {showHistory && <ImportHistory />}
