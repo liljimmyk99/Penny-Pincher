@@ -79,7 +79,7 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
               </Button>
             </span>
           </div>
-          <div className={cn(ROW, INCOME_GRID, COLHEAD)} aria-hidden="true">
+          <div className={cn(ROW, INCOME_GRID, COLHEAD, "max-md:hidden")} aria-hidden="true">
             <span>Source</span>
             <span>Label</span>
             <span className="text-right">Day</span>
@@ -113,7 +113,7 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
           )}
         </div>
 
-        <div className={cn(ROW, EXPENSE_GRID, COLHEAD, "[border-top:1px_solid_var(--border)] pt-3.5")} aria-hidden="true">
+        <div className={cn(ROW, EXPENSE_GRID, COLHEAD, "[border-top:1px_solid_var(--border)] pt-3.5 max-md:hidden")} aria-hidden="true">
           <span>Expense item</span>
           <span>Note</span>
           <span>Category</span>
@@ -189,7 +189,7 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
 }
 
 /** A group of rows (Income, or one category), wide enough for its rows. */
-const GROUP = "min-w-[820px] pb-2";
+const GROUP = "min-w-[820px] pb-2 max-md:min-w-0";
 const GROUP_HEAD = "flex flex-wrap items-center justify-between gap-2 px-5 pt-3 pb-1";
 const GROUP_NOTE = "m-0 px-5 pt-1 pb-2 text-[13px] text-muted-foreground";
 /** The column headings above the rows (hidden from assistive tech: every field is labelled). */

@@ -221,6 +221,14 @@ describe("TransactionsPage: income", () => {
     expect(rows[2]).toHaveAttribute("data-variant", "unconfirmed");
     expect(rows[3]).toHaveTextContent("Total$3,500.00$2,800.00$2,600.007.1%");
   });
+
+  it("names the income figures' cells, which label themselves in the phone cards", async () => {
+    renderPage();
+    await screen.findByText("Latte");
+    const [, row] = within(incomeTable()).getAllByRole("row");
+    const labels = [...row.querySelectorAll("[data-label]")].map((c) => c.getAttribute("data-label"));
+    expect(labels).toEqual(["Gross", "Taxable", "Net", "Tax rate"]);
+  });
 });
 
 describe("TransactionsPage: spending", () => {

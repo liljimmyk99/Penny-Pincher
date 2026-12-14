@@ -17,6 +17,7 @@ import { ErrorAlert, LoadError } from "../../components/LoadError";
 import { MonthSwitcher } from "../../components/MonthSwitcher";
 import { SectionCard } from "../../components/SectionCard";
 import { StatTile } from "../../components/StatTile";
+import { stackedTable } from "../../components/tableStyles";
 import { UnconfirmedBadge } from "../../components/UnconfirmedBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -235,7 +236,7 @@ function RowActions({
   onConfirm?: () => void;
 }) {
   return (
-    <div className="inline-flex items-center justify-end gap-1">
+    <div className="inline-flex flex-wrap items-center justify-end gap-1">
       {onConfirm && (
         <Button variant="outline" size="sm" className="border-brand text-unconfirmed-text hover:text-unconfirmed-text" aria-label={`Confirm ${name}`} onClick={onConfirm}>
           <CheckIcon aria-hidden="true" />
@@ -294,7 +295,7 @@ function IncomeSection({
   else {
     const total = incomeTotals(entries);
     body = (
-      <Table aria-label="Income entries" className="min-w-[820px]">
+      <Table aria-label="Income entries" className={cn("min-w-[820px]", stackedTable, "max-md:[&_tr]:grid-cols-2")}>
         <TableHeader>
           <TableRow>
             <TableHead scope="col" className="pl-6">Date</TableHead>
@@ -315,20 +316,20 @@ function IncomeSection({
             return (
               <TableRow key={e.id} variant={e.confirmed ? "default" : "unconfirmed"}>
                 <TableCell data-col="date" className={cn("pl-6", muted)}>{formatShortDate(e.date)}</TableCell>
-                <TableCell>
+                <TableCell className="max-md:justify-self-end">
                   <Badge variant="income">{sourceName(e.income_source_id)}</Badge>
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-md:col-span-2">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>{e.note ?? <span className={muted}>—</span>}</span>
                     {!e.confirmed && <UnconfirmedBadge />}
                   </div>
                 </TableCell>
-                <TableCell numeric>{formatCents(e.gross_cents)}</TableCell>
-                <TableCell numeric>{formatCents(e.gross_taxable_cents)}</TableCell>
-                <TableCell numeric className="font-semibold text-income">{formatCents(e.net_cents)}</TableCell>
-                <TableCell numeric>{formatTaxRate(e.gross_taxable_cents, e.net_cents)}</TableCell>
-                <TableCell className="pr-6 text-right">
+                <TableCell numeric data-label="Gross">{formatCents(e.gross_cents)}</TableCell>
+                <TableCell numeric data-label="Taxable">{formatCents(e.gross_taxable_cents)}</TableCell>
+                <TableCell numeric data-label="Net" className="font-semibold text-income">{formatCents(e.net_cents)}</TableCell>
+                <TableCell numeric data-label="Tax rate">{formatTaxRate(e.gross_taxable_cents, e.net_cents)}</TableCell>
+                <TableCell className="pr-6 text-right max-md:col-span-2 max-md:text-right!">
                   <RowActions
                     name={`income ${name}`}
                     onEdit={() => onEdit(e)}
@@ -342,13 +343,13 @@ function IncomeSection({
         </TableBody>
         <TableFooter>
           <TableRow className="hover:bg-transparent">
-            <TableHead scope="row" colSpan={3} className="pl-6 text-foreground">
+            <TableHead scope="row" colSpan={3} className="pl-6 text-foreground max-md:col-span-2">
               Total
             </TableHead>
-            <TableCell numeric>{formatCents(total.grossCents)}</TableCell>
-            <TableCell numeric>{formatCents(total.taxableCents)}</TableCell>
-            <TableCell numeric className="text-income">{formatCents(total.netCents)}</TableCell>
-            <TableCell numeric>{formatTaxRate(total.taxableCents, total.netCents)}</TableCell>
+            <TableCell numeric data-label="Gross">{formatCents(total.grossCents)}</TableCell>
+            <TableCell numeric data-label="Taxable">{formatCents(total.taxableCents)}</TableCell>
+            <TableCell numeric data-label="Net" className="text-income">{formatCents(total.netCents)}</TableCell>
+            <TableCell numeric data-label="Tax rate">{formatTaxRate(total.taxableCents, total.netCents)}</TableCell>
             <TableCell className="pr-6" />
           </TableRow>
         </TableFooter>
@@ -586,7 +587,7 @@ function ExpenseSection({
   else if (shown.length === 0) body = <p className={statusLine}>No expenses match. Try another filter or search.</p>;
   else
     body = (
-      <Table aria-label="Expenses" className="min-w-[760px]">
+      <Table aria-label="Expenses" className={cn("min-w-[760px]", stackedTable, "max-md:[&_tr]:grid-cols-[auto_minmax(0,1fr)] max-md:[&_tr]:items-center")}>
         <TableHeader>
           <TableRow>
             <TableHead scope="col" className="pl-6">Date</TableHead>
@@ -667,7 +668,7 @@ function ExpenseSection({
                     formatCents(e.amount_cents)
                   )}
                 </TableCell>
-                <TableCell className="pr-6 text-right">
+                <TableCell className="pr-6 text-right max-md:justify-self-end">
                   <RowActions
                     name={name}
                     onEdit={() => onEdit(e)}

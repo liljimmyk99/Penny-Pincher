@@ -215,37 +215,40 @@ function TrendDetail({ trend }: { trend: Trend }) {
         </li>
       </ul>
 
-      <TileRow label="Trend totals">
-        <StatTile label="Year to date" value={fmt(stats.ytd)} sub={currentMonth.slice(0, 4)} />
-        <StatTile
-          label="Monthly average"
-          value={fmt(stats.monthlyAverage)}
-          sub={
-            tone === "none" ? (
-              `${monthName(currentMonth)} same as last month`
-            ) : (
-              <>
-                <ChangeText
-                  tone={tone}
-                  text={deltaText}
-                  words={`${tone === "worse" ? "Worse" : "Better"}: ${delta > 0 ? "+" : "−"}${fmt(Math.abs(delta))} this month vs. last month`}
-                />{" "}
-                this month vs. last
-              </>
-            )
-          }
-        />
-        <StatTile
-          label="Peak month"
-          value={stats.peak ? fmt(stats.peak.value) : "—"}
-          sub={stats.peak ? formatMonth(stats.peak.period) : "No matches yet"}
-        />
-        <StatTile
-          label="Average per visit"
-          value={stats.perVisitCents === null ? "—" : formatCents(stats.perVisitCents)}
-          sub={`Last ${buckets.length} months`}
-        />
-      </TileRow>
+      {/* Two or four to a row, never one alone (#320). */}
+      <div className="@container">
+        <TileRow label="Trend totals" className="grid grid-cols-2 @min-[880px]:grid-cols-4 [&>*]:min-w-0">
+          <StatTile label="Year to date" value={fmt(stats.ytd)} sub={currentMonth.slice(0, 4)} />
+          <StatTile
+            label="Monthly average"
+            value={fmt(stats.monthlyAverage)}
+            sub={
+              tone === "none" ? (
+                `${monthName(currentMonth)} same as last month`
+              ) : (
+                <>
+                  <ChangeText
+                    tone={tone}
+                    text={deltaText}
+                    words={`${tone === "worse" ? "Worse" : "Better"}: ${delta > 0 ? "+" : "−"}${fmt(Math.abs(delta))} this month vs. last month`}
+                  />{" "}
+                  this month vs. last
+                </>
+              )
+            }
+          />
+          <StatTile
+            label="Peak month"
+            value={stats.peak ? fmt(stats.peak.value) : "—"}
+            sub={stats.peak ? formatMonth(stats.peak.period) : "No matches yet"}
+          />
+          <StatTile
+            label="Average per visit"
+            value={stats.perVisitCents === null ? "—" : formatCents(stats.perVisitCents)}
+            sub={`Last ${buckets.length} months`}
+          />
+        </TileRow>
+      </div>
 
       <div>
         <h3 className="m-0 mb-2 text-sm font-semibold">Per month · {measureLabel(measure)}</h3>

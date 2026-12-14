@@ -239,7 +239,16 @@ function IncomeSection({
       description="Select a source to see its entries."
       action={<Segmented label="Income view" value={view} options={INCOME_VIEWS} onChange={onViewChange} />}
     >
-      <Table aria-labelledby="summary-income-h" className="min-w-[420px]">
+      {/* Phone: the sources' buttons wrap on one line, and each figure lists them by name below it;
+          the combined column is what stays last in each group (#320). */}
+      <Table
+        aria-labelledby="summary-income-h"
+        className={cn(
+          "min-w-[420px] max-md:block max-md:min-w-0 max-md:[&_thead]:block max-md:[&_tbody]:block",
+          "max-md:[&_thead_tr]:flex max-md:[&_thead_tr]:flex-wrap max-md:[&_thead_tr]:justify-start max-md:[&_thead_tr]:gap-2 max-md:[&_thead_tr]:px-3 max-md:[&_thead_tr>*:first-child]:hidden max-md:[&_thead_tr>*:last-child]:hidden",
+          "max-md:[&_tbody_tr]:block max-md:[&_tbody_tr]:px-5 max-md:[&_tbody_tr]:py-2 max-md:[&_tbody_tr>*]:flex max-md:[&_tbody_tr>*]:h-auto max-md:[&_tbody_tr>*]:justify-between max-md:[&_tbody_tr>*]:gap-3 max-md:[&_tbody_tr>*]:px-0 max-md:[&_tbody_tr>*]:py-0.5 max-md:[&_tbody_tr>*]:whitespace-normal max-md:[&_td]:before:content-[attr(data-label)]",
+        )}
+      >
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead scope="col" className="pl-6">
@@ -271,11 +280,11 @@ function IncomeSection({
               <TableRow key={row.label} className="hover:bg-transparent" data-chosen={row.view === view || undefined}>
                 <TableHead scope="row" className="pl-6 text-foreground">{row.label}</TableHead>
                 {used.map((s) => (
-                  <TableCell key={s.income_source_id} numeric className={cn("px-4", rowClass)}>
+                  <TableCell key={s.income_source_id} numeric data-label={s.name} className={cn("px-4", rowClass)}>
                     {row.value(s)}
                   </TableCell>
                 ))}
-                <TableCell numeric className={cn("pr-6 font-semibold", rowClass)}>{row.value(combined)}</TableCell>
+                <TableCell numeric data-label="All sources combined" className={cn("pr-6 font-semibold", rowClass)}>{row.value(combined)}</TableCell>
               </TableRow>
             );
           })}

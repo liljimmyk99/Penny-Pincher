@@ -168,6 +168,7 @@ The domain values are v1's, re-checked against the Zinc neutrals in #167. Change
 - **Phone width (below 768px):** a dark top bar with a menu button and the logo; the sidebar opens from it as a sheet (focus trapped, Esc closes) and closes when a page is picked.
 - Account button at the bottom of the sidebar opens a menu: name and username (the username once if there is no display name), Settings (opens `/settings`; ⌘, as a shortcut), Import transactions, Export data (opens Settings › Data, #258), Admin dashboard (admins only), **Change password**, Sign out. Change password opens the Change password dialog (below).
 - Main content is fluid; cards and tables wrap or scroll horizontally inside their card on narrow windows. No horizontal page scroll.
+- **Below 768px nothing important needs sideways scrolling** (#320, decided 2026-12-14). Add entries' expense rows, Transactions' income and expense tables, Summary's income table, Templates' item rows and Settings' category and source tables stack as cards: the column headings hide and each cell or field shows its own label. They are the same elements restyled with CSS (`stackedTable` / `stackedFields` in `components/tableStyles.ts`, `data-label` on cells), so keyboard order and accessible names don't change. Summary's income groups each figure by source, ending with All sources combined. Stat tiles are two to a row. Trends' custom-trend tiles are two or four to a row, never one alone, and Search keeps Min and Max together.
 
 ## Screens
 
@@ -208,7 +209,7 @@ Shown in two ways, from the same form (design canvas: Change password):
 - Income entries take source, gross, gross taxable and net.
 - An "Add refund" action creates a refund and can link it to an original expense.
 - As built (`src/pages/add`):
-  - **Layout:** the Expenses and Income cards sit side by side only when the page content is at least 1080px wide (a container query, so a collapsed sidebar counts), so the batch table (720px minimum) never cuts off its Note column. Narrower, they stack (#179).
+  - **Layout:** the Expenses and Income cards sit side by side only when the page content is at least 1080px wide (a container query, so a collapsed sidebar counts), so the batch table (720px minimum) never cuts off its Note column. Narrower, they stack (#179); below 768px each row is a card (#320).
   - One table does both jobs: a single row is the quick entry, "Add row" makes it a batch. Every save goes through `POST /v1/expenses/batch` (all or nothing; item errors are shown on their rows). Blank rows are skipped.
   - **Enter** moves to the next row, adding one at the end; **⌘/Ctrl+Enter** saves all. New rows copy the previous row's date.
   - Merchant is an ARIA combobox over `GET /v1/merchants?q=`. Picking (or typing) a known merchant prefills the category from its latest expense, unless the user already chose one. Nothing is highlighted until an arrow key, so Enter on a typed name still moves to the next row. A name with no exact match (trimmed, case-insensitive: `sameMerchantName` / `exactMerchant` in `src/api/entries.ts`, the only place that matches) gets a last "Create “name”" option.
