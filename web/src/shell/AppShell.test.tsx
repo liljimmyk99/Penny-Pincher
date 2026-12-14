@@ -210,7 +210,6 @@ describe("account menu", () => {
     const items = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
     expect(items).toEqual([
       expect.stringContaining("Settings"),
-      expect.stringContaining("Import transactions"),
       expect.stringContaining("Export data"),
       "Change password",
       "Sign out",

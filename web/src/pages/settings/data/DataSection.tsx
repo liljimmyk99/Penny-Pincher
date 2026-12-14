@@ -1,17 +1,11 @@
-import { ImportHistory } from "../../import/ImportHistory";
 import { DangerZone } from "./DangerZone";
 import { ExportCard } from "./ExportCard";
-import { ImportCard } from "./ImportCard";
 
-/** Settings › Data (#258): export, import, import history and the danger zone. */
+/** Settings › Data (#258): export and the danger zone. Import has its own sidebar screen (#320). */
 export function DataSection() {
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap gap-5">
-        <ExportCard />
-        <ImportCard />
-      </div>
-      <ImportHistory />
+      <ExportCard />
       <DangerZone />
     </div>
   );

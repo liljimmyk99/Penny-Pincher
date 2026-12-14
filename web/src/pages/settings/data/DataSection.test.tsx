@@ -3,6 +3,7 @@ import type { Schemas } from "../../../api";
 import { renderSection, type Handler } from "../../../test/renderSection";
 import { DangerZone } from "./DangerZone";
 import { DataSection } from "./DataSection";
+import { ImportHistory } from "../../import/ImportHistory";
 import { ExportCard } from "./ExportCard";
 
 const imp = (extra: Partial<Schemas["ImportSummary"]>): Schemas["ImportSummary"] =>
@@ -67,6 +68,14 @@ describe("Settings › Data", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 
+  it("has no import card or history: those are on the Import screen", async () => {
+    const { calls } = renderSection(<DataSection />, () => undefined);
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Upload file" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Import history" })).not.toBeInTheDocument();
+    expect(calls).toEqual([]);
+  });
+
   it("lists imports and undoes a batch after confirming", async () => {
     let status: Schemas["ImportSummary"]["status"] = "completed";
     const handler: Handler = (_req, url) => {
@@ -77,12 +86,11 @@ describe("Settings › Data", () => {
       }
       return undefined;
     };
-    const { calls, user } = renderSection(<DataSection />, handler);
+    const { calls, user } = renderSection(<ImportHistory />, handler);
     const table = await screen.findByRole("table", { name: "Import history" });
     const row = within(table).getByRole("row", { name: /budget\.xlsx/ });
     expect(row).toHaveTextContent("1,214");
     expect(row).toHaveTextContent("Completed");
-    expect(screen.getByRole("link", { name: "Upload file" })).toHaveAttribute("href", "/import");
 
     await user.click(within(row).getByRole("button", { name: "Undo batch budget.xlsx" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Undo this import?" });
@@ -96,14 +104,14 @@ describe("Settings › Data", () => {
   });
 
   it("shows the empty and error import history", async () => {
-    renderSection(<DataSection />, (_req, url) =>
+    renderSection(<ImportHistory />, (_req, url) =>
       url.pathname === "/v1/imports" ? Response.json({ items: [imp({ status: "review" })] }) : undefined,
     );
     expect(await screen.findByText("No imports yet")).toBeInTheDocument();
   });
 
   it("explains a failed import history load", async () => {
-    renderSection(<DataSection />, (_req, url) =>
+    renderSection(<ImportHistory />, (_req, url) =>
       url.pathname === "/v1/imports"
         ? Response.json({ error: { code: "internal", message: "Server error." } }, { status: 500 })
         : undefined,

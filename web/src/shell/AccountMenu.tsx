@@ -5,7 +5,6 @@ import {
   LogOut,
   Settings,
   Shield,
-  Upload,
 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -24,7 +23,7 @@ import { useSession } from "../auth";
 import { toast } from "../lib/toast";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { displayName, isAdmin } from "./me";
-import { ADMIN_PATH, EXPORT_PATH, IMPORT_PATH, SETTINGS_PATH } from "./navigation";
+import { ADMIN_PATH, EXPORT_PATH, SETTINGS_PATH } from "./navigation";
 import { isApplePlatform } from "./platform";
 
 /** Links inside the menu keep the menu's text colour, not the link colour. */
@@ -53,7 +52,7 @@ function UserAvatar({ name, size = "default" }: { name: string; size?: "default"
 /**
  * The account button at the foot of the sidebar and its menu (#172, V2
  * "Account menu"): who is signed in (name and username), Settings,
- * Import transactions, Export data, Admin dashboard (admins only), Change
+ * Export data, Admin dashboard (admins only), Change
  * password, Sign out. Radix supplies the menu behaviour (focus, arrow keys,
  * Esc, outside click).
  */
@@ -117,13 +116,6 @@ export function AccountMenu({ collapsed }: { collapsed: boolean }) {
                   <Settings aria-hidden="true" />
                   Settings
                   <Hint>{apple ? "⌘ ," : "Ctrl+,"}</Hint>
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild className={linkItem}>
-                <Link to={IMPORT_PATH}>
-                  <Upload aria-hidden="true" />
-                  Import transactions
-                  <Hint>Excel</Hint>
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild className={linkItem}>

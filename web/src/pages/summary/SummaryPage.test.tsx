@@ -299,16 +299,11 @@ describe("SummaryPage: preferences (#256)", () => {
     expect(await patch.json()).toEqual({ last_viewed_month: MONTH });
   });
 
-  it("leads with the preferred income figure and can switch", async () => {
-    const { user } = renderPage(filledSummary(), { preferences: { income_view: "gross" } });
+  it("leads with the preferred income figure, with no switch on the screen", async () => {
+    renderPage(filledSummary(), { preferences: { income_view: "gross" } });
     await waitFor(() => expect(tile("Gross income")).toHaveTextContent("$3,500.00"));
-    const views = screen.getByRole("radiogroup", { name: "Income view" });
-    expect(within(views).getByRole("radio", { name: "Gross" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("radiogroup", { name: "Income view" })).not.toBeInTheDocument();
     expect(screen.getByRole("rowheader", { name: "Gross" }).closest("tr")).toHaveAttribute("data-chosen");
-
-    await user.click(within(views).getByRole("radio", { name: "Net" }));
-    expect(tile("Net income")).toHaveTextContent("$2,600.00");
-    expect(screen.getByRole("rowheader", { name: "Net" }).closest("tr")).toHaveAttribute("data-chosen");
   });
 });
 

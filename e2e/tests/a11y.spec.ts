@@ -275,11 +275,12 @@ test.describe("Settings in the dark theme", () => {
         await check(`${viewport} merge merchants`);
         await closeOverlay(page);
 
-        await openSection("data");
+        await page.goto("/import");
         await page.getByRole("button", { name: "Undo batch past-years.xlsx" }).click();
         await expect(page.getByRole("alertdialog", { name: "Undo this import?" })).toBeVisible();
         await check(`${viewport} undo import`);
         await closeOverlay(page);
+        await openSection("data");
         await page.getByRole("button", { name: "Delete all data" }).click();
         const wipe = page.getByRole("alertdialog", { name: "Delete all data?" });
         await wipe.getByRole("textbox", { name: "Type DELETE to confirm" }).fill("DELETE");

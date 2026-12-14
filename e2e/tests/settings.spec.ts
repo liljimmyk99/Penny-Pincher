@@ -142,7 +142,7 @@ test("a preference changes how amounts show", async ({ signedIn: page, api }) =>
   await expect(page.getByRole("group", { name: /totals$/ })).toContainText("€1.234,56");
 });
 
-test("undoing an import from Settings › Data removes only its entries", async ({ signedIn: page, api }) => {
+test("undoing an import from the Import page removes only its entries", async ({ signedIn: page, api }) => {
   const source = (await api.createSource("Salary")).name;
   const month = "2024-05";
   const hand = await api.createExpense({ date: `${month}-09`, amount_cents: 777, category: "Food", merchant: "Hand Market" });
@@ -150,7 +150,7 @@ test("undoing an import from Settings › Data removes only its entries", async 
   await api.importFile(asFile("past-years.xlsx", await workbook(f.expenses, f.income)));
   expect(await api.expenses(month)).toHaveLength(1 + f.expenseCount);
 
-  await page.goto("/settings/data");
+  await page.goto("/import");
   const history = page.getByRole("table", { name: "Import history" });
   await history.getByRole("button", { name: "Undo batch past-years.xlsx" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Undo this import?" });
@@ -202,7 +202,7 @@ const LISTS: {
   },
   {
     name: "import history",
-    path: "/settings/data",
+    path: "/import",
     // Not `?status=running`, which the import banner asks for on every screen.
     request: /\/v1\/imports$/,
     loading: (page) => page.getByRole("region", { name: "Loading import history" }),
