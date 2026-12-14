@@ -74,6 +74,28 @@ test("merging merchants changes their entries", async ({ signedIn: page, api }) 
   expect(new Set(expenses.map((e) => e.merchant.id))).toEqual(new Set([merchants[0].id]));
 });
 
+test("deleting an unused merchant removes it; one in use can't be deleted", async ({ signedIn: page, api }) => {
+  const date = today();
+  const gone = await api.createExpense({ date, amount_cents: 400, category: "Food", merchant: "Pop-up Stall" });
+  await api.raw("DELETE", `/v1/expenses/${gone.id}`);
+  await api.createExpense({ date, amount_cents: 900, category: "Food", merchant: "Corner Store" });
+
+  await page.goto("/settings/merchants");
+  const list = page.getByRole("list", { name: "Merchants" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+
+  const inUse = list.getByRole("button", { name: "Delete Corner Store" });
+  await expect(inUse).toHaveAttribute("aria-disabled", "true");
+  await expect(inUse).toHaveAccessibleDescription(/^Used by 1 entry, so it can't be deleted\. Merge it/);
+
+  await list.getByRole("button", { name: "Delete Pop-up Stall" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Delete “Pop-up Stall”?" });
+  await dialog.getByRole("button", { name: "Delete merchant" }).click();
+  await expect(page.getByText("Deleted “Pop-up Stall”")).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect((await api.merchants()).map((m) => m.name)).toEqual(["Corner Store"]);
+});
+
 test("Undo after deleting a template brings it back", async ({ signedIn: page, api }) => {
   await api.raw("POST", "/v1/templates", { name: "Spare month" });
   await page.goto("/settings/templates");

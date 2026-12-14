@@ -1382,6 +1382,118 @@
         }
       }
     },
+    "merchants.delete.accessibility %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete %@"
+          }
+        }
+      }
+    },
+    "merchants.delete.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Merchant"
+          }
+        }
+      }
+    },
+    "merchants.delete.inUse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entries or template items use this merchant, so it can’t be deleted. Merge or rename it instead."
+          }
+        }
+      }
+    },
+    "merchants.delete.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No entries or template items use this merchant."
+          }
+        }
+      }
+    },
+    "merchants.delete.message.trends %lld": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No entries or template items use this merchant. %lld saved trend that matches it will be removed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No entries or template items use this merchant. %lld saved trends that match it will be removed."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "merchants.delete.title %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        }
+      }
+    },
+    "merchants.deleted %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted “%@”."
+          }
+        }
+      }
+    },
+    "merchants.error.delete %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t delete the merchant. %@"
+          }
+        }
+      }
+    },
+    "merchants.error.inUse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This merchant is now in use, so it can’t be deleted. Merge or rename it instead."
+          }
+        }
+      }
+    },
+    "merchants.menu.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete…"
+          }
+        }
+      }
+    },
     "month.applied %lld %@": {
       "localizations": {
         "en": {

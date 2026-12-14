@@ -38,6 +38,10 @@ final class MerchantsSettingsViewModel {
     var mergeNewName = ""
     private(set) var mergeError: String?
 
+    // Delete
+    /// Drives the delete confirmation.
+    private(set) var deleteTarget: MerchantSummary?
+
     init(api: MerchantsAPI, accountID: String, debounce: Duration = .milliseconds(250)) {
         self.api = api
         self.accountID = accountID
@@ -247,6 +251,62 @@ final class MerchantsSettingsViewModel {
         } catch {
             mergeError = error.code == "name_taken" ? String(localized: "merchants.error.mergeNameTaken") : error.message
         }
+    }
+
+    // MARK: Delete
+
+    /// Only a merchant no entry or template item uses can be deleted.
+    static func canDelete(_ merchant: MerchantSummary) -> Bool { !merchant.isInUse }
+
+    /// Why Delete is off for a merchant in use, or nil when it can be deleted.
+    static func deleteHelp(_ merchant: MerchantSummary) -> String? {
+        merchant.isInUse ? String(localized: "merchants.delete.inUse") : nil
+    }
+
+    var showsDelete: Bool {
+        get { deleteTarget != nil }
+        set { if !newValue { cancelDelete() } }
+    }
+
+    func requestDelete(_ id: String) {
+        guard !isWorking, let merchant = known[id] ?? merchants.first(where: { $0.id == id }),
+              Self.canDelete(merchant) else { return }
+        deleteTarget = merchant
+    }
+
+    func cancelDelete() {
+        deleteTarget = nil
+    }
+
+    var deleteTitle: String {
+        String(localized: "merchants.delete.title \(deleteTarget?.name ?? "")")
+    }
+
+    /// Names the saved trends that go with it, if any.
+    var deleteMessage: String {
+        let trends = deleteTarget?.savedTrendCount ?? 0
+        return trends == 0 ? String(localized: "merchants.delete.message")
+            : String(localized: "merchants.delete.message.trends \(trends)")
+    }
+
+    func confirmDelete() async {
+        guard let target = deleteTarget, !isWorking else { return }
+        deleteTarget = nil
+        isWorking = true
+        defer { isWorking = false }
+        do throws(APIError) {
+            try await api.deleteMerchant(id: target.id)
+            selection.remove(target.id)
+            known[target.id] = nil
+            statusMessage = String(localized: "merchants.deleted \(target.name)")
+            errorMessage = nil
+        } catch {
+            statusMessage = nil
+            errorMessage = error.code == "merchant_in_use" ? String(localized: "merchants.error.inUse")
+                : String(localized: "merchants.error.delete \(error.message)")
+        }
+        await load()
+        onChange()
     }
 
     func dismissMessages() {

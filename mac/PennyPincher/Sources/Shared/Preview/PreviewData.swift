@@ -147,6 +147,16 @@ enum PreviewData {
         return viewModel
     }
 
+    /// The delete confirmation for an unused merchant with a saved trend.
+    static func deletingMerchant() -> MerchantsSettingsViewModel {
+        let viewModel = MerchantsSettingsViewModel(api: PreviewLedgerAPI(), accountID: member.id)
+        Task {
+            await viewModel.load()
+            viewModel.requestDelete("m6")
+        }
+        return viewModel
+    }
+
     /// Settings › Mac app, kept apart from the app's own `UserDefaults`.
     static func macAppSettings(loginItem: LoginItemStatus = .disabled, quickAdd: Bool = true,
                                shortcut: KeyShortcut? = KeyShortcut(keyCode: 49, modifiers: [.control, .option], key: "Space"))

@@ -132,4 +132,53 @@ struct MerchantsSettingsViewModelTests {
         #expect(viewModel.showsMerge)
         #expect(viewModel.mergeError?.hasPrefix("Another merchant already has this name.") == true)
     }
+
+    @Test("Delete is off, with a reason, for a merchant entries or template items use")
+    func deleteBlocked() async {
+        api.with { $0.merchantSummaries.append(MerchantSummary(id: "m-tpl", name: "Gym", entryCount: 0, templateItemCount: 1)) }
+        let viewModel = await loaded()
+        let store = viewModel.merchants.first { $0.id == "m-store" }!
+        let gym = viewModel.merchants.first { $0.id == "m-tpl" }!
+        #expect(!MerchantsSettingsViewModel.canDelete(store) && !MerchantsSettingsViewModel.canDelete(gym))
+        #expect(MerchantsSettingsViewModel.deleteHelp(gym)?.contains("Merge or rename") == true)
+        viewModel.requestDelete("m-tpl")
+        #expect(!viewModel.showsDelete)
+    }
+
+    @Test("Deleting an unused merchant confirms first, names its saved trends, then reloads")
+    func delete() async {
+        api.with { $0.merchantSummaries.append(MerchantSummary(id: "m-old", name: "Old Shop", entryCount: 0, savedTrendCount: 2)) }
+        let viewModel = await loaded()
+        var changes = 0
+        viewModel.onChange = { changes += 1 }
+        #expect(MerchantsSettingsViewModel.deleteHelp(viewModel.merchants.first { $0.id == "m-old" }!) == nil)
+        viewModel.selection = ["m-old"]
+        viewModel.requestDelete("m-old")
+        #expect(viewModel.showsDelete)
+        #expect(viewModel.deleteTitle == "Delete “Old Shop”?")
+        #expect(viewModel.deleteMessage.contains("2 saved trends"))
+
+        viewModel.showsDelete = false
+        #expect(!api.calls.contains("deleteMerchant:m-old"))
+
+        viewModel.requestDelete("m-old")
+        await viewModel.confirmDelete()
+        #expect(api.calls.contains("deleteMerchant:m-old"))
+        #expect(!viewModel.merchants.contains { $0.id == "m-old" })
+        #expect(viewModel.selection.isEmpty)
+        #expect(viewModel.statusMessage == "Deleted “Old Shop”.")
+        #expect(changes == 1)
+    }
+
+    @Test("A merchant that came into use meanwhile says to merge or rename")
+    func deleteInUse() async {
+        api.with { $0.merchantSummaries.append(MerchantSummary(id: "m-old", name: "Old Shop", entryCount: 0)) }
+        let viewModel = await loaded()
+        viewModel.requestDelete("m-old")
+        #expect(viewModel.deleteMessage == "No entries or template items use this merchant.")
+        api.with { $0.merchantSummaries[$0.merchantSummaries.count - 1].entryCount = 1 }
+        await viewModel.confirmDelete()
+        #expect(viewModel.errorMessage?.contains("Merge or rename it instead.") == true)
+        #expect(viewModel.merchants.contains { $0.id == "m-old" })
+    }
 }

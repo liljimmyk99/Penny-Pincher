@@ -22,6 +22,9 @@ var (
 	// ErrSourceHasEntries: the income source has income entries, so it can
 	// only be renamed, never deleted.
 	ErrSourceHasEntries = errors.New("income source has entries")
+	// ErrMerchantInUse: expenses, refunds or template expense items use the
+	// merchant, so it can only be renamed or merged, never deleted.
+	ErrMerchantInUse = errors.New("merchant in use")
 	// ErrInvalidRefundLink: refunded_expense_id is set on a non-negative
 	// amount, or does not name one of the user's positive expenses.
 	ErrInvalidRefundLink = errors.New("invalid refund link")

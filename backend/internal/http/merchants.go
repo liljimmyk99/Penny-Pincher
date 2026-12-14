@@ -15,6 +15,7 @@ const (
 	msgMerchantNotFound  = "Merchant not found."
 	msgMerchantNameTaken = "A merchant with this name already exists. Merge them instead."
 	msgMergeNeedsTwo     = "Choose at least two merchants to merge."
+	msgMerchantInUse     = "This merchant has entries and cannot be deleted. Merge or rename it instead."
 )
 
 // ListMerchants implements GET /v1/merchants: autocomplete (a prefix q) and
@@ -50,8 +51,8 @@ func (s *Server) ListMerchants(ctx context.Context, req api.ListMerchantsRequest
 	for i, m := range mers {
 		out[i] = toAPIMerchant(m)
 		if opts.IncludeCounts {
-			n := m.EntryCount
-			out[i].EntryCount = &n
+			n, t, st := m.EntryCount, m.TemplateItemCount, m.SavedTrendCount
+			out[i].EntryCount, out[i].TemplateItemCount, out[i].SavedTrendCount = &n, &t, &st
 		}
 	}
 	return api.ListMerchants200JSONResponse{Items: out, NextCursor: cursorOf(next)}, nil
@@ -82,6 +83,29 @@ func (s *Server) RenameMerchant(ctx context.Context, req api.RenameMerchantReque
 		return nil, err
 	}
 	return api.RenameMerchant200JSONResponse(toAPIMerchant(m)), nil
+}
+
+// DeleteMerchant implements DELETE /v1/merchants/{id}.
+func (s *Server) DeleteMerchant(ctx context.Context, req api.DeleteMerchantRequestObject) (api.DeleteMerchantResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	notFound := api.DeleteMerchant404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+		newError(api.ErrorErrorCodeNotFound, msgMerchantNotFound))}
+	id, ok := parseID(req.Id)
+	if !ok {
+		return notFound, nil
+	}
+	switch err := s.merchants.Delete(ctx, uid, id); {
+	case errors.Is(err, store.ErrNotFound):
+		return notFound, nil
+	case errors.Is(err, store.ErrMerchantInUse):
+		return api.DeleteMerchant409JSONResponse(newError(api.ErrorErrorCodeMerchantInUse, msgMerchantInUse)), nil
+	case err != nil:
+		return nil, err
+	}
+	return api.DeleteMerchant204Response{}, nil
 }
 
 // MergeMerchants implements POST /v1/merchants/merge.

@@ -105,3 +105,33 @@ func TestMergeMerchantsHTTP(t *testing.T) {
 		t.Fatalf("admin's merchants = %+v", got)
 	}
 }
+
+func TestDeleteMerchantHTTP(t *testing.T) {
+	a := newTestAPI(t)
+	stray := a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-01", 100, "Cofee Shop"))
+	if rec := a.call("DELETE", "/v1/expenses/"+stray.Id, tokMember, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete expense: %d %s", rec.Code, rec.Body)
+	}
+	used := a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-01", 100, "Bakery")).Merchant
+	rec := a.call("POST", "/v1/saved-trends", tokMember, `{"name":"Coffee","match_type":"merchant","merchant_id":"`+stray.Merchant.Id+`","measure":"amount"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("saved trend: %d %s", rec.Code, rec.Body)
+	}
+	got := a.merchantList(tokMember, "?include_counts=true")
+	if len(got) != 2 || got[1].Id != stray.Merchant.Id || *got[1].EntryCount != 0 || *got[1].TemplateItemCount != 0 || *got[1].SavedTrendCount != 1 {
+		t.Fatalf("counts = %+v", got)
+	}
+
+	wantError(t, a.call("DELETE", "/v1/merchants/"+used.Id, tokMember, ""), http.StatusConflict, api.ErrorErrorCodeMerchantInUse)
+	wantError(t, a.call("DELETE", "/v1/merchants/"+stray.Merchant.Id, tokAdmin, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+	wantError(t, a.call("DELETE", "/v1/merchants/abc", tokMember, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+	if rec := a.call("DELETE", "/v1/merchants/"+stray.Merchant.Id, tokMember, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if got := a.merchantList(tokMember, ""); len(got) != 1 || got[0].Id != used.Id {
+		t.Fatalf("merchants after delete = %+v", got)
+	}
+	if rec := a.call("GET", "/v1/saved-trends", tokMember, ""); strings.Contains(rec.Body.String(), "Coffee") {
+		t.Fatalf("saved trend survived: %s", rec.Body)
+	}
+}

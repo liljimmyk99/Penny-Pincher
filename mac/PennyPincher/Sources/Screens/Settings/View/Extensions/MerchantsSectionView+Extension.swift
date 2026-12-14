@@ -41,6 +41,18 @@ extension MerchantsSectionView {
         viewModel.cancelMerge()
     }
 
+    func requestDelete(_ id: String) {
+        viewModel.requestDelete(id)
+    }
+
+    func confirmDelete() {
+        Task { await viewModel.confirmDelete() }
+    }
+
+    func cancelDelete() {
+        viewModel.cancelDelete()
+    }
+
     func dismissMessages() {
         viewModel.dismissMessages()
     }
