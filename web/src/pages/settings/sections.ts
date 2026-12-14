@@ -40,7 +40,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "categories", label: "Categories & income", Icon: Tags, group: "Your lists", hint: "Expense categories and income sources" },
   { id: "merchants", label: "Merchants", Icon: Store, group: "Your lists", hint: "Rename and merge spellings" },
   { id: "templates", label: "Templates", Icon: LayoutTemplate, group: "Your lists", hint: "Default, rename, delete" },
-  { id: "data", label: "Data", Icon: Database, group: "Data & server", hint: "Export, import, history" },
+  { id: "data", label: "Data", Icon: Database, group: "Data & server", hint: "Export and delete all data" },
   { id: "layout", label: "Layout", Icon: PanelLeft, group: "You", hint: "Start with nav collapsed" },
   { id: "server", label: "Server", Icon: Server, group: "Data & server", hint: "Connection and versions" },
 ];

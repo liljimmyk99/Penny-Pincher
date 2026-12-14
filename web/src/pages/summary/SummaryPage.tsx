@@ -74,7 +74,7 @@ export function SummaryPage() {
             }
           />
         )}
-        <SummaryBody key={`${month}:${incomeView}`} month={month} data={summary.data} defaultView={incomeView} />
+        <SummaryBody key={month} month={month} data={summary.data} view={incomeView} />
       </>
     );
 
@@ -101,21 +101,14 @@ export function SummaryPage() {
 type IncomeView = Schemas["IncomeView"];
 
 /** Which income figure the first tile and the income table lead with (Settings › Preferences, #256). */
-const INCOME_VIEWS = [
-  { value: "gross", label: "Gross" },
-  { value: "taxable", label: "Taxable" },
-  { value: "net", label: "Net" },
-] as const satisfies readonly { value: IncomeView; label: string }[];
-
 const INCOME_TILE: Record<IncomeView, { label: string; cents: (t: Schemas["IncomeTotals"]) => number }> = {
   gross: { label: "Gross income", cents: (t) => t.gross_cents },
   taxable: { label: "Taxable income", cents: (t) => t.gross_taxable_cents },
   net: { label: "Net income", cents: (t) => t.net_cents },
 };
 
-function SummaryBody({ month, data, defaultView }: { month: string; data: Summary; defaultView: IncomeView }) {
+function SummaryBody({ month, data, view }: { month: string; data: Summary; view: IncomeView }) {
   const { income, spending } = data;
-  const [view, setView] = useState<IncomeView>(defaultView);
   const tile = INCOME_TILE[view];
   const empty = data.is_empty;
   const [openSource, setOpenSource] = useState<string | null>(null);
@@ -155,7 +148,7 @@ function SummaryBody({ month, data, defaultView }: { month: string; data: Summar
         />
       </TileRow>
 
-      <IncomeSection month={month} data={data} view={view} onViewChange={setView} onOpen={setOpenSource} />
+      <IncomeSection month={month} data={data} view={view} onOpen={setOpenSource} />
 
       <SpendingPanel month={month} data={data} />
 
@@ -211,13 +204,11 @@ function IncomeSection({
   month,
   data,
   view,
-  onViewChange,
   onOpen,
 }: {
   month: string;
   data: Summary;
   view: IncomeView;
-  onViewChange: (view: IncomeView) => void;
   onOpen: (id: string) => void;
 }) {
   const { sources, combined } = data.income;
@@ -236,7 +227,6 @@ function IncomeSection({
       id="summary-income-h"
       title="Income"
       description="Select a source to see its entries."
-      action={<Segmented label="Income view" value={view} options={INCOME_VIEWS} onChange={onViewChange} />}
     >
       {/* Phone: the sources' buttons wrap on one line, and each figure lists them by name below it;
           the combined column is what stays last in each group (#320). */}

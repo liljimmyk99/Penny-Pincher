@@ -35,8 +35,8 @@ const CHIP = {
 } as const satisfies Record<ImportSummary["status"], string>;
 
 /**
- * Past imports with their status and Undo batch (root §6.14), shared by the
- * Import screen and Settings › Data. Imports still in review aren't listed.
+ * Past imports with their status and Undo batch (root §6.14), on the Import
+ * screen. Imports still in review aren't listed.
  */
 export function ImportHistory() {
   const imports = useImports();
