@@ -37,10 +37,15 @@ extension APIClient: MerchantsAPI {
                                        savedTrendsChanged: body.savedTrendsChanged)
         }
     }
+
+    func deleteMerchant(id: String) async throws(APIError) {
+        try await perform { _ = try await client.deleteMerchant(path: .init(id: id)).noContent }
+    }
 }
 
 extension MerchantSummary {
     init(_ schema: Components.Schemas.Merchant) {
-        self.init(id: schema.id, name: schema.name, entryCount: schema.entryCount ?? 0)
+        self.init(id: schema.id, name: schema.name, entryCount: schema.entryCount ?? 0,
+                  templateItemCount: schema.templateItemCount ?? 0, savedTrendCount: schema.savedTrendCount ?? 0)
     }
 }

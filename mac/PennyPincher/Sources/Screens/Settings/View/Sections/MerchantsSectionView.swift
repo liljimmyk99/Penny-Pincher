@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Settings › Merchants: search, entry counts, rename, and merge two or more.
+/// Settings › Merchants: search, entry counts, rename, merge two or more,
+/// and delete one nothing uses.
 struct MerchantsSectionView: View {
     @Bindable var viewModel: MerchantsSettingsViewModel
 
@@ -23,7 +24,8 @@ struct MerchantsSectionView: View {
             } else if viewModel.noMatches {
                 ContentUnavailableView.search(text: viewModel.loadedSearch ?? "")
             } else {
-                MerchantsTable(merchants: viewModel.merchants, selection: $viewModel.selection, onRename: rename)
+                MerchantsTable(merchants: viewModel.merchants, selection: $viewModel.selection, onRename: rename,
+                               onDelete: requestDelete)
             }
         }
         .padding(16)
@@ -36,6 +38,12 @@ struct MerchantsSectionView: View {
         }
         .sheet(isPresented: $viewModel.showsMerge) {
             MergeMerchantsSheet(viewModel: viewModel, onMerge: confirmMerge, onCancel: cancelMerge)
+        }
+        .confirmationDialog(viewModel.deleteTitle, isPresented: $viewModel.showsDelete, titleVisibility: .visible) {
+            Button("merchants.delete.confirm", role: .destructive, action: confirmDelete)
+            Button("common.cancel", role: .cancel, action: cancelDelete)
+        } message: {
+            Text(viewModel.deleteMessage)
         }
     }
 }

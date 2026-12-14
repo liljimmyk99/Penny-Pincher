@@ -6,6 +6,7 @@ struct MerchantsTable: View {
     let merchants: [MerchantSummary]
     @Binding var selection: Set<String>
     let onRename: (String) -> Void
+    let onDelete: (String) -> Void
 
     var body: some View {
         Table(merchants, selection: $selection) {
@@ -20,12 +21,15 @@ struct MerchantsTable: View {
             }
             .width(min: 90, ideal: 110, max: 140)
             TableColumn("merchants.column.actions") { merchant in
-                MerchantRenameButton(merchant: merchant, onRename: onRename)
+                HStack(spacing: 4) {
+                    MerchantRenameButton(merchant: merchant, onRename: onRename)
+                    MerchantDeleteButton(merchant: merchant, onDelete: onDelete)
+                }
             }
-            .width(44)
+            .width(64)
         }
         .contextMenu(forSelectionType: String.self) { ids in
-            MerchantsTableMenu(ids: ids, onRename: onRename)
+            MerchantsTableMenu(ids: ids, merchants: merchants, onRename: onRename, onDelete: onDelete)
         } primaryAction: { ids in
             if ids.count == 1, let id = ids.first { onRename(id) }
         }

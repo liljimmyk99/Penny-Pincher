@@ -69,6 +69,31 @@ struct APIClientSettingsListsTests {
         #expect(sent["name"] as? String == "Cafe")
     }
 
+    @Test("The merchant list reads template item and saved trend counts")
+    func merchantCounts() async throws {
+        let (client, _) = client([.init(status: 200, json:
+            #"{"items":[{"id":"m1","name":"Gym","entry_count":0,"template_item_count":2,"saved_trend_count":1}],"next_cursor":null}"#)])
+        let list = try await client.merchantList(search: "")
+        #expect(list == [MerchantSummary(id: "m1", name: "Gym", entryCount: 0, templateItemCount: 2, savedTrendCount: 1)])
+        #expect(list[0].isInUse)
+    }
+
+    @Test("Delete sends DELETE for the merchant; one in use is merchant_in_use")
+    func deleteMerchant() async throws {
+        let (client, transport) = client([
+            .init(status: 204),
+            .init(status: 409, json: errorJSON("merchant_in_use")),
+        ])
+        try await client.deleteMerchant(id: "m1")
+        #expect(transport.requests[0].method == .delete && transport.requests[0].path == "/v1/merchants/m1")
+        do {
+            try await client.deleteMerchant(id: "m2")
+            Issue.record("expected merchant_in_use")
+        } catch {
+            #expect(error.code == "merchant_in_use")
+        }
+    }
+
     private static let templateJSON = #"{"id":"t1","name":"Typical","is_default":true,"expense_items":[],"income_items":[],"created_at":"2026-11-01T10:00:00Z","updated_at":"2026-11-02T10:00:00Z"}"#
 
     @Test("The template list carries the default and the last edit")

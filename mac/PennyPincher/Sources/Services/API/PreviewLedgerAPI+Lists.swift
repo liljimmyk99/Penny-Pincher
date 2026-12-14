@@ -14,9 +14,12 @@ extension PreviewLedgerAPI {
     func merchantList(search: String) async throws(APIError) -> [MerchantSummary] {
         if failing { throw APIError.network() }
         if emptyLists { return [] }
-        let all = [("Bakery", 4), ("Brokerage", 12), ("Cinema", 3), ("Corner Market", 41), ("corner mkt", 2),
-                   ("Landlord", 12), ("Power Co", 12)]
-            .enumerated().map { index, item in MerchantSummary(id: "m\(index)", name: item.0, entryCount: item.1) }
+        let all = [("Bakery", 4, 0), ("Brokerage", 12, 1), ("Cinema", 3, 0), ("Corner Market", 41, 1), ("corner mkt", 2, 0),
+                   ("Landlord", 12, 1), ("Old Gym", 0, 0), ("Power Co", 12, 1)]
+            .enumerated().map { index, item in
+                MerchantSummary(id: "m\(index)", name: item.0, entryCount: item.1, templateItemCount: item.2,
+                                savedTrendCount: item.0 == "Old Gym" ? 1 : 0)
+            }
         let text = search.trimmingCharacters(in: .whitespaces).lowercased()
         return text.isEmpty ? all : all.filter { $0.name.lowercased().contains(text) }
     }
@@ -27,6 +30,10 @@ extension PreviewLedgerAPI {
 
     func mergeMerchants(ids: [String], name: String) async throws(APIError) -> MerchantMergeResult {
         MerchantMergeResult(merchant: Merchant(id: ids.first ?? "m", name: name), entriesChanged: 2, savedTrendsChanged: 0)
+    }
+
+    func deleteMerchant(id: String) async throws(APIError) {
+        if failing { throw failure }
     }
 
     func setDefaultTemplate(id: String) async throws(APIError) -> Template {
