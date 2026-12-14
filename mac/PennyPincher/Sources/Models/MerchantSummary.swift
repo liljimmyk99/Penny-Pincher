@@ -4,6 +4,13 @@ struct MerchantSummary: Identifiable, Equatable, Hashable, Sendable {
     var id: String
     var name: String
     var entryCount: Int
+    /// Template expense items that use it.
+    var templateItemCount = 0
+    /// Saved trends that match it (deleted with it).
+    var savedTrendCount = 0
+
+    /// Only a merchant no entry or template item uses can be deleted.
+    var isInUse: Bool { entryCount + templateItemCount > 0 }
 }
 
 /// What a merge changed (`MerchantMergeResult`): the kept merchant and how many

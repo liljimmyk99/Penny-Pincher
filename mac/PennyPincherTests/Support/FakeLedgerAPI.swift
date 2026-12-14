@@ -830,6 +830,18 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         }
     }
 
+    /// Like the API: one in use is `merchant_in_use`; an unknown id is `not_found`.
+    func deleteMerchant(id: String) async throws(APIError) {
+        try record("deleteMerchant:\(id)")
+        let outcome: String? = with { state in
+            guard let index = state.merchantSummaries.firstIndex(where: { $0.id == id }) else { return "not_found" }
+            if state.merchantSummaries[index].isInUse { return "merchant_in_use" }
+            state.merchantSummaries.remove(at: index)
+            return nil
+        }
+        if let outcome { throw APIError.code(outcome, status: outcome == "not_found" ? 404 : 409) }
+    }
+
     // MARK: Settings
 
     func updateMe(_ changes: AccountChanges) async throws(APIError) -> Account {
