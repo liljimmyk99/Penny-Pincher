@@ -31,7 +31,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 /** The dock's divider sits before this item. */
 export const DOCK_DIVIDER_BEFORE = "/search";
 
-/** Add entry: a link to the batch page until the Add dialog exists (#338). */
+/** Add entry: opens the Add entry dialog (#338); the batch page `/add` is reached from inside it. */
 export const ADD_ITEM: NavItem = { path: "/add", label: "Add", Icon: CirclePlus };
 
 /** Pages reached from the account menu rather than the dock. */

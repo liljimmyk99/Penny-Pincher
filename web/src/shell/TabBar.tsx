@@ -2,6 +2,7 @@ import { Ellipsis } from "lucide-react";
 import { Link, NavLink } from "react-router";
 import { cn } from "@/lib/utils";
 import { ADD_ITEM, MORE_PATH, TAB_ITEMS, type NavItem } from "./navigation";
+import { useOpenAddEntry } from "../pages/add/dialog/AddEntryContext";
 import { useInMore } from "./useInMore";
 
 const tab =
@@ -21,6 +22,7 @@ function Tab({ item: { path, label, Icon } }: { item: NavItem }) {
 /** The phone tab bar (#335). The dock (#334) is the desktop counterpart. */
 export function TabBar() {
   const inMore = useInMore();
+  const openAdd = useOpenAddEntry();
   const [first, ...rest] = TAB_ITEMS;
   return (
     <nav
@@ -30,13 +32,14 @@ export function TabBar() {
       <Tab item={first} />
       <Tab item={rest[0]} />
       <div className="flex flex-1 items-center justify-center">
-        <NavLink
-          to={ADD_ITEM.path}
+        <button
+          type="button"
+          onClick={openAdd}
           aria-label={ADD_ITEM.label}
           className="inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground no-underline hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <ADD_ITEM.Icon aria-hidden="true" className="size-6" />
-        </NavLink>
+        </button>
       </div>
       <Tab item={rest[1]} />
       <Link to={MORE_PATH} aria-current={inMore ? "page" : undefined} className={cn(tab, tone(inMore))}>

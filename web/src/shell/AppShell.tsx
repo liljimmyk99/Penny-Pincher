@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Toaster } from "@/components/ui/sonner";
+import { AddEntryProvider } from "../pages/add/dialog/AddEntryContext";
 import { usePreferences } from "../api";
 import { Brand } from "../components/Brand";
 import { formatsFrom, formatsKey, getFormats, setFormats } from "../lib/format";
@@ -25,6 +26,7 @@ export function AppShell() {
   useSearchShortcut();
 
   return (
+    <AddEntryProvider>
     <SidebarProvider>
       <a
         href="#main"
@@ -56,6 +58,7 @@ export function AppShell() {
       </div>
       <Toaster />
     </SidebarProvider>
+    </AddEntryProvider>
   );
 }
 
