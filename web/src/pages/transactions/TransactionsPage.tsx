@@ -358,7 +358,8 @@ function RowActions({
 }
 
 /** The text-only button that opens a row's editor for keyboard users; a click anywhere on the row does the same. */
-const openButton = "cursor-pointer bg-transparent p-0 text-left font-inherit text-inherit focus-visible:outline-2 focus-visible:outline-offset-2";
+// min-h-6: a dense table control is at least 24px (web/AGENTS.md "Touch targets"); the whole row is the large target.
+const openButton = "min-h-6 cursor-pointer bg-transparent p-0 text-left font-inherit text-inherit focus-visible:outline-2 focus-visible:outline-offset-2";
 
 /** Phone lists: rows under a heading for each day ("Sat, Dec 12"). Consecutive entries of one date share a heading. */
 function DayGroups<T extends { id: string; date: string }>({

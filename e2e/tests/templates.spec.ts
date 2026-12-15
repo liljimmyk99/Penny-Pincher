@@ -312,15 +312,16 @@ test("AT-9 copied rows are tinted and pilled; the banner offers Confirm all and 
   await buildTestMonth(api);
   await copyFromOffer(page, "2027-03", "March");
   const unconfirmed = page.locator("tr[data-variant=unconfirmed]");
-  await expect(unconfirmed).toHaveCount(8);
-  await expect(page.locator("[data-slot=badge][data-variant=unconfirmed]").filter({ hasText: "Unconfirmed" })).toHaveCount(8);
+  // The Expenses tab shows the six copied expenses; the two income copies are on the Income tab.
+  await expect(unconfirmed).toHaveCount(6);
+  await expect(page.locator("[data-slot=badge][data-variant=unconfirmed]").filter({ hasText: "Unconfirmed" })).toHaveCount(6);
   // The tint is on the row (TableRow variant). Confirm one row to get a plain row to compare with.
   const cellBg = (row: ReturnType<typeof expenseRow>) => row.evaluate((el) => getComputedStyle(el).backgroundColor);
   const tinted = await cellBg(expenseRow(page, "Gym"));
   await expenseRow(page, "Rent").getByRole("button", { name: /^Confirm expense Rent/ }).click();
   await expect(expenseRow(page, "Rent")).not.toHaveAttribute("data-variant", "unconfirmed");
   expect(tinted).not.toBe(await cellBg(expenseRow(page, "Rent")));
-  await expect(unconfirmed).toHaveCount(7);
+  await expect(unconfirmed).toHaveCount(5);
   await expect(banner(page)).toContainText("7 items copied from “Test Month”");
   await expect(banner(page).getByRole("button", { name: "Confirm all as-is" })).toBeVisible();
   await expect(banner(page).getByRole("button", { name: /^Undo copying/ })).toBeVisible();
@@ -595,7 +596,7 @@ test.describe("AT-24 dark mode", () => {
     await expectDarkAndAccessible(page, testInfo, "templates");
 
     await copyFromOffer(page, "2027-03", "March");
-    await expect(page.locator("tr[data-variant=unconfirmed]")).toHaveCount(8);
+    await expect(page.locator("tr[data-variant=unconfirmed]")).toHaveCount(6);
     await expectDarkAndAccessible(page, testInfo, "unconfirmed month");
   });
 });
