@@ -29,6 +29,22 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /*
+   * iOS Safari draws date inputs natively, with their own minimum width and
+   * height, so they overflow the form and stand taller than other fields (#330).
+   * Only iOS matches this @supports; desktop browsers keep their pickers.
+   */
+  @supports (-webkit-touch-callout: none) {
+    input[type="date"] {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    input[type="date"]::-webkit-date-and-time-value {
+      text-align: left;
+    }
+  }
+
   /* Plain text links (a Link that isn't a Button). Preflight strips colour and underline. */
   a:where(:not([data-slot])) {
     color: var(--link);
