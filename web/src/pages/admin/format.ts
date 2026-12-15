@@ -1,4 +1,5 @@
 /** Display helpers for the admin panel. Sizes are bytes; times are ISO instants. */
+import type { Schemas } from "../../api";
 
 const units = ["B", "KB", "MB", "GB", "TB"];
 
@@ -35,4 +36,20 @@ export function formatElapsed(seconds: number): string {
   const m = Math.floor((s % 3600) / 60);
   const ss = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+export const KIND_LABEL: Record<Schemas["Backup"]["kind"], string> = {
+  weekly: "Weekly",
+  monthly: "Monthly",
+  manual: "Manual",
+};
+
+export const STATUS_BADGE = {
+  succeeded: "income",
+  failed: "destructive",
+  running: "secondary",
+} as const satisfies Record<Schemas["Backup"]["status"], string>;
+
+export function statusLabel(status: Schemas["Backup"]["status"]): string {
+  return status === "succeeded" ? "Succeeded" : status === "failed" ? "Failed" : "Running";
 }

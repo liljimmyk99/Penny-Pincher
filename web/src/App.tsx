@@ -1,8 +1,6 @@
 import type { ReactElement } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { AddEntriesPage } from "./pages/add/AddEntriesPage";
-import { AdminPage } from "./pages/admin/AdminPage";
-import { AdminOnly } from "./pages/AdminOnly";
 import { ImportPage } from "./pages/import/ImportPage";
 import { MorePage } from "./pages/more/MorePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -64,14 +62,7 @@ export function AppRoutes() {
         <Route path="/categories" element={<Navigate to={`${SETTINGS_PATH}/categories`} replace />} />
         {/* Export moved into Settings › Data (#258). */}
         <Route path="/export" element={<Navigate to={EXPORT_PATH} replace />} />
-        <Route
-          path={ADMIN_PATH}
-          element={
-            <AdminOnly>
-              <AdminPage />
-            </AdminOnly>
-          }
-        />
+        <Route path="/admin" element={<Navigate to={ADMIN_PATH} replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

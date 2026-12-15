@@ -39,7 +39,8 @@ export const SETTINGS_PATH = "/settings";
 export const IMPORT_PATH = "/import";
 /** Export lives in Settings › Data (#258); the old `/export` redirects there. */
 export const EXPORT_PATH = "/settings/data";
-export const ADMIN_PATH = "/admin";
+/** Admin lives in Settings (#346); the old `/admin` redirects here. */
+export const ADMIN_PATH = "/settings/admin";
 
 /** The phone tab bar's own tabs; Add sits in the middle and More last (#335). */
 export const MORE_PATH = "/more";

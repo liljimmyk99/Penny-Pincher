@@ -47,6 +47,13 @@ describe("Settings on a desktop", () => {
     expect(screen.getAllByRole("region", { name: "Account" })[0]).toHaveAttribute("data-section", "account");
   });
 
+  it("shows no Admin or Backups tab to members", () => {
+    renderAt("/settings");
+    const names = within(sectionsNav()).getAllByRole("link").map((l) => l.textContent);
+    expect(names).not.toContain("Admin");
+    expect(names).not.toContain("Backups");
+  });
+
   it("moves between sections", async () => {
     const user = renderAt("/settings/account");
     await user.click(within(sectionsNav()).getByRole("link", { name: "Categories & income" }));

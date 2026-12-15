@@ -24,7 +24,8 @@ const SCREENS = [
   ["/import", "Import"],
   ["/settings/data", "Danger zone"],
   ["/settings", "Settings"],
-  ["/admin", "Admin dashboard"],
+  ["/settings/admin", "Settings"],
+  ["/settings/backups", "Settings"],
   ["/nowhere", "Page not found"],
 ] as const;
 
@@ -93,10 +94,9 @@ async function openScreen(page: Page, path: string, heading: string) {
         await openScreen(page, "/trends", "Trends");
         await page.getByRole("tab", { name: "By category" }).click();
         await check(page, testInfo, "/trends by category");
-        await openScreen(page, "/admin", "Admin dashboard");
-        await page.getByRole("tab", { name: "Users" }).click();
-        await expect(page.getByRole("table", { name: "Users, oldest first" })).toBeVisible();
-        await check(page, testInfo, "/admin users");
+        await openScreen(page, "/settings/admin", "Settings");
+        await expect(page.getByRole("table", { name: "Accounts, oldest first" })).toBeVisible();
+        await check(page, testInfo, "/settings/admin accounts");
       } finally {
         await api.dispose();
       }
@@ -143,8 +143,7 @@ async function openScreen(page: Page, path: string, heading: string) {
         await check(page, testInfo, "merchant suggestions");
         await closeOverlay(page);
 
-        await openScreen(page, "/admin", "Admin dashboard");
-        await page.getByRole("tab", { name: "Users" }).click();
+        await openScreen(page, "/settings/admin", "Settings");
         await page.getByRole("button", { name: "Add user" }).click();
         const addUser = page.getByRole("dialog", { name: "Add user" });
         await expect(addUser).toBeVisible();

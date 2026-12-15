@@ -1,3 +1,5 @@
+import { AdminSection } from "../admin/AdminSection";
+import { BackupsSection } from "../admin/BackupsSection";
 import { SectionCard } from "../../components/SectionCard";
 import { StatusLine } from "../../components/StatusLine";
 import { CategoriesSettings } from "./categories/CategoriesSection";
@@ -24,6 +26,10 @@ export function SectionContent({ id }: { id: SettingsSectionId }) {
       return <MerchantsSection />;
     case "templates":
       return <TemplatesSection />;
+    case "admin":
+      return <AdminSection />;
+    case "backups":
+      return <BackupsSection />;
     case "data":
       return <DataSection />;
     default:
