@@ -451,12 +451,11 @@ test("ED-1 an empty month: clear empty state, zero tiles, no tax rate, no consol
   const errors = watchErrors(page);
   await openSummary(page, "2027-04");
   await expectTiles(page, { net: "$0.00", spent: "$0.00", saved: "$0.00", left: "$0.00" });
-  await expect(page.getByText("No income logged in April.")).toBeVisible();
-  await expect(page.getByText("No spending logged in April.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing logged for April yet" })).toBeVisible();
   // No income, so no tax rate anywhere (a "%" is fine: spending still compares with March).
   await expect(page.locator("main")).not.toContainText("Tax rate");
-  // No income source rows to open.
-  await expect(page.getByRole("region", { name: "Income" }).getByRole("button")).toHaveCount(0);
+  // No income section, so no source rows to open.
+  await expect(page.getByRole("region", { name: "Income" })).toHaveCount(0);
   await noBrokenNumbers(page);
   expect(errors).toEqual([]);
 });
@@ -469,8 +468,8 @@ test("ED-2 gross taxable of $0.00 hides the tax rate", async ({ signedIn: page, 
   const taxRow = page.getByRole("table", { name: "Income" }).locator("tbody tr").filter({ has: page.getByRole("rowheader", { name: "Tax rate" }) });
   await expect(taxRow.locator("td")).toHaveText(["—", "—"]); // Job A, All sources combined
   const dialog = await openJobA(page);
-  await expect(dialog.locator("tbody tr").first().locator("td").last()).toHaveText("—");
-  await expect(dialog.locator("tfoot tr").first().locator("td").last()).toHaveText("—");
+  await expect(dialog.locator("tbody tr").first().locator("td").nth(-2)).toHaveText("—");
+  await expect(dialog.locator("tfoot tr").first().locator("td").nth(-2)).toHaveText("—");
   await expect(dialog).not.toContainText(/NaN|Infinity|\$0\.00%|0\.0%/);
 });
 
