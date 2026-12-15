@@ -34,7 +34,7 @@ function renderAt(path: string) {
 
 const heading = () => screen.getByRole("heading", { level: 1 });
 const sectionsNav = () => screen.getByRole("navigation", { name: "Settings sections" });
-const SECTIONS = ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Layout", "Server"];
+const SECTIONS = ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Server"];
 
 describe("Settings on a desktop", () => {
   it("opens on Account with a secondary nav of every section", () => {
@@ -64,11 +64,11 @@ describe("Settings on a desktop", () => {
     expect(heading()).toHaveTextContent("Page not found");
   });
 
-  it("has no Categories & sources item in the sidebar", () => {
+  it("has no Categories & sources item in the dock, and Settings is there", () => {
     renderAt("/settings");
     const main = screen.getByRole("navigation", { name: "Main" });
     expect(within(main).queryByRole("link", { name: /categories/i })).not.toBeInTheDocument();
-    expect(within(main).queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    expect(within(main).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
   });
 });
 

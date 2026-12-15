@@ -14,7 +14,7 @@ import { TemplatesPage } from "./pages/templates/TemplatesPage";
 import { YearlyPage } from "./pages/yearly/YearlyPage";
 import { TransactionsPage } from "./pages/transactions/TransactionsPage";
 import { AppShell } from "./shell/AppShell";
-import { ADMIN_PATH, EXPORT_PATH, NAV_ITEMS, SETTINGS_PATH } from "./shell/navigation";
+import { ADD_ITEM, ADMIN_PATH, EXPORT_PATH, NAV_ITEMS, SETTINGS_PATH } from "./shell/navigation";
 
 /** What each placeholder says until its screen is built. */
 const DESCRIPTIONS: Record<string, string> = {};
@@ -46,13 +46,16 @@ export function AppRoutes() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/summary" replace />} />
-        {NAV_ITEMS.map(({ path, label }) => (
-          <Route
-            key={path}
-            path={path}
-            element={SCREENS[path] ?? <PlaceholderPage title={label} description={DESCRIPTIONS[path]} />}
-          />
-        ))}
+        {/* Settings has its own routes below; /add and /templates are not dock items. */}
+        {[...NAV_ITEMS.filter(({ path }) => path !== SETTINGS_PATH), ADD_ITEM, { path: "/templates", label: "Templates" }].map(
+          ({ path, label }) => (
+            <Route
+              key={path}
+              path={path}
+              element={SCREENS[path] ?? <PlaceholderPage title={label} description={DESCRIPTIONS[path]} />}
+            />
+          ),
+        )}
         <Route path={SETTINGS_PATH} element={<SettingsPage />} />
         <Route path={`${SETTINGS_PATH}/:section`} element={<SettingsPage />} />
         {/* Categories & sources moved into Settings (#254). */}

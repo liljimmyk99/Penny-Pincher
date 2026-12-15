@@ -1,44 +1,51 @@
 import { Menu } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
-import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Toaster } from "@/components/ui/sonner";
 import { usePreferences } from "../api";
 import { Brand } from "../components/Brand";
 import { formatsFrom, formatsKey, getFormats, setFormats } from "../lib/format";
 import { SETTINGS_PATH } from "./navigation";
 import { ImportBanner } from "./importBanner/ImportBanner";
+import { AccountMenu } from "./AccountMenu";
+import { Dock } from "./Dock";
 import { AppSidebar } from "./Sidebar";
 
 /**
- * The frame every signed-in screen lives in: the sidebar (an icon rail when
- * collapsed, a sheet below 768px) plus fluid main content.
+ * The frame every signed-in screen lives in: the floating dock on desktop (#334),
+ * the navigation sheet below 768px (until the tab bar, #335), plus fluid main content.
  */
 export function AppShell() {
-  const [collapsed, setCollapsed] = useStartCollapsed();
+  const isMobile = useIsMobile();
   const mainRef = useMainFocusOnNavigation();
   useSettingsShortcut();
   useSearchShortcut();
 
-  const onOpenChange = (open: boolean) => setCollapsed(!open);
-
   return (
-    <SidebarProvider open={!collapsed} onOpenChange={onOpenChange}>
+    <SidebarProvider>
       <a
         href="#main"
         className="absolute top-2 left-2 z-[100] -translate-y-[200%] rounded-md bg-card px-4 py-2 font-bold text-link focus:translate-y-0 inline-flex min-h-11 items-center"
       >
         Skip to content
       </a>
-      <AppSidebar />
+      {isMobile ? <AppSidebar /> : <Dock />}
       <div className="flex min-w-0 flex-1 flex-col">
-        <PhoneTopBar />
+        {isMobile ? (
+          <PhoneTopBar />
+        ) : (
+          <div className="fixed top-3 right-4 z-40">
+            <AccountMenu compact />
+          </div>
+        )}
         {/* min-w-0 lets wide cards scroll inside themselves, never the page. */}
         <main
           id="main"
           tabIndex={-1}
           ref={mainRef}
-          className="min-w-0 flex-1 px-[clamp(1rem,4vw,2.5rem)] pt-8 pb-12 focus:outline-none"
+          className="min-w-0 flex-1 px-[clamp(1rem,4vw,2.5rem)] pt-8 pb-12 md:pb-28 focus:outline-none"
         >
           <FormatScope>
             <ImportBanner />
@@ -66,26 +73,8 @@ function FormatScope({ children }: { children: ReactNode }) {
   return <Fragment key={key}>{children}</Fragment>;
 }
 
-/**
- * Whether the sidebar is collapsed. Each load starts from Settings › Layout's
- * "Start with nav collapsed" (`nav_collapsed`, stored on the server, #255),
- * applied once when the preferences arrive unless the chevron was used first.
- * After that the chevron collapses and expands for this visit only.
- */
-function useStartCollapsed(): [boolean, (collapsed: boolean) => void] {
-  const preferences = usePreferences();
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  const [initial, setInitial] = useState<boolean | null>(null);
-  const loaded = preferences.data?.nav_collapsed;
-  // Take the saved value the first time it is known (a render-time update, not an effect).
-  if (initial === null && loaded !== undefined) setInitial(loaded === true);
-  return [chosen ?? initial ?? false, setChosen];
-}
-
 /** Below 768px: the brand and the button that opens the navigation sheet. */
 function PhoneTopBar() {
-  const { isMobile } = useSidebar();
-  if (!isMobile) return null;
   return (
     <header className="flex items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 py-2 text-sidebar-foreground">
       <SidebarTrigger

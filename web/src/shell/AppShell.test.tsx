@@ -19,16 +19,8 @@ const admin: Schemas["Me"] = {
   must_change_password: false,
 };
 
-const NAV_ORDER = [
-  "Summary",
-  "Add entries",
-  "Transactions",
-  "Search",
-  "Yearly",
-  "Trends",
-  "Templates",
-  "Import",
-];
+const DOCK_ORDER = ["Summary", "Transactions", "Trends", "Yearly", "Import", "Search", "Settings", "Add"];
+const PHONE_ORDER = [...DOCK_ORDER.slice(0, -1), "Add entries"];
 
 function renderShell({
   me = member,
@@ -75,11 +67,11 @@ async function openAccountMenu(user: ReturnType<typeof userEvent.setup>) {
   return screen.findByRole("menu", { name: "Account" });
 }
 
-describe("sidebar navigation", () => {
+describe("dock navigation", () => {
   it("lists the screens in order and lands on Summary", () => {
     renderShell();
     const links = within(nav()).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual(NAV_ORDER);
+    expect(links.map((link) => link.textContent)).toEqual(DOCK_ORDER);
     expect(heading()).toHaveTextContent("Summary");
     expect(within(nav()).getByRole("link", { name: "Summary" })).toHaveAttribute("aria-current", "page");
     expect(document.title).toBe("Summary · Penny Pincher");
@@ -103,35 +95,10 @@ describe("sidebar navigation", () => {
   });
 });
 
-describe("collapsing the sidebar", () => {
-  it("collapses by keyboard and keeps link names, for this visit only", async () => {
-    const { user, remount } = renderShell({ preferences: { nav_collapsed: false } });
-    const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-
-    toggle.focus();
-    await user.keyboard("{Enter}");
-
-    const expand = screen.getByRole("button", { name: "Expand sidebar" });
-    expect(expand).toHaveAttribute("aria-expanded", "false");
-    expect(expand).toHaveFocus();
-    for (const name of NAV_ORDER) expect(within(nav()).getByRole("link", { name })).toBeInTheDocument();
-
-    // The next load starts from the saved preference again; nothing is kept in the browser.
-    remount();
-    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
-    expect(document.cookie).toBe("");
-    expect(window.localStorage.length).toBe(0);
-  });
-
-  it("starts collapsed when Start with nav collapsed is on", async () => {
-    renderShell({ preferences: { nav_collapsed: true } });
-    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
-  });
-
-  it("applies the preference once it loads", async () => {
-    renderShell(); // preferences come from the server (defaults: expanded)
-    await waitFor(() => expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument());
+describe("no sidebar on desktop", () => {
+  it("has no collapse control", () => {
+    renderShell();
+    expect(screen.queryByRole("button", { name: /sidebar/i })).not.toBeInTheDocument();
   });
 });
 
@@ -176,13 +143,12 @@ describe("phone width", () => {
   it("opens the navigation in a sheet and closes it after picking a page", async () => {
     const { user } = renderShell({ path: "/summary" });
     expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /collapse sidebar/i })).not.toBeInTheDocument();
-    expect(openButton()).toHaveAttribute("aria-expanded", "false");
+        expect(openButton()).toHaveAttribute("aria-expanded", "false");
 
     await user.click(openButton());
     const sheet = await screen.findByRole("dialog", { name: "Navigation" });
     expect(openButton()).toHaveAttribute("aria-expanded", "true");
-    expect(within(nav()).getAllByRole("link").map((link) => link.textContent)).toEqual(NAV_ORDER);
+    expect(within(nav()).getAllByRole("link").map((link) => link.textContent)).toEqual(PHONE_ORDER);
     expect(within(sheet).getByRole("button", { name: /member/i })).toBeInTheDocument();
 
     await user.click(within(nav()).getByRole("link", { name: "Transactions" }));

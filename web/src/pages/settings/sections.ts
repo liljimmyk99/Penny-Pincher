@@ -1,7 +1,6 @@
 import {
   Database,
   LayoutTemplate,
-  PanelLeft,
   Server,
   SlidersHorizontal,
   Store,
@@ -17,7 +16,6 @@ export type SettingsSectionId =
   | "merchants"
   | "templates"
   | "data"
-  | "layout"
   | "server";
 
 export interface SettingsSection {
@@ -41,7 +39,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "merchants", label: "Merchants", Icon: Store, group: "Your lists", hint: "Rename and merge spellings" },
   { id: "templates", label: "Templates", Icon: LayoutTemplate, group: "Your lists", hint: "Default, rename, delete" },
   { id: "data", label: "Data", Icon: Database, group: "Data & server", hint: "Export and delete all data" },
-  { id: "layout", label: "Layout", Icon: PanelLeft, group: "You", hint: "Start with nav collapsed" },
   { id: "server", label: "Server", Icon: Server, group: "Data & server", hint: "Connection and versions" },
 ];
 
