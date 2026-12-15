@@ -29,7 +29,7 @@ const SCREENS = [
 ] as const;
 
 /** Every Settings section's id (web/src/pages/settings/sections.ts). */
-const SETTINGS_SECTIONS = ["account", "preferences", "categories", "merchants", "templates", "data", "layout", "server"] as const;
+const SETTINGS_SECTIONS = ["account", "preferences", "categories", "merchants", "templates", "data", "server"] as const;
 
 /** An admin (so the admin panel is reachable) with an expense, a refund, Saving and income. */
 async function seededAdmin(label: string): Promise<{ account: TestAccount; api: Api }> {
@@ -334,7 +334,7 @@ test.describe("keyboard only", () => {
     }
   });
 
-  test("the account menu, a dialog, the combobox, the chart toggle and the sidebar work with the keyboard", async ({
+  test("the account menu, a dialog, the combobox, the chart toggle and the dock work with the keyboard", async ({
     page,
   }) => {
     const { account, api } = await seededAdmin("keys");
@@ -386,7 +386,7 @@ test.describe("keyboard only", () => {
       await expect(merchant).toHaveValue("Access Grocer");
       await expect(page.getByRole("option")).toHaveCount(0);
 
-      // The sidebar: a link is reached and followed with the keyboard; focus lands on the new h1.
+      // The dock: a link is reached and followed with the keyboard; focus lands on the new h1.
       const yearly = page.getByRole("link", { name: "Yearly", exact: true });
       await yearly.focus();
       await page.keyboard.press("Enter");
@@ -465,44 +465,22 @@ test.describe("reflow", () => {
     });
   }
 
-  test("the sidebar's wordmark is shown in full, on desktop and in the phone sheet (#242)", async ({ signedIn: page }) => {
-    const nameIsWhole = (scope: Locator) =>
-      scope.locator("[data-slot=brand] > span").last().evaluate((el) => el.scrollWidth <= el.clientWidth);
-
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const sidebar = page.locator("[data-sidebar=sidebar]").first();
-    await expect(sidebar.getByText("Penny Pincher")).toBeVisible();
-    expect(await nameIsWhole(sidebar), "desktop sidebar wordmark is truncated").toBe(true);
-
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    const sheet = page.getByRole("dialog");
-    await expect(sheet.getByText("Penny Pincher")).toBeVisible();
-    expect(await nameIsWhole(sheet), "phone sheet wordmark is truncated").toBe(true);
-  });
-
-  test("at phone width the sidebar is a sheet that works with the keyboard", async ({ page }) => {
-    const { account, api } = await seededAdmin("sheet");
+  test("at phone width the tab bar and More list work with the keyboard", async ({ page }) => {
+    const { account, api } = await seededAdmin("tabbar");
     try {
       await page.setViewportSize({ width: 375, height: 812 });
       await signInTo(page, account, "/summary", "Summary");
-      const trigger = page.getByRole("button", { name: "Open navigation" });
-      await expect(page.getByRole("link", { name: "Yearly", exact: true })).toBeHidden();
+      const tabs = page.getByRole("navigation", { name: "Main" });
+      await expect(tabs.getByRole("link", { name: "Yearly", exact: true })).toHaveCount(0);
 
-      // Esc closes it and returns focus to the trigger.
-      await trigger.focus();
+      // Enter on More opens the list; its heading takes focus.
+      await tabs.getByRole("link", { name: "More" }).focus();
       await page.keyboard.press("Enter");
-      const sheet = page.getByRole("dialog");
-      await expect(sheet.getByRole("link", { name: "Yearly", exact: true })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(sheet).toBeHidden();
-      await expect(trigger).toBeFocused();
+      await expect(page.getByRole("heading", { level: 1, name: "More" })).toBeFocused();
 
-      // Picking a page closes it and lands on that page's heading.
+      // Picking a page from the list lands on that page's heading.
+      await page.getByRole("link", { name: /^Yearly/ }).focus();
       await page.keyboard.press("Enter");
-      await sheet.getByRole("link", { name: "Yearly", exact: true }).focus();
-      await page.keyboard.press("Enter");
-      await expect(sheet).toBeHidden();
       await expect(page.getByRole("heading", { level: 1, name: "Yearly" })).toBeFocused();
     } finally {
       await api.dispose();
@@ -513,7 +491,7 @@ test.describe("reflow", () => {
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("dialogs, menus and the sidebar sheet don't animate when reduced motion is asked for", async ({ signedIn: page, api }) => {
+  test("dialogs and menus don't animate when reduced motion is asked for", async ({ signedIn: page, api }) => {
     await api.createExpense({ date: today(), amount_cents: 1200, category: "Food", merchant: "Still Shop" });
     await page.reload();
     const duration = (selector: string) =>
@@ -534,10 +512,5 @@ test.describe("reduced motion", () => {
     await expect(page.getByRole("menu", { name: "Account" })).toBeVisible();
     expect(await duration("[data-slot=dropdown-menu-content]")).toBeLessThanOrEqual(0.001);
     await page.keyboard.press("Escape");
-
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    expect(await duration("[data-sidebar=sidebar][data-mobile=true]")).toBeLessThanOrEqual(0.001);
   });
 });
