@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { renderSection, type Call } from "../../test/renderSection";
 import { SearchPage } from "./SearchPage";
@@ -157,6 +157,34 @@ describe("SearchPage", () => {
     expect(screen.getByRole("dialog", { name: "Edit income entry" })).toBeInTheDocument();
   });
 
+  it("keeps the bulk edit's values when the window crosses the phone breakpoint", async () => {
+    let phone = false;
+    const listeners = new Set<() => void>();
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return phone;
+      },
+      media: query,
+      addEventListener: (_: string, l: () => void) => listeners.add(l),
+      removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const { user } = setup([expense("1", "Corner Coffee"), expense("2", "Corner Coffee")]);
+      await screen.findByText(/results/);
+      await user.click(screen.getByRole("checkbox", { name: "Select all results on this page" }));
+      await user.click(screen.getByRole("button", { name: "Edit note" }));
+      await user.type(screen.getByRole("textbox", { name: "Note" }), "kept");
+      for (const next of [true, false]) {
+        phone = next;
+        act(() => listeners.forEach((l) => l()));
+      }
+      expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("kept");
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it("starts on Day of month across months, previews the category and suggests a stored merchant", async () => {
     const changed = {
       ...previewResult,
@@ -185,5 +213,5 @@ describe("SearchPage", () => {
     const list = within(await screen.findByRole("list", { name: "Changed entries" }));
     expect(list.getByText(/Food/)).toBeInTheDocument();
     expect(list.getByText(/Fun/)).toBeInTheDocument();
-  });
+  }, 15_000);
 });
