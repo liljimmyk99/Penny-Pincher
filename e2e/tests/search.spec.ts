@@ -33,7 +33,7 @@ test("search, edit one entry, bulk edit with a preview and undo it", async ({ si
 
   // Both rows: the dates span two months, so Date starts as Day of month.
   await page.getByRole("checkbox", { name: "Select all results on this page" }).check();
-  await page.getByRole("button", { name: "Edit selected" }).click();
+  await page.getByRole("button", { name: "Set date or day" }).click();
   const bulk = page.getByRole("dialog", { name: "Edit 2 entries" });
   await expect(bulk.getByRole("spinbutton", { name: "Day of month" })).toBeVisible();
   await bulk.getByRole("combobox", { name: "Merchant" }).fill("Corner Cofee");

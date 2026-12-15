@@ -17,7 +17,7 @@ export function SearchTabs({
     <Tabs value={value} onValueChange={(v) => onChange(v as SearchView)}>
       <TabsList aria-label="Result type">
         {(Object.keys(label) as SearchView[]).map((k) => (
-          <TabsTrigger key={k} value={k}>
+          <TabsTrigger key={k} value={k} aria-controls={undefined} /* no panels: the tabs filter the list below */>
             {label[k]}
             {counts[k] !== undefined && <span className="ml-1.5 text-muted-foreground tabular-nums">{counts[k]}</span>}
           </TabsTrigger>
