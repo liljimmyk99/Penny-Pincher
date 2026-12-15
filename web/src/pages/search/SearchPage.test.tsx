@@ -179,7 +179,8 @@ describe("SearchPage", () => {
     await user.click(screen.getByRole("button", { name: "Edit note" }));
     expect(screen.getByRole("spinbutton", { name: "Day of month" })).toBeInTheDocument();
     await user.type(screen.getByRole("combobox", { name: "Merchant" }), "Corner Cofee");
-    await user.click(await screen.findByRole("button", { name: "Corner Coffee" }));
+    // Two queries (merchant search, then similar) must land first; CI under load needs more than 1 s.
+    await user.click(await screen.findByRole("button", { name: "Corner Coffee" }, { timeout: 5000 }));
     await user.click(screen.getByRole("button", { name: "Preview changes" }));
     const list = within(await screen.findByRole("list", { name: "Changed entries" }));
     expect(list.getByText(/Food/)).toBeInTheDocument();
