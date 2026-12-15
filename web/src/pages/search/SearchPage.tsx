@@ -1,11 +1,12 @@
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SectionCard } from "@/components/SectionCard";
 import { StatusLine } from "@/components/StatusLine";
 import { LoadError } from "@/components/LoadError";
+import { formatCents } from "../../lib/money";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   errorMessage,
@@ -33,7 +34,9 @@ import {
   toggleEntry,
   type Selection,
 } from "./selection";
-import { SelectionBar } from "./SelectionBar";
+import { SelectionBar, type EditFocus } from "./SelectionBar";
+import { SearchTabs, type SearchView } from "./SearchTabs";
+import { SimilarMerchant } from "./SimilarMerchant";
 
 /** The most entries one "all matching" edit changes (the API's limit). */
 const MAX_MATCHING = 20000;
@@ -46,6 +49,7 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const mobile = useIsMobile();
+  const navigate = useNavigate();
   const filter = useMemo(() => filterFromParams(params), [params]);
   const filterKey = params.toString();
   const { undo } = useBulkEditActions();
@@ -53,7 +57,8 @@ export function SearchPage() {
   const [text, setText] = useState(filter.q ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
-  const [bulkEditing, setBulkEditing] = useState(false);
+  const [bulkEditing, setBulkEditing] = useState<{ focus?: EditFocus } | null>(null);
+  const [softView, setSoftView] = useState<"all" | "merchants" | "notes">("all");
   const [editing, setEditing] = useState<SearchEntry | null>(null);
 
   const update = useCallback(
@@ -92,10 +97,15 @@ export function SearchPage() {
 
   const search = useSearch(filter);
   const pages = search.data?.pages ?? [];
-  const entries = pages.flatMap((p) => p.items);
   const first = pages[0];
+  const view: SearchView = filter.type === "income" ? "income" : softView;
+  const loaded = pages.flatMap((p) => p.items);
+  const withNote = loaded.filter((e) => e.note && e.note.toLowerCase().includes((filter.q ?? "").toLowerCase()));
+  // Notes is a view of the loaded results (the API has no note-only search).
+  const entries = view === "notes" ? withNote : loaded;
+  const expenseTotal = entries.reduce((sum, e) => sum + (e.type === "expense" ? (e.amount_cents ?? 0) : 0), 0);
   const counts = first?.counts;
-  const matching = counts ? (filter.type === "expense" ? counts.expenses : filter.type === "income" ? counts.income : counts.total) : 0;
+  const matching = view === "notes" ? entries.length : counts ? (filter.type === "expense" ? counts.expenses : filter.type === "income" ? counts.income : counts.total) : 0;
   const kinds = filter.type
     ? [filter.type]
     : counts
@@ -103,7 +113,7 @@ export function SearchPage() {
       : [];
 
   const pageSelected = entries.length > 0 && selection.kind === "rows" && entries.every((e) => selection.rows.has(`${e.type}:${e.id}`));
-  const canSelectAll = pageSelected && matching > selectionCount(selection) && matching <= MAX_MATCHING;
+  const canSelectAll = view !== "notes" && pageSelected && matching > selectionCount(selection) && matching <= MAX_MATCHING;
   const count = selectionCount(selection);
   const spansMonths =
     selection.kind === "filter"
@@ -136,6 +146,8 @@ export function SearchPage() {
   if (search.isPending && search.fetchStatus !== "idle") body = <StatusLine>Searching…</StatusLine>;
   else if (search.isError)
     body = <LoadError message={`Couldn’t search. ${errorMessage(search.error)}`} onRetry={() => void search.refetch()} />;
+  else if (view === "merchants")
+    body = first && first.merchants.length > 0 ? null : <StatusLine>No merchants match this search.</StatusLine>;
   else if (entries.length === 0)
     body = <StatusLine>{hasQuery ? "No entries match this search." : "No entries yet."}</StatusLine>;
   else
@@ -184,8 +196,20 @@ export function SearchPage() {
       </>
     );
 
-  return (
-    <Page title="Search" actions={<EditHistory />}>
+  const content = (
+    <Page
+      title="Search"
+      actions={
+        <>
+          <EditHistory />
+          {mobile && (
+            <Button type="button" onClick={() => void (location.key === "default" ? navigate("/") : navigate(-1))}>
+              Done
+            </Button>
+          )}
+        </>
+      }
+    >
       <form role="search" className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
         <div className="relative">
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -200,14 +224,24 @@ export function SearchPage() {
             onChange={(e) => setText(e.target.value)}
           />
         </div>
+        <SearchTabs
+          value={view}
+          counts={{
+            all: counts?.total,
+            merchants: first?.merchants.length,
+            notes: counts ? withNote.length : undefined,
+            income: counts?.income,
+          }}
+          onChange={(v) => {
+            setSoftView(v === "income" ? "all" : v);
+            const type = v === "income" ? "income" : undefined;
+            if (type !== filter.type) update({ ...filter, type });
+          }}
+        />
         <SearchFilters filter={filter} onChange={(f) => update({ ...f, q: filter.q })} />
       </form>
-      <p role="status" aria-live="polite" className="m-0 text-sm text-muted-foreground">
-        {counts
-          ? `${counts.total} ${counts.total === 1 ? "result" : "results"} · ${counts.expenses} expenses · ${counts.income} income`
-          : ""}
-      </p>
-      {first && (
+      {filter.q && <SimilarMerchant q={filter.q} onUse={(name) => { setText(name); update({ ...filter, q: name }); }} />}
+      {first && view !== "notes" && view !== "income" && (
         <MerchantsStrip
           merchants={first.merchants}
           active={filter.q ?? ""}
@@ -221,19 +255,35 @@ export function SearchPage() {
         <SelectionBar
           count={count}
           mobile={mobile}
-          onEdit={() => setBulkEditing(true)}
+          onEdit={(focus) => setBulkEditing({ focus })}
           onClear={() => setSelection(EMPTY_SELECTION)}
         />
       )}
-      <SectionCard title="Results" flush>
-        <div className="flex flex-col gap-3 px-5 pb-1">{body}</div>
-      </SectionCard>
-      {bulkEditing && (
+      {(body !== null || view !== "merchants") && (
+        <SectionCard title="Results" flush>
+          <div className="flex flex-col gap-3 px-5 pb-1">{body}</div>
+        </SectionCard>
+      )}
+      <p role="status" aria-live="polite" className="m-0 flex flex-wrap gap-x-4 text-sm text-muted-foreground tabular-nums">
+        {counts && (
+          <>
+            <span>
+              {counts.total} {counts.total === 1 ? "result" : "results"}
+            </span>
+            <span>
+              Expense total {formatCents(expenseTotal)}
+              {search.hasNextPage ? " so far" : ""}
+            </span>
+          </>
+        )}
+      </p>
+      {bulkEditing !== null && (
         <BulkEditDialog
           selection={selection}
           spansMonths={spansMonths}
           mobile={mobile}
-          onClose={() => setBulkEditing(false)}
+          focus={bulkEditing.focus}
+          onClose={() => setBulkEditing(null)}
           onApplied={applied}
         />
       )}
@@ -269,4 +319,6 @@ export function SearchPage() {
       )}
     </Page>
   );
+  // On a phone the search is a full-screen layer with Done.
+  return mobile ? <div className="fixed inset-0 z-40 overflow-auto bg-background p-4">{content}</div> : content;
 }

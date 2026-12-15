@@ -12,7 +12,7 @@ import { hasFilters } from "./filters";
 const ANY = "__any__";
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-/** The filter row (type chips, year, month, category or source, amount range, refunds only). */
+/** The filter row (expenses and refunds chips, year, month, category or source, amount range, refunds only). */
 export function SearchFilters({ filter, onChange }: { filter: SearchFilter; onChange: (next: SearchFilter) => void }) {
   const categories = useCategories();
   const sources = useIncomeSources();
@@ -38,9 +38,6 @@ export function SearchFilters({ filter, onChange }: { filter: SearchFilter; onCh
       <div role="group" aria-label="Type" className="flex gap-2">
         <Toggle variant="outline" pressed={filter.type === "expense"} onPressedChange={(on) => set({ type: on ? "expense" : undefined })}>
           Expenses
-        </Toggle>
-        <Toggle variant="outline" pressed={filter.type === "income"} onPressedChange={(on) => set({ type: on ? "income" : undefined })}>
-          Income
         </Toggle>
         <Toggle variant="outline" pressed={filter.refunds_only === true} onPressedChange={(on) => set({ refunds_only: on })}>
           Refunds only
