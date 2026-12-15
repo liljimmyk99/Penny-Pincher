@@ -134,7 +134,7 @@ function TemplateList({ list, onOpen }: { list: ReturnType<typeof useTemplates>;
       title="Month templates"
       description="The default template is offered first when you start a new month. Deleting one can be undone from the message that follows."
       action={
-        <Button size="sm" disabled={creating} onClick={() => setCreating(true)}>
+        <Button className="min-h-11" size="sm" disabled={creating} onClick={() => setCreating(true)}>
           <PlusIcon aria-hidden="true" />
           New template
         </Button>
