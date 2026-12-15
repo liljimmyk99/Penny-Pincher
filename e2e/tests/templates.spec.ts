@@ -305,22 +305,23 @@ test("AT-8 Copy creates 8 entries on the fixture dates; totals equal the templat
   await expectFixtureDates(api, "2027-03");
   expect(expenses.reduce((s, e) => s + e.amount_cents, 0)).toBe(EXPENSE_TOTAL);
   expect(income.reduce((s, e) => s + e.net_cents, 0)).toBe(NET_TOTAL);
-  await expect(footer(page)).toHaveText("6 expenses · $2,110.50");
+  await expect(footer(page)).toHaveText("6 entries · $2,110.50");
 });
 
 test("AT-9 copied rows are tinted and pilled; the banner offers Confirm all and Undo", async ({ signedIn: page, api }) => {
   await buildTestMonth(api);
   await copyFromOffer(page, "2027-03", "March");
   const unconfirmed = page.locator("tr[data-variant=unconfirmed]");
-  await expect(unconfirmed).toHaveCount(8);
-  await expect(page.locator("[data-slot=badge][data-variant=unconfirmed]").filter({ hasText: "Unconfirmed" })).toHaveCount(8);
+  // The Expenses tab shows the six copied expenses; the two income copies are on the Income tab.
+  await expect(unconfirmed).toHaveCount(6);
+  await expect(page.locator("[data-slot=badge][data-variant=unconfirmed]").filter({ hasText: "Unconfirmed" })).toHaveCount(6);
   // The tint is on the row (TableRow variant). Confirm one row to get a plain row to compare with.
   const cellBg = (row: ReturnType<typeof expenseRow>) => row.evaluate((el) => getComputedStyle(el).backgroundColor);
   const tinted = await cellBg(expenseRow(page, "Gym"));
   await expenseRow(page, "Rent").getByRole("button", { name: /^Confirm expense Rent/ }).click();
   await expect(expenseRow(page, "Rent")).not.toHaveAttribute("data-variant", "unconfirmed");
   expect(tinted).not.toBe(await cellBg(expenseRow(page, "Rent")));
-  await expect(unconfirmed).toHaveCount(7);
+  await expect(unconfirmed).toHaveCount(5);
   await expect(banner(page)).toContainText("7 items copied from “Test Month”");
   await expect(banner(page).getByRole("button", { name: "Confirm all as-is" })).toBeVisible();
   await expect(banner(page).getByRole("button", { name: /^Undo copying/ })).toBeVisible();
@@ -368,7 +369,7 @@ test.describe("AT-12 applying in a time zone whose day differs from UTC's", () =
 test("AT-13 editing Electric to $92.10 confirms it; the total rises by $6.60", async ({ signedIn: page, api }) => {
   await buildTestMonth(api);
   await copyFromOffer(page, "2027-04", "April");
-  await expect(footer(page)).toHaveText("6 expenses · $2,110.50");
+  await expect(footer(page)).toHaveText("6 entries · $2,110.50");
   await expenseRow(page, "Electric").getByRole("button", { name: /^Edit expense Electric/ }).click();
   const dialog = page.getByRole("dialog", { name: "Edit expense" });
   await dialog.getByLabel("Amount").fill("92.10");
@@ -378,7 +379,7 @@ test("AT-13 editing Electric to $92.10 confirms it; the total rises by $6.60", a
   const electric = expenseRow(page, "Electric");
   await expect(electric).not.toHaveAttribute("data-variant", "unconfirmed");
   await expect(electric.locator("[data-slot=badge][data-variant=unconfirmed]")).toHaveCount(0);
-  await expect(footer(page)).toHaveText("6 expenses · $2,117.10");
+  await expect(footer(page)).toHaveText("6 entries · $2,117.10");
   const saved = (await monthEntries(api, "2027-04")).expenses.find((e) => e.merchant.name === "Electric")!;
   expect(saved).toMatchObject({ amount_cents: 9210, confirmed: true });
 });
@@ -595,7 +596,7 @@ test.describe("AT-24 dark mode", () => {
     await expectDarkAndAccessible(page, testInfo, "templates");
 
     await copyFromOffer(page, "2027-03", "March");
-    await expect(page.locator("tr[data-variant=unconfirmed]")).toHaveCount(8);
+    await expect(page.locator("tr[data-variant=unconfirmed]")).toHaveCount(6);
     await expectDarkAndAccessible(page, testInfo, "unconfirmed month");
   });
 });

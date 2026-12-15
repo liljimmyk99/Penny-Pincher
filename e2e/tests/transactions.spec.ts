@@ -3,14 +3,14 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
 import { formatMonth, monthOf, shiftMonth, todayIn } from "../support/dates";
 import { parseMoney } from "../support/money";
+import { pickOption } from "../support/select";
 
 const thisMonth = () => monthOf(todayIn(undefined));
 const lastMonth = () => shiftMonth(thisMonth(), -1);
 
 const expenseRow = (page: Page, merchant: string) => page.getByRole("table", { name: "Expenses" }).locator("tbody tr").filter({ hasText: merchant });
 const footer = (page: Page) => page.getByRole("region", { name: /^Expenses/ }).getByRole("status");
-const categoryChip = (page: Page, name: string) =>
-  page.getByRole("group", { name: "Filter by category" }).getByRole("button", { name: new RegExp(`^${name} \\d`) });
+const categorySelect = (page: Page) => page.getByRole("combobox", { name: "Category" });
 
 /** Marks the document, so a later check can tell whether the page reloaded. */
 const markDocument = (page: Page) => page.evaluate(() => ((window as unknown as { __e2e: number }).__e2e = 1));
@@ -33,7 +33,7 @@ test("editing an amount updates the totals without a reload", async ({ signedIn:
   await api.createExpense({ date: day, amount_cents: 1000, category: "Food", merchant: "Edit Me" });
   await api.createExpense({ date: day, amount_cents: 2000, category: "Housing", merchant: "Stay Put" });
   await page.reload();
-  await expect(footer(page)).toHaveText("2 expenses · $30.00");
+  await expect(footer(page)).toHaveText("2 entries · $30.00");
   await markDocument(page);
 
   await expenseRow(page, "Edit Me").getByRole("button", { name: /^Edit expense/ }).click();
@@ -42,7 +42,7 @@ test("editing an amount updates the totals without a reload", async ({ signedIn:
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog).toBeHidden();
 
-  await expect(footer(page)).toHaveText("2 expenses · $35.00");
+  await expect(footer(page)).toHaveText("2 entries · $35.00");
   await notReloaded(page);
 });
 
@@ -92,21 +92,24 @@ test("the category chips filter the list, with counts and the total shown", asyn
   for (const e of entries) await api.createExpense({ date: day, ...e });
   await page.reload();
   const total = entries.reduce((sum, e) => sum + e.amount_cents, 0);
-  await expect(categoryChip(page, "Food")).toHaveText("Food 2");
+  await expect(categorySelect(page)).toBeVisible();
+  await categorySelect(page).click();
+  await expect(page.getByRole("option", { name: "Food · 2" })).toBeVisible();
+  await page.keyboard.press("Escape");
   expect(parseMoney((await footer(page).innerText()).split("·")[1]!)).toBe(total);
 
   // Filtering by Food shows only Food.
-  await categoryChip(page, "Food").click();
+  await pickOption(page, categorySelect(page), "Food · 2");
   await expect(page).toHaveURL(/category=/);
   const rows = page.getByRole("table", { name: "Expenses" }).locator("tbody tr");
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: "Food" })).toHaveCount(2);
-  await expect(footer(page)).toHaveText("Showing 2 of 6 expenses · $25.00");
+  await expect(footer(page)).toHaveText("Showing 2 of 6 entries · $25.00");
 
-  await page.getByRole("group", { name: "Filter by category" }).getByRole("button", { name: /^Entertainment/ }).click();
+  await pickOption(page, categorySelect(page), /^Entertainment/);
   await expect(rows).toHaveCount(2);
-  await expect(footer(page)).toHaveText("Showing 2 of 6 expenses · $10.00");
+  await expect(footer(page)).toHaveText("Showing 2 of 6 entries · $10.00");
 
-  await page.getByRole("group", { name: "Filter by category" }).getByRole("button", { name: /^All categories/ }).click();
+  await pickOption(page, categorySelect(page), "All categories");
   await expect(rows).toHaveCount(6);
 });

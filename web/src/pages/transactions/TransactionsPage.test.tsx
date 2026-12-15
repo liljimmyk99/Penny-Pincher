@@ -194,51 +194,84 @@ function renderPage(path = `/transactions?month=${MONTH}`, setup?: (state: State
   return { backend, user: userEvent.setup() };
 }
 
+const INCOME = `/transactions?month=${MONTH}&tab=income`;
 const incomeTable = () => within(screen.getByRole("region", { name: /^Income/ })).getByRole("table");
 const expenseTable = () => within(screen.getByRole("region", { name: /^Expenses/ })).getByRole("table");
 const expenseRows = () => within(expenseTable()).getAllByRole("row").slice(1);
 const merchantsShown = () => expenseRows().map((r) => within(r).getAllByRole("cell")[1].textContent);
-const categoryChip = (name: string) =>
-  within(screen.getByRole("group", { name: "Filter by category" })).getByRole("button", { name: new RegExp(`^${name} \\d`) });
+/** Picks a category (or "All categories") in the page's category select. */
+async function pickCategory(user: ReturnType<typeof userEvent.setup>, option: string | RegExp) {
+  await user.click(screen.getByRole("combobox", { name: "Category" }));
+  await user.click(await screen.findByRole("option", { name: option }));
+}
 const footer = () => within(screen.getByRole("region", { name: /^Expenses/ })).getByRole("status");
+const incomeCount = () => within(screen.getByRole("region", { name: /^Income/ })).getByRole("status");
 
 async function ready() {
   await screen.findAllByRole("cell", { name: /Corner Coffee/ });
+}
+async function readyIncome() {
   await screen.findByRole("cell", { name: "Paycheck" });
 }
 
-describe("TransactionsPage: income", () => {
-  it("lists the month's income with tax rates and a total row", async () => {
-    renderPage();
-    await ready();
+describe("TransactionsPage: tabs", () => {
+  it("lists the month's income on the Income tab with a count and net total", async () => {
+    renderPage(INCOME);
+    await readyIncome();
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Transactions");
     expect(screen.getByRole("group", { name: "Month" })).toHaveTextContent("March 2020");
     const rows = within(incomeTable()).getAllByRole("row");
-    expect(rows).toHaveLength(4); // header, two entries, total
-    expect(rows[1]).toHaveTextContent("Mar 15Employer APaycheck$3,000.00$2,800.00$2,100.0025.0%");
-    // No taxable income: no tax rate.
-    expect(rows[2]).toHaveTextContent("Mar 5Side job—Unconfirmed$500.00$0.00$500.00—");
+    expect(rows).toHaveLength(3); // header, two entries
+    expect(within(incomeTable()).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Date", "Source", "Note", "Gross", "Net", "Actions"]);
+    expect(rows[1]).toHaveTextContent("Mar 15Employer APaycheck$3,000.00$2,100.00");
+    expect(rows[2]).toHaveTextContent("Mar 5Side job—Unconfirmed$500.00$500.00");
     expect(rows[2]).toHaveAttribute("data-variant", "unconfirmed");
-    expect(rows[3]).toHaveTextContent("Total$3,500.00$2,800.00$2,600.007.1%");
+    expect(incomeCount()).toHaveTextContent("2 entries · $2,600.00 net");
+    expect(screen.queryByRole("table", { name: "Expenses" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Category" })).not.toBeInTheDocument();
   });
 
-  it("names the income figures' cells, which label themselves in the phone cards", async () => {
-    renderPage();
-    await screen.findByText("Latte");
-    const [, row] = within(incomeTable()).getAllByRole("row");
-    const labels = [...row.querySelectorAll("[data-label]")].map((c) => c.getAttribute("data-label"));
-    expect(labels).toEqual(["Gross", "Taxable", "Net", "Tax rate"]);
+  it("switches between Expenses and Income and keeps the tab in the address", async () => {
+    const { user } = renderPage();
+    await ready();
+    expect(screen.getByRole("radio", { name: "Expenses" })).toBeChecked();
+
+    await user.click(screen.getByRole("radio", { name: "Income" }));
+    await readyIncome();
+    expect(screen.getByTestId("location")).toHaveTextContent("tab=income");
+
+    await user.click(screen.getByRole("radio", { name: "Expenses" }));
+    await ready();
+    expect(screen.getByTestId("location")).not.toHaveTextContent("tab=");
+  });
+
+  it("filters and sorts income, and opens the editor from a row click", async () => {
+    const { user } = renderPage(INCOME);
+    await readyIncome();
+
+    await user.type(screen.getByRole("searchbox", { name: "Filter by merchant or note" }), "side");
+    expect(within(incomeTable()).getAllByRole("row")).toHaveLength(2);
+    expect(incomeCount()).toHaveTextContent("Showing 1 of 2 entries · $500.00 net");
+    await user.clear(screen.getByRole("searchbox"));
+
+    await user.click(screen.getByRole("combobox", { name: "Sort" }));
+    await user.click(await screen.findByRole("option", { name: "Oldest first" }));
+    expect(within(incomeTable()).getAllByRole("row")[1]).toHaveTextContent("Side job");
+    expect(screen.getByTestId("location")).toHaveTextContent("sort=oldest");
+
+    await user.click(within(incomeTable()).getByText("Mar 15"));
+    expect(await screen.findByRole("dialog", { name: "Edit income entry" })).toBeInTheDocument();
   });
 });
 
 describe("TransactionsPage: spending", () => {
-  it("lists a chip with a count for each category that has entries, and no category chart", async () => {
-    renderPage();
+  it("offers a category select with a count for each category that has entries, and no category chart", async () => {
+    const { user } = renderPage();
     await ready();
 
-    const chips = within(screen.getByRole("group", { name: "Filter by category" }));
-    expect(chips.getAllByRole("button").map((b) => b.textContent)).toEqual(["All categories 4", "Saving 1", "Food 1", "Household 2"]);
+    await user.click(screen.getByRole("combobox", { name: "Category" }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["All categories", "Saving · 1", "Food · 1", "Household · 2"]);
     expect(screen.queryByRole("region", { name: "Spending by category" })).not.toBeInTheDocument();
   });
 
@@ -274,32 +307,80 @@ describe("TransactionsPage: spending", () => {
     expect(unconfirmed).toHaveAttribute("data-variant", "unconfirmed");
   });
 
-  it("filters the expense list from a category chip, and clears it again", async () => {
+  it("filters the expense list from the category select, and clears it again", async () => {
     const { user } = renderPage();
     await ready();
 
-    const chips = within(screen.getByRole("group", { name: "Filter by category" }));
-    await user.click(categoryChip("Household"));
-    expect(categoryChip("Household")).toHaveAttribute("aria-pressed", "true");
+    await pickCategory(user, "Household · 2");
+    expect(screen.getByRole("combobox", { name: "Category" })).toHaveTextContent("Household · 2");
     expect(merchantsShown()).toEqual([
       "Corner StorePartial refundRefund for Corner Store · Mar 12 · $50.00",
       "Corner StorePartly refunded · −$20.00 on Mar 14 · net $30.00",
     ]);
-    expect(footer()).toHaveTextContent("Showing 2 of 4 expenses · $30.00");
+    expect(footer()).toHaveTextContent("Showing 2 of 4 entries · $30.00");
     expect(screen.getByTestId("location")).toHaveTextContent("category=3");
 
-    await user.click(chips.getByRole("button", { name: "Saving 1" }));
+    await pickCategory(user, "Saving · 1");
     expect(merchantsShown()).toEqual(["BrokerageUnconfirmed"]);
-    await user.click(chips.getByRole("button", { name: "All categories 4" }));
+    await pickCategory(user, "All categories");
     expect(merchantsShown()).toHaveLength(4);
-    expect(footer()).toHaveTextContent("4 expenses · $334.50");
+    expect(footer()).toHaveTextContent("4 entries · $334.50");
+  });
+
+  it("sorts expenses and keeps the sort in the address", async () => {
+    const { user } = renderPage();
+    await ready();
+    expect(merchantsShown()[0]).toBe("Corner Coffee"); // newest first: Mar 20
+
+    await user.click(screen.getByRole("combobox", { name: "Sort" }));
+    await user.click(await screen.findByRole("option", { name: "Oldest first" }));
+    expect(merchantsShown()[0]).toBe("BrokerageUnconfirmed"); // Mar 1
+    expect(screen.getByTestId("location")).toHaveTextContent("sort=oldest");
+
+    await user.click(screen.getByRole("combobox", { name: "Sort" }));
+    await user.click(await screen.findByRole("option", { name: "Largest amount" }));
+    expect(merchantsShown()[0]).toBe("BrokerageUnconfirmed"); // $300.00
+    expect(merchantsShown().at(-1)).toContain("Partial refund"); // −$20.00 last
+  });
+
+  it("opens the editor from a row click, but not from its Delete button", async () => {
+    const { user } = renderPage();
+    await ready();
+
+    await user.click(within(expenseRows()[0]).getByText("Mar 20"));
+    expect(await screen.findByRole("dialog", { name: "Edit expense" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Delete expense Corner Coffee, Mar 20" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Edit expense" })).not.toBeInTheDocument();
+  });
+
+  it("groups rows by day on a phone", async () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ ...matchMedia(q), matches: q.includes("max-width") })) as typeof window.matchMedia;
+    try {
+      const { user } = renderPage();
+      await screen.findByText("Corner Coffee");
+
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      const days = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+      expect(days).toEqual(["Fri, Mar 20", "Sat, Mar 14", "Thu, Mar 12", "Sun, Mar 1"]);
+      const day = within(screen.getByRole("region", { name: "Sat, Mar 14" }));
+      expect(day.getByText("Household")).toBeInTheDocument();
+      await user.click(screen.getByText("Corner Coffee"));
+      expect(await screen.findByRole("dialog", { name: "Edit expense" })).toBeInTheDocument();
+    } finally {
+      window.matchMedia = matchMedia;
+    }
   });
 
   it("searches merchants and notes", async () => {
     const { user } = renderPage();
     await ready();
 
-    await user.type(screen.getByRole("searchbox", { name: "Search merchants and notes" }), "lamp");
+    await user.type(screen.getByRole("searchbox", { name: "Filter by merchant or note" }), "lamp");
     expect(merchantsShown()).toEqual(["Corner StorePartly refunded · −$20.00 on Mar 14 · net $30.00"]);
     await user.clear(screen.getByRole("searchbox"));
     await user.type(screen.getByRole("searchbox"), "COFFEE");
@@ -317,14 +398,14 @@ describe("TransactionsPage: months", () => {
     await user.click(screen.getByRole("button", { name: "Previous month, February 2020" }));
     await waitFor(() => expect(screen.getByRole("group", { name: "Month" })).toHaveTextContent("February 2020"));
     await waitFor(() => expect(merchantsShown()).toEqual(["Corner Coffee"]));
-    expect(within(incomeTable()).getAllByRole("row")).toHaveLength(3);
     expect(screen.getByTestId("location")).toHaveTextContent("month=2020-02");
   });
 
   it("shows empty months plainly, with a link to add entries", async () => {
-    renderPage("/transactions?month=2019-01");
-    expect(await screen.findByText(/No income logged in January/)).toBeInTheDocument();
+    const { user } = renderPage("/transactions?month=2019-01");
     expect(await screen.findByText(/No expenses logged in January/)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Income" }));
+    expect(await screen.findByText(/No income logged in January/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Add entries" })).toHaveAttribute("href", "/add?month=2019-01");
   });
 });
@@ -346,9 +427,10 @@ describe("TransactionsPage: edit and delete", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(backend.calls).toEqual([{ method: "PATCH", path: "/v1/expenses/e1", body: { amount_cents: 1205, category_id: "3" } }]);
-    await waitFor(() => expect(categoryChip("Household")).toHaveTextContent("Household 3"));
-    expect(screen.queryByRole("button", { name: /^Food \d/ })).not.toBeInTheDocument();
-    expect(footer()).toHaveTextContent("4 expenses · ");
+    await user.click(screen.getByRole("combobox", { name: "Category" }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["All categories", "Saving · 1", "Household · 3"]);
+    await user.keyboard("{Escape}");
+    expect(footer()).toHaveTextContent("4 entries · ");
   });
 
   it("validates before saving and shows the server's refusal", async () => {
@@ -387,7 +469,7 @@ describe("TransactionsPage: edit and delete", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(backend.calls).toEqual([{ method: "DELETE", path: "/v1/expenses/e2", body: undefined }]);
     await waitFor(() => expect(merchantsShown()).toHaveLength(3));
-    await userEvent.click(categoryChip("Household"));
+    await pickCategory(user, /^Household/);
     expect(footer()).toHaveTextContent("−$20.00");
   });
 
@@ -403,8 +485,8 @@ describe("TransactionsPage: edit and delete", () => {
   });
 
   it("edits an income entry, keeping net within gross", async () => {
-    const { backend, user } = renderPage();
-    await ready();
+    const { backend, user } = renderPage(INCOME);
+    await readyIncome();
 
     await user.click(screen.getByRole("button", { name: "Edit income Employer A Paycheck, Mar 15" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit income entry" });
@@ -422,19 +504,19 @@ describe("TransactionsPage: edit and delete", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(backend.calls).toEqual([{ method: "PATCH", path: "/v1/income-entries/i1", body: { net_cents: 224000 } }]);
-    await waitFor(() => expect(within(incomeTable()).getAllByRole("row")[3]).toHaveTextContent("Total$3,500.00$2,800.00$2,740.00"));
+    await waitFor(() => expect(incomeCount()).toHaveTextContent("2 entries · $2,740.00 net"));
   });
 
   it("deletes an income entry after confirming", async () => {
-    const { backend, user } = renderPage();
-    await ready();
+    const { backend, user } = renderPage(INCOME);
+    await readyIncome();
 
     await user.click(screen.getByRole("button", { name: "Delete income Side job, Mar 5" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete this income entry?" });
     expect(dialog).toHaveTextContent("Side job · Mar 5 · $500.00 net.");
     await user.click(within(dialog).getByRole("button", { name: "Delete income entry" }));
 
-    await waitFor(() => expect(within(incomeTable()).getAllByRole("row")).toHaveLength(3));
+    await waitFor(() => expect(within(incomeTable()).getAllByRole("row")).toHaveLength(2));
     expect(backend.calls).toEqual([{ method: "DELETE", path: "/v1/income-entries/i2", body: undefined }]);
   });
 });
@@ -517,7 +599,7 @@ describe("TransactionsPage: refunds", () => {
     expect(expenseRows()).toHaveLength(3);
     expect(expenseRows().every((r) => r.hasAttribute("data-refund"))).toBe(true);
     expect(screen.getByTestId("location")).toHaveTextContent("show=refunds");
-    expect(footer()).toHaveTextContent("Showing 3 of 6 expenses · −$37.00");
+    expect(footer()).toHaveTextContent("Showing 3 of 6 entries · −$37.00");
 
     await user.click(chips.getByRole("button", { name: "Not linked 1" }));
     expect(merchantsShown()).toEqual(["Corner StoreNot linked"]);

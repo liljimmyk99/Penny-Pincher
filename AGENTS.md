@@ -90,7 +90,7 @@ Rules:
 4. Land on the **current month** summary:
    - Income total per source. Tapping a source opens a modal listing that month's income entries (gross, taxable, net).
    - Spending total per category, plus overall income, total spent, and left over. Tapping a category amount only highlights its row; it shows no extra information.
-5. Details view: every expense for the month, filtered by category chips (no spending-by-category chart; Summary has it). Refunds look visually different, and the refund totals show only in months that have refunds. Unconfirmed items are flagged.
+5. Details view (**Transactions**, with **Expenses | Income** tabs, #337): every expense (or income entry) for the month, with a filter field, a category select and a sort (no spending-by-category chart; Summary has it). Refunds look visually different, and the refund totals show only in months that have refunds. Unconfirmed items are flagged.
    - Screens carry no line above a page title that only restates it, tile labels are sentence case, and the sign-in screen lists no selling points (decided 2026-12-14, #320).
 6. Browse any past month.
 7. Edit and delete expenses and income entries.

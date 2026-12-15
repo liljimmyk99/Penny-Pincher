@@ -274,7 +274,7 @@ const posts = (backend: ReturnType<typeof fakeBackend>, re: RegExp) => backend.c
 const offer = () => screen.findByRole("region", { name: "Start April from your template?" });
 const banner = () => screen.findByRole("region", { name: "Unconfirmed items" });
 const expenseRows = () => within(within(screen.getByRole("region", { name: /^Expenses/ })).getByRole("table")).getAllByRole("row").slice(1);
-const incomeRows = () => within(within(screen.getByRole("region", { name: /^Income/ })).getByRole("table")).getAllByRole("row").slice(1, -1);
+const incomeRows = () => within(within(screen.getByRole("region", { name: /^Income/ })).getByRole("table")).getAllByRole("row").slice(1);
 
 async function copyTemplate(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(await offer()).getByRole("button", { name: "Copy into April" }));
@@ -318,10 +318,16 @@ describe("new month: start from a template", () => {
 
     // Day 31 lands on April 30 (the backend clamps; the client shows its date).
     await waitFor(() => expect(expenseRows()).toHaveLength(2));
-    for (const row of [...expenseRows(), ...incomeRows()]) {
+    for (const row of expenseRows()) {
       expect(row).toHaveAttribute("data-variant", "unconfirmed");
       expect(row).toHaveTextContent("Unconfirmed");
     }
+    await user.click(screen.getByRole("radio", { name: "Income" }));
+    for (const row of await screen.findAllByRole("row").then(() => incomeRows())) {
+      expect(row).toHaveAttribute("data-variant", "unconfirmed");
+      expect(row).toHaveTextContent("Unconfirmed");
+    }
+    await user.click(screen.getByRole("radio", { name: "Expenses" }));
     expect(expenseRows()[0]).toHaveTextContent("Apr 30Brokerage");
   });
 
@@ -339,7 +345,9 @@ describe("new month: start from a template", () => {
     await user.click(within(await banner()).getByRole("button", { name: "Confirm all as-is" }));
     expect(posts(backend, /confirm-all$/)).toHaveLength(1);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Unconfirmed items" })).not.toBeInTheDocument());
-    for (const row of [...expenseRows(), ...incomeRows()]) expect(row).not.toHaveAttribute("data-variant", "unconfirmed");
+    for (const row of expenseRows()) expect(row).not.toHaveAttribute("data-variant", "unconfirmed");
+    await user.click(screen.getByRole("radio", { name: "Income" }));
+    for (const row of incomeRows()) expect(row).not.toHaveAttribute("data-variant", "unconfirmed");
     expect(screen.getByText("Confirmed 2 items in April")).toBeInTheDocument();
   });
 
