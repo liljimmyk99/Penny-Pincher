@@ -151,10 +151,10 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 | Every screen (Summary with bars and donut, Add entries, Transactions, Yearly, Trends both tabs, Templates, Settings › Categories & income, Import, Settings › Data, Settings, Admin both tabs, Page not found) and the sign-in screen with its error pass axe in the dark theme, with a light system preference (dark only, #247) | `a11y` · every screen passes axe |
 | The income modal, account menu, edit dialog, delete confirmation, a toast, the merchant suggestions and the Add user dialog pass axe in the dark theme | `a11y` · dialogs, menus, the combobox and toasts |
 | Every Tab stop on every screen draws a focus ring (outline or the 3px ring) | `a11y` · keyboard only · focus ring |
-| The account menu, a dialog (focus trapped, returned to its trigger), the merchant combobox, the Bars / Donut toggle and the sidebar links work with the keyboard alone | `a11y` · keyboard only · menus and dialogs |
+| The account menu, a dialog (focus trapped, returned to its trigger), the merchant combobox, the Bars / Donut toggle and the dock links work with the keyboard alone | `a11y` · keyboard only · menus and dialogs |
 | Controls are at least 44×44px; inside a dense table (the batch entry rows, row buttons) at least 24px (WCAG 2.2); a control's label counts towards its target, links inside a sentence don't count | `a11y` · touch targets |
-| Nothing scrolls sideways at 640px (1280px at 200% zoom) or 375px; at phone width the sidebar is a sheet that opens, closes with Esc (focus back on its trigger) and closes onto the picked page's heading | `a11y` · reflow |
-| With reduced motion asked for, dialogs, the menu and the sidebar sheet don't animate | `a11y` · reduced motion |
+| Nothing scrolls sideways at 640px (1280px at 200% zoom) or 375px; at phone width the tab bar's More opens the More list and a picked page's heading takes focus | `a11y` · reflow |
+| With reduced motion asked for, dialogs and the menu don't animate | `a11y` · reduced motion |
 | Every Settings section, the phone list of sections and Settings' confirm dialogs pass axe at desktop and phone width, in the dark theme under a light system preference | `a11y` · every Settings section and its dialogs |
 
 - **Colour is never the only signal:** refunds, unconfirmed rows and change indicators are checked where they are tested (`refunds` · looks different, `templates` · AT-9, `summaries` · MS-6); axe covers the rest.
