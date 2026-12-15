@@ -19,8 +19,8 @@ const admin: Schemas["Me"] = {
   must_change_password: false,
 };
 
-const DOCK_ORDER = ["Summary", "Transactions", "Trends", "Yearly", "Import", "Search", "Settings", "Add"];
-const TAB_ORDER = ["Summary", "Transactions", "Add", "Trends", "More"];
+const DOCK_ORDER = ["Summary", "Transactions", "Trends", "Yearly", "Import", "Search", "Settings"];
+const TAB_ORDER = ["Summary", "Transactions", "Trends", "More"];
 
 function renderShell({
   me = member,
@@ -72,6 +72,7 @@ describe("dock navigation", () => {
     renderShell();
     const links = within(nav()).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual(DOCK_ORDER);
+    expect(within(nav()).getByRole("button", { name: "Add" })).toBeInTheDocument();
     expect(heading()).toHaveTextContent("Summary");
     expect(within(nav()).getByRole("link", { name: "Summary" })).toHaveAttribute("aria-current", "page");
     expect(document.title).toBe("Summary · Penny Pincher");
@@ -141,7 +142,10 @@ describe("phone width", () => {
     const { user } = renderShell({ path: "/summary" });
     expect(within(nav()).getAllByRole("link").map((l) => l.textContent || l.getAttribute("aria-label"))).toEqual(TAB_ORDER);
     expect(within(nav()).getByRole("link", { name: "Summary" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav()).getByRole("link", { name: "Add" })).toHaveAttribute("href", "/add");
+
+    await user.click(within(nav()).getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("dialog", { name: "Add entry" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
 
     await user.click(within(nav()).getByRole("link", { name: "More" }));
     expect(heading()).toHaveTextContent("More");
