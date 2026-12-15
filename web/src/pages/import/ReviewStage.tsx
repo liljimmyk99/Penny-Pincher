@@ -13,6 +13,7 @@ import {
   errorMessage,
   importQueryKey,
   REVIEW_PAGE_SIZE,
+  useAllImportRows,
   useDownloadImportProblems,
   useImportEdits,
   useImportMutations,
@@ -21,6 +22,7 @@ import {
   type ImportEditResult,
   type ImportRecord,
   type ImportReviewRow,
+  type ImportRowChanges,
   type ImportRowFilter,
 } from "../../api";
 import { useQueryClient, type MutateOptions } from "@tanstack/react-query";
@@ -29,6 +31,7 @@ import { HistoryControls } from "./review/HistoryControls";
 import { MerchantsToCheck } from "./review/MerchantsToCheck";
 import { RowFilters } from "./review/RowFilters";
 import { RowsTable } from "./review/RowsTable";
+import { filterRows, type ReviewView } from "./review/helpers";
 import { SelectionBar } from "./review/SelectionBar";
 import {
   EMPTY_SELECTION,
@@ -67,17 +70,56 @@ export function ReviewStage({
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
   const [announcement, setAnnouncement] = useState("");
   const [dialog, setDialog] = useState<{ selection: Selection; row?: ImportReviewRow; focus?: EditField } | null>(null);
-  const rows = useImportRows(record.id, filter, page);
+  const [view, setView] = useState<ReviewView>("all");
+  // Only Needs attention and Skipped are server filters; Possible duplicates and Edited are cut from every row.
+  const clientView = view === "duplicates" || view === "edited";
+  const all = useAllImportRows(record.id, {});
+  const serverRows = useImportRows(
+    record.id,
+    { ...filter, status: view === "problem" ? "problem" : view === "skipped" ? "skipped" : undefined },
+    page,
+    REVIEW_PAGE_SIZE,
+    !clientView,
+  );
+  const matching = clientView ? filterRows(all.data ?? [], view, filter) : [];
+  const rows = clientView
+    ? {
+        isError: all.isError,
+        error: all.error,
+        isPending: all.isPending,
+        isPlaceholderData: false,
+        isSuccess: all.isSuccess,
+        refetch: all.refetch,
+        data: { items: matching.slice((page - 1) * REVIEW_PAGE_SIZE, page * REVIEW_PAGE_SIZE), total: matching.length },
+      }
+    : serverRows;
+  const duplicates = (all.data ?? []).filter((r) => r.possible_duplicate).length;
   const total = rows.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / REVIEW_PAGE_SIZE));
   const count = selectionCount(selection);
-  const busy = actions.skip.isPending || actions.restore.isPending || actions.revert.isPending || actions.undo.isPending || actions.redo.isPending;
-  const actionError = [actions.skip, actions.restore, actions.revert, actions.undo, actions.redo].find((m) => m.isError)?.error;
+  const busy = actions.skip.isPending || actions.restore.isPending || actions.revert.isPending || actions.undo.isPending || actions.redo.isPending || actions.edit.isPending;
+  const actionError = [actions.skip, actions.restore, actions.revert, actions.undo, actions.redo, actions.edit].find((m) => m.isError)?.error;
 
   function changeFilter(next: ImportRowFilter) {
     setFilter(next);
     setPage(1);
     setSelection(EMPTY_SELECTION);
+  }
+  function changeView(next: ReviewView) {
+    setView(next);
+    setPage(1);
+    setSelection(EMPTY_SELECTION);
+  }
+  async function saveRow(r: ImportReviewRow, changes: ImportRowChanges) {
+    reset();
+    try {
+      await actions.edit.mutateAsync({ target: { rows: [{ sheet: r.sheet, row_number: r.row_number }] }, changes });
+      setAnnouncement(`Updated ${r.sheet} row ${r.row_number}.`);
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "import_wrong_status") void qc.invalidateQueries({ queryKey: importQueryKey(record.id) });
+      return false;
+    }
   }
   function reset() {
     for (const m of [actions.skip, actions.restore, actions.revert, actions.undo, actions.redo]) m.reset();
@@ -145,12 +187,13 @@ export function ReviewStage({
         <StatTile label="Entries found" value={String(found)} />
         <StatTile label="Date range" value={range} />
         {record.rows_skipped > 0 && <StatTile label="Skipped" value={String(record.rows_skipped)} />}
-        <StatTile label="Ready to import" value={String(record.rows_ready)} />
+        <StatTile label="Ready" value={String(record.rows_ready)} />
         <StatTile
-          label="Need fixing"
+          label="Need attention"
           value={String(record.rows_with_problems)}
           tone={record.rows_with_problems > 0 ? "worse" : "default"}
         />
+        <StatTile label="Possible duplicates" value={all.isSuccess ? String(duplicates) : "—"} />
       </TileRow>
 
       {record.months_with_existing_entries.length > 0 && (
@@ -204,7 +247,7 @@ export function ReviewStage({
 
       <SectionCard title="Transactions" contentClassName="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <RowFilters filter={filter} years={years} onChange={changeFilter} />
+          <RowFilters filter={filter} view={view} years={years} onChange={changeFilter} onView={changeView} />
           <HistoryControls
             history={history.data}
             busy={busy}
@@ -217,14 +260,14 @@ export function ReviewStage({
             count={count}
             busy={busy}
             announcement={announcement}
-            onEdit={() => setDialog({ selection })}
+            onEdit={(focus) => setDialog({ selection, focus })}
             onSkip={() => run((o) => actions.skip.mutate(toTarget(selection), o as never), "Skipped")}
             onRestore={() => run((o) => actions.restore.mutate(toTarget(selection), o as never), "Restored")}
             onRevert={() => run((o) => actions.revert.mutate(toTarget(selection), o as never), "Reverted")}
             onClear={() => setSelection(EMPTY_SELECTION)}
           />
         )}
-        {selection.kind === "rows" && count > 0 && count === rows.data?.items.length && total > count && (
+        {!clientView && selection.kind === "rows" && count > 0 && count === rows.data?.items.length && total > count && (
           <p className="m-0 text-sm">
             All {count} rows on this page are selected.{" "}
             <Button type="button" variant="link" className="h-auto min-h-10 px-1" onClick={() => setSelection(selectAllMatching(filter, total))}>
@@ -251,7 +294,7 @@ export function ReviewStage({
               selection={selection}
               onToggleRow={(r) => setSelection((s) => toggleRow(s, r))}
               onTogglePage={() => setSelection((s) => togglePage(s, rows.data?.items ?? []))}
-              onEdit={(r) => setDialog({ selection: { kind: "rows", rows: new Map([[`${r.sheet}:${r.row_number}`, { sheet: r.sheet, row_number: r.row_number }]]) }, row: r })}
+              onSave={saveRow}
             />
         )}
         <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
@@ -358,7 +401,7 @@ export function ReviewStage({
             start.mutate(record.id, { onSuccess: onStarted });
           }}
         >
-          Import {record.rows_ready} {record.rows_ready === 1 ? "entry" : "entries"}
+          Import {record.rows_ready} {record.rows_ready === 1 ? "row" : "rows"}
         </Button>
       </Footer>
     </div>

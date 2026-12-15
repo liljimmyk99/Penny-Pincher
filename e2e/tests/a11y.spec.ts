@@ -194,12 +194,12 @@ test.describe("Import review in the dark theme", () => {
         await expect(page.getByText(/rows selected$/)).toBeVisible();
         await expectAccessible(page, testInfo, `dark import review selection ${width}`);
 
-        await page.getByRole("button", { name: "Edit selected" }).click();
+        await page.getByRole("button", { name: "Set date or day" }).click();
         await expect(page.getByRole("dialog", { name: /^Edit \d+ rows$/ })).toBeVisible();
         await expectAccessible(page, testInfo, `dark import review edit dialog ${width}`);
         await closeOverlay(page);
 
-        await page.getByRole("button", { name: "Skip", exact: true }).click();
+        await page.getByRole("button", { name: "Skip rows" }).click();
         await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
         await page.getByRole("button", { name: "History" }).click();
         await expect(page.getByRole("dialog", { name: "Edit history" })).toBeVisible();
@@ -276,7 +276,7 @@ test.describe("Settings in the dark theme", () => {
         await closeOverlay(page);
 
         await page.goto("/import");
-        await page.getByRole("button", { name: "Undo batch past-years.xlsx" }).click();
+        await page.getByRole("button", { name: "Undo import past-years.xlsx" }).click();
         await expect(page.getByRole("alertdialog", { name: "Undo this import?" })).toBeVisible();
         await check(`${viewport} undo import`);
         await closeOverlay(page);

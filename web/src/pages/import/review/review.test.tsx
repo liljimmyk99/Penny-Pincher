@@ -180,17 +180,17 @@ describe("ReviewStage rows", () => {
     expect(screen.getAllByRole("status").some((s) => s.textContent === "2 rows selected")).toBe(true);
     await user.click(screen.getByRole("button", { name: "Select all 250 rows matching these filters" }));
     expect(screen.getAllByRole("status").some((s) => s.textContent === "250 rows selected")).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await user.click(screen.getByRole("button", { name: "Skip rows" }));
     await waitFor(() => expect(posts.some((p) => p.path.endsWith("/rows/skip"))).toBe(true));
     expect(posts.find((p) => p.path.endsWith("/rows/skip"))?.body).toEqual({ target: { filter: {} } });
   });
 
-  it("edits one row sending only changed fields", async () => {
-    const { posts, user } = setup([expense(2)]);
-    await user.click(await screen.findByRole("button", { name: "Edit expenses row 2" }));
-    const dialog = await screen.findByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Note"), "hello");
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+  it("edits a cell inline: double-click, Enter saves, only that field is sent", async () => {
+    const { posts, user } = setup([expense(2, { note: "old" })]);
+    await user.dblClick(await screen.findByText("old"));
+    const input = screen.getByRole("textbox", { name: "Note, expenses row 2" });
+    await user.clear(input);
+    await user.type(input, "hello{Enter}");
     await waitFor(() => expect(posts.some((p) => p.path.endsWith("/rows/edit"))).toBe(true));
     expect(posts.find((p) => p.path.endsWith("/rows/edit"))?.body).toEqual({
       target: { rows: [{ sheet: "expenses", row_number: 2 }] },
@@ -198,10 +198,43 @@ describe("ReviewStage rows", () => {
     });
   });
 
+  it("cancels an inline edit with Escape", async () => {
+    const { posts, user } = setup([expense(2, { note: "old" })]);
+    await user.dblClick(await screen.findByText("old"));
+    await user.type(screen.getByRole("textbox", { name: "Note, expenses row 2" }), "x{Escape}");
+    expect(screen.queryByRole("textbox", { name: "Note, expenses row 2" })).not.toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+  });
+
+  it("edits a whole row in place from its Edit button", async () => {
+    const { posts, user } = setup([expense(2)]);
+    await user.click(await screen.findByRole("button", { name: "Edit expenses row 2" }));
+    await user.type(screen.getByRole("textbox", { name: "Note, expenses row 2" }), "hi");
+    await user.click(screen.getByRole("button", { name: "Save expenses row 2" }));
+    await waitFor(() => expect(posts.some((p) => p.path.endsWith("/rows/edit"))).toBe(true));
+    expect(posts[0].body).toMatchObject({ changes: { note: "hi" } });
+  });
+
+  it("keeps a merchant as typed, hiding the prompt", async () => {
+    const similar: ImportReviewRow["merchant_match"] = { kind: "similar", similar: ["Corner Coffee"] };
+    const { user } = setup([expense(2, { merchant: "Corner Cofee", merchant_match: similar })]);
+    expect(await screen.findByText(/isn’t stored yet/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keep as typed" }));
+    expect(screen.queryByText(/isn’t stored yet/)).not.toBeInTheDocument();
+  });
+
+  it("shows only possible duplicates in that view", async () => {
+    const { user } = setup([expense(2, { possible_duplicate: true, note: "dup" }), expense(3, { note: "plain" })]);
+    await screen.findByText("plain");
+    await user.click(screen.getByRole("radio", { name: "Possible duplicates" }));
+    await waitFor(() => expect(screen.queryByText("plain")).not.toBeInTheDocument());
+    expect(screen.getByText("dup")).toBeInTheDocument();
+  });
+
   it("sends a day-of-month date change", async () => {
     const { posts, user } = setup([expense(2), expense(3)]);
     await user.click(await screen.findByRole("checkbox", { name: "Select all rows on this page" }));
-    await user.click(screen.getByRole("button", { name: "Edit selected" }));
+    await user.click(screen.getByRole("button", { name: "Set date or day" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("radio", { name: "Day of month" }));
     await user.type(within(dialog).getByLabelText("Day of month"), "31");
@@ -214,7 +247,7 @@ describe("ReviewStage rows", () => {
   it("allows only Date and Note on a mixed selection, one request per sheet", async () => {
     const { posts, user } = setup([expense(2), income(2)]);
     await user.click(await screen.findByRole("checkbox", { name: "Select all rows on this page" }));
-    await user.click(screen.getByRole("button", { name: "Edit selected" }));
+    await user.click(screen.getByRole("button", { name: "Set date or day" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("note")).toHaveTextContent("only Date and Note");
     expect(within(dialog).queryByLabelText("Amount")).not.toBeInTheDocument();
@@ -236,7 +269,7 @@ describe("ReviewStage rows", () => {
       p.endsWith("/rows/skip") ? Response.json({ error: { code: "import_wrong_status", message: "Import already started." } }, { status: 409 }) : undefined,
     );
     await user.click(await screen.findByRole("checkbox", { name: "Select expenses row 2" }));
-    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await user.click(screen.getByRole("button", { name: "Skip rows" }));
     expect(await screen.findByText("Import already started.")).toBeInTheDocument();
   });
 
@@ -249,7 +282,7 @@ describe("ReviewStage rows", () => {
   it("uses the closest stored merchant", async () => {
     const similar: ImportReviewRow["merchant_match"] = { kind: "similar", similar: ["Corner Coffee"] };
     const { posts, user } = setup([expense(2, { merchant: "Corner Cofee", merchant_match: similar })]);
-    await user.click(await screen.findByRole("button", { name: "Use Corner Coffee" }));
+    await user.click((await screen.findAllByRole("button", { name: "Use Corner Coffee" }))[0]);
     await waitFor(() => expect(posts.length).toBe(1));
     expect(posts[0].body).toEqual({
       target: { rows: [{ sheet: "expenses", row_number: 2 }] },

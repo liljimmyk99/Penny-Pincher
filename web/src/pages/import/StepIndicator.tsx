@@ -1,9 +1,9 @@
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const STEPS = ["Get template", "Upload", "Review", "Import"];
+const STEPS = ["Upload", "Review", "Import"];
 
-/** Where the user is: 0 = Get template … 3 = Import. Done steps get a check, the current one a blue ring. */
+/** Where the user is: 0 = Upload, 1 = Review, 2 = Import. Done steps get a check, the current one a blue ring. */
 export function StepIndicator({ current }: { current: number }) {
   return (
     <ol className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="Import steps">

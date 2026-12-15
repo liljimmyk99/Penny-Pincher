@@ -78,7 +78,7 @@ describe("ImportPage", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const { calls, user } = setup((_, p) => (p.endsWith("/template") ? new Response("x") : undefined));
     expect(await screen.findByRole("button", { name: "Choose file" })).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Import steps" })).toHaveTextContent("Get template");
+    expect(screen.getByRole("list", { name: "Import steps" })).toHaveTextContent("Upload");
     await user.click(screen.getByRole("button", { name: "Download template" }));
     await vi.waitFor(() => expect(click).toHaveBeenCalled());
     expect(calls).toContain("GET /v1/imports/template");
@@ -114,7 +114,7 @@ describe("ImportPage", () => {
     expect(screen.getByRole("cell", { name: "$123.45" })).toBeInTheDocument();
     expect(screen.getByText("Unknown category")).toBeInTheDocument();
     expect(screen.getByText("+ 2 more")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Import 10 entries" }));
+    await user.click(screen.getByRole("button", { name: "Import 10 rows" }));
     const bar = await screen.findByRole("progressbar");
     await vi.waitFor(() => expect(bar).toHaveAttribute("aria-valuenow", "50"));
     expect(bar).toHaveAttribute("aria-valuetext", expect.stringContaining("5 of 10"));
@@ -191,8 +191,8 @@ describe("ImportPage", () => {
     });
     expect(await screen.findByText("Completed")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Undo batch a.xlsx" }));
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Undo batch" }));
+    await user.click(screen.getByRole("button", { name: "Undo import a.xlsx" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Undo import" }));
     await vi.waitFor(() => expect(calls).toContain("POST /v1/imports/3/undo"));
   });
 
@@ -203,8 +203,8 @@ describe("ImportPage", () => {
       if (p.endsWith("/undo")) return Response.json({ error: { code: "import_wrong_status", message: "no" } }, { status: 409 });
       return undefined;
     });
-    await user.click(await screen.findByRole("button", { name: /^Undo batch/ }));
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Undo batch" }));
+    await user.click(await screen.findByRole("button", { name: /^Undo import/ }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Undo import" }));
     expect(await within(screen.getByRole("alertdialog")).findByRole("alert")).toBeInTheDocument();
   });
 });

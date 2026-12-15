@@ -24,7 +24,7 @@ export function UploadStage({ onUploaded }: { onUploaded: (record: ImportRecord)
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <SectionCard title="1. Get the template" contentClassName="flex flex-col gap-4">
+      <SectionCard title="Get the template" contentClassName="flex flex-col gap-4">
         <div aria-hidden="true" className="overflow-hidden rounded-xl border border-solid border-border bg-card">
           {/* The workbook's two sheets and their columns (#179: no tab strip, which made
               the Income columns look like part of the Expenses sheet). */}
@@ -47,7 +47,7 @@ export function UploadStage({ onUploaded }: { onUploaded: (record: ImportRecord)
         </Button>
       </SectionCard>
 
-      <SectionCard title="2. Upload your file" contentClassName="flex flex-col gap-4">
+      <SectionCard title="Upload your file" contentClassName="flex flex-col gap-4">
         <div
           data-over={over || undefined}
           className={cn(

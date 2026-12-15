@@ -157,9 +157,10 @@ export interface ImportRowsPage {
 }
 
 /** One page of the review list (`status` review only). Keeps the old page while the next loads. */
-export function useImportRows(id: string, filter: ImportRowFilter, page: number, pageSize = REVIEW_PAGE_SIZE) {
+export function useImportRows(id: string, filter: ImportRowFilter, page: number, pageSize = REVIEW_PAGE_SIZE, enabled = true) {
   const api = useApi();
   return useQuery<ImportRowsPage>({
+    enabled,
     queryKey: importRowsQueryKey(id, filter, page, pageSize),
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>

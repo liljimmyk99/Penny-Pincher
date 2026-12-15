@@ -12,7 +12,7 @@ import { asFile, cleanMultiYear, large, oneOfEachIssue, overlapping, readSheets,
 
 const FILE = "past-years.xlsx";
 
-/** The value of a review tile, e.g. tile(page, "Ready to import"). */
+/** The value of a review tile, e.g. tile(page, "Ready"). */
 const tile = (page: Page, label: string) =>
   page
     .locator("[data-slot=stat-tile]", { has: page.locator("[data-slot=stat-tile-label]", { hasText: label }) })
@@ -52,8 +52,8 @@ test.describe("M8 import", () => {
     await upload(page, await workbook(f.expenses, f.income));
     await expect(page.getByText("Nothing is saved yet.")).toBeVisible();
     await expect(tile(page, "Entries found")).toHaveText(String(f.ready + f.problems));
-    await expect(tile(page, "Ready to import")).toHaveText(String(f.ready));
-    await expect(tile(page, "Need fixing")).toHaveText(String(f.problems));
+    await expect(tile(page, "Ready")).toHaveText(String(f.ready));
+    await expect(tile(page, "Need attention")).toHaveText(String(f.problems));
     await expect(tile(page, "Date range")).toHaveText("March 2024 – April 2024");
 
     for (const heading of [
@@ -85,7 +85,7 @@ test.describe("M8 import", () => {
     const f = oneOfEachIssue(source);
     await openImport(page);
     await upload(page, await workbook(f.expenses, f.income));
-    await page.getByRole("button", { name: `Import ${f.ready} entries` }).click();
+    await page.getByRole("button", { name: `Import ${f.ready} rows` }).click();
     await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
     await expect(page.getByText(`${f.ready} entries imported from ${FILE}`)).toBeVisible();
     await expect(page.getByText(`${f.problems} rows with problems were skipped`)).toBeVisible();
@@ -116,7 +116,7 @@ test.describe("M8 import", () => {
     const f = large(49000, shiftMonth(todayIn(undefined).slice(0, 7), -1));
     await openImport(page);
     await upload(page, await workbook(f.expenses, f.income), "bulk.xlsx");
-    await page.getByRole("button", { name: /^Import \d+ entries$/ }).click();
+    await page.getByRole("button", { name: /^Import \d+ rows$/ }).click();
     await expect(page.getByRole("progressbar", { name: "Import progress" }).first()).toBeVisible();
 
     // Leave the Import screen: the banner stays on top of the next one.
@@ -137,7 +137,7 @@ test.describe("M8 import", () => {
     const f = large(49000, shiftMonth(todayIn(undefined).slice(0, 7), -1));
     await openImport(page);
     await upload(page, await workbook(f.expenses, f.income), "bulk.xlsx");
-    await page.getByRole("button", { name: /^Import \d+ entries$/ }).click();
+    await page.getByRole("button", { name: /^Import \d+ rows$/ }).click();
     await expect(page.getByRole("progressbar", { name: "Import progress" }).first()).toBeVisible();
 
     await page.getByRole("button", { name: "Cancel import", exact: true }).click();
@@ -158,14 +158,14 @@ test.describe("M8 import", () => {
     await openImport(page);
     await upload(page, await workbook(f.expenses, f.income));
     await expect(page.getByRole("note")).toContainText("May 2024 (1 existing)");
-    await page.getByRole("button", { name: `Import ${f.expenseCount + f.incomeCount} entries` }).click();
+    await page.getByRole("button", { name: `Import ${f.expenseCount + f.incomeCount} rows` }).click();
     await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
     // Added alongside, not replacing.
     expect(await api.expenses(month)).toHaveLength(1 + f.expenseCount);
     expect(await api.income(month)).toHaveLength(f.incomeCount);
 
-    await page.getByRole("button", { name: `Undo batch ${FILE}` }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Undo batch" }).click();
+    await page.getByRole("button", { name: `Undo import ${FILE}` }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Undo import" }).click();
     await expect(page.getByRole("row", { name: new RegExp(FILE) }).getByText("Undone")).toBeVisible();
 
     const left = await api.expenses(month);
@@ -183,10 +183,10 @@ test.describe("M8 import", () => {
       // One finished import, so the history table renders; then a review with problems.
       await openImport(page);
       await upload(page, await workbook(clean.expenses, clean.income), "first.xlsx");
-      await page.getByRole("button", { name: /^Import \d+ entries$/ }).click();
+      await page.getByRole("button", { name: /^Import \d+ rows$/ }).click();
       await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible();
       await page.getByRole("button", { name: "Import another file" }).click();
-      await expect(page.getByRole("heading", { name: "Import history" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Recent imports" })).toBeVisible();
       await expectDarkAndAccessible(page, testInfo, "import");
 
       const bad = oneOfEachIssue(source);

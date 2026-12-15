@@ -1,4 +1,4 @@
-import type { ImportReviewRow, ImportRowChanges } from "../../../api";
+import type { ImportReviewRow, ImportRowChanges, ImportRowFilter } from "../../../api";
 import { daysInMonth, isDate } from "../../../lib/dates";
 
 export type DateMode = "exact" | "day_of_month";
@@ -51,3 +51,20 @@ export function groupMerchants(rows: readonly ImportReviewRow[]): MerchantGroup[
   return [...groups.values()].sort((a, b) => b.rows.length - a.rows.length || a.spelling.localeCompare(b.spelling));
 }
 
+
+/** The review list's quick views. Only `problem` and `skipped` exist on the server; the others are cut client-side. */
+export type ReviewView = "all" | "problem" | "duplicates" | "edited" | "skipped";
+
+/** The sheet, year, month and search filters, applied to rows already fetched. */
+export function filterRows(rows: readonly ImportReviewRow[], view: ReviewView, f: ImportRowFilter): ImportReviewRow[] {
+  const q = f.q?.toLowerCase();
+  return rows.filter((r) => {
+    if (view === "duplicates" && !r.possible_duplicate) return false;
+    if (view === "edited" && !r.edited) return false;
+    if (f.sheet && r.sheet !== f.sheet) return false;
+    if (f.year && r.date?.slice(0, 4) !== String(f.year)) return false;
+    if (f.month && Number(r.date?.slice(5, 7)) !== f.month) return false;
+    if (q && ![r.merchant, r.category, r.source, r.note].some((v) => v?.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
