@@ -28,7 +28,9 @@ describe("SignInScreen", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
     expect(screen.getByLabelText("Username")).toHaveAttribute("type", "text");
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
-    expect(screen.getByText(/ask them/i)).toHaveTextContent(/created and passwords are reset by an admin/i);
+    expect(screen.getByText(/ask your admin for a reset/i)).toBeInTheDocument();
+    expect(screen.getByText("Use the account your admin created for you")).toBeInTheDocument();
+    expect(screen.getByText(window.location.host, { exact: false })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /google/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/forgot password\?/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /sign up|create account/i })).not.toBeInTheDocument();

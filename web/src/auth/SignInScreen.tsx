@@ -1,4 +1,4 @@
-import { CircleAlert, Lock } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { FormField } from "@/components/FormField";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -49,16 +49,9 @@ export function SignInScreen({ notice }: { notice: SessionNotice | null }) {
   const credentialError = error instanceof ApiError && error.code === "invalid_credentials";
 
   return (
-    <AuthLayout
-      footer={
-        <div className="flex items-center justify-center gap-2 border-t border-border pt-3.5 text-xs font-semibold text-muted-foreground">
-          <Lock aria-hidden="true" className="size-3.5" />
-          Your data stays on your own server
-        </div>
-      }
-    >
+    <AuthLayout footer>
       <form className="flex flex-col gap-[22px]" onSubmit={(e) => void onSubmit(e)}>
-        <AuthHeading title="Sign in">Welcome back. Sign in to pick up where you left off.</AuthHeading>
+        <AuthHeading title="Sign in">Use the account your admin created for you</AuthHeading>
 
         {failed ? (
           <ErrorAlert id={errorId}>{signInError(error)}</ErrorAlert>
@@ -102,8 +95,7 @@ export function SignInScreen({ notice }: { notice: SessionNotice | null }) {
         </Button>
 
         <p className="m-0 text-center text-[13px] leading-normal text-muted-foreground">
-          New here, or forgot your password? Accounts are created and passwords are reset by an admin. Ask
-          them.
+          Forgot your password? Ask your admin for a reset.
         </p>
       </form>
     </AuthLayout>
@@ -129,35 +121,15 @@ function ErrorAlert({ id, children }: { id?: string; children: ReactNode }) {
   );
 }
 
-/**
- * The split sign-in layout: the dark brand panel on the left and the card on
- * the right. Below 600px the panel shrinks to a header with just the logo.
- */
-export function AuthLayout({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+/** The centered auth card: the brand above it, the server host below it (dark only). */
+export function AuthLayout({ children, footer }: { children: ReactNode; footer?: boolean }) {
   return (
-    <div className="flex min-h-screen flex-wrap content-start bg-background min-[601px]:content-stretch">
-      <BrandPanel />
-      <main className="flex min-w-0 flex-[1_1_480px] items-start justify-center px-4 py-6 min-[601px]:items-center min-[601px]:py-12">
-        <Card className="w-full max-w-[420px] gap-[22px] px-6 pt-7 pb-6 shadow-[var(--shadow-raised)] min-[601px]:px-8 min-[601px]:pt-9 min-[601px]:pb-7">
-          {children}
-          {footer}
-        </Card>
-      </main>
-    </div>
-  );
-}
-
-export function BrandPanel() {
-  return (
-    <section
-      aria-label="About Penny Pincher"
-      className="flex min-w-0 flex-[1_1_100%] flex-col justify-between gap-12 border-r border-sidebar-border bg-sidebar p-4 text-sidebar-foreground min-[601px]:flex-[1_1_480px] min-[601px]:p-[clamp(32px,6vw,72px)]"
-    >
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-4 py-8">
       <Brand />
-      <h2 className="m-0 hidden max-w-[460px] text-[clamp(30px,3.4vw,42px)] leading-[1.12] font-extrabold tracking-[-0.025em] min-[601px]:block">
-        Every paycheck and purchase, one month at a time.
-      </h2>
-      <span className="hidden text-[13px] text-sidebar-muted-foreground min-[601px]:inline">Self-hosted</span>
-    </section>
+      <Card className="w-full max-w-[420px] gap-[22px] px-6 pt-7 pb-6 shadow-[var(--shadow-raised)] min-[601px]:px-8 min-[601px]:pt-9 min-[601px]:pb-7">
+        {children}
+      </Card>
+      {footer && <p className="m-0 text-xs text-muted-foreground">Server: {window.location.host}</p>}
+    </main>
   );
 }

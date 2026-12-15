@@ -19,7 +19,7 @@ async function changePassword(page: Page, currentLabel: string, current: string,
 test("a wrong password and an unknown username get the same generic error", async ({ page, account }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
-  await expect(page.getByText("Accounts are created and passwords are reset by an admin.")).toBeVisible();
+  await expect(page.getByText("Forgot your password? Ask your admin for a reset.")).toBeVisible();
   await expect(page.getByRole("button", { name: /google/i })).toHaveCount(0);
   await expect(page.getByText(/forgot password\?/i)).toHaveCount(0); // no reset email, only the admin note
 
