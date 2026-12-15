@@ -167,7 +167,7 @@ describe("Categories & sources", () => {
 
     const other = row(categoriesTable(), "Other");
     expect(within(other).getByText("Default")).toBeInTheDocument();
-    const lock = within(other).getByRole("button", { name: "Other is locked" });
+    const lock = within(other).getByRole("button", { name: "Other: Can’t rename or delete" });
     expect(lock).toHaveTextContent("Can’t rename or delete");
     expect(within(other).queryByRole("button", { name: /Rename|Delete/ })).not.toBeInTheDocument();
     expect(within(other).getByRole("button", { name: "Edit Other" })).toBeInTheDocument();
@@ -358,7 +358,7 @@ describe("Categories & sources", () => {
     expect(cells(row(sourcesTable(), "Job A"))).toEqual(["", "2", "$4,000.00", "$2,700.00", "25.0%", ""]);
     expect(cells(row(sourcesTable(), "Side gig"))).toEqual(["", "0", "$0.00", "$0.00", "—", ""]);
     const other = row(sourcesTable(), "Other");
-    expect(within(other).getByRole("button", { name: "Other is locked" })).toHaveTextContent("Can’t rename or delete");
+    expect(within(other).getByRole("button", { name: "Other: Can’t rename or delete" })).toHaveTextContent("Can’t rename or delete");
     expect(within(other).queryByRole("button", { name: /Rename|Delete|Reorder/ })).not.toBeInTheDocument();
   });
 

@@ -303,7 +303,7 @@ export function ManageTable<T extends ManageRow>({
                             variant="ghost"
                             size="sm"
                             className="gap-1.5 text-[13px] font-medium text-muted-foreground"
-                            aria-label={`${row.name} is locked`}
+                            aria-label={`${row.name}: Can’t rename or delete`}
                           >
                             <LockIcon aria-hidden="true" className="size-[15px]" />
                             Can’t rename or delete
