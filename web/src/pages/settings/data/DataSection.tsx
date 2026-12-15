@@ -9,7 +9,7 @@ export function DataSection() {
     <div className="flex flex-col gap-5">
       <ExportCard />
       <SectionCard title="Import" description="Bring past years in from an Excel file. Nothing is saved until you review and start it.">
-        <Link to="/import" className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
+        <Link to="/import" className="text-sm font-semibold text-link underline-offset-4 hover:underline">
           Open Import
         </Link>
       </SectionCard>
