@@ -72,7 +72,7 @@ async function openSummary(page: Page, month: string) {
 async function openYearly(page: Page, year: number) {
   await page.goto(`/yearly?year=${year}`);
   await expect(page.getByRole("heading", { level: 1, name: "Yearly" })).toBeVisible();
-  await expect(page.getByRole("group", { name: `${year} totals` })).toBeVisible();
+  await expect(page.getByRole("group", { name: `${year} monthly averages` })).toBeVisible();
 }
 
 const tile = (page: Page, label: string) =>
@@ -338,17 +338,15 @@ test("YS-1, YS-2, YS-3 2027 tiles, averages and month table", async ({ signedIn:
   await seedGoldenMonth(api);
   await openYearly(page, 2027);
 
-  // YS-1
-  await expect(tileValue(page, "Net income")).toHaveText("$9,800.00");
-  await expect(tileValue(page, "Spent")).toHaveText("$5,720.00");
-  await expect(tileValue(page, "Saved & invested")).toHaveText("$1,000.00");
-  await expect(tileValue(page, "Left over")).toHaveText("$4,080.00");
-
-  // YS-2: divided by the 3 months with entries, not 12 (12 would give $476.67 for Spent).
-  await expect(tile(page, "Net income").locator("[data-slot=stat-tile-sub]")).toContainText("$3,266.67 / month");
-  await expect(tile(page, "Spent").locator("[data-slot=stat-tile-sub]")).toContainText("$1,906.67 / month");
-  await expect(tile(page, "Saved & invested").locator("[data-slot=stat-tile-sub]")).toContainText("$333.33 / month");
-  await expect(tile(page, "Left over").locator("[data-slot=stat-tile-sub]")).toContainText("$1,360.00 / month");
+  // YS-1, YS-2: three per-month average tiles, divided by the 3 months with entries, not 12
+  // (12 would give $476.67 for Spent); the year's totals sit beneath each value.
+  const sub = (label: string) => tile(page, label).locator("[data-slot=stat-tile-sub]");
+  await expect(tileValue(page, "Income per month")).toHaveText("$3,266.67");
+  await expect(sub("Income per month")).toContainText("$9,800.00 in 2027");
+  await expect(tileValue(page, "Spent per month")).toHaveText("$1,906.67");
+  await expect(sub("Spent per month")).toContainText("$5,720.00 in 2027, $1,000.00 of it saved");
+  await expect(tileValue(page, "Left over per month")).toHaveText("$1,360.00");
+  await expect(sub("Left over per month")).toContainText("$4,080.00 in 2027");
   await expect(page.locator("main")).not.toContainText("$476.67");
 
   // YS-3
@@ -403,7 +401,11 @@ test("YS-6 a month row and a month's bar both open that month's Summary", async 
   await seedGoldenMonth(api);
   await openYearly(page, 2027);
 
-  await yearlyRow(page, "February").locator("td").first().click(); // the row, not the link
+  // The row opens a read-only detail dialog; "Open full month" leads to Summary.
+  await yearlyRow(page, "February").locator("td").first().click();
+  const detail = page.getByRole("dialog", { name: /February 2027/ });
+  await expect(detail.getByRole("table", { name: "Spending in February" })).toContainText("$2,170.00");
+  await detail.getByRole("link", { name: "Open full month" }).click();
   await expect(page).toHaveURL(/\/summary\?month=2027-02/);
   await expectTiles(page, MONTHS["2027-02"]);
 
@@ -420,15 +422,15 @@ test("YS-7, YS-8 2026 has one month; 2030 has none", async ({ signedIn: page, ap
 
   // YS-7: only December has entries, so every average equals December's own figure.
   await page.getByRole("button", { name: "Previous year, 2026" }).click();
-  await expect(page.getByRole("group", { name: "2026 totals" })).toBeVisible();
-  await expect(tileValue(page, "Net income")).toHaveText("$3,600.00");
+  await expect(page.getByRole("group", { name: "2026 monthly averages" })).toBeVisible();
+  await expect(tileValue(page, "Income per month")).toHaveText("$3,600.00");
   await expect(yearlyFoot(page, "Monthly average").locator("td")).toHaveText(["$3,600.00", "$1,900.00", "$1,700.00"]);
-  await expect(tile(page, "Saved & invested").locator("[data-slot=stat-tile-sub]")).toContainText("$400.00 / month");
+  await expect(tile(page, "Spent per month").locator("[data-slot=stat-tile-sub]")).toContainText("$400.00 of it saved");
 
   // YS-8
   await openYearly(page, 2030);
   await expect(page.getByText("Nothing logged in 2030 yet.")).toBeVisible();
-  await expect(tileValue(page, "Spent")).toHaveText("$0.00");
+  await expect(tileValue(page, "Spent per month")).toHaveText("$0.00");
   await noBrokenNumbers(page);
 });
 
@@ -440,8 +442,9 @@ test("YS-9 the three monthly Spent figures add up to the yearly Spent tile", asy
     sum += parseMoney(await tileValue(page, "Spent").innerText());
   }
   await openYearly(page, 2027);
-  expect(parseMoney(await tileValue(page, "Spent").innerText())).toBe(sum);
+  // The year's Spent total is the sub line under the Spent per month tile.
   expect(sum).toBe(572000);
+  await expect(tile(page, "Spent per month").locator("[data-slot=stat-tile-sub]")).toContainText("$5,720.00 in 2027");
 });
 
 /* ---- D. Empty states and edge cases ------------------------------------ */
@@ -515,7 +518,7 @@ test("ED-6 phone width has no sideways scroll on either screen, in dark mode too
   await expect(page.getByRole("heading", { level: 1, name: "Summary" })).toBeVisible();
   for (const path of ["/summary?month=2027-01", "/yearly?year=2027"]) {
     await page.goto(path);
-    await expect(page.getByRole("group", { name: /totals$/ })).toBeVisible();
+    await expect(page.getByRole("group", { name: /(totals|monthly averages)$/ })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   }
@@ -533,7 +536,7 @@ test("ED-3 a new second user sees none of the first user's data", async ({ api, 
     await expectTiles(page, { net: "$0.00", spent: "$0.00", saved: "$0.00", left: "$0.00" });
     await expect(page.locator("main")).not.toContainText("Job A");
     await openYearly(page, 2027);
-    await expect(tileValue(page, "Net income")).toHaveText("$0.00");
+    await expect(tileValue(page, "Income per month")).toHaveText("$0.00");
   } finally {
     await context.close();
   }
