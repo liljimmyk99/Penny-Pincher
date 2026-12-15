@@ -302,7 +302,7 @@ describe("new month: start from a template", () => {
     expect(within(card).getByRole("group", { name: "Standard month totals" })).toHaveTextContent(
       "Planned net income$2,100.00March: $2,050.00Planned spending$1,500.00March: $1,180.00Left over$600.00March: $870.00",
     );
-    expect(within(card).getByRole("link", { name: "Edit template" })).toHaveAttribute("href", "/templates?template=t1");
+    expect(within(card).getByRole("link", { name: "Edit template" })).toHaveAttribute("href", "/settings/templates?template=t1");
   });
 
   it("copies the template as unconfirmed entries, flagged until checked", async () => {
@@ -382,7 +382,7 @@ describe("new month: start from a template", () => {
   it("points to the Templates screen when there is no template", async () => {
     renderPage((s) => (s.templates = []));
     const card = await offer();
-    expect(await within(card).findByRole("link", { name: "Build a template month" })).toHaveAttribute("href", "/templates");
+    expect(await within(card).findByRole("link", { name: "Build a template month" })).toHaveAttribute("href", "/settings/templates");
     expect(within(card).queryByRole("button", { name: /^Copy into/ })).not.toBeInTheDocument();
   });
 });

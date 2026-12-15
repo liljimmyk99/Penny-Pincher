@@ -1,6 +1,6 @@
-import type { Schemas } from "../../api";
-import { MERCHANT_MAX, NOTE_MAX } from "../../lib/limits";
-import { centsToInput, formatCents, parseCents } from "../../lib/money";
+import type { Schemas } from "../../../api";
+import { MERCHANT_MAX, NOTE_MAX } from "../../../lib/limits";
+import { centsToInput, formatCents, parseCents } from "../../../lib/money";
 
 /**
  * The editable text of a template row, and turning it back into API bodies.

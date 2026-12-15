@@ -57,7 +57,7 @@ export function ApplyTemplateDialog({
           {templates.isSuccess && list.length === 0 && (
             <StatusLine>
               You have no templates yet.{" "}
-              <Link to="/templates" className="text-link hover:text-link-hover">
+              <Link to="/settings/templates" className="text-link hover:text-link-hover">
                 Build a template month
               </Link>{" "}
               first.

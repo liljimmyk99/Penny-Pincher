@@ -19,7 +19,7 @@ const SCREENS = [
   ["/transactions", "Transactions"],
   ["/yearly", "Yearly"],
   ["/trends", "Trends"],
-  ["/templates", "Your templates"],
+  ["/settings/templates", "Month templates"],
   ["/settings/categories", "Expense categories"],
   ["/import", "Import"],
   ["/settings/data", "Danger zone"],

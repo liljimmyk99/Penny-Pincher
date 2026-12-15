@@ -5,15 +5,15 @@ import {
   useIncomeSources,
   useTemplate,
   useTemplateItemMutations,
-} from "../../api";
+} from "../../../api";
 import { PlusIcon } from "lucide-react";
-import { LoadError } from "../../components/LoadError";
-import { StatTile } from "../../components/StatTile";
+import { LoadError } from "../../../components/LoadError";
+import { StatTile } from "../../../components/StatTile";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { formatCents } from "../../lib/money";
-import { formatTaxRate } from "../../lib/taxRate";
+import { formatCents } from "../../../lib/money";
+import { formatTaxRate } from "../../../lib/taxRate";
 import { EXPENSE_GRID, ExpenseItemRow, INCOME_GRID, IncomeItemRow, ROW } from "./ItemRows";
 import { groupByCategory, templateTotals } from "./totals";
 

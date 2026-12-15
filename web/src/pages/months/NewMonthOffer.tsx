@@ -69,7 +69,7 @@ export function NewMonthOffer({
     body = (
       <StatusLine>
         You have no templates yet.{" "}
-        <Link to="/templates" className="text-link hover:text-link-hover">
+        <Link to="/settings/templates" className="text-link hover:text-link-hover">
           Build a template month
         </Link>{" "}
         to start months from it.
@@ -118,7 +118,7 @@ export function NewMonthOffer({
         </Button>
         {chosen && (
           <Button asChild variant="ghost">
-            <Link to={`/templates?template=${chosen.id}`}>
+            <Link to={`/settings/templates?template=${chosen.id}`}>
               <Pencil aria-hidden="true" />
               Edit template
             </Link>

@@ -1,4 +1,4 @@
-import type { Schemas } from "../../api";
+import type { Schemas } from "../../../api";
 import { expensePatch, incomePatch, parseDay, validateExpense, validateIncome } from "./itemForms";
 import { groupByCategory, templateTotals } from "./totals";
 
