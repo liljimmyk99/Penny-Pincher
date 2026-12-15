@@ -3,7 +3,6 @@ import { StatusLine } from "../../components/StatusLine";
 import { CategoriesSettings } from "./categories/CategoriesSection";
 import { AccountSection } from "./account/AccountSection";
 import { DataSection } from "./data/DataSection";
-import { LayoutSection } from "./LayoutSection";
 import { MerchantsSection } from "./merchants/MerchantsSection";
 import { PreferencesSection } from "./PreferencesSection";
 import { findSection, type SettingsSectionId } from "./sections";
@@ -17,8 +16,6 @@ export function SectionContent({ id }: { id: SettingsSectionId }) {
       return <AccountSection />;
     case "preferences":
       return <PreferencesSection />;
-    case "layout":
-      return <LayoutSection />;
     case "server":
       return <ServerSection />;
     case "categories":

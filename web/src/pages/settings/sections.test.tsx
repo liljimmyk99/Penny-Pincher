@@ -8,7 +8,6 @@ import { createSession } from "../../auth";
 import { SessionProvider } from "../../auth/SessionProvider";
 import { fakeAuth, testMe } from "../../test/fakeAuth";
 import { AccountSection } from "./account/AccountSection";
-import { LayoutSection } from "./LayoutSection";
 import { PreferencesSection } from "./PreferencesSection";
 import { ServerSection } from "./ServerSection";
 
@@ -203,25 +202,6 @@ describe("Preferences", () => {
     expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
       { currency_symbol: "$", date_format: "mdy" },
     ]);
-  });
-});
-
-describe("Layout", () => {
-  it("stores Start with nav collapsed with the preferences", async () => {
-    let prefs = { ...DEFAULT_PREFERENCES };
-    const { calls, user } = renderSection(<LayoutSection />, async (req, url) => {
-      if (url.pathname !== "/v1/me/preferences") return undefined;
-      if (req.method === "PATCH") prefs = { ...prefs, ...(await req.json()) };
-      return Response.json(prefs);
-    });
-    const toggle = await screen.findByRole("switch", { name: "Start with nav collapsed" });
-    await waitFor(() => expect(toggle).toBeEnabled());
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-
-    await user.click(toggle);
-    await screen.findByText("The nav will start collapsed");
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ nav_collapsed: true });
   });
 });
 

@@ -1,4 +1,4 @@
-import { ChevronsLeft, X } from "lucide-react";
+import { X } from "lucide-react";
 import { NavLink, useMatch } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,73 +11,44 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { cn } from "@/lib/utils";
 import { Brand } from "../components/Brand";
 import { AccountMenu } from "./AccountMenu";
-import { NAV_ITEMS, type NavItem } from "./navigation";
+import { ADD_ITEM, NAV_ITEMS, type NavItem } from "./navigation";
 
-/** The toggle's target: the main navigation. */
-export const MAIN_NAV_ID = "main-nav";
+/** Phones keep the sheet until the tab bar (#335); it still needs a way to add entries. */
+const PHONE_ITEMS: readonly NavItem[] = [...NAV_ITEMS, { ...ADD_ITEM, label: "Add entries" }];
 
-/**
- * The dark left sidebar on shadcn's Sidebar (#172): brand, collapse toggle, the
- * main navigation and the account menu. Collapsed, it is a 76px icon rail whose
- * links keep their names (the label is visually hidden) and show a tooltip.
- * Below 768px the same content is a sheet opened from the shell's top bar.
- */
+/** The phone navigation sheet (below 768px); desktop uses the Dock (#334). */
 export function AppSidebar() {
-  const { state, isMobile, toggleSidebar, setOpenMobile } = useSidebar();
-  const collapsed = !isMobile && state === "collapsed";
+  const { setOpenMobile } = useSidebar();
 
   return (
-    <Sidebar collapsible="icon" className="border-sidebar-border">
-      <SidebarHeader
-        className={cn(
-          // pr-2 and no gap leave the 16px wordmark room beside the 44px toggle in the 232px sidebar (#242).
-          "flex-row items-center gap-0 pt-6 pr-2 pb-0 pl-5",
-          "group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-3.5 group-data-[collapsible=icon]:px-4",
-        )}
-      >
-        <Brand size="sm" hideName={collapsed} />
-        {isMobile ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Close navigation"
-            className="ml-auto text-sidebar-muted-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground"
-            onClick={() => setOpenMobile(false)}
-          >
-            <X />
-          </Button>
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!collapsed}
-            aria-controls={MAIN_NAV_ID}
-            className="ml-auto text-sidebar-muted-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:ml-0 group-data-[collapsible=icon]:w-11"
-            onClick={toggleSidebar}
-          >
-            <ChevronsLeft
-              className={cn("size-[18px] transition-transform motion-reduce:transition-none", collapsed && "rotate-180")}
-            />
-          </Button>
-        )}
+    <Sidebar collapsible="offcanvas" className="border-sidebar-border">
+      <SidebarHeader className="flex-row items-center gap-0 pt-6 pr-2 pb-0 pl-5">
+        <Brand size="sm" />
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Close navigation"
+          className="ml-auto text-sidebar-muted-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground"
+          onClick={() => setOpenMobile(false)}
+        >
+          <X />
+        </Button>
       </SidebarHeader>
 
-      <SidebarContent className="px-3.5 pt-7 group-data-[collapsible=icon]:px-4">
-        <nav id={MAIN_NAV_ID} aria-label="Main">
+      <SidebarContent className="px-3.5 pt-7">
+        <nav aria-label="Main">
           <SidebarMenu>
-            {NAV_ITEMS.map((item) => (
+            {PHONE_ITEMS.map((item) => (
               <NavItemLink key={item.path} item={item} />
             ))}
           </SidebarMenu>
         </nav>
       </SidebarContent>
 
-      <SidebarFooter className="mx-3.5 mb-3.5 border-t border-sidebar-border p-0 pt-2.5 group-data-[collapsible=icon]:mx-4">
-        <AccountMenu collapsed={collapsed} />
+      <SidebarFooter className="mx-3.5 mb-3.5 border-t border-sidebar-border p-0 pt-2.5">
+        <AccountMenu />
       </SidebarFooter>
     </Sidebar>
   );

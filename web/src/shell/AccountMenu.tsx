@@ -17,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { useMe } from "../api";
 import { useSession } from "../auth";
 import { toast } from "../lib/toast";
@@ -50,13 +50,13 @@ function UserAvatar({ name, size = "default" }: { name: string; size?: "default"
 }
 
 /**
- * The account button at the foot of the sidebar and its menu (#172, V2
+ * The account button (in the phone sheet's foot, or a corner avatar on desktop) and its menu (#172, V2
  * "Account menu"): who is signed in (name and username), Settings,
  * Export data, Admin dashboard (admins only), Change
  * password, Sign out. Radix supplies the menu behaviour (focus, arrow keys,
  * Esc, outside click).
  */
-export function AccountMenu({ collapsed }: { collapsed: boolean }) {
+export function AccountMenu({ compact = false }: { compact?: boolean }) {
   const me = useMe().data;
   const session = useSession();
   const name = displayName(me);
@@ -66,35 +66,37 @@ export function AccountMenu({ collapsed }: { collapsed: boolean }) {
 
   return (
     <>
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <SidebarMenuButton
-                size="lg"
-                title={collapsed ? name : undefined}
-                className="cursor-pointer px-2.5 text-sidebar-foreground data-[state=open]:bg-sidebar-hover"
-              >
-                <UserAvatar name={name} />
-                <span className="flex min-w-0 flex-1 flex-col gap-px group-data-[collapsible=icon]:sr-only">
-                  <span className="truncate font-semibold">{name}</span>
-                  <span className="text-xs font-semibold text-sidebar-muted-foreground">
-                    {admin ? "Admin" : "Member"}
-                  </span>
-                </span>
-                <ChevronUp
-                  aria-hidden="true"
-                  className="size-4! text-sidebar-muted-foreground group-data-[collapsible=icon]:hidden"
-                />
-              </SidebarMenuButton>
-            </DropdownMenuTrigger>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          {compact ? (
+            // Desktop: just the avatar; the name and role stay in the accessible name.
+            <button
+              type="button"
+              className="flex size-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <UserAvatar name={name} />
+              <span className="sr-only">
+                {name}, {admin ? "Admin" : "Member"}
+              </span>
+            </button>
+          ) : (
+            <SidebarMenuButton size="lg" className="cursor-pointer px-2.5 text-sidebar-foreground data-[state=open]:bg-sidebar-hover">
+              <UserAvatar name={name} />
+              <span className="flex min-w-0 flex-1 flex-col gap-px">
+                <span className="truncate font-semibold">{name}</span>
+                <span className="text-xs font-semibold text-sidebar-muted-foreground">{admin ? "Admin" : "Member"}</span>
+              </span>
+              <ChevronUp aria-hidden="true" className="size-4! text-sidebar-muted-foreground" />
+            </SidebarMenuButton>
+          )}
+        </DropdownMenuTrigger>
 
             <DropdownMenuContent
               // Radix labels the menu by its trigger (name + role); "Account" reads better.
               aria-label="Account"
               aria-labelledby={undefined}
-              side="top"
-              align="start"
+              side={compact ? "bottom" : "top"}
+              align={compact ? "end" : "start"}
               sideOffset={8}
               collisionPadding={12}
               className="w-[300px] p-2"
@@ -154,9 +156,7 @@ export function AccountMenu({ collapsed }: { collapsed: boolean }) {
                 Sign out
               </DropdownMenuItem>
             </DropdownMenuContent>
-          </DropdownMenu>
-        </SidebarMenuItem>
-      </SidebarMenu>
+      </DropdownMenu>
       {changing && (
         <ChangePasswordDialog
           onClose={() => setChanging(false)}
