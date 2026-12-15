@@ -7,7 +7,7 @@ const sizes = {
 } as const;
 
 /**
- * The orange "P" mark plus the wordmark. Sits on the dark sidebar colour.
+ * The orange "P" mark plus the wordmark. Sits on the dark surface colour.
  * `hideName` keeps the wordmark for screen readers only (the collapsed rail).
  */
 export function Brand({ size = "md", hideName = false }: { size?: keyof typeof sizes; hideName?: boolean }) {

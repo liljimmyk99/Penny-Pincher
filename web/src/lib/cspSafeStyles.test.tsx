@@ -234,8 +234,8 @@ const overlays: [string, () => ReactElement, string][] = [
     "",
   ],
   [
-    // #172: the phone navigation is shadcn's Sheet, a Radix Dialog, so it has the same scroll lock.
-    "Sheet (the sidebar on a phone)",
+    // #172: shadcn's Sheet (the phone Add entry sheet) is a Radix Dialog, so it has the same scroll lock.
+    "Sheet",
     () => (
       <Sheet open>
         <SheetContent side="left">

@@ -12,7 +12,7 @@ export function StatusScreen({ children }: { children: ReactNode }) {
   );
 }
 
-/** A short explanation on the status screen, in the sidebar's muted text. */
+/** A short explanation on the status screen, in the dark surface's muted text. */
 export function StatusMessage({ children, role }: { children: ReactNode; role?: "alert" }) {
   return (
     <p role={role} className="m-0 max-w-[420px] text-[15px] leading-normal text-sidebar-muted-foreground">

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 
 /*
- * App-wide rules (#170, web/AGENTS.md): the tooltip is the dark sidebar fill,
+ * App-wide rules (#170, web/AGENTS.md): the tooltip is the dark surface fill,
  * at most 260px wide and 13px, as the old .tooltip was, and above the
  * old dialogs (z-index 51) until they move to shadcn. Wrap the screen in one
  * TooltipProvider. A tooltip only explains; its trigger keeps its own name.
