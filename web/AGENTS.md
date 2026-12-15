@@ -196,9 +196,12 @@ Shown in two ways, from the same form (design canvas: Change password):
 ### Summary (landing, current month)
 - **Redesign v2 (#336):** the new layout keeps everything in root §6.10 (#331): gross, gross taxable, net and tax rate per source, "All sources combined", percent of income, the comparison with last month and the Bars / Donut toggle. The board's net-only income and missing columns are not followed.
 - Month switcher with previous/next.
-- Four tiles: Net income, Spent, Saved & invested (counted in Spent), Left over.
+- **Left over hero** (`LeftOverHero`): the figure, a split bar (Saving / other spending / left over, `barSegments`) and "$X spent of $Y net income · N% left", with the note that left over isn't moved to Saving. Then tiles: income (by the chosen income view), Spent (with change), and **Saved this month** (amount, % of net income, "already in Spent", change with the Saving flip).
 - Income per source as a table (root AGENTS.md §6.10): one column per source plus "All sources combined", rows Gross / Gross taxable / Net / Tax rate. Clicking a source's header opens a **modal** with that month's entries (gross, taxable, net, tax rate) and an "All sources combined" total.
-- Spending by category as ranked bars, with a **Bars / Donut** toggle. Clicking a category row only **highlights** it.
+- Spending by category as ranked bars, with a **Bars / Donut** toggle. Clicking a category row only **highlights** it. On phones the bars show the top five with "See all N".
+- **Recent** (`RecentCard`): the month's five latest entries (`useMonthExpenses`, by date) with Refund and Unconfirmed badges and "View all" to Transactions.
+- **Empty month:** the new-month offer plus a "Nothing logged for <Month> yet" card with **Apply a template** (brings the offer back after Start blank) and **Add entry**; the income and spending sections and Recent are left out. **Loading** is a skeleton in the same layout.
+- **Income source modal:** besides the entries it has **Edit** per entry (`EditIncomeDialog`), **Rename** (not for the protected "Other"), **Add income** (`/add?month=`; the Add dialog is #338) and the note that a source with entries can be renamed but not deleted.
 - If template items are still unconfirmed, show an orange banner with a count.
 - As built (`src/pages/summary`, charts in `src/charts`):
   - Reads `GET /v1/summaries/monthly/{month}` (`useMonthlySummary`); the month is `?month=` via `useMonthParam`. Percent of income (of combined net) and the change vs. last month are computed in the client (`summary.ts`, `lib/change.ts`).

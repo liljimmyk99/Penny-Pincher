@@ -1,5 +1,5 @@
 import type { Schemas } from "../../api";
-import { barWidth, donutGradient, donutSlices, percentOfIncome, rankedCategories } from "./summary";
+import { barSegments, barWidth, donutGradient, donutSlices, percentOfIncome, rankedCategories } from "./summary";
 
 type Category = Schemas["MonthlySummary"]["spending"]["categories"][number];
 const cat = (id: string, total: number, extra: Partial<Category> = {}): Category => ({
@@ -46,5 +46,15 @@ describe("summary helpers", () => {
   it("draws an empty ring when there is nothing to chart", () => {
     expect(donutSlices([])).toEqual([]);
     expect(donutGradient([])).toBe("conic-gradient(var(--muted) 0 100%)");
+  });
+});
+
+describe("barSegments", () => {
+  it("splits saving, other spending and left over", () => {
+    expect(barSegments(100, 300, 700)).toEqual({ saving: 10, other: 20, left: 70 });
+  });
+  it("counts an overspent month's left over as 0 and handles an empty one", () => {
+    expect(barSegments(0, 300, -100)).toEqual({ saving: 0, other: 100, left: 0 });
+    expect(barSegments(0, 0, 0)).toEqual({ saving: 0, other: 0, left: 0 });
   });
 });

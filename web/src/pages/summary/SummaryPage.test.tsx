@@ -110,7 +110,7 @@ const tile = (label: string) => within(tiles()).getByText(label).closest("[data-
 const row = (name: RegExp) => screen.getByRole("button", { name });
 
 describe("SummaryPage", () => {
-  it("shows the four tiles with formatted money", async () => {
+  it("shows the hero, tiles and saved card with formatted money", async () => {
     renderPage(filledSummary());
     await screen.findByRole("group", { name: "March 2020 totals" });
 
@@ -118,9 +118,13 @@ describe("SummaryPage", () => {
     expect(screen.getByRole("group", { name: "Month" })).toHaveTextContent("March 2020");
     expect(tile("Net income")).toHaveTextContent("$2,600.00");
     expect(tile("Spent")).toHaveTextContent("$1,750.00");
-    expect(tile("Saved & invested")).toHaveTextContent("$300.00");
-    expect(tile("Saved & invested")).toHaveTextContent("Counted in Spent");
-    expect(tile("Left over")).toHaveTextContent("$850.00");
+    expect(tile("Saved this month")).toHaveTextContent("$300.00");
+    expect(tile("Saved this month")).toHaveTextContent("already in Spent");
+    const hero = document.querySelector("[data-slot=left-over-hero]") as HTMLElement;
+    expect(hero).toHaveTextContent("$850.00");
+    expect(hero).toHaveTextContent("$1,750.00 spent of $2,600.00 net income · 33% left");
+    expect(hero).toHaveTextContent("isn’t moved to Saving");
+    expect(tile("Saved this month")).toHaveTextContent("12% of net income");
   });
 
   it("changes month from the switcher", async () => {
@@ -162,7 +166,7 @@ describe("SummaryPage", () => {
     // Overall spending went down vs. last month.
     expect(within(tile("Spent")).getByText(/▼/).closest("[data-slot=badge]")).toHaveAttribute("data-variant", "better");
     // Saved more than last month: better, with an up arrow.
-    expect(within(tile("Saved & invested")).getByText(/▲/).closest("[data-slot=badge]")).toHaveAttribute("data-variant", "better");
+    expect(within(tile("Saved this month")).getByText(/▲/).closest("[data-slot=badge]")).toHaveAttribute("data-variant", "better");
   });
 
   it("gives Saving its own treatment, with a badge once it is renamed", async () => {
@@ -308,16 +312,17 @@ describe("SummaryPage: preferences (#256)", () => {
 });
 
 describe("SummaryPage: empty states", () => {
-  it("shows muted $0.00 tiles and dashed panels with Add buttons for an empty month", async () => {
+  it("shows muted $0.00 tiles and a Nothing-logged card with Apply and Add for an empty month", async () => {
     renderPage(emptySummary(MONTH), { path: "/summary?month=2020-03" });
     await screen.findByRole("group", { name: "March 2020 totals" });
 
-    for (const label of ["Net income", "Spent", "Saved & invested", "Left over"]) {
+    for (const label of ["Net income", "Spent", "Saved this month"]) {
       expect(tile(label)).toHaveTextContent("$0.00");
       expect(tile(label)).toHaveAttribute("data-tone", "muted");
     }
-    expect(screen.getByRole("link", { name: "Add income" })).toHaveAttribute("href", "/add?month=2020-03");
-    expect(screen.getByRole("link", { name: "Add expenses" })).toHaveAttribute("href", "/add?month=2020-03");
+    expect(screen.getByRole("heading", { name: "Nothing logged for March yet" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add entry" })).toHaveAttribute("href", "/add?month=2020-03");
+    expect(screen.getByRole("button", { name: "Apply a template" })).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Bars" })).not.toBeInTheDocument();
     // The new-month offer is there, since the month has nothing.
     expect(await screen.findByRole("heading", { name: "Start March from your template?" })).toBeInTheDocument();
@@ -347,5 +352,18 @@ describe("SummaryPage: empty states", () => {
     renderPage(emptySummary(MONTH));
     await screen.findByRole("group", { name: "March 2020 totals" });
     expect(screen.queryByRole("region", { name: "Let’s get you set up" })).not.toBeInTheDocument();
+  });
+});
+
+describe("SummaryPage: income source modal", () => {
+  it("offers Rename and Add income, and Edit per entry", async () => {
+    const { user } = renderPage(filledSummary());
+    await user.click(await screen.findByRole("button", { name: /^Employer A/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Employer A" });
+    expect(within(dialog).getByRole("button", { name: "Rename" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Add income" })).toHaveAttribute("href", "/add?month=2020-03");
+    expect(within(dialog).getByText(/can be renamed but not deleted/)).toBeInTheDocument();
+    await user.click(await within(dialog).findByRole("button", { name: /^Edit Paycheck/ }));
+    expect(await screen.findByRole("dialog", { name: /Edit income/i })).toBeInTheDocument();
   });
 });

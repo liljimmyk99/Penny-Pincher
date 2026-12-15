@@ -1,5 +1,10 @@
+import { useState } from "react";
 import { Link } from "react-router";
-import { errorMessage, useMonthIncome, type Schemas } from "../../api";
+import { Pencil } from "lucide-react";
+import { errorMessage, useIncomeSourceMutations, useMonthIncome, type Schemas } from "../../api";
+import { EditIncomeDialog, type EditableIncome } from "../transactions/EditIncomeDialog";
+import { Input } from "@/components/ui/input";
+import { ErrorAlert } from "@/components/LoadError";
 import { formatShortDate, monthName } from "../../lib/dates";
 import { formatCents } from "../../lib/money";
 import { formatTaxRate } from "../../lib/taxRate";
@@ -35,15 +40,47 @@ export function IncomeDialog({
   onClose: () => void;
 }) {
   const income = useMonthIncome(month);
+  const { rename } = useIncomeSourceMutations();
+  const [editing, setEditing] = useState<EditableIncome | null>(null);
+  const [name, setName] = useState<string | null>(null); // non-null while renaming
+  const [renameError, setRenameError] = useState<string | null>(null);
   const entries = (income.data ?? []).filter((e) => e.income_source_id === source.income_source_id);
 
   return (
+    <>
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="w-[min(720px,calc(100vw-32px))]">
         <DialogHeader>
           <DialogTitle>{source.name}</DialogTitle>
-          <DialogDescription>Income entries in {monthName(month)}.</DialogDescription>
+          <DialogDescription>
+            Income entries in {monthName(month)}. A source with entries can be renamed but not deleted.
+          </DialogDescription>
         </DialogHeader>
+        {name === null ? (
+          !source.is_protected && (
+            <Button variant="outline" className="self-start" onClick={() => setName(source.name)}>
+              <Pencil aria-hidden="true" />
+              Rename
+            </Button>
+          )
+        ) : (
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setRenameError(null);
+              rename.mutate(
+                { id: source.income_source_id, name: name.trim() },
+                { onSuccess: () => setName(null), onError: (err) => setRenameError(errorMessage(err)) },
+              );
+            }}
+          >
+            <Input aria-label="Source name" className="w-auto min-w-0 flex-1" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            <Button type="submit" disabled={rename.isPending || name.trim() === ""}>Save name</Button>
+            <Button type="button" variant="outline" onClick={() => setName(null)}>Cancel</Button>
+          </form>
+        )}
+        {renameError && <ErrorAlert>{renameError}</ErrorAlert>}
         {income.isPending && <LoadingSection label="entries" rows={2} />}
         {income.isError && (
           <LoadError message={`Couldn’t load the entries. ${errorMessage(income.error)}`} onRetry={() => void income.refetch()} />
@@ -58,6 +95,7 @@ export function IncomeDialog({
                 <TableHead scope="col" numeric>Taxable</TableHead>
                 <TableHead scope="col" numeric>Net</TableHead>
                 <TableHead scope="col" numeric>Tax rate</TableHead>
+                <TableHead scope="col"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -69,6 +107,11 @@ export function IncomeDialog({
                   <TableCell numeric>{formatCents(e.gross_taxable_cents)}</TableCell>
                   <TableCell numeric>{formatCents(e.net_cents)}</TableCell>
                   <TableCell numeric>{formatTaxRate(e.gross_taxable_cents, e.net_cents)}</TableCell>
+                  <TableCell>
+                    <Button variant="ghost" size="sm" aria-label={`Edit ${e.note ?? "entry"} on ${formatShortDate(e.date)}`} onClick={() => setEditing(e)}>
+                      Edit
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -80,6 +123,11 @@ export function IncomeDialog({
         )}
         <DialogFooter>
           <Button asChild variant="outline">
+            <Link to={`/add?month=${month}`} onClick={onClose}>
+              Add income
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
             <Link to={`/transactions?month=${month}`} onClick={onClose}>
               Open in Transactions
             </Link>
@@ -90,6 +138,8 @@ export function IncomeDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {editing && <EditIncomeDialog entry={editing} onClose={() => setEditing(null)} />}
+    </>
   );
 }
 
@@ -103,6 +153,7 @@ function TotalRow({ label, totals }: { label: string; totals: Totals }) {
       <TableCell numeric>{formatCents(totals.gross_taxable_cents)}</TableCell>
       <TableCell numeric>{formatCents(totals.net_cents)}</TableCell>
       <TableCell numeric>{formatTaxRate(totals.gross_taxable_cents, totals.net_cents)}</TableCell>
+      <TableCell />
     </TableRow>
   );
 }
