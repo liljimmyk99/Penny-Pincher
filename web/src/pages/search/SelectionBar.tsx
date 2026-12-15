@@ -1,9 +1,19 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+export type EditFocus = "merchant" | "category" | "date" | "note";
+
+const ACTIONS: { focus: EditFocus; label: string }[] = [
+  { focus: "merchant", label: "Edit merchant" },
+  { focus: "category", label: "Edit category" },
+  { focus: "date", label: "Set date or day" },
+  { focus: "note", label: "Edit note" },
+];
+
 /**
- * "N entries selected" with Edit and Clear. A polite live region. On a phone it is a bar fixed
- * to the bottom of the screen (the sheet opens from it).
+ * "N entries selected" with the edit actions and Clear. All of them open the bulk edit dialog, at
+ * the field they name; a phone gets one Edit button. A polite live region. On a phone it is a bar
+ * fixed to the bottom of the screen. There is no bulk delete (out of v1, #357).
  */
 export function SelectionBar({
   count,
@@ -13,7 +23,7 @@ export function SelectionBar({
 }: {
   count: number;
   mobile: boolean;
-  onEdit: () => void;
+  onEdit: (focus?: EditFocus) => void;
   onClear: () => void;
 }) {
   return (
@@ -26,9 +36,17 @@ export function SelectionBar({
       <p role="status" aria-live="polite" className="m-0 mr-auto text-sm font-semibold">
         {count > 0 ? `${count} ${count === 1 ? "entry" : "entries"} selected` : "No entries selected"}
       </p>
-      <Button type="button" size="sm" disabled={count === 0} onClick={onEdit}>
-        Edit selected
-      </Button>
+      {mobile ? (
+        <Button type="button" size="sm" disabled={count === 0} onClick={() => onEdit()}>
+          Edit
+        </Button>
+      ) : (
+        ACTIONS.map((a) => (
+          <Button key={a.focus} type="button" size="sm" variant="outline" disabled={count === 0} onClick={() => onEdit(a.focus)}>
+            {a.label}
+          </Button>
+        ))
+      )}
       <Button type="button" size="sm" variant="ghost" disabled={count === 0} onClick={onClear}>
         Clear selection
       </Button>

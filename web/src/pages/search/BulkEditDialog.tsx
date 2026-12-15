@@ -1,5 +1,5 @@
 import { TriangleAlert } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,10 +94,13 @@ export function BulkEditDialog({
   selection,
   spansMonths,
   mobile,
+  focus,
   onClose,
   onApplied,
 }: {
   selection: Selection;
+  /** The field the opening action names; it takes focus. */
+  focus?: "merchant" | "category" | "date" | "note";
   /** The selected entries may fall in different months: Date starts as Day of month. */
   spansMonths: boolean;
   mobile: boolean;
@@ -105,6 +108,18 @@ export function BulkEditDialog({
   onApplied: (result: BulkEditResult) => void;
 }) {
   const { preview, apply } = useBulkEditActions();
+  useEffect(() => {
+    if (!focus) return;
+    const field = {
+      merchant: "#search-edit-merchant",
+      category: "[role=dialog] button[role=combobox]",
+      date: "[aria-label='Exact date'],[aria-label='Day of month']",
+      note: "input[maxlength='500']",
+    }[focus];
+    // After the dialog's own focus move.
+    const id = setTimeout(() => document.querySelector<HTMLElement>(field)?.focus(), 50);
+    return () => clearTimeout(id);
+  }, [focus]);
   const categories = useCategories();
   const sources = useIncomeSources();
   const mixed = isMixed(selection);

@@ -85,7 +85,7 @@ describe("SearchPage", () => {
     expect(screen.getByText("2 entries selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Select all 40 matching" }));
     expect(screen.getByText("40 entries selected")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Edit selected" }));
+    await user.click(screen.getByRole("button", { name: "Edit note" }));
     expect(screen.getByText(/only Date and Note can change/)).toBeInTheDocument();
     expect(within(screen.getByRole("dialog")).queryByText("Category")).not.toBeInTheDocument();
   });
@@ -102,7 +102,7 @@ describe("SearchPage", () => {
     });
     await screen.findByText(/results/);
     await user.click(screen.getByRole("checkbox", { name: "Select all results on this page" }));
-    await user.click(screen.getByRole("button", { name: "Edit selected" }));
+    await user.click(screen.getByRole("button", { name: "Edit note" }));
     await user.click(screen.getByRole("button", { name: "Preview changes" }));
     expect(await screen.findByText(/Fill in at least one field/)).toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "Note" }), "trip");
@@ -114,6 +114,29 @@ describe("SearchPage", () => {
     expect(dry).toEqual([true, false]);
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(calls.some((c) => c.path === "/v1/bulk-edits/b1/undo")).toBe(true));
+  });
+
+  it("has type tabs with counts, a footer total and a Use suggestion", async () => {
+    const { user, calls } = setup([expense("1", "Corner Coffee", { note: "beans" }), expense("2", "Other"), income], 3, (c) =>
+      c.path === "/v1/merchants/similar" ? Response.json({ kind: "similar", similar: ["Corner Coffee"] }) : undefined,
+    );
+    expect(await screen.findByRole("tab", { name: /^All\s*3/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Income\s*1/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Notes\s*1/ })).toBeInTheDocument();
+    expect(screen.getByText("Expense total $25.00")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /^Income/ }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/v1/search" && c.search.includes("type=income"))).toBe(true));
+    await user.type(screen.getByRole("searchbox", { name: "Search entries" }), "corner cofe");
+    await user.click(await screen.findByRole("button", { name: "Use Corner Coffee" }));
+    expect(screen.getByRole("searchbox", { name: "Search entries" })).toHaveValue("Corner Coffee");
+  });
+
+  it("offers the four edit actions on a selection", async () => {
+    const { user } = setup([expense("1", "Corner Coffee")]);
+    await screen.findByText(/1 result/);
+    await user.click(screen.getByRole("checkbox", { name: /Select expense Corner Coffee/ }));
+    for (const n of ["Edit merchant", "Edit category", "Set date or day", "Edit note"]) expect(screen.getByRole("button", { name: n })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
   });
 
   it("shows an income entry's gross and gross taxable", async () => {
@@ -153,7 +176,7 @@ describe("SearchPage", () => {
     });
     await screen.findByText(/results/);
     await user.click(screen.getByRole("checkbox", { name: "Select all results on this page" }));
-    await user.click(screen.getByRole("button", { name: "Edit selected" }));
+    await user.click(screen.getByRole("button", { name: "Edit note" }));
     expect(screen.getByRole("spinbutton", { name: "Day of month" })).toBeInTheDocument();
     await user.type(screen.getByRole("combobox", { name: "Merchant" }), "Corner Cofee");
     await user.click(await screen.findByRole("button", { name: "Corner Coffee" }));
