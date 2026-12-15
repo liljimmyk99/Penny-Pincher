@@ -8,6 +8,8 @@ extension Color {
     static let income = Color(BrandColor.income.rawValue)
     static let saving = Color(BrandColor.saving.rawValue)
     static let spent = Color(BrandColor.spent.rawValue)
+    /// Redesign v2 spending blue (web `--spent`); the menu bar popover uses it.
+    static let spending = Color(BrandColor.spending.rawValue)
     static let refund = Color(BrandColor.refund.rawValue)
     static let refundBackground = Color(BrandColor.refundBackground.rawValue)
     static let unconfirmed = Color(BrandColor.unconfirmed.rawValue)

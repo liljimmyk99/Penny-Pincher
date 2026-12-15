@@ -17,6 +17,8 @@ final class AppContainer {
     @ObservationIgnored let macAppSettings: MacAppSettingsViewModel
     /// The menu bar quick add; it reads the signed-in account from `main` each time.
     @ObservationIgnored let quickAdd: QuickAddViewModel
+    /// The menu bar item and popover; it reads the same target as quick add.
+    @ObservationIgnored let menuBar: MenuBarViewModel
     @ObservationIgnored private var quickAddPanel: QuickAddPanel?
     @ObservationIgnored private var hotKey: GlobalHotKey?
     @ObservationIgnored private let info: [String: Any]
@@ -35,10 +37,13 @@ final class AppContainer {
         self.macApp = macApp
         macAppSettings = MacAppSettingsViewModel(settings: macApp)
         quickAdd = QuickAddViewModel(target: { nil })
+        menuBar = MenuBarViewModel(target: { nil })
         root = RootViewModel(setup: setup)
         settings = Self.makeSettings(setup: setup, navigator: navigator, server: server, macApp: macAppSettings)
         server.onChange = { [weak self] url in await self?.changeServer(to: url) }
-        quickAdd.target = { [weak self] in self?.main?.quickAddTarget }
+        let target: @MainActor () -> QuickAddTarget? = { [weak self] in self?.menuBarTarget }
+        quickAdd.target = target
+        menuBar.target = target
     }
 
     /// The real app only: the quick add panel and the global shortcut that opens it.
@@ -46,6 +51,8 @@ final class AppContainer {
         guard hotKey == nil else { return }
         let panel = QuickAddPanel(viewModel: quickAdd)
         quickAddPanel = panel
+        menuBar.onAddEntry = { panel.show() }
+        menuBar.start()
         let hotKey = GlobalHotKey { panel.show() }
         self.hotKey = hotKey
         macApp.onHotKeyChange = { shortcut in hotKey.register(shortcut) }
@@ -55,6 +62,15 @@ final class AppContainer {
     /// The main window's view model, once the app is configured. The menu bar uses it.
     var main: MainViewModel? {
         if case .ready(_, let main) = setup { main } else { nil }
+    }
+
+    /// The main window's quick add target; a save also refreshes the menu bar's totals.
+    private var menuBarTarget: QuickAddTarget? {
+        guard let target = main?.quickAddTarget else { return nil }
+        return QuickAddTarget(accountID: target.accountID, api: target.api) { [weak self] in
+            target.onSaved()
+            Task { await self?.menuBar.refresh() }
+        }
     }
 
     /// Unit tests run inside the app: they must not touch the Keychain.

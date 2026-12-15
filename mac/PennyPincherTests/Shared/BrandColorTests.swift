@@ -12,6 +12,7 @@ struct BrandColorTests {
         .income: "#5BD68A",
         .saving: "#3D78EA",
         .spent: "#8C9AB0",
+        .spending: "#60A5FA",
         .refund: "#6EE7A0",
         .refundBackground: "#0F2A1C",
         .unconfirmed: "#FDBA74",

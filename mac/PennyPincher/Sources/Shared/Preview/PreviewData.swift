@@ -188,6 +188,13 @@ enum PreviewData {
         return viewModel
     }
 
+    static func menuBar(_ state: QuickAddState = .form) -> MenuBarViewModel {
+        let target = QuickAddTarget(accountID: member.id, api: PreviewLedgerAPI(failing: state == .offline), onSaved: {})
+        let viewModel = MenuBarViewModel(target: { state == .signedOut ? nil : target }, today: { "2026-10-14" })
+        Task { await viewModel.refresh() }
+        return viewModel
+    }
+
     static func accountSettings(failing: Bool = false) -> AccountSettingsViewModel {
         AccountSettingsViewModel(session: session(.signedIn), api: PreviewLedgerAPI(failing: failing))
     }
