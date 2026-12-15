@@ -4,6 +4,7 @@ import { AddEntriesPage } from "./pages/add/AddEntriesPage";
 import { AdminPage } from "./pages/admin/AdminPage";
 import { AdminOnly } from "./pages/AdminOnly";
 import { ImportPage } from "./pages/import/ImportPage";
+import { MorePage } from "./pages/more/MorePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SearchPage } from "./pages/search/SearchPage";
 import { SummaryPage } from "./pages/summary/SummaryPage";
@@ -14,7 +15,7 @@ import { TemplatesPage } from "./pages/templates/TemplatesPage";
 import { YearlyPage } from "./pages/yearly/YearlyPage";
 import { TransactionsPage } from "./pages/transactions/TransactionsPage";
 import { AppShell } from "./shell/AppShell";
-import { ADD_ITEM, ADMIN_PATH, EXPORT_PATH, NAV_ITEMS, SETTINGS_PATH } from "./shell/navigation";
+import { ADD_ITEM, ADMIN_PATH, EXPORT_PATH, MORE_PATH, NAV_ITEMS, SETTINGS_PATH } from "./shell/navigation";
 
 /** What each placeholder says until its screen is built. */
 const DESCRIPTIONS: Record<string, string> = {};
@@ -56,6 +57,7 @@ export function AppRoutes() {
             />
           ),
         )}
+        <Route path={MORE_PATH} element={<MorePage />} />
         <Route path={SETTINGS_PATH} element={<SettingsPage />} />
         <Route path={`${SETTINGS_PATH}/:section`} element={<SettingsPage />} />
         {/* Categories & sources moved into Settings (#254). */}

@@ -1,21 +1,22 @@
-import { Menu } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Toaster } from "@/components/ui/sonner";
 import { usePreferences } from "../api";
 import { Brand } from "../components/Brand";
 import { formatsFrom, formatsKey, getFormats, setFormats } from "../lib/format";
-import { SETTINGS_PATH } from "./navigation";
+import { MORE_PATH, SETTINGS_PATH } from "./navigation";
 import { ImportBanner } from "./importBanner/ImportBanner";
 import { AccountMenu } from "./AccountMenu";
 import { Dock } from "./Dock";
-import { AppSidebar } from "./Sidebar";
+import { TabBar } from "./TabBar";
+import { useInMore } from "./useInMore";
 
 /**
  * The frame every signed-in screen lives in: the floating dock on desktop (#334),
- * the navigation sheet below 768px (until the tab bar, #335), plus fluid main content.
+ * the tab bar below 768px (#335), plus fluid main content.
  */
 export function AppShell() {
   const isMobile = useIsMobile();
@@ -31,7 +32,7 @@ export function AppShell() {
       >
         Skip to content
       </a>
-      {isMobile ? <AppSidebar /> : <Dock />}
+      {isMobile ? <TabBar /> : <Dock />}
       <div className="flex min-w-0 flex-1 flex-col">
         {isMobile ? (
           <PhoneTopBar />
@@ -45,7 +46,7 @@ export function AppShell() {
           id="main"
           tabIndex={-1}
           ref={mainRef}
-          className="min-w-0 flex-1 px-[clamp(1rem,4vw,2.5rem)] pt-8 pb-12 md:pb-28 focus:outline-none"
+          className="min-w-0 flex-1 px-[clamp(1rem,4vw,2.5rem)] pt-8 pb-24 md:pb-28 focus:outline-none"
         >
           <FormatScope>
             <ImportBanner />
@@ -73,18 +74,22 @@ function FormatScope({ children }: { children: ReactNode }) {
   return <Fragment key={key}>{children}</Fragment>;
 }
 
-/** Below 768px: the brand and the button that opens the navigation sheet. */
+/** Below 768px: the brand (a back link to More on pages reached from it) and the account menu. */
 function PhoneTopBar() {
+  const inMore = useInMore();
+  const onMore = useLocation().pathname === MORE_PATH;
   return (
-    <header className="flex items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 py-2 text-sidebar-foreground">
-      <SidebarTrigger
-        aria-label="Open navigation"
-        aria-haspopup="dialog"
-        className="text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground focus-visible:ring-sidebar-ring"
-      >
-        <Menu className="size-5" />
-      </SidebarTrigger>
+    <header className="flex items-center gap-3 border-b border-border bg-card px-4 py-2">
+      {inMore && !onMore && (
+        <Link to={MORE_PATH} className="inline-flex min-h-11 items-center gap-1 font-semibold text-link no-underline">
+          <ChevronLeft aria-hidden="true" className="size-4" />
+          More
+        </Link>
+      )}
       <Brand size="sm" />
+      <div className="ml-auto">
+        <AccountMenu compact />
+      </div>
     </header>
   );
 }
