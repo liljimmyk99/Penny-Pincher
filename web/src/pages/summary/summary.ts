@@ -52,3 +52,13 @@ export function donutGradient(slices: DonutSlice[]): string {
   if (slices.length === 0) return "conic-gradient(var(--muted) 0 100%)";
   return `conic-gradient(${slices.map((s) => `${s.color} ${s.from.toFixed(3)}% ${s.to.toFixed(3)}%`).join(", ")})`;
 }
+
+/** The hero bar's three parts as whole percents of what they add up to; a negative part counts as 0. */
+export function barSegments(savingCents: number, totalSpentCents: number, leftOverCents: number) {
+  const saving = Math.max(savingCents, 0);
+  const other = Math.max(totalSpentCents - savingCents, 0);
+  const left = Math.max(leftOverCents, 0);
+  const sum = saving + other + left;
+  const pct = (n: number) => (sum > 0 ? (n / sum) * 100 : 0);
+  return { saving: pct(saving), other: pct(other), left: pct(left) };
+}

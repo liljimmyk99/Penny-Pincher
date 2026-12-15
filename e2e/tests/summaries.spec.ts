@@ -85,8 +85,9 @@ const tileValue = (page: Page, label: string) => tile(page, label).locator("[dat
 async function expectTiles(page: Page, m: { net: string; spent: string; saved: string; left: string }) {
   await expect(tileValue(page, "Net income")).toHaveText(m.net);
   await expect(tileValue(page, "Spent")).toHaveText(m.spent);
-  await expect(tileValue(page, "Saved & invested")).toHaveText(m.saved);
-  await expect(tileValue(page, "Left over")).toHaveText(m.left);
+  await expect(tileValue(page, "Saved this month")).toHaveText(m.saved);
+  // Left over is the hero (#336), not a tile.
+  await expect(page.locator("[data-slot=left-over-hero]")).toContainText(m.left);
 }
 
 /** A ranked-bar row; its accessible name is "Name, amount, N% of income, <change in words>", in the order shown. */
@@ -141,8 +142,8 @@ test("MS-1, MS-2, MS-3 January tiles, income per source and the income modal", a
   const jobA = await openJobA(page);
   await expect(jobA.locator("tbody tr")).toHaveCount(2);
   const total = (label: string) => jobA.locator("tfoot tr").filter({ has: page.getByRole("rowheader", { name: label, exact: true }) });
-  await expect(total("Job A").locator("td")).toHaveText(["$5,000.00", "$4,600.00", "$3,600.00", "21.7%"]);
-  await expect(total("All sources combined").locator("td")).toHaveText(["$6,000.00", "$5,600.00", "$4,400.00", "21.4%"]);
+  await expect(total("Job A").locator("td")).toHaveText(["$5,000.00", "$4,600.00", "$3,600.00", "21.7%", ""]);
+  await expect(total("All sources combined").locator("td")).toHaveText(["$6,000.00", "$5,600.00", "$4,400.00", "21.4%", ""]);
   await jobA.getByRole("button", { name: "Done" }).click();
 
   const jobB = await (async () => {
@@ -150,7 +151,7 @@ test("MS-1, MS-2, MS-3 January tiles, income per source and the income modal", a
     return page.getByRole("dialog", { name: "Job B" });
   })();
   await expect(jobB.locator("tfoot tr").filter({ has: page.getByRole("rowheader", { name: "Job B", exact: true }) }).locator("td"))
-    .toHaveText(["$1,000.00", "$1,000.00", "$800.00", "20.0%"]);
+    .toHaveText(["$1,000.00", "$1,000.00", "$800.00", "20.0%", ""]);
 });
 
 test("MS-4, MS-5, MS-6 January spending, change vs. December and the colours", async ({ signedIn: page, api }) => {
@@ -450,12 +451,11 @@ test("ED-1 an empty month: clear empty state, zero tiles, no tax rate, no consol
   const errors = watchErrors(page);
   await openSummary(page, "2027-04");
   await expectTiles(page, { net: "$0.00", spent: "$0.00", saved: "$0.00", left: "$0.00" });
-  await expect(page.getByText("No income logged in April.")).toBeVisible();
-  await expect(page.getByText("No spending logged in April.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing logged for April yet" })).toBeVisible();
   // No income, so no tax rate anywhere (a "%" is fine: spending still compares with March).
   await expect(page.locator("main")).not.toContainText("Tax rate");
-  // No income source rows to open.
-  await expect(page.getByRole("region", { name: "Income" }).getByRole("button")).toHaveCount(0);
+  // No income section, so no source rows to open.
+  await expect(page.getByRole("region", { name: "Income" })).toHaveCount(0);
   await noBrokenNumbers(page);
   expect(errors).toEqual([]);
 });
@@ -468,8 +468,8 @@ test("ED-2 gross taxable of $0.00 hides the tax rate", async ({ signedIn: page, 
   const taxRow = page.getByRole("table", { name: "Income" }).locator("tbody tr").filter({ has: page.getByRole("rowheader", { name: "Tax rate" }) });
   await expect(taxRow.locator("td")).toHaveText(["—", "—"]); // Job A, All sources combined
   const dialog = await openJobA(page);
-  await expect(dialog.locator("tbody tr").first().locator("td").last()).toHaveText("—");
-  await expect(dialog.locator("tfoot tr").first().locator("td").last()).toHaveText("—");
+  await expect(dialog.locator("tbody tr").first().locator("td").nth(-2)).toHaveText("—");
+  await expect(dialog.locator("tfoot tr").first().locator("td").nth(-2)).toHaveText("—");
   await expect(dialog).not.toContainText(/NaN|Infinity|\$0\.00%|0\.0%/);
 });
 

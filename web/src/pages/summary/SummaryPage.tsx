@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { formatCount } from "../../lib/format";
 import { Link } from "react-router";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Plus } from "lucide-react";
 import { errorMessage, useMonthlySummary, usePreferences, type Schemas } from "../../api";
 import { Donut } from "../../charts/Donut";
@@ -14,6 +15,7 @@ import { Segmented } from "@/components/Segmented";
 import { StatTile, TileRow } from "@/components/StatTile";
 import { LoadError } from "@/components/LoadError";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "../../lib/toast";
@@ -29,6 +31,8 @@ import { Page } from "../Page";
 import { IncomeDialog } from "./IncomeDialog";
 import { categoryColor, donutSlices, percentOfIncome, rankedCategories } from "./summary";
 import { Welcome } from "./Welcome";
+import { LeftOverHero } from "./LeftOverHero";
+import { RecentCard } from "./RecentCard";
 
 type Summary = Schemas["MonthlySummary"];
 type View = "bars" | "donut";
@@ -54,7 +58,18 @@ export function SummaryPage() {
   const [blank, setBlank] = useState<ReadonlySet<string>>(() => new Set());
 
   let body;
-  if (summary.isPending) body = <LoadingSection label={monthName(month)} rows={4} />;
+  if (summary.isPending) body = (
+      <LoadingSection label={monthName(month)} className="gap-4">
+        <Skeleton className="h-40 w-full rounded-xl" />
+        <div className="grid grid-cols-3 gap-4 max-md:grid-cols-2">
+          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-28 rounded-xl max-md:hidden" />
+        </div>
+        <Skeleton className="h-48 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
+      </LoadingSection>
+    );
   else if (summary.isError)
     body = (
       <LoadError message={`Couldn’t load the summary. ${errorMessage(summary.error)}`} onRetry={() => void summary.refetch()} />
@@ -74,7 +89,19 @@ export function SummaryPage() {
             }
           />
         )}
-        <SummaryBody key={month} month={month} data={summary.data} view={incomeView} />
+        <SummaryBody
+          key={month}
+          month={month}
+          data={summary.data}
+          view={incomeView}
+          onOfferTemplate={() =>
+            setBlank((b) => {
+              const next = new Set(b);
+              next.delete(month);
+              return next;
+            })
+          }
+        />
       </>
     );
 
@@ -107,7 +134,7 @@ const INCOME_TILE: Record<IncomeView, { label: string; cents: (t: Schemas["Incom
   net: { label: "Net income", cents: (t) => t.net_cents },
 };
 
-function SummaryBody({ month, data, view }: { month: string; data: Summary; view: IncomeView }) {
+function SummaryBody({ month, data, view, onOfferTemplate }: { month: string; data: Summary; view: IncomeView; onOfferTemplate: () => void }) {
   const { income, spending } = data;
   const tile = INCOME_TILE[view];
   const empty = data.is_empty;
@@ -117,6 +144,14 @@ function SummaryBody({ month, data, view }: { month: string; data: Summary; view
 
   return (
     <>
+      <LeftOverHero
+        leftOver={data.left_over_cents}
+        spent={spending.total_cents}
+        saving={spending.saving_cents}
+        net={income.combined.net_cents}
+        empty={empty}
+      />
+
       <TileRow label={`${formatMonth(month)} totals`}>
         <StatTile
           label={tile.label}
@@ -131,26 +166,40 @@ function SummaryBody({ month, data, view }: { month: string; data: Summary; view
           sub={<ChangeBadge current={spending.total_cents} previous={spending.previous_month_total_cents} />}
         />
         <StatTile
-          label="Saved & invested"
+          label="Saved this month"
           value={formatCents(spending.saving_cents)}
           tone={empty ? "muted" : "saving"}
           sub={
             <>
-              Counted in Spent · <ChangeBadge current={spending.saving_cents} previous={previousSaving} saving />
+              {percentOfIncome(spending.saving_cents, income.combined.net_cents)} of net income · already in Spent ·{" "}
+              <ChangeBadge current={spending.saving_cents} previous={previousSaving} saving />
             </>
           }
         />
-        <StatTile
-          label="Left over"
-          value={formatCents(data.left_over_cents)}
-          tone={empty ? "muted" : "default"}
-          sub="Net income − spent"
-        />
       </TileRow>
 
-      <IncomeSection month={month} data={data} view={view} onOpen={setOpenSource} />
+      {empty ? (
+        <SectionCard title={`Nothing logged for ${monthName(month)} yet`}>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="outline" onClick={onOfferTemplate}>
+              Apply a template
+            </Button>
+            <Button asChild>
+              <Link to={`/add?month=${month}`}>
+                <Plus aria-hidden="true" />
+                Add entry
+              </Link>
+            </Button>
+          </div>
+        </SectionCard>
+      ) : (
+        <>
+          <IncomeSection month={month} data={data} view={view} onOpen={setOpenSource} />
+          <SpendingPanel month={month} data={data} />
+        </>
+      )}
 
-      <SpendingPanel month={month} data={data} />
+      {!empty && <RecentCard month={month} />}
 
       {source && (
         <IncomeDialog
@@ -291,7 +340,11 @@ function SpendingPanel({ month, data }: { month: string; data: Summary }) {
   const ranked = rankedCategories(spending.categories);
   const toggle = (id: string) => setHighlighted((h) => (h === id ? null : id));
 
-  const rows: RankedBar[] = ranked.map((c, i) => ({
+  const mobile = useIsMobile();
+  const [all, setAll] = useState(false);
+  const capped = mobile && !all && ranked.length > 5;
+
+  const rows: RankedBar[] = (capped ? ranked.slice(0, 5) : ranked).map((c, i) => ({
     id: c.category_id,
     label: c.name,
     cents: c.total_cents,
@@ -311,7 +364,16 @@ function SpendingPanel({ month, data }: { month: string; data: Summary }) {
       </EmptyPanel>
     );
   else if (view === "bars")
-    body = <RankedBars rows={rows} highlightedId={highlighted} onToggle={toggle} label="Spending by category" />;
+    body = (
+      <>
+        <RankedBars rows={rows} highlightedId={highlighted} onToggle={toggle} label="Spending by category" />
+        {capped && (
+          <Button variant="outline" className="mt-3 w-full" onClick={() => setAll(true)}>
+            See all {ranked.length}
+          </Button>
+        )}
+      </>
+    );
   else
     body = (
       <div className="flex flex-wrap items-center gap-6">
