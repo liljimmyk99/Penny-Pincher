@@ -1,8 +1,8 @@
 import * as React from "react"
 
 /*
- * App-wide rule (#172): below Tailwind's `md` breakpoint (768px, what the
- * sidebar's `md:` classes use) the sidebar becomes a sheet. Read from
+ * App-wide rule (#172): below Tailwind's `md` breakpoint (768px) the
+ * dock gives way to the phone tab bar and screens switch to their phone layout. Read from
  * matchMedia so the first render is already right and tests can stub it.
  */
 const MOBILE_BREAKPOINT = 768

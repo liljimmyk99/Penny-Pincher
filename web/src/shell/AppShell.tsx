@@ -1,7 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Toaster } from "@/components/ui/sonner";
 import { AddEntryProvider } from "../pages/add/dialog/AddEntryContext";
@@ -27,7 +27,8 @@ export function AppShell() {
 
   return (
     <AddEntryProvider>
-    <SidebarProvider>
+    <TooltipProvider>
+    <div className="flex min-h-svh w-full">
       <a
         href="#main"
         className="absolute top-2 left-2 z-[100] -translate-y-[200%] rounded-md bg-card px-4 py-2 font-bold text-link focus:translate-y-0 inline-flex min-h-11 items-center"
@@ -40,7 +41,7 @@ export function AppShell() {
           <PhoneTopBar />
         ) : (
           <div className="fixed top-3 right-4 z-40">
-            <AccountMenu compact />
+            <AccountMenu />
           </div>
         )}
         {/* min-w-0 lets wide cards scroll inside themselves, never the page. */}
@@ -57,7 +58,8 @@ export function AppShell() {
         </main>
       </div>
       <Toaster />
-    </SidebarProvider>
+    </div>
+    </TooltipProvider>
     </AddEntryProvider>
   );
 }
@@ -91,7 +93,7 @@ function PhoneTopBar() {
       )}
       <Brand size="sm" />
       <div className="ml-auto">
-        <AccountMenu compact />
+        <AccountMenu />
       </div>
     </header>
   );

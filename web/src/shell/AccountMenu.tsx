@@ -1,5 +1,4 @@
 import {
-  ChevronUp,
   Download,
   Lock,
   LogOut,
@@ -17,7 +16,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { useMe } from "../api";
 import { useSession } from "../auth";
 import { toast } from "../lib/toast";
@@ -50,13 +48,13 @@ function UserAvatar({ name, size = "default" }: { name: string; size?: "default"
 }
 
 /**
- * The account button (in the phone sheet's foot, or a corner avatar on desktop) and its menu (#172, V2
+ * The account button (an avatar in the desktop corner and the phone top bar) and its menu (#172, V2
  * "Account menu"): who is signed in (name and username), Settings,
  * Export data, Admin dashboard (admins only), Change
  * password, Sign out. Radix supplies the menu behaviour (focus, arrow keys,
  * Esc, outside click).
  */
-export function AccountMenu({ compact = false }: { compact?: boolean }) {
+export function AccountMenu() {
   const me = useMe().data;
   const session = useSession();
   const name = displayName(me);
@@ -68,35 +66,24 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          {compact ? (
-            // Desktop: just the avatar; the name and role stay in the accessible name.
-            <button
-              type="button"
-              className="flex size-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <UserAvatar name={name} />
-              <span className="sr-only">
-                {name}, {admin ? "Admin" : "Member"}
-              </span>
-            </button>
-          ) : (
-            <SidebarMenuButton size="lg" className="cursor-pointer px-2.5 text-sidebar-foreground data-[state=open]:bg-sidebar-hover">
-              <UserAvatar name={name} />
-              <span className="flex min-w-0 flex-1 flex-col gap-px">
-                <span className="truncate font-semibold">{name}</span>
-                <span className="text-xs font-semibold text-sidebar-muted-foreground">{admin ? "Admin" : "Member"}</span>
-              </span>
-              <ChevronUp aria-hidden="true" className="size-4! text-sidebar-muted-foreground" />
-            </SidebarMenuButton>
-          )}
+          {/* Just the avatar; the name and role stay in the accessible name. */}
+          <button
+            type="button"
+            className="flex size-11 cursor-pointer items-center justify-center rounded-full border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <UserAvatar name={name} />
+            <span className="sr-only">
+              {name}, {admin ? "Admin" : "Member"}
+            </span>
+          </button>
         </DropdownMenuTrigger>
 
             <DropdownMenuContent
               // Radix labels the menu by its trigger (name + role); "Account" reads better.
               aria-label="Account"
               aria-labelledby={undefined}
-              side={compact ? "bottom" : "top"}
-              align={compact ? "end" : "start"}
+              side="bottom"
+              align="end"
               sideOffset={8}
               collisionPadding={12}
               className="w-[300px] p-2"

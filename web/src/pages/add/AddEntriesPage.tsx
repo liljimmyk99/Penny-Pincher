@@ -15,7 +15,7 @@ export function AddEntriesPage() {
   return (
     <Page title="Add entries" actions={<MonthSwitcher month={month} onChange={setMonth} />}>
       {/* Side by side only when the batch table fits beside the income card, so its Note
-          column is never cut off (#179). A container query, as the sidebar may be collapsed. */}
+          column is never cut off (#179). A container query, so it follows the content width. */}
       <div className="@container">
         <div className="grid items-start gap-6 @[1080px]:grid-cols-[minmax(720px,2.2fr)_minmax(320px,1fr)]">
           <ExpenseBatch month={month} />

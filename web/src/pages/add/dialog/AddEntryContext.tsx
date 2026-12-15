@@ -5,7 +5,7 @@ import { AddEntryDialog } from "./AddEntryDialog";
 
 const AddEntryContext = createContext<() => void>(() => {});
 
-/** Opens the Add entry dialog from any screen: the sidebar, the phone top bar, later the dock (#335). */
+/** Opens the Add entry dialog from any screen: the dock and the phone tab bar. */
 export const useOpenAddEntry = () => useContext(AddEntryContext);
 
 /** Holds the dialog's open state for the month on screen (`?month=`, else the current one). */

@@ -49,15 +49,14 @@ Read the root `AGENTS.md` first. This file adds rules specific to the React web 
     - **Toggle / ToggleGroup:** 44px (`sm` 36px in dense rows); on is the `selected` tokens. A one-of-N choice (Bars / Donut, Amount / Count) is `ToggleGroup type="single"` with an `aria-label` (`radiogroup` / `radio`, `aria-checked`); a filter chip is a `Toggle` (`aria-pressed`).
     - **Progress:** `role="progressbar"` with the percent as `aria-valuenow`; give it an `aria-label` and a text alternative through `getValueLabel` (`aria-valuetext`). The import banner uses it.
     - **Skeleton** is `aria-hidden`; **`LoadingSection`** (`src/components/LoadingSection.tsx`) wraps skeletons in an `aria-busy` section named "Loading <what>" with the same words as hidden text.
-    - **Tooltip:** sidebar fill, 13px, at most 260px, above the old dialogs. One `TooltipProvider` per screen; the trigger keeps its own name and the tooltip describes it. Categories & sources uses it.
+    - **Tooltip:** dark surface (`sidebar` token) fill, 13px, at most 260px, above the old dialogs. One `TooltipProvider` per screen; the trigger keeps its own name and the tooltip describes it. Categories & sources uses it.
   - **Screen helpers (#176, with #177's):** **`SectionCard`** (`src/components/SectionCard.tsx`, below under Summary) also takes an `id` for its heading and `flush`, which lets a Table run edge to edge (other content in it takes `px-5`). **`LoadError`** takes a `className`; **`ErrorAlert`** (same file) is the destructive Alert for an inline error that isn't a failed load. `inputVariants` (exported by `ui/input.tsx`) styles inputs that can't be the `Input` component: the merchant combobox's own `<input>` takes `inputVariants({ variant: "cell" })` by default, `inputVariants()` in a form. Headings have no global size or weight (preflight resets them); each one sets its own with utilities. **`Page`** (`src/pages/Page.tsx`) draws the page title (32px/600). It takes an eyebrow only when it says something the title and controls don't (#320, decided 2026-12-14); only Templates has one, since its title is the template's name.
-  - **App shell (#172):** `sidebar`, `sheet`, `dropdown-menu` and `avatar` in `src/components/ui/`, plus `src/hooks/use-mobile.ts`, adapted app-wide (each edit has a comment):
-    - **Sidebar:** only the `SidebarProvider` and the `SidebarMenuButton` in `AccountMenu` remain; phones use the tab bar (#335), desktop the dock (#334), and `nav_collapsed` is gone.
+  - **App shell (#172):** `sheet`, `dropdown-menu` and `avatar` in `src/components/ui/`, plus `src/hooks/use-mobile.ts`, adapted app-wide (each edit has a comment). The shadcn `sidebar` component is gone (#349): phones use the tab bar (#335), desktop the dock (#334), and `nav_collapsed` is gone.
     - **DropdownMenu:** items at least 44px, 8px radius; the menu is a 14px-radius popover card.
     - **Avatar:** the initial on `primary`, decorative (`aria-hidden`); the name is always beside it.
     - **Import banner** is an `Alert` (`info` running with a `Progress` along its foot, `success` finished, `destructive` stopped) with ghost-button actions and an icon Dismiss.
   - **Dialogs (#171):** `dialog` and `alert-dialog` in `src/components/ui/`, adapted app-wide (rules in the file comments). No screen imports Radix's dialog packages directly.
-    - **Frame:** card fill, 16px radius, `--shadow-dialog`, the `--backdrop` overlay, fade and zoom (off with reduced motion). At most 480px wide (widen with `className`, e.g. 560px for the editors, 720px for the income dialog), 16px from every edge at phone width, and it scrolls inside when tall. **Centred with `inset-0` and auto margins, never a transform**, so `position: fixed` popups inside it (the merchant list) still line up with the viewport. Dialogs don't use `Sheet` (that is the mobile sidebar): the centred dialog fits a phone.
+    - **Frame:** card fill, 16px radius, `--shadow-dialog`, the `--backdrop` overlay, fade and zoom (off with reduced motion). At most 480px wide (widen with `className`, e.g. 560px for the editors, 720px for the income dialog), 16px from every edge at phone width, and it scrolls inside when tall. **Centred with `inset-0` and auto margins, never a transform**, so `position: fixed` popups inside it (the merchant list) still line up with the viewport. Dialogs don't use `Sheet` (that is for phone sheets such as Add entry): the centred dialog fits a phone.
     - **Dialog:** `DialogHeader` (title, then description) and `DialogFooter` (buttons end-aligned, wrapping). `DialogContent` has a 44px ghost **Close** button (`aria-label="Close"`) unless `showCloseButton={false}`. Cancel is an `outline` Button inside `DialogClose asChild`; the main action is the `default` Button.
     - **AlertDialog** (destructive confirmations, through `DeleteDialog`): no Close button and no click-outside dismissal. Focus starts on Cancel (`AlertDialogCancel`, `outline`); `AlertDialogAction` is `destructive` and names the outcome; `AlertDialogMedia` is the 44px danger tile for the icon. An action that waits on the server calls `preventDefault()` so the dialog stays open until the caller closes it.
     - **Focus returns to the opener** even without a `DialogTrigger` (our dialogs open from state): the content remembers what had focus when it opened and focuses it again on close, unless another dialog has opened in its place (apply a template → the reset confirmation) or the opener is gone (a menu item).
@@ -127,13 +126,13 @@ Every value below is a token in one place, `src/styles/tokens.css`, under shadcn
 | input | `#D4D4D8` | `#3F3F46` | field and outline-button borders |
 | primary / ring | `#2563EB`, hover `#1D4ED8`, text `#FFFFFF` | the same | primary buttons, selection, focus |
 | destructive | `#B91C1C`, hover `#991B1B`, text `#FFFFFF` | `#DC2626`, hover `#B91C1C`, text `#FFFFFF` | destructive buttons |
-| sidebar | `#18181B`, accent and border `#27272A`, text `#FAFAFA`, muted text `#A1A1AA` | the same | left navigation (and the sign-in brand panel) |
+| sidebar | `#18181B`, accent and border `#27272A`, text `#FAFAFA`, muted text `#A1A1AA` | the same | the dark surface: sign-in and status screens, tooltips (the name is shadcn's; there is no sidebar) |
 
 **Domain tokens (ours, light / dark):**
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| brand (orange) | `#F97316`, `#FDBA74` on the sidebar | the same | logo, unconfirmed dot, orange accents on the sidebar |
+| brand (orange) | `#F97316`, `#FDBA74` on the dark surface | the same | logo, unconfirmed dot, orange accents on the dark surface |
 | income (green) | `#15803D` | `#5BD68A` | net income figures (money in only) |
 | status (cyan) | n/a (dark only) | `#22D3EE`; alert bg `#083344`, border `#155E75`, text `#67E8F9` | ready, verified, healthy, current, done steps, confirmations |
 | success (green) | `#15803D`, hover `#166534`, text `#FFFFFF` | the same | the green Save button |
@@ -221,7 +220,7 @@ Shown in two ways, from the same form (design canvas: Change password):
 - Income entries take source, gross, gross taxable and net.
 - An "Add refund" action creates a refund and can link it to an original expense.
 - As built (`src/pages/add`):
-  - **Layout:** the Expenses and Income cards sit side by side only when the page content is at least 1080px wide (a container query, so a collapsed sidebar counts), so the batch table (720px minimum) never cuts off its Note column. Narrower, they stack (#179); below 768px each row is a card (#320).
+  - **Layout:** the Expenses and Income cards sit side by side only when the page content is at least 1080px wide (a container query on the content width), so the batch table (720px minimum) never cuts off its Note column. Narrower, they stack (#179); below 768px each row is a card (#320).
   - One table does both jobs: a single row is the quick entry, "Add row" makes it a batch. Every save goes through `POST /v1/expenses/batch` (all or nothing; item errors are shown on their rows). Blank rows are skipped.
   - **Enter** moves to the next row, adding one at the end; **⌘/Ctrl+Enter** saves all. New rows copy the previous row's date.
   - Merchant is an ARIA combobox over `GET /v1/merchants?q=`. Picking (or typing) a known merchant prefills the category from its latest expense, unless the user already chose one. Nothing is highlighted until an arrow key, so Enter on a typed name still moves to the next row. A name with no exact match (trimmed, case-insensitive: `sameMerchantName` / `exactMerchant` in `src/api/entries.ts`, the only place that matches) gets a last "Create “name”" option.
