@@ -305,7 +305,7 @@ test("AT-8 Copy creates 8 entries on the fixture dates; totals equal the templat
   await expectFixtureDates(api, "2027-03");
   expect(expenses.reduce((s, e) => s + e.amount_cents, 0)).toBe(EXPENSE_TOTAL);
   expect(income.reduce((s, e) => s + e.net_cents, 0)).toBe(NET_TOTAL);
-  await expect(footer(page)).toHaveText("6 expenses · $2,110.50");
+  await expect(footer(page)).toHaveText("6 entries · $2,110.50");
 });
 
 test("AT-9 copied rows are tinted and pilled; the banner offers Confirm all and Undo", async ({ signedIn: page, api }) => {
@@ -368,7 +368,7 @@ test.describe("AT-12 applying in a time zone whose day differs from UTC's", () =
 test("AT-13 editing Electric to $92.10 confirms it; the total rises by $6.60", async ({ signedIn: page, api }) => {
   await buildTestMonth(api);
   await copyFromOffer(page, "2027-04", "April");
-  await expect(footer(page)).toHaveText("6 expenses · $2,110.50");
+  await expect(footer(page)).toHaveText("6 entries · $2,110.50");
   await expenseRow(page, "Electric").getByRole("button", { name: /^Edit expense Electric/ }).click();
   const dialog = page.getByRole("dialog", { name: "Edit expense" });
   await dialog.getByLabel("Amount").fill("92.10");
@@ -378,7 +378,7 @@ test("AT-13 editing Electric to $92.10 confirms it; the total rises by $6.60", a
   const electric = expenseRow(page, "Electric");
   await expect(electric).not.toHaveAttribute("data-variant", "unconfirmed");
   await expect(electric.locator("[data-slot=badge][data-variant=unconfirmed]")).toHaveCount(0);
-  await expect(footer(page)).toHaveText("6 expenses · $2,117.10");
+  await expect(footer(page)).toHaveText("6 entries · $2,117.10");
   const saved = (await monthEntries(api, "2027-04")).expenses.find((e) => e.merchant.name === "Electric")!;
   expect(saved).toMatchObject({ amount_cents: 9210, confirmed: true });
 });

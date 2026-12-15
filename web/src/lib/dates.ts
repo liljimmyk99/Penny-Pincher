@@ -69,10 +69,19 @@ export function monthName(month: string): string {
 
 /** "2026-10-03" -> "Oct 3" (or "3 Oct", "10-03": the user's date format, lib/format.ts). */
 export { formatShortDate } from "./format";
+import { formatShortDate as shortDate } from "./format";
 
 /** "2026-03-01" shifted by -1 day is "2026-02-28". Calendar arithmetic only, so no time zone applies. */
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split("-").map(Number);
   const t = new Date(Date.UTC(y, m - 1, d + days));
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "2026-12-12" -> "Sat, Dec 12" (the weekday from local calendar fields, so no time zone applies). */
+export function formatDayHeading(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]}, ${shortDate(date)}`;
 }
