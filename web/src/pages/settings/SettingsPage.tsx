@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Fragment } from "react";
 import { Link, NavLink, Navigate, useParams } from "react-router";
 import { cn } from "@/lib/utils";
+import { useMe, useSessions } from "../../api";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { NotFoundPage } from "../NotFoundPage";
 import { Page } from "../Page";
@@ -49,7 +50,7 @@ export function SettingsPage() {
   return (
     <Page title="Settings">
       <p className="m-0 -mt-3 text-sm text-muted-foreground">{DESCRIPTION}</p>
-      <div className="grid items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <div className="flex flex-col gap-6">
         <DesktopNav current={section.id} />
         <SectionPanel section={section} />
       </div>
@@ -65,31 +66,60 @@ function SectionPanel({ section }: { section: SettingsSection }) {
   );
 }
 
-/** The secondary nav (desktop): one link per section, the current one marked. */
+/** The tab bar (desktop): one tab per section, the current one marked, and the read-only server on the right. */
 function DesktopNav({ current }: { current: string }) {
+  const host = window.location.host;
   return (
-    <nav aria-label="Settings sections" className="flex flex-col gap-3 lg:sticky lg:top-6">
-      <ul className="m-0 flex list-none flex-wrap gap-1 p-0 lg:flex-col">
-        {SETTINGS_SECTIONS.map(({ id, label, Icon }) => (
+    <nav aria-label="Settings sections" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border">
+      <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
+        {SETTINGS_SECTIONS.filter((s) => s.id !== "server").map(({ id, label }) => (
           <li key={id}>
             <NavLink
               to={settingsPath(id)}
               aria-current={id === current ? "page" : undefined}
               className={cn(
-                "flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm font-medium text-muted-foreground no-underline hover:bg-accent hover:text-accent-foreground",
-                id === current && "bg-accent font-semibold text-accent-foreground",
+                "-mb-px flex min-h-11 items-center border-b-2 border-transparent px-3 text-sm font-medium text-muted-foreground no-underline hover:text-foreground",
+                id === current && "border-primary font-semibold text-foreground",
               )}
             >
-              <Icon aria-hidden="true" className="size-[18px]" />
               {label}
             </NavLink>
           </li>
         ))}
       </ul>
-      <p className="m-0 hidden px-3 text-xs leading-[1.5] text-muted-foreground lg:block">
-        Mac app settings (launch at login, menu bar shortcut) appear only in the Mac app.
-      </p>
+      <NavLink
+        to={settingsPath("server")}
+        aria-current={current === "server" ? "page" : undefined}
+        className={cn(
+          "flex min-h-11 items-center px-3 text-[13px] text-muted-foreground no-underline hover:text-foreground",
+          current === "server" && "font-semibold text-foreground",
+        )}
+      >
+        Server · {host} (read-only)
+      </NavLink>
     </nav>
+  );
+}
+
+/** The phone's first row: who is signed in and how many sessions they have. */
+function ProfileRow() {
+  const me = useMe().data;
+  const count = useSessions().data?.length;
+  if (!me) return null;
+  const name = me.display_name || me.username;
+  return (
+    <Link
+      to={settingsPath("account")}
+      className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-card px-4 py-2.5 text-foreground no-underline hover:bg-accent"
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[15px] font-semibold">{name}</span>
+        <span className="text-[13px] text-muted-foreground">
+          {count === undefined ? "Signed in" : `${count} ${count === 1 ? "session" : "sessions"}`}
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
+    </Link>
   );
 }
 
@@ -97,6 +127,7 @@ function DesktopNav({ current }: { current: string }) {
 function PhoneList() {
   return (
     <nav aria-label="Settings sections" className="flex flex-col gap-5">
+      <ProfileRow />
       {PHONE_GROUPS.map((group) => {
         const headingId = `settings-group-${group.replaceAll(/\W+/g, "-").toLowerCase()}`;
         return (

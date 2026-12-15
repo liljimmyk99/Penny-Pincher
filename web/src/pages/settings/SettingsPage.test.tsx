@@ -35,13 +35,14 @@ function renderAt(path: string) {
 const heading = () => screen.getByRole("heading", { level: 1 });
 const sectionsNav = () => screen.getByRole("navigation", { name: "Settings sections" });
 const SECTIONS = ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Server"];
+const SECTION_LINKS = SECTIONS.length;
 
 describe("Settings on a desktop", () => {
   it("opens on Account with a secondary nav of every section", () => {
     renderAt("/settings");
     expect(heading()).toHaveTextContent("Settings");
     const links = within(sectionsNav()).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(SECTIONS);
+    expect(links.map((l) => l.textContent)).toEqual([...SECTIONS.slice(0, 6), `Server · ${window.location.host} (read-only)`]);
     expect(within(sectionsNav()).getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page");
     expect(screen.getAllByRole("region", { name: "Account" })[0]).toHaveAttribute("data-section", "account");
   });
@@ -93,8 +94,9 @@ describe("Settings at phone width", () => {
     for (const group of ["You", "Your lists", "Data & server"]) {
       expect(screen.getByRole("list", { name: group })).toBeInTheDocument();
     }
-    expect(within(sectionsNav()).getAllByRole("link")).toHaveLength(SECTIONS.length);
+    expect(within(sectionsNav()).getAllByRole("link")).toHaveLength(SECTION_LINKS + 1); // + the profile row
 
+    expect(within(sectionsNav()).getByRole("link", { name: /^sam/ })).toHaveTextContent(/session|Signed in/);
     await user.click(screen.getByRole("link", { name: /^Server/ }));
     expect(heading()).toHaveTextContent("Server");
     await user.click(screen.getByRole("link", { name: "All settings" }));

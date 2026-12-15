@@ -95,7 +95,7 @@ describe("Account", () => {
     const table = await screen.findByRole("table", { name: "Active sessions" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
-    expect(within(rows[0]).getByText("This device")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("Current")).toBeInTheDocument();
     expect(within(rows[0]).queryByRole("button")).not.toBeInTheDocument();
     expect(within(rows[0]).getByText("Active now")).toBeInTheDocument();
 

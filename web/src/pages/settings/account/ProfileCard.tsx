@@ -35,7 +35,7 @@ function ProfileForm({ me }: { me: Schemas["Me"] }) {
   }
 
   return (
-    <SectionCard title="Profile" description="How your name shows in the app. Your email is for display only.">
+    <SectionCard title="Profile" description="How your name shows in the app. Your email is for display only. Signed in on this browser.">
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField label="Display name" error={errors.display_name}>
