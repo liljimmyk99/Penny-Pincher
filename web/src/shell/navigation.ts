@@ -6,6 +6,7 @@ import {
   List,
   Search,
   Settings,
+  ShieldCheck,
   Upload,
   type LucideIcon,
 } from "lucide-react";
@@ -39,3 +40,39 @@ export const IMPORT_PATH = "/import";
 /** Export lives in Settings › Data (#258); the old `/export` redirects there. */
 export const EXPORT_PATH = "/settings/data";
 export const ADMIN_PATH = "/admin";
+
+/** The phone tab bar's own tabs; Add sits in the middle and More last (#335). */
+export const MORE_PATH = "/more";
+export const TAB_ITEMS: readonly NavItem[] = NAV_ITEMS.filter(({ path }) =>
+  ["/summary", "/transactions", "/trends"].includes(path),
+);
+
+export interface MoreItem extends NavItem {
+  subtitle: string;
+  adminOnly?: boolean;
+}
+
+/** The More list's groups (web/AGENTS.md "Layout and navigation"). */
+export const MORE_GROUPS: readonly { title: string; items: readonly MoreItem[] }[] = [
+  {
+    title: "Look back",
+    items: [{ path: "/yearly", label: "Yearly", Icon: Calendar, subtitle: "Totals and averages for a year" }],
+  },
+  {
+    title: "Find and bring in",
+    items: [
+      { path: "/search", label: "Search", Icon: Search, subtitle: "Find and edit entries" },
+      { path: "/import", label: "Import", Icon: Upload, subtitle: "Bring in past years from Excel" },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
+      { path: "/settings", label: "Settings", Icon: Settings, subtitle: "Preferences, categories and data" },
+      { path: ADMIN_PATH, label: "Admin", Icon: ShieldCheck, subtitle: "Status, backups and users", adminOnly: true },
+    ],
+  },
+];
+
+/** Pages reached from More: the More tab stays active on them. */
+export const MORE_PATHS: readonly string[] = [MORE_PATH, ...MORE_GROUPS.flatMap((g) => g.items.map((i) => i.path))];

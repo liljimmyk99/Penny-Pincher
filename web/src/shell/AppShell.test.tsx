@@ -20,7 +20,7 @@ const admin: Schemas["Me"] = {
 };
 
 const DOCK_ORDER = ["Summary", "Transactions", "Trends", "Yearly", "Import", "Search", "Settings", "Add"];
-const PHONE_ORDER = [...DOCK_ORDER.slice(0, -1), "Add entries"];
+const TAB_ORDER = ["Summary", "Transactions", "Add", "Trends", "More"];
 
 function renderShell({
   me = member,
@@ -137,33 +137,29 @@ describe("phone width", () => {
     window.matchMedia = desktop;
   });
 
-  // The sheet hides the rest of the page from assistive tech while open, hence `hidden`.
-  const openButton = () => screen.getByRole("button", { name: "Open navigation", hidden: true });
-
-  it("opens the navigation in a sheet and closes it after picking a page", async () => {
+  it("shows the tab bar, with More active on pages reached from it", async () => {
     const { user } = renderShell({ path: "/summary" });
-    expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
-        expect(openButton()).toHaveAttribute("aria-expanded", "false");
+    expect(within(nav()).getAllByRole("link").map((l) => l.textContent || l.getAttribute("aria-label"))).toEqual(TAB_ORDER);
+    expect(within(nav()).getByRole("link", { name: "Summary" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav()).getByRole("link", { name: "Add" })).toHaveAttribute("href", "/add");
 
-    await user.click(openButton());
-    const sheet = await screen.findByRole("dialog", { name: "Navigation" });
-    expect(openButton()).toHaveAttribute("aria-expanded", "true");
-    expect(within(nav()).getAllByRole("link").map((link) => link.textContent)).toEqual(PHONE_ORDER);
-    expect(within(sheet).getByRole("button", { name: /member/i })).toBeInTheDocument();
-
-    await user.click(within(nav()).getByRole("link", { name: "Transactions" }));
-    expect(heading()).toHaveTextContent("Transactions");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(heading()).toHaveFocus());
+    await user.click(within(nav()).getByRole("link", { name: "More" }));
+    expect(heading()).toHaveTextContent("More");
+    expect(within(nav()).getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
+    await user.click(screen.getByRole("link", { name: /Yearly/ }));
+    expect(heading()).toHaveTextContent("Yearly");
+    expect(within(nav()).getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
+    await user.click(screen.getAllByRole("link", { name: "More" }).find((l) => !nav().contains(l))!);
+    expect(heading()).toHaveTextContent("More");
   });
 
-  it("closes with Escape and returns focus to the menu button", async () => {
-    const { user } = renderShell();
-    await user.click(openButton());
-    await screen.findByRole("dialog", { name: "Navigation" });
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(openButton()).toHaveFocus());
+  it("lists Admin on More for admins only", () => {
+    const first = renderShell({ path: "/more" });
+    expect(screen.getByRole("link", { name: /Settings/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Admin/ })).not.toBeInTheDocument();
+    first.unmount();
+    renderShell({ me: admin, path: "/more" });
+    expect(screen.getByRole("link", { name: /Admin/ })).toBeInTheDocument();
   });
 });
 
