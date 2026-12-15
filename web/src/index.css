@@ -130,6 +130,7 @@
   --color-success-foreground: var(--success-foreground);
   --color-saving: var(--saving-text);
   --color-saving-bar: var(--saving-bar);
+  --color-saving-pill: var(--saving-pill);
   --color-spent: var(--spent);
   --color-refund-row: var(--refund-row);
   --color-refund-text: var(--refund-text);
@@ -141,9 +142,10 @@
   --color-danger-alert-border: var(--danger-alert-border);
   --color-danger-alert-foreground: var(--danger-alert-text);
   --color-danger-alert-line: var(--danger-alert-line);
-  --color-success-alert: var(--success-alert-bg);
-  --color-success-alert-border: var(--success-alert-border);
-  --color-success-alert-foreground: var(--success-alert-text);
+  --color-status: var(--status);
+  --color-status-alert: var(--status-alert-bg);
+  --color-status-alert-border: var(--status-alert-border);
+  --color-status-alert-foreground: var(--status-alert-text);
   --color-info-alert: var(--info-alert-bg);
   --color-info-alert-border: var(--info-alert-border);
   --color-info-alert-foreground: var(--info-alert-text);

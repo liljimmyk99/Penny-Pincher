@@ -106,7 +106,7 @@ https://claude.ai/artifact/HwP8aqmir4iTWKp9xPwtKi
 Every value below is a token in one place, `src/styles/tokens.css`, under shadcn's variable names plus our domain names; `src/index.css` exposes them to Tailwind with `@theme inline`, so `bg-card`, `text-muted-foreground`, `border-input`, `text-income`, `bg-refund-pill` and so on follow the theme. Do not scatter hex values through components or charts (`charts/charts.css` and arbitrary values such as `shadow-[inset_0_0_0_1px_var(--ring)]` read `var(--…)` by the token names).
 - Change a colour in the light or dark block. `src/styles/tokens.contrast.test.ts` checks every pair below (text 4.5:1, bars and focus rings 3:1); add a pair there when you add a token.
 
-**Money colors (redesign v2, root §10, #331):** green = money coming in (income, refunds), violet = saving, blue = spending, cyan = status (ready, verified, healthy, current, active now). **Green only ever means money gained.** Saving counts as spending, and left over is never moved to Saving automatically. The tokens are changed in #333; until it lands, the tables below are what's in `tokens.css`, and #333 updates them in the same change. Colour is never the only signal (labels, arrows, +/− signs).
+**Money colors (redesign v2, root §10, #331):** green = money coming in (income, refunds), violet = saving, blue = spending, cyan = status (ready, verified, healthy, current, active now). **Green only ever means money gained.** Saving counts as spending, and left over is never moved to Saving automatically. Tokens: `income`/`refund-*` (green), `saving-*` (violet), `spent` (blue), `status`/`status-alert-*` (cyan, #333). The green `success` token is only the Save button. Colour is never the only signal (labels, arrows, +/− signs).
 
 **Type:** Geist (400–700) from Google Fonts (already allowed by the CSP), system sans-serif fallback. Tabular numerals for every money column.
 - Page title 32px/600 · section title 18px/600 · body 14px · labels 13px/500 · tile value 26px/700
@@ -133,14 +133,14 @@ Every value below is a token in one place, `src/styles/tokens.css`, under shadcn
 | Token | Light | Dark | Used for |
 |---|---|---|---|
 | brand (orange) | `#F97316`, `#FDBA74` on the sidebar | the same | logo, unconfirmed dot, orange accents on the sidebar |
-| income (green) | `#15803D` | `#5BD68A` | net income figures |
+| income (green) | `#15803D` | `#5BD68A` | net income figures (money in only) |
+| status (cyan) | n/a (dark only) | `#22D3EE`; alert bg `#083344`, border `#155E75`, text `#67E8F9` | ready, verified, healthy, current, done steps, confirmations |
 | success (green) | `#15803D`, hover `#166534`, text `#FFFFFF` | the same | the green Save button |
-| saving (blue) | `#1E40AF` text, `#1F5FD6` bars | `#A9C4FF` text, `#3D78EA` bars | Saving everywhere |
-| spent (slate) | `#475569` | `#8C9AB0` | spent bars, ordinary category bars |
+| saving (violet) | n/a (dark only) | `#C4B5FD` text, `#8B5CF6` bars, `#2E1065` badge fill | Saving everywhere |
+| spent (blue) | n/a (dark only) | `#60A5FA` | spent bars, ordinary category bars, trend bars |
 | refund | row `#F0FDF4`, text `#166534`, pill `#DCFCE7` | row `#0F2A1C`, text `#6EE7A0`, pill `#12391F` | refund rows, amounts and tags |
 | unconfirmed | tint `#FFF7ED`, pill `#FFEDD5`, text `#9A3412` | tint `#2B1D12`, pill `#4A2A10`, text `#FDBA74` | template copies not yet confirmed |
 | danger alert | bg `#FEF2F2`, border `#FECACA`, text `#991B1B`, invalid field `#DC2626` | bg `#3A1518`, border `#7F1D1D`, text `#FCA5A5`, invalid field `#F87171` | inline error alerts, invalid inputs |
-| success alert | bg `#F0FDF4`, border `#BBF7D0`, text `#166534` | bg `#0F2A1C`, border `#1E4D33`, text `#86EFAC` | confirmations |
 | info alert | bg `#EFF6FF`, border `#BFDBFE`, text `#1E3A8A` | bg `#172554`, border `#1E3A8A`, text `#BFDBFE` | neutral notices |
 | selected | bg `#EFF6FF`, text `#1E3A8A` | bg `#172554`, text `#DBEAFE` | the chosen option in a picker |
 | toast | bg `#18181B`, text `#FAFAFA` | bg `#FAFAFA`, text `#09090B` | toasts (refund linked, backup finished) |

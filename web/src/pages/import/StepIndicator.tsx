@@ -25,7 +25,7 @@ export function StepIndicator({ current }: { current: number }) {
               aria-hidden="true"
               className={cn(
                 "flex size-7 items-center justify-center rounded-full bg-muted text-[13px] font-semibold text-secondary-foreground",
-                done && "bg-success-alert text-success-alert-foreground",
+                done && "bg-status-alert text-status-alert-foreground",
                 now && "bg-primary text-primary-foreground",
               )}
             >

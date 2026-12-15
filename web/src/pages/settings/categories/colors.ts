@@ -1,12 +1,12 @@
 /**
  * The colours a category can take: the chart palette (tokens.css `--chart-N`)
- * as `#RRGGBB`, the form the API's `Color` schema takes. Saving's own blue is
+ * as `#RRGGBB`, the form the API's `Color` schema takes. Saving's own violet is
  * left out, so no category looks like Saving in a chart.
  */
 export const CATEGORY_COLORS: readonly { hex: string; name: string }[] = [
   { hex: "#2DD4BF", name: "Teal" },
   { hex: "#FBBF24", name: "Amber" },
-  { hex: "#C4B5FD", name: "Lavender" },
+  { hex: "#F472B6", name: "Pink" },
   { hex: "#FB7185", name: "Rose" },
   { hex: "#A3E635", name: "Lime" },
   { hex: "#38BDF8", name: "Sky" },

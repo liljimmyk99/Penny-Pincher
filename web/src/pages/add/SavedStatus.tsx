@@ -8,7 +8,7 @@ export function SavedStatus({ text }: { text: string | null }) {
   return (
     <div
       role="status"
-      className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-success-alert-foreground"
+      className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-status-alert-foreground"
     >
       {text && (
         <>

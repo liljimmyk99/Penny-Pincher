@@ -61,7 +61,7 @@ export function UploadStage({ onUploaded }: { onUploaded: (record: ImportRecord)
           onDragLeave={() => setOver(false)}
           onDrop={drop}
         >
-          <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-xl bg-selected text-saving">
+          <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-xl bg-selected text-selected-foreground">
             <Upload className="size-[26px]" />
           </span>
           <p className="m-0 font-semibold">{upload.isPending ? "Checking your file…" : "Drop your .xlsx file here"}</p>

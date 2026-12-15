@@ -20,7 +20,7 @@ const alertVariants = cva(
         destructive:
           "border-danger-alert-border bg-danger-alert text-danger-alert-foreground",
         success:
-          "border-success-alert-border bg-success-alert text-success-alert-foreground",
+          "border-status-alert-border bg-status-alert text-status-alert-foreground",
         info: "border-info-alert-border bg-info-alert text-info-alert-foreground",
       },
     },

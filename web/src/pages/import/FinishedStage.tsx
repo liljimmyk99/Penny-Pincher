@@ -15,7 +15,7 @@ export function FinishedStage({ record, onAnother }: { record: ImportRecord; onA
       title={
         <span className="flex items-center gap-2">
           {ok ? (
-            <CircleCheck aria-hidden="true" className="size-5 text-income" />
+            <CircleCheck aria-hidden="true" className="size-5 text-status" />
           ) : (
             <CircleAlert aria-hidden="true" className="size-5 text-destructive" />
           )}

@@ -72,6 +72,7 @@ const TEXT: [string, string][] = [
   ["saving-text", "card"],
   ["saving-text", "background"],
   ["spent", "card"],
+  ["spent", "background"],
   ["refund-text", "card"],
   ["refund-text", "refund-row"],
   ["refund-text", "refund-pill"],
@@ -81,11 +82,13 @@ const TEXT: [string, string][] = [
   ["foreground", "unconfirmed-tint"],
   ["foreground", "refund-row"],
   ["danger-alert-text", "danger-alert-bg"],
-  ["success-alert-text", "success-alert-bg"],
+  ["status-alert-text", "status-alert-bg"],
+  ["status", "card"],
+  ["status", "background"],
   ["info-alert-text", "info-alert-bg"],
   ["selected-foreground", "selected"],
-  ["saving-text", "selected"], // the saving badge (#170)
-  ["income", "success-alert-bg"], // the income badge (#170)
+  ["saving-text", "saving-pill"], // the saving badge (#170)
+  ["income", "refund-pill"], // the income badge (#170)
   ["toast-foreground", "toast"],
   ["link", "card"],
   ["link", "background"],
@@ -107,6 +110,7 @@ const NON_TEXT: [string, string][] = [
   ["saving-bar", "card"],
   ["spent", "card"],
   ["income", "card"],
+  ["status", "card"],
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, string] => [`chart-${n}`, "card"]),
 ];
 
