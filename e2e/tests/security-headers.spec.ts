@@ -179,7 +179,7 @@ test.describe("under the Content-Security-Policy", () => {
         ["/settings/categories", "Expense categories"],
         ["/settings", "Settings"],
         ["/settings/data", "Danger zone"],
-        ["/settings/admin", "Settings"],
+        ["/settings/admin", "Accounts"],
         ["/nowhere", "Page not found"],
       ] as const) {
         await page.goto(path);
