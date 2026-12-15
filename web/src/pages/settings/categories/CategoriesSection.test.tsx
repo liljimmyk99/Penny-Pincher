@@ -168,8 +168,9 @@ describe("Categories & sources", () => {
     const other = row(categoriesTable(), "Other");
     expect(within(other).getByText("Default")).toBeInTheDocument();
     const lock = within(other).getByRole("button", { name: "Other is locked" });
-    expect(lock).toHaveTextContent("Locked");
+    expect(lock).toHaveTextContent("Can’t rename or delete");
     expect(within(other).queryByRole("button", { name: /Rename|Delete/ })).not.toBeInTheDocument();
+    expect(within(other).getByRole("button", { name: "Edit Other" })).toBeInTheDocument();
     for (const name of ["Reorder Other", "Colour for Other: automatic"]) {
       expect(within(other).getByRole("button", { name })).toBeInTheDocument();
     }
@@ -179,7 +180,7 @@ describe("Categories & sources", () => {
     );
 
     const food = row(categoriesTable(), "Food");
-    for (const name of ["Reorder Food", "Rename Food", "Delete Food"]) {
+    for (const name of ["Reorder Food", "Edit Food", "Delete Food"]) {
       expect(within(food).getByRole("button", { name })).toBeInTheDocument();
     }
     const footer = within(categoriesTable()).getByRole("rowheader", { name: "All categories" }).closest("tr")!;
@@ -189,20 +190,20 @@ describe("Categories & sources", () => {
   it("deleting a category confirms what moves, then shows it under Other", async () => {
     const { backend, user } = renderPage();
     await loaded();
-    expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "", "1", "$2.50", "Locked"]);
+    expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "", "1", "$2.50", "Can’t rename or delete"]);
 
     await user.click(within(row(categoriesTable(), "Food")).getByRole("button", { name: "Delete Food" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete “Food”?" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(dialog).toHaveAccessibleDescription("Its 3 expenses ($45.00 in total) will move to Other.");
-    expect(within(dialog).getByText(/templates that use food will switch to other/i)).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleDescription("Its 3 entries move to Other. Trends for Food stop.");
+    expect(dialog).not.toHaveTextContent(/undo/i);
 
     await user.click(within(dialog).getByRole("button", { name: "Delete and move to Other" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(backend.calls).toContainEqual({ method: "DELETE", path: "/v1/categories/2", body: undefined });
 
     await waitFor(() => expect(within(categoriesTable()).queryByText("Food")).not.toBeInTheDocument());
-    await waitFor(() => expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "", "4", "$32.50", "Locked"]));
+    await waitFor(() => expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "", "4", "$32.50", "Can’t rename or delete"]));
   });
 
   it("cancelling the delete dialog keeps the category", async () => {
@@ -210,39 +211,50 @@ describe("Categories & sources", () => {
     await loaded();
     await user.click(within(row(categoriesTable(), "Housing")).getByRole("button", { name: "Delete Housing" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveAccessibleDescription("It has no expenses yet.");
+    expect(dialog).toHaveAccessibleDescription("Its 0 entries move to Other. Trends for Housing stop.");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(backend.calls.some((c) => c.method === "DELETE")).toBe(false);
     expect(row(categoriesTable(), "Housing")).toBeInTheDocument();
   });
 
-  it("renames inline, and shows the server's error when the name is taken", async () => {
+  it("edits a category in the dialog, and shows the server's error when the name is taken", async () => {
     const { user } = renderPage();
     await loaded();
-    await user.click(screen.getByRole("button", { name: "Rename Food" }));
-    const input = screen.getByRole("textbox", { name: "Category name" });
-    expect(input).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Edit Food" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit category" });
+    expect(within(dialog).getByText("3")).toBeInTheDocument();
+    expect(within(dialog).getByText("$30.00")).toBeInTheDocument();
+    const input = within(dialog).getByRole("textbox", { name: "Name" });
 
     await user.clear(input);
     await user.type(input, "housing{Enter}");
-    expect(await screen.findByRole("alert")).toHaveTextContent("A category with this name already exists.");
-    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(await within(dialog).findByText("A category with this name already exists.")).toBeInTheDocument();
 
     await user.clear(input);
     await user.type(input, "Groceries{Enter}");
     await within(categoriesTable()).findByText("Groceries");
-    expect(screen.queryByRole("textbox", { name: "Category name" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Rename Groceries" })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("Escape cancels a rename", async () => {
-    const { backend, user } = renderPage();
+  it("Other's dialog explains the lock and allows colour only", async () => {
+    const { user } = renderPage();
     await loaded();
-    await user.click(screen.getByRole("button", { name: "Rename Food" }));
-    await user.type(screen.getByRole("textbox", { name: "Category name" }), "zzz{Escape}");
-    expect(screen.queryByRole("textbox", { name: "Category name" })).not.toBeInTheDocument();
-    expect(backend.calls.some((c) => c.method === "PATCH")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Edit Other" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit category" });
+    expect(within(dialog).getByRole("textbox", { name: "Name" })).toBeDisabled();
+    expect(within(dialog).getByText(/can’t be renamed or deleted/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /Colour for Other/ })).toBeInTheDocument();
+  });
+
+  it("Delete in the edit dialog opens the delete confirm", async () => {
+    const { user } = renderPage();
+    await loaded();
+    await user.click(screen.getByRole("button", { name: "Edit Food" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit category" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("alertdialog", { name: "Delete “Food”?" })).toBeInTheDocument();
   });
 
   it("reorders with the keyboard, Other included", async () => {
@@ -346,7 +358,7 @@ describe("Categories & sources", () => {
     expect(cells(row(sourcesTable(), "Job A"))).toEqual(["", "2", "$4,000.00", "$2,700.00", "25.0%", ""]);
     expect(cells(row(sourcesTable(), "Side gig"))).toEqual(["", "0", "$0.00", "$0.00", "—", ""]);
     const other = row(sourcesTable(), "Other");
-    expect(within(other).getByRole("button", { name: "Other is locked" })).toHaveTextContent("Locked");
+    expect(within(other).getByRole("button", { name: "Other is locked" })).toHaveTextContent("Can’t rename or delete");
     expect(within(other).queryByRole("button", { name: /Rename|Delete|Reorder/ })).not.toBeInTheDocument();
   });
 

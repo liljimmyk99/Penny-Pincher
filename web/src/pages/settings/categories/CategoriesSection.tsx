@@ -21,6 +21,7 @@ import { AddForm } from "./AddForm";
 import { DeleteDialog } from "../../../components/DeleteDialog";
 import { ManageTable, type Column } from "./ManageTable";
 import { ColorPicker, SavingSwatch } from "./ColorPicker";
+import { EditCategoryDialog } from "./EditCategoryDialog";
 
 type CategoryRow = Schemas["Category"] & { locked: boolean; stats?: Schemas["CategoryStats"] };
 type SourceRow = Schemas["IncomeSource"] & { locked: boolean; stats?: Schemas["IncomeSourceStats"] };
@@ -92,15 +93,11 @@ function deleteCopy(target: DeleteTarget): { title: string; body: string; extra:
       extra: `Templates that use ${name} will switch to Other.`,
     };
   }
-  const stats = target.row.stats;
-  const body =
-    !stats ? "Its expenses will move to Other."
-    : stats.entry_count === 0 ? "It has no expenses yet."
-    : `Its ${count.format(stats.entry_count)} ${stats.entry_count === 1 ? "expense" : "expenses"} (${formatCents(stats.total_cents)} in total) will move to Other.`;
+  const n = target.row.stats?.entry_count;
   return {
     title,
-    body,
-    extra: `Templates that use ${name} will switch to Other too, and saved trends for ${name} are removed.`,
+    body: `Its ${n === undefined ? "" : `${count.format(n)} `}${n === 1 ? "entry moves" : "entries move"} to Other. Trends for ${name} stop.`,
+    extra: `Templates that use ${name} will switch to Other too.`,
   };
 }
 
@@ -108,6 +105,7 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
   const list = useCategories();
   const stats = useCategoryStats(year);
   const { create, rename, recolor, reorder } = useCategoryMutations();
+  const [editId, setEditId] = useState<string | null>(null);
 
   const byId = new Map((stats.data ?? []).map((s) => [s.category_id, s]));
   const rows: CategoryRow[] = (list.data ?? []).map((c) => ({
@@ -115,6 +113,7 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
     locked: c.is_protected === true,
     stats: byId.get(c.id),
   }));
+  const editing = rows.find((r) => r.id === editId);
   const columns: Column<CategoryRow>[] = [
     { header: "Entries", cell: (r) => (r.stats ? count.format(r.stats.entry_count) : PENDING) },
     { header: "Spent · YTD", cell: (r) => (r.stats ? formatCents(r.stats.year_total_cents) : PENDING) },
@@ -159,9 +158,24 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
           onReorder={(ids) => reorder.mutate(ids)}
           onRename={(row, name) => rename.mutateAsync({ id: row.id, name })}
           onDelete={onDelete}
+          onEdit={(row) => setEditId(row.id)}
           lockedReason="“Other” catches expenses from deleted categories, so it can’t be renamed or deleted. You can still recolor and reorder it."
           lockedReorderable
         />
+        {editing && (
+          <EditCategoryDialog
+            category={editing}
+            stats={editing.stats}
+            year={year}
+            onRename={(name) => rename.mutateAsync({ id: editing.id, name })}
+            onRecolor={(color) => recolor.mutate({ id: editing.id, color })}
+            onDelete={() => {
+              setEditId(null);
+              onDelete(editing);
+            }}
+            onClose={() => setEditId(null)}
+          />
+        )}
         {rows.length > 0 && rows.every((r) => r.locked) && (
           <p className="m-0 px-6 pt-3 text-sm text-muted-foreground" role="status">
             <b className="text-foreground">Only “Other” so far.</b> Add a category below to sort your spending.

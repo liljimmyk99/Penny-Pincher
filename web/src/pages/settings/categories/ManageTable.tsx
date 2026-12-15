@@ -37,6 +37,8 @@ interface Props<T extends ManageRow> {
   onReorder: (ids: string[]) => void;
   onRename: (row: T, name: string) => Promise<unknown>;
   onDelete: (row: T) => void;
+  /** When set, the pencil opens this editor (a dialog) instead of renaming inline, and the locked row gets one too. */
+  onEdit?: (row: T) => void;
   /** When set for a row, its delete button is disabled and this explains why (a tooltip). */
   deleteBlockedReason?: (row: T) => string | null;
   /** Explains the lock on the protected row (a tooltip). */
@@ -62,6 +64,7 @@ export function ManageTable<T extends ManageRow>({
   onReorder,
   onRename,
   onDelete,
+  onEdit,
   deleteBlockedReason,
   lockedReason,
   lockedReorderable = false,
@@ -287,7 +290,13 @@ export function ManageTable<T extends ManageRow>({
                 ))}
                 <TableCell className="pr-6 text-right">
                   {row.locked ? (
-                    lockedReason ? (
+                    <span className="inline-flex items-center justify-end gap-1">
+                    {onEdit && (
+                      <Button variant="ghost" size="icon-sm" aria-label={`Edit ${row.name}`} onClick={() => onEdit(row)}>
+                        <PencilIcon aria-hidden="true" />
+                      </Button>
+                    )}
+                    {lockedReason ? (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
@@ -297,7 +306,7 @@ export function ManageTable<T extends ManageRow>({
                             aria-label={`${row.name} is locked`}
                           >
                             <LockIcon aria-hidden="true" className="size-[15px]" />
-                            Locked
+                            Can’t rename or delete
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
@@ -307,16 +316,17 @@ export function ManageTable<T extends ManageRow>({
                     ) : (
                       <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
                         <LockIcon aria-hidden="true" className="size-[15px]" />
-                        Locked
+                        Can’t rename or delete
                       </span>
-                    )
+                    )}
+                    </span>
                   ) : (
                     <span className="inline-flex items-center gap-1">
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={`Rename ${row.name}`}
-                        onClick={() => startEdit(row)}
+                        aria-label={`${onEdit ? "Edit" : "Rename"} ${row.name}`}
+                        onClick={() => (onEdit ? onEdit(row) : startEdit(row))}
                         disabled={isEditing}
                         ref={(el) => {
                           if (el) renameButtons.current.set(row.id, el);
