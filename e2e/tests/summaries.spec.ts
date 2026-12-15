@@ -85,8 +85,9 @@ const tileValue = (page: Page, label: string) => tile(page, label).locator("[dat
 async function expectTiles(page: Page, m: { net: string; spent: string; saved: string; left: string }) {
   await expect(tileValue(page, "Net income")).toHaveText(m.net);
   await expect(tileValue(page, "Spent")).toHaveText(m.spent);
-  await expect(tileValue(page, "Saved & invested")).toHaveText(m.saved);
-  await expect(tileValue(page, "Left over")).toHaveText(m.left);
+  await expect(tileValue(page, "Saved this month")).toHaveText(m.saved);
+  // Left over is the hero (#336), not a tile.
+  await expect(page.locator("[data-slot=left-over-hero]")).toContainText(m.left);
 }
 
 /** A ranked-bar row; its accessible name is "Name, amount, N% of income, <change in words>", in the order shown. */
@@ -141,8 +142,8 @@ test("MS-1, MS-2, MS-3 January tiles, income per source and the income modal", a
   const jobA = await openJobA(page);
   await expect(jobA.locator("tbody tr")).toHaveCount(2);
   const total = (label: string) => jobA.locator("tfoot tr").filter({ has: page.getByRole("rowheader", { name: label, exact: true }) });
-  await expect(total("Job A").locator("td")).toHaveText(["$5,000.00", "$4,600.00", "$3,600.00", "21.7%"]);
-  await expect(total("All sources combined").locator("td")).toHaveText(["$6,000.00", "$5,600.00", "$4,400.00", "21.4%"]);
+  await expect(total("Job A").locator("td")).toHaveText(["$5,000.00", "$4,600.00", "$3,600.00", "21.7%", ""]);
+  await expect(total("All sources combined").locator("td")).toHaveText(["$6,000.00", "$5,600.00", "$4,400.00", "21.4%", ""]);
   await jobA.getByRole("button", { name: "Done" }).click();
 
   const jobB = await (async () => {
@@ -150,7 +151,7 @@ test("MS-1, MS-2, MS-3 January tiles, income per source and the income modal", a
     return page.getByRole("dialog", { name: "Job B" });
   })();
   await expect(jobB.locator("tfoot tr").filter({ has: page.getByRole("rowheader", { name: "Job B", exact: true }) }).locator("td"))
-    .toHaveText(["$1,000.00", "$1,000.00", "$800.00", "20.0%"]);
+    .toHaveText(["$1,000.00", "$1,000.00", "$800.00", "20.0%", ""]);
 });
 
 test("MS-4, MS-5, MS-6 January spending, change vs. December and the colours", async ({ signedIn: page, api }) => {
