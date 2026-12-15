@@ -36,15 +36,32 @@ export interface Mover {
   tone: ChangeTone;
 }
 
-/** Every category that changed vs. the same month last year, biggest change first. */
-export function biggestMovers(categories: Series[], index: number): Mover[] {
+export type MoverBasis = "yoy" | "mom";
+
+/** The value a month is compared with: the same month last year, or the previous month (January: last December). */
+function baseline(s: Series, index: number, basis: MoverBasis): number {
+  const f = monthFigures(s, index);
+  return basis === "yoy" ? f.sameMonthLastYear : f.previousMonth;
+}
+
+/** Every category that changed vs. the chosen baseline, biggest change first. */
+export function biggestMovers(categories: Series[], index: number, basis: MoverBasis = "yoy"): Mover[] {
   return categories
     .map((series) => {
-      const delta = series.this_year_cents[index] - series.last_year_cents[index];
+      const delta = series.this_year_cents[index] - baseline(series, index, basis);
       return { series, delta, tone: changeTone(delta, series.is_saving) };
     })
     .filter((m) => m.delta !== 0)
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+}
+
+/** Year-to-date averages per month (this year, last year, rounded) and the highest month so far. */
+export function yearStats(s: Series, index: number) {
+  const f = monthFigures(s, index);
+  const n = index + 1;
+  let high = 0;
+  for (let i = 1; i < n; i++) if (s.this_year_cents[i] > s.this_year_cents[high]) high = i;
+  return { average: Math.round(f.ytd / n), lastAverage: Math.round(f.ytdLastYear / n), highIndex: high, highValue: s.this_year_cents[high] };
 }
 
 /** The month a year opens on: the current month in the current year, else December. */

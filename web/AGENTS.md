@@ -298,9 +298,9 @@ Two tabs at the top: **Custom trends** and **By category**.
     - **vertical bars per month**: clicking a bar lists that month's matching entries, with "Open in Transactions"
   - **New trend dialog:** name, match by Merchant / Category / Note contains (merchant field offers frequent merchants), measure Amount / Count.
 - **By category**
-  - Category chips, including "All spending".
-  - Tiles for the selected month: spend, change vs. previous month, change vs. same month last year, year-to-date vs. last year.
-  - **Paired bars**: this year vs. last year per month. Clicking a month selects it.
+  - A **Category** picker (a `Select`, including "All spending") and an **Amount | Count** toggle (#339). Count has no single API call (`/v1/trends/custom` needs a filter), so `useCategoryCounts` reads one call per category and All spending is their sum.
+  - Tiles for the selected month: the month's figure (with change vs. the same month last year), average per month this year, last year's average per month with the change, and the highest month so far.
+  - **Paired bars**: this year vs. last year per month (on phones the six months ending at the selected one). Clicking a month selects it.
   - **Biggest movers:** a toggle between **year over year** (default) and **month over month** (#331, #339). Every category ranked by its change (vs. the same month last year, or vs. the previous month), drawn as **diverging bars** around a centre line. Clicking a category charts it.
   - Month-by-month table: spend, change vs. prior month (January compares with last December), last year's spend, change vs. last year, and a year-to-date total.
   - Uses the change-indicator colours above, with Saving flipped.

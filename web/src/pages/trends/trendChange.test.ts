@@ -1,4 +1,4 @@
-import { biggestMovers, defaultMonthIndex, monthFigures, seriesTone, type Series } from "./trendChange";
+import { biggestMovers, yearStats, defaultMonthIndex, monthFigures, seriesTone, type Series } from "./trendChange";
 
 const mk = (name: string, is_saving: boolean, thisYear: number[], lastYear: number[]): Series => ({
   category_id: name, name, color: null, is_saving,
@@ -48,5 +48,17 @@ describe("defaultMonthIndex", () => {
   it("is the current month this year, else December", () => {
     expect(defaultMonthIndex(2026, "2026-03-15")).toBe(2);
     expect(defaultMonthIndex(2025, "2026-03-15")).toBe(11);
+  });
+});
+
+describe("month-over-month movers and yearStats", () => {
+  it("compares with the previous month, January with last December, Saving flipped", () => {
+    const cats = [mk("Food", false, [100, 150], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 40]), mk("Saving", true, [100, 300], [])];
+    expect(biggestMovers(cats, 1, "mom").map((m) => [m.series.name, m.delta, m.tone])).toEqual([["Saving", 200, "better"], ["Food", 50, "worse"]]);
+    expect(biggestMovers(cats, 0, "mom").find((m) => m.series.name === "Food")?.delta).toBe(60);
+  });
+  it("averages per month so far and finds the highest month", () => {
+    const s = mk("Food", false, [100, 400, 200], [100, 100, 100]);
+    expect(yearStats(s, 2)).toEqual({ average: 233, lastAverage: 100, highIndex: 1, highValue: 400 });
   });
 });

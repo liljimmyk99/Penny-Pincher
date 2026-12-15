@@ -119,6 +119,7 @@ export {
   categoryTrendsQueryKey,
   customTrendQueryKey,
   savedTrendsQueryKey,
+  useCategoryCounts,
   useCategoryTrends,
   useCustomTrend,
   useSavedTrendMutations,
