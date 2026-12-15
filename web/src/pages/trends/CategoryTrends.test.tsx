@@ -20,7 +20,12 @@ function renderTab() {
     ],
   };
   const fetchMock = vi.fn(async (req: Request) =>
-    new URL(req.url).pathname === "/v1/trends/by-category" ? Response.json(data) : Response.json({}, { status: 404 }));
+    {
+      const url = new URL(req.url);
+      if (url.pathname === "/v1/trends/custom")
+        return Response.json({ buckets: Array.from({ length: 24 }, (_, i) => ({ period: String(i), total_cents: 0, count: 3 })) });
+      return url.pathname === "/v1/trends/by-category" ? Response.json(data) : Response.json({}, { status: 404 });
+    });
   const client = createApiClient({ baseUrl: "http://api.test", getToken: () => "tok", fetch: fetchMock as unknown as typeof fetch });
   render(
     <ApiProvider client={client} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -32,10 +37,10 @@ function renderTab() {
 describe("TrendsPage by category", () => {
   it("shows chips, tiles and movers; Saving's change colours are flipped", async () => {
     renderTab();
-    expect(await screen.findByRole("button", { name: "All spending" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("combobox", { name: "Category" })).toHaveTextContent("All spending");
     const tiles = screen.getByRole("group", { name: /^All spending,/ });
     // All spending went up vs. last year: worse (orange), with arrow and sign.
-    const yoy = within(tiles).getByText(/Worse: \+\$2\.00/);
+    const yoy = within(tiles).getAllByText(/Worse: \+\$2\.00/)[0];
     expect(yoy.closest("[data-slot=badge]")).toHaveAttribute("data-variant", "worse");
     expect(within(tiles).getAllByText(/▲ \+\$2\.00/).length).toBeGreaterThan(0);
 
@@ -51,9 +56,9 @@ describe("TrendsPage by category", () => {
     const user = userEvent.setup();
     const movers = await screen.findByRole("list", { name: /Biggest movers/ });
     await user.click(within(movers).getByRole("button", { name: /^Saving/ }));
-    expect(within(screen.getByRole("group", { name: "Category" })).getByRole("button", { name: /^Saving/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("combobox", { name: "Category" })).toHaveTextContent("Saving");
     const tiles = screen.getByRole("group", { name: /^Saving,/ });
-    expect(within(tiles).getByText(/Worse: −\$1\.00/).closest("[data-slot=badge]")).toHaveAttribute("data-variant", "worse");
+    expect(within(tiles).getAllByText(/Worse: −\$1\.00/)[0].closest("[data-slot=badge]")).toHaveAttribute("data-variant", "worse");
   });
 
   it("clicking a month in the paired bars selects it", async () => {
@@ -64,5 +69,17 @@ describe("TrendsPage by category", () => {
     await user.click(jan);
     expect(jan).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("January spend")).toBeInTheDocument();
+  });
+
+  it("month over month changes the movers, and Count sums per-category counts", async () => {
+    renderTab();
+    const user = userEvent.setup();
+    await screen.findByRole("list", { name: /Biggest movers/ });
+    await user.click(screen.getByRole("radio", { name: "Month over month" }));
+    // Flat monthly series: nothing moved vs. the previous month.
+    expect(screen.getByText(/No category changed/)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Count" }));
+    expect(await screen.findByText(/transactions$/)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Transactions" })).toBeInTheDocument();
   });
 });

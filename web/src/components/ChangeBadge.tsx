@@ -30,6 +30,7 @@ export function ChangeBadge({
   saving = false,
   suffix = "vs. last month",
   decorative = false,
+  unit = "cents",
 }: {
   current: number;
   previous: number;
@@ -40,8 +41,10 @@ export function ChangeBadge({
    * row): no screen-reader words of its own, so the visible text stays in the name (#179).
    */
   decorative?: boolean;
+  /** "count" shows plain numbers instead of money. */
+  unit?: "cents" | "count";
 }) {
-  const c = describeChange(current, previous, saving);
+  const c = describeChange(current, previous, saving, unit);
   if (c.tone === "none") return <ChangeText tone="none" text={`No change ${suffix}`.trim()} />;
   const figures = `${c.amount}${c.percent ? ` (${c.percent})` : ""}`;
   const words = `${c.tone === "worse" ? "Worse" : "Better"}: ${figures} ${suffix}`.trim();
