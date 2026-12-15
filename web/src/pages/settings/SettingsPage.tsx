@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { Link, NavLink, Navigate, useParams } from "react-router";
 import { cn } from "@/lib/utils";
 import { useMe, useSessions } from "../../api";
+import { isAdmin } from "../../shell/me";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { NotFoundPage } from "../NotFoundPage";
 import { Page } from "../Page";
@@ -19,7 +20,9 @@ const DESCRIPTION = "Your account, how numbers and dates look, and the lists beh
 export function SettingsPage() {
   const { section: sectionId } = useParams();
   const mobile = useIsMobile();
-  const section = findSection(sectionId);
+  const admin = isAdmin(useMe().data);
+  const found = findSection(sectionId);
+  const section = found?.adminOnly && !admin ? undefined : found;
 
   if (sectionId !== undefined && !section) return <NotFoundPage />;
   if (!section) {
@@ -27,7 +30,7 @@ export function SettingsPage() {
     return (
       <Page title="Settings">
         <p className="m-0 -mt-3 text-sm text-muted-foreground">{DESCRIPTION}</p>
-        <PhoneList />
+        <PhoneList admin={admin} />
       </Page>
     );
   }
@@ -51,7 +54,7 @@ export function SettingsPage() {
     <Page title="Settings">
       <p className="m-0 -mt-3 text-sm text-muted-foreground">{DESCRIPTION}</p>
       <div className="flex flex-col gap-6">
-        <DesktopNav current={section.id} />
+        <DesktopNav current={section.id} admin={admin} />
         <SectionPanel section={section} />
       </div>
     </Page>
@@ -67,12 +70,12 @@ function SectionPanel({ section }: { section: SettingsSection }) {
 }
 
 /** The tab bar (desktop): one tab per section, the current one marked, and the read-only server on the right. */
-function DesktopNav({ current }: { current: string }) {
+function DesktopNav({ current, admin }: { current: string; admin: boolean }) {
   const host = window.location.host;
   return (
     <nav aria-label="Settings sections" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border">
       <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
-        {SETTINGS_SECTIONS.filter((s) => s.id !== "server").map(({ id, label }) => (
+        {SETTINGS_SECTIONS.filter((s) => s.id !== "server" && (admin || !s.adminOnly)).map(({ id, label }) => (
           <li key={id}>
             <NavLink
               to={settingsPath(id)}
@@ -124,11 +127,11 @@ function ProfileRow() {
 }
 
 /** The phone's section list, grouped as on the mobile board. */
-function PhoneList() {
+function PhoneList({ admin }: { admin: boolean }) {
   return (
     <nav aria-label="Settings sections" className="flex flex-col gap-5">
       <ProfileRow />
-      {PHONE_GROUPS.map((group) => {
+      {PHONE_GROUPS.filter((g) => admin || g !== "Admin").map((group) => {
         const headingId = `settings-group-${group.replaceAll(/\W+/g, "-").toLowerCase()}`;
         return (
           <Fragment key={group}>
@@ -137,7 +140,7 @@ function PhoneList() {
                 {group}
               </h2>
               <ul aria-labelledby={headingId} className="m-0 flex list-none flex-col overflow-hidden rounded-xl border border-border bg-card p-0">
-                {SETTINGS_SECTIONS.filter((s) => s.group === group).map(({ id, label, hint, Icon }) => (
+                {SETTINGS_SECTIONS.filter((s) => s.group === group && (admin || !s.adminOnly)).map(({ id, label, hint, Icon }) => (
                   <li key={id} className="border-b border-border last:border-b-0">
                     <Link
                       to={settingsPath(id)}

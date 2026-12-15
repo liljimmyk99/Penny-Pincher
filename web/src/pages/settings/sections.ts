@@ -1,7 +1,9 @@
 import {
   Database,
+  HardDriveDownload,
   LayoutTemplate,
   Server,
+  ShieldCheck,
   SlidersHorizontal,
   Store,
   Tags,
@@ -16,14 +18,18 @@ export type SettingsSectionId =
   | "merchants"
   | "templates"
   | "data"
-  | "server";
+  | "server"
+  | "admin"
+  | "backups";
 
 export interface SettingsSection {
   id: SettingsSectionId;
   label: string;
   Icon: LucideIcon;
   /** The phone list's group heading (Settings · mobile board). */
-  group: "You" | "Your lists" | "Data & server";
+  group: "You" | "Your lists" | "Data & server" | "Admin";
+  /** Only admins see it; members get "Page not found" (root §6.12). */
+  adminOnly?: boolean;
   /** The phone list's second line. */
   hint: string;
 }
@@ -40,9 +46,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "templates", label: "Templates", Icon: LayoutTemplate, group: "Your lists", hint: "Default, rename, delete" },
   { id: "data", label: "Data", Icon: Database, group: "Data & server", hint: "Export and delete all data" },
   { id: "server", label: "Server", Icon: Server, group: "Data & server", hint: "Connection and versions" },
+  { id: "admin", label: "Admin", Icon: ShieldCheck, group: "Admin", hint: "Status and accounts", adminOnly: true },
+  { id: "backups", label: "Backups", Icon: HardDriveDownload, group: "Admin", hint: "Encrypted snapshots", adminOnly: true },
 ];
 
-export const PHONE_GROUPS = ["You", "Your lists", "Data & server"] as const;
+export const PHONE_GROUPS = ["You", "Your lists", "Data & server", "Admin"] as const;
 
 export function findSection(id: string | undefined): SettingsSection | undefined {
   return SETTINGS_SECTIONS.find((s) => s.id === id);

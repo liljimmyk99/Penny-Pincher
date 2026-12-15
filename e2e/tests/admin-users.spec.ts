@@ -12,14 +12,13 @@ import { Api, createAccount, login, newPassword, newUsername, type TestAccount }
 /** The first admin still comes from the CLI; everyone after can be added from the panel. */
 async function adminOnUsersTab(page: Page): Promise<TestAccount> {
   const admin = createAccount("admin", { role: "admin" });
-  await signIn(page, admin, "/admin");
-  await expect(page.getByRole("heading", { level: 1, name: "Admin dashboard" })).toBeVisible();
-  await page.getByRole("tab", { name: "Users" }).click();
+  await signIn(page, admin, "/admin"); // redirects to Settings › Admin
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await expect(usersTable(page)).toBeVisible();
   return admin;
 }
 
-const usersTable = (page: Page) => page.getByRole("table", { name: "Users, oldest first" });
+const usersTable = (page: Page) => page.getByRole("table", { name: "Accounts, oldest first" });
 const userRow = (page: Page, username: string) => usersTable(page).locator("tbody tr").filter({ hasText: username });
 
 /** Fills and submits the Add user dialog. The caller checks what happens next. */
@@ -196,9 +195,12 @@ test("a member does not see the admin panel", async ({ signedIn: page, api }) =>
   await expect(menu.getByRole("menuitem", { name: /Admin dashboard/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  await page.goto("/admin");
-  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Users" })).toHaveCount(0);
+  for (const path of ["/admin", "/settings/admin", "/settings/backups"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+  }
+  await page.goto("/settings");
+  await expect(page.getByRole("link", { name: "Backups" })).toHaveCount(0);
 
   // The API refuses too, so the gate isn't only in the UI.
   expect((await api.raw("GET", "/v1/admin/users")).status()).toBe(403);

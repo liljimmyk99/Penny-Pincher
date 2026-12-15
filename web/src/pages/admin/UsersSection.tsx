@@ -15,7 +15,7 @@ import { formatDateTime } from "./format";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
 
 /**
- * Users tab (root §6.12): the app's users and "Add user" with an initial password.
+ * Accounts card (root §6.12): the app's users and "Add user" with an initial password.
  */
 export function UsersSection() {
   const users = useAdminUsers();
@@ -24,7 +24,7 @@ export function UsersSection() {
 
   return (
     <SectionCard
-      title="Users"
+      title="Accounts"
       description="People who can sign in to Penny-Pincher. Add someone with a username and an initial password."
       action={
         <Button type="button" onClick={() => setAdding(true)}>
@@ -42,7 +42,7 @@ export function UsersSection() {
         </div>
       ) : (
         <Table className={cn("min-w-[760px]", edgeColumns)}>
-          <TableCaption className="sr-only">Users, oldest first</TableCaption>
+          <TableCaption className="sr-only">Accounts, oldest first</TableCaption>
           <TableHeader>
             <TableRow>
               <TableHead scope="col">Name</TableHead>

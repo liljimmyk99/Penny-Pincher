@@ -2,13 +2,18 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiProvider, createApiClient, type Schemas } from "../../api";
-import { AdminPage } from "./AdminPage";
+import { AdminSection } from "./AdminSection";
+import { BackupsSection } from "./BackupsSection";
 import { formatBytes, formatUptime } from "./format";
 import { Toaster } from "../../components/ui/sonner";
 
 const stamp = "2026-11-01T10:00:00Z";
 
-function backup(id: string, kind: Schemas["Backup"]["kind"], extra: Partial<Schemas["Backup"]> = {}): Schemas["Backup"] {
+function backup(
+  id: string,
+  kind: Schemas["Backup"]["kind"],
+  extra: Partial<Schemas["Backup"]> = {},
+): Schemas["Backup"] {
   return {
     id,
     kind,
@@ -48,7 +53,10 @@ function sse(...frames: [string, unknown][]) {
     new ReadableStream({
       start(c) {
         c.enqueue(enc.encode(": ping\n\n"));
-        for (const [event, data] of frames) c.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        for (const [event, data] of frames)
+          c.enqueue(
+            enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+          );
         c.close();
       },
     }),
@@ -62,7 +70,10 @@ function openSse(...frames: [string, unknown][]) {
   return new Response(
     new ReadableStream({
       start(c) {
-        for (const [event, data] of frames) c.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        for (const [event, data] of frames)
+          c.enqueue(
+            enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+          );
       },
     }),
     { headers: { "Content-Type": "text/event-stream" } },
@@ -82,32 +93,50 @@ function renderPage(
   const fetch = (async (req: Request) => {
     const { pathname } = new URL(req.url);
     calls.push(`${req.method} ${pathname}`);
-    if (pathname === "/v1/admin/status") return Response.json(overrides.status ?? status);
+    if (pathname === "/v1/admin/users") return Response.json({ items: [] });
+    if (pathname === "/v1/admin/status")
+      return Response.json(overrides.status ?? status);
     if (req.method === "POST" && pathname === "/v1/admin/backups") {
-      const started = backup("9", "manual", { status: "running", finished_at: null, size_bytes: null });
+      const started = backup("9", "manual", {
+        status: "running",
+        finished_at: null,
+        size_bytes: null,
+      });
       items = [started, ...items];
       return Response.json(started, { status: 202 });
     }
-    if (pathname === "/v1/admin/backups") return Response.json({ items: overrides.list?.() ?? items });
+    if (pathname === "/v1/admin/backups")
+      return Response.json({ items: overrides.list?.() ?? items });
     if (pathname.endsWith("/events")) {
       const id = pathname.split("/")[4];
       return overrides.events?.(id) ?? new Response(null, { status: 500 });
     }
-    if (pathname.endsWith("/download")) return overrides.download ?? new Response("x", { status: 200 });
-    return Response.json({ error: { code: "not_found", message: "no" } }, { status: 404 });
+    if (pathname.endsWith("/download"))
+      return overrides.download ?? new Response("x", { status: 200 });
+    return Response.json(
+      { error: { code: "not_found", message: "no" } },
+      { status: 404 },
+    );
   }) as unknown as typeof globalThis.fetch;
-  const api = createApiClient({ getToken: () => "t", baseUrl: "http://api.test", fetch });
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const api = createApiClient({
+    getToken: () => "t",
+    baseUrl: "http://api.test",
+    fetch,
+  });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <ApiProvider client={api} queryClient={queryClient}>
-      <AdminPage />
+      <AdminSection />
+      <BackupsSection />
       <Toaster />
     </ApiProvider>,
   );
   return { calls, user: userEvent.setup() };
 }
 
-describe("AdminPage", () => {
+describe("Admin and Backups sections", () => {
   it("shows the status tiles", async () => {
     renderPage([backup("1", "weekly")]);
     const tiles = await screen.findByRole("region", { name: "App status" });
@@ -119,24 +148,39 @@ describe("AdminPage", () => {
 
   it("lists backups with Download only for succeeded ones", async () => {
     renderPage([
-      backup("3", "manual", { status: "failed", size_bytes: null, error_message: "bucket unreachable" }),
+      backup("3", "manual", {
+        status: "failed",
+        size_bytes: null,
+        error_message: "bucket unreachable",
+      }),
       backup("2", "monthly"),
       backup("1", "weekly"),
     ]);
-    const table = await screen.findByRole("table", { name: /backup snapshots/i });
-    expect(within(table).getAllByRole("button", { name: /download/i })).toHaveLength(2);
+    const table = await screen.findByRole("table", {
+      name: /backup snapshots/i,
+    });
+    expect(
+      within(table).getAllByRole("button", { name: /download/i }),
+    ).toHaveLength(2);
     expect(within(table).getByText("bucket unreachable")).toBeInTheDocument();
   });
 
   it("starts a backup and confirms with a toast", async () => {
     const { calls, user } = renderPage([backup("1", "weekly")]);
-    await user.click(await screen.findByRole("button", { name: "Back up now" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Back up now" }),
+    );
     await waitFor(() => expect(calls).toContain("POST /v1/admin/backups"));
     expect(await screen.findByText("Backup started")).toBeInTheDocument();
   });
 
   const running = (extra: Partial<Schemas["Backup"]> = {}) =>
-    backup("run-1", "manual", { status: "running", finished_at: null, size_bytes: null, ...extra });
+    backup("run-1", "manual", {
+      status: "running",
+      finished_at: null,
+      size_bytes: null,
+      ...extra,
+    });
   const done = (extra: Partial<Schemas["Backup"]> = {}) =>
     backup("manual-20261101", "manual", {
       location: "/backups/manual/pp.sqlite.age",
@@ -148,9 +192,15 @@ describe("AdminPage", () => {
 
   it("shows the running step and bar from streamed events, picking up a running backup on load", async () => {
     renderPage([running(), backup("1", "weekly")], {
-      events: () => openSse(["progress", running({ phase: "encrypt", bytes_done: 1024, bytes_total: 4096 })]),
+      events: () =>
+        openSse([
+          "progress",
+          running({ phase: "encrypt", bytes_done: 1024, bytes_total: 4096 }),
+        ]),
     });
-    const panel = await screen.findByRole("region", { name: "Backup progress" });
+    const panel = await screen.findByRole("region", {
+      name: "Backup progress",
+    });
     expect(await within(panel).findByText("Encrypting…")).toBeInTheDocument();
     const bar = within(panel).getByRole("progressbar", { name: "Encrypting" });
     expect(bar).toHaveAttribute("aria-valuenow", "25");
@@ -159,16 +209,27 @@ describe("AdminPage", () => {
   });
 
   it("shows an indeterminate bar without a total", async () => {
-    renderPage([running()], { events: () => openSse(["progress", running({ phase: "snapshot" })]) });
-    const bar = await screen.findByRole("progressbar", { name: "Taking a snapshot" });
+    renderPage([running()], {
+      events: () => openSse(["progress", running({ phase: "snapshot" })]),
+    });
+    const bar = await screen.findByRole("progressbar", {
+      name: "Taking a snapshot",
+    });
     expect(bar).not.toHaveAttribute("aria-valuenow");
   });
 
   it("counts the elapsed time up every second", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-11-01T10:00:05Z") });
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      now: new Date("2026-11-01T10:00:05Z"),
+    });
     try {
-      renderPage([running()], { events: () => openSse(["progress", running({ phase: "snapshot" })]) });
-      const panel = await screen.findByRole("region", { name: "Backup progress" });
+      renderPage([running()], {
+        events: () => openSse(["progress", running({ phase: "snapshot" })]),
+      });
+      const panel = await screen.findByRole("region", {
+        name: "Backup progress",
+      });
       expect(within(panel).getByText("0:05")).toBeInTheDocument();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3000);
@@ -180,34 +241,68 @@ describe("AdminPage", () => {
   });
 
   it("after Back up now, shows where it was saved and the scp line, each with a copy button", async () => {
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
     const { user } = renderPage([backup("1", "weekly")], {
       events: (id) => {
         expect(id).toBe("9");
-        return sse(["progress", running({ id: "9", phase: "save" })], ["finished", done()]);
+        return sse(
+          ["progress", running({ id: "9", phase: "save" })],
+          ["finished", done()],
+        );
       },
     });
-    await user.click(await screen.findByRole("button", { name: "Back up now" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Back up now" }),
+    );
     const result = await screen.findByRole("region", { name: "Backup result" });
-    expect(within(result).getByText("Backup finished in 1:05")).toBeInTheDocument();
-    expect(within(result).getByText("/srv/pp/backups/manual/pp.sqlite.age")).toBeInTheDocument();
-    expect(within(result).getByText("scp host:/srv/pp/backups/manual/pp.sqlite.age .")).toBeInTheDocument();
-    expect(within(result).queryByText(/inside the API container/)).not.toBeInTheDocument();
-    await user.click(within(result).getByRole("button", { name: "Copy: Saved to" }));
-    expect(writeText).toHaveBeenLastCalledWith("/srv/pp/backups/manual/pp.sqlite.age");
-    await user.click(within(result).getByRole("button", { name: "Copy: Copy it to your computer" }));
-    expect(writeText).toHaveBeenLastCalledWith("scp host:/srv/pp/backups/manual/pp.sqlite.age .");
+    expect(
+      within(result).getByText("Backup finished in 1:05"),
+    ).toBeInTheDocument();
+    expect(
+      within(result).getByText("/srv/pp/backups/manual/pp.sqlite.age"),
+    ).toBeInTheDocument();
+    expect(
+      within(result).getByText(
+        "scp host:/srv/pp/backups/manual/pp.sqlite.age .",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(result).queryByText(/inside the API container/),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(result).getByRole("button", { name: "Copy: Saved to" }),
+    );
+    expect(writeText).toHaveBeenLastCalledWith(
+      "/srv/pp/backups/manual/pp.sqlite.age",
+    );
+    await user.click(
+      within(result).getByRole("button", {
+        name: "Copy: Copy it to your computer",
+      }),
+    );
+    expect(writeText).toHaveBeenLastCalledWith(
+      "scp host:/srv/pp/backups/manual/pp.sqlite.age .",
+    );
     expect(await screen.findByText("Backup finished")).toBeInTheDocument();
   });
 
   it("shows the container path with a note, and no scp line, without host settings", async () => {
     renderPage([running()], {
-      events: () => sse(["finished", done({ host_path: null, copy_command: null })]),
+      events: () =>
+        sse(["finished", done({ host_path: null, copy_command: null })]),
     });
     const result = await screen.findByRole("region", { name: "Backup result" });
-    expect(within(result).getByText("/backups/manual/pp.sqlite.age")).toBeInTheDocument();
-    expect(within(result).getByText(/inside the API container/)).toBeInTheDocument();
-    expect(within(result).queryByText("Copy it to your computer")).not.toBeInTheDocument();
+    expect(
+      within(result).getByText("/backups/manual/pp.sqlite.age"),
+    ).toBeInTheDocument();
+    expect(
+      within(result).getByText(/inside the API container/),
+    ).toBeInTheDocument();
+    expect(
+      within(result).queryByText("Copy it to your computer"),
+    ).not.toBeInTheDocument();
   });
 
   it("falls back to the list when the stream drops", async () => {
@@ -219,16 +314,27 @@ describe("AdminPage", () => {
       list: () => (calls++ === 0 ? [running()] : [done()]),
     });
     const result = await screen.findByRole("region", { name: "Backup result" });
-    expect(within(result).getByText("/srv/pp/backups/manual/pp.sqlite.age")).toBeInTheDocument();
+    expect(
+      within(result).getByText("/srv/pp/backups/manual/pp.sqlite.age"),
+    ).toBeInTheDocument();
     // The table shows the stored backup with its location.
     const table = screen.getByRole("table", { name: /backup snapshots/i });
-    expect(within(table).getByText("Location: /srv/pp/backups/manual/pp.sqlite.age")).toBeInTheDocument();
+    expect(
+      within(table).getByText("Location: /srv/pp/backups/manual/pp.sqlite.age"),
+    ).toBeInTheDocument();
   });
 
   it("shows the failure message", async () => {
     renderPage([running()], {
       events: () =>
-        sse(["finished", backup("run-1", "manual", { status: "failed", size_bytes: null, error_message: "disk full" })]),
+        sse([
+          "finished",
+          backup("run-1", "manual", {
+            status: "failed",
+            size_bytes: null,
+            error_message: "disk full",
+          }),
+        ]),
     });
     const result = await screen.findByRole("alert");
     expect(within(result).getByText("Backup failed")).toBeInTheDocument();
@@ -239,7 +345,9 @@ describe("AdminPage", () => {
     renderPage([]);
     await screen.findByRole("region", { name: "App status" });
     expect(screen.queryByText(/firebase/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /console/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /console/i }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -253,8 +361,12 @@ describe("format", () => {
   });
 });
 
-describe("Users tab", () => {
-  const user = (id: string, username: string, role: Schemas["AdminUser"]["role"] = "member"): Schemas["AdminUser"] => ({
+describe("Accounts", () => {
+  const user = (
+    id: string,
+    username: string,
+    role: Schemas["AdminUser"]["role"] = "member",
+  ): Schemas["AdminUser"] => ({
     id,
     username,
     email: `${username}@example.com`,
@@ -266,7 +378,8 @@ describe("Users tab", () => {
 
   function renderUsers(
     post: (body: unknown) => Response,
-    reset: (body: unknown) => Response = () => new Response(null, { status: 204 }),
+    reset: (body: unknown) => Response = () =>
+      new Response(null, { status: 204 }),
   ) {
     const resets: { path: string; body: unknown }[] = [];
     let items = [user("1", "root", "admin")];
@@ -282,18 +395,34 @@ describe("Users tab", () => {
         if (res.ok) items = [...items, user("2", body.username)];
         return res;
       }
-      if (/^\/v1\/admin\/users\/[^/]+\/password$/.test(pathname) && req.method === "POST") {
+      if (
+        /^\/v1\/admin\/users\/[^/]+\/password$/.test(pathname) &&
+        req.method === "POST"
+      ) {
         const body = await req.json();
         resets.push({ path: pathname, body });
         return reset(body);
       }
       if (pathname === "/v1/admin/users") return Response.json({ items });
-      return Response.json({ error: { code: "not_found", message: "no" } }, { status: 404 });
+      return Response.json(
+        { error: { code: "not_found", message: "no" } },
+        { status: 404 },
+      );
     }) as unknown as typeof globalThis.fetch;
-    const api = createApiClient({ getToken: () => "t", baseUrl: "http://api.test", fetch });
+    const api = createApiClient({
+      getToken: () => "t",
+      baseUrl: "http://api.test",
+      fetch,
+    });
     render(
-      <ApiProvider client={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <AdminPage />
+      <ApiProvider
+        client={api}
+        queryClient={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <AdminSection />
+        <BackupsSection />
         <Toaster />
       </ApiProvider>,
     );
@@ -301,24 +430,40 @@ describe("Users tab", () => {
   }
 
   it("lists users and adds one with an initial password", async () => {
-    const { bodies, user: u } = renderUsers((body) => Response.json(body, { status: 201 }));
-    await u.click(screen.getByRole("tab", { name: "Users" }));
+    const { bodies, user: u } = renderUsers((body) =>
+      Response.json(body, { status: 201 }),
+    );
     expect(await screen.findByText("root")).toBeInTheDocument();
     expect(screen.getByText("Set by user")).toBeInTheDocument();
 
     await u.click(screen.getByRole("button", { name: "Add user" }));
     const dialog = await screen.findByRole("dialog", { name: "Add user" });
     await u.type(within(dialog).getByLabelText("Username"), " newbie ");
-    await u.type(within(dialog).getByLabelText("Initial password"), "a-long-initial-password");
-    expect(within(dialog).getByRole("checkbox", { name: "Ask them to choose their own password" })).toBeChecked();
+    await u.type(
+      within(dialog).getByLabelText("Initial password"),
+      "a-long-initial-password",
+    );
+    expect(
+      within(dialog).getByRole("checkbox", {
+        name: "Ask them to choose their own password",
+      }),
+    ).toBeChecked();
     await u.click(within(dialog).getByRole("button", { name: "Add user" }));
 
-    const details = await screen.findByRole("dialog", { name: "Sign-in details" });
-    expect(within(details).getByText("a-long-initial-password")).toBeInTheDocument();
-    expect(within(details).getByText("They choose a new password")).toBeInTheDocument();
+    const details = await screen.findByRole("dialog", {
+      name: "Sign-in details",
+    });
+    expect(
+      within(details).getByText("a-long-initial-password"),
+    ).toBeInTheDocument();
+    expect(
+      within(details).getByText("They choose a new password"),
+    ).toBeInTheDocument();
     await u.click(within(details).getByRole("button", { name: "Done" }));
 
-    expect(screen.queryByText("a-long-initial-password")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("a-long-initial-password"),
+    ).not.toBeInTheDocument();
     expect(await screen.findByText("newbie")).toBeInTheDocument();
     expect(screen.getByText("User added")).toBeInTheDocument();
     expect(screen.getByText("Must change at sign-in")).toBeInTheDocument();
@@ -336,121 +481,212 @@ describe("Users tab", () => {
 
   it("requires a username and a long password, and shows a taken username", async () => {
     const { bodies, user: u } = renderUsers(() =>
-      Response.json({ error: { code: "user_exists", message: "That username is already taken." } }, { status: 409 }),
+      Response.json(
+        {
+          error: {
+            code: "user_exists",
+            message: "That username is already taken.",
+          },
+        },
+        { status: 409 },
+      ),
     );
-    await u.click(screen.getByRole("tab", { name: "Users" }));
     await u.click(await screen.findByRole("button", { name: "Add user" }));
     const dialog = await screen.findByRole("dialog", { name: "Add user" });
     await u.click(within(dialog).getByRole("button", { name: "Add user" }));
-    expect(within(dialog).getByText(/Use 3–32 letters/, { selector: "[data-slot=field-error]" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/Use 3–32 letters/, {
+        selector: "[data-slot=field-error]",
+      }),
+    ).toBeInTheDocument();
     await u.type(within(dialog).getByLabelText("Username"), "root");
     await u.type(within(dialog).getByLabelText("Initial password"), "short");
     await u.click(within(dialog).getByRole("button", { name: "Add user" }));
-    expect(within(dialog).getByText("Use at least 12 characters.")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Use at least 12 characters."),
+    ).toBeInTheDocument();
     expect(bodies).toHaveLength(0);
 
-    await u.type(within(dialog).getByLabelText("Initial password"), "-now-long-enough");
+    await u.type(
+      within(dialog).getByLabelText("Initial password"),
+      "-now-long-enough",
+    );
     await u.click(within(dialog).getByRole("button", { name: "Add user" }));
-    expect(await within(dialog).findByText("That username is already taken.")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Username")).toHaveAttribute("aria-invalid", "true");
+    expect(
+      await within(dialog).findByText("That username is already taken."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Username")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
   });
 
   it("generates a password of at least 12 characters", async () => {
     const { user: u } = renderUsers(() => Response.json({}, { status: 201 }));
-    await u.click(screen.getByRole("tab", { name: "Users" }));
     await u.click(await screen.findByRole("button", { name: "Add user" }));
     const dialog = await screen.findByRole("dialog", { name: "Add user" });
     await u.click(within(dialog).getByRole("button", { name: "Generate" }));
-    expect((within(dialog).getByLabelText("Initial password") as HTMLInputElement).value.length).toBeGreaterThanOrEqual(12);
+    expect(
+      (within(dialog).getByLabelText("Initial password") as HTMLInputElement)
+        .value.length,
+    ).toBeGreaterThanOrEqual(12);
   });
 
   it("shows a weak_password error on the password field", async () => {
     const { user: u } = renderUsers(() =>
       Response.json(
-        { error: { code: "weak_password", message: "Too weak.", details: [{ field: "password", issue: "Too weak." }] } },
+        {
+          error: {
+            code: "weak_password",
+            message: "Too weak.",
+            details: [{ field: "password", issue: "Too weak." }],
+          },
+        },
         { status: 400 },
       ),
     );
-    await u.click(screen.getByRole("tab", { name: "Users" }));
     await u.click(await screen.findByRole("button", { name: "Add user" }));
     const dialog = await screen.findByRole("dialog", { name: "Add user" });
     await u.type(within(dialog).getByLabelText("Username"), "newbie");
-    await u.type(within(dialog).getByLabelText("Initial password"), "a-long-initial-password");
+    await u.type(
+      within(dialog).getByLabelText("Initial password"),
+      "a-long-initial-password",
+    );
     await u.click(within(dialog).getByRole("button", { name: "Add user" }));
     expect(await within(dialog).findByText("Too weak.")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Initial password")).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).getByLabelText("Initial password")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
   });
 
   it("copies the sign-in details", async () => {
-    const { user: u } = renderUsers((body) => Response.json(body, { status: 201 }));
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-    await u.click(screen.getByRole("tab", { name: "Users" }));
+    const { user: u } = renderUsers((body) =>
+      Response.json(body, { status: 201 }),
+    );
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
     await u.click(await screen.findByRole("button", { name: "Add user" }));
     const dialog = await screen.findByRole("dialog", { name: "Add user" });
     await u.type(within(dialog).getByLabelText("Username"), "newbie");
-    await u.type(within(dialog).getByLabelText("Initial password"), "a-long-initial-password");
+    await u.type(
+      within(dialog).getByLabelText("Initial password"),
+      "a-long-initial-password",
+    );
     await u.click(within(dialog).getByRole("button", { name: "Add user" }));
-    const details = await screen.findByRole("dialog", { name: "Sign-in details" });
-    await u.click(within(details).getByRole("button", { name: "Copy sign-in details" }));
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Password: a-long-initial-password"));
+    const details = await screen.findByRole("dialog", {
+      name: "Sign-in details",
+    });
+    await u.click(
+      within(details).getByRole("button", { name: "Copy sign-in details" }),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("Password: a-long-initial-password"),
+    );
     const toast = await screen.findByText("Sign-in details copied");
     expect(toast).not.toHaveTextContent("a-long-initial-password");
   });
 
   it("says so in a toast when copying fails", async () => {
-    const { user: u } = renderUsers((body) => Response.json(body, { status: 201 }));
-    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
-    await u.click(screen.getByRole("tab", { name: "Users" }));
+    const { user: u } = renderUsers((body) =>
+      Response.json(body, { status: 201 }),
+    );
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
+      new Error("denied"),
+    );
     await u.click(await screen.findByRole("button", { name: "Add user" }));
     const dialog = await screen.findByRole("dialog", { name: "Add user" });
     await u.type(within(dialog).getByLabelText("Username"), "newbie");
-    await u.type(within(dialog).getByLabelText("Initial password"), "a-long-initial-password");
+    await u.type(
+      within(dialog).getByLabelText("Initial password"),
+      "a-long-initial-password",
+    );
     await u.click(within(dialog).getByRole("button", { name: "Add user" }));
-    const details = await screen.findByRole("dialog", { name: "Sign-in details" });
-    await u.click(within(details).getByRole("button", { name: "Copy sign-in details" }));
+    const details = await screen.findByRole("dialog", {
+      name: "Sign-in details",
+    });
+    await u.click(
+      within(details).getByRole("button", { name: "Copy sign-in details" }),
+    );
     expect(await screen.findByText(/Couldn't copy/)).toBeInTheDocument();
   });
 
   it("never writes a generated password to storage or the address", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
-    const { user: u } = renderUsers((body) => Response.json(body, { status: 201 }));
+    const { user: u } = renderUsers((body) =>
+      Response.json(body, { status: 201 }),
+    );
     vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-    await u.click(screen.getByRole("tab", { name: "Users" }));
     await u.click(await screen.findByRole("button", { name: "Add user" }));
     const dialog = await screen.findByRole("dialog", { name: "Add user" });
     await u.type(within(dialog).getByLabelText("Username"), "newbie");
     await u.click(within(dialog).getByRole("button", { name: "Generate" }));
-    const password = (within(dialog).getByLabelText("Initial password") as HTMLInputElement).value;
+    const password = (
+      within(dialog).getByLabelText("Initial password") as HTMLInputElement
+    ).value;
     await u.click(within(dialog).getByRole("button", { name: "Add user" }));
-    const details = await screen.findByRole("dialog", { name: "Sign-in details" });
+    const details = await screen.findByRole("dialog", {
+      name: "Sign-in details",
+    });
     expect(details).toHaveTextContent(password);
-    await u.click(within(details).getByRole("button", { name: "Copy sign-in details" }));
+    await u.click(
+      within(details).getByRole("button", { name: "Copy sign-in details" }),
+    );
     await screen.findByText("Sign-in details copied");
 
-    for (const [, value] of setItem.mock.calls) expect(value).not.toContain(password);
+    for (const [, value] of setItem.mock.calls)
+      expect(value).not.toContain(password);
     expect(window.location.href).not.toContain(password);
     expect(Object.values(window.sessionStorage)).not.toContain(password);
     setItem.mockRestore();
   });
 
   it("resets a password and shows the details once", async () => {
-    const { resets, user: u } = renderUsers(() => Response.json({}, { status: 201 }));
-    await u.click(screen.getByRole("tab", { name: "Users" }));
-    await u.click(await screen.findByRole("button", { name: "Reset password for root" }));
-    const dialog = await screen.findByRole("dialog", { name: /Set a new password for root/ });
-    expect(within(dialog).getByText(/signed out on every device/)).toBeInTheDocument();
+    const { resets, user: u } = renderUsers(() =>
+      Response.json({}, { status: 201 }),
+    );
+    await u.click(
+      await screen.findByRole("button", { name: "Reset password for root" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /Set a new password for root/,
+    });
+    expect(
+      within(dialog).getByText(/signed out on every device/),
+    ).toBeInTheDocument();
     await u.type(within(dialog).getByLabelText("New password"), "short");
-    await u.click(within(dialog).getByRole("button", { name: "Reset password" }));
-    expect(within(dialog).getByText("Use at least 12 characters.")).toBeInTheDocument();
+    await u.click(
+      within(dialog).getByRole("button", { name: "Reset password" }),
+    );
+    expect(
+      within(dialog).getByText("Use at least 12 characters."),
+    ).toBeInTheDocument();
     expect(resets).toHaveLength(0);
 
-    await u.type(within(dialog).getByLabelText("New password"), "-now-long-enough");
-    await u.click(within(dialog).getByRole("button", { name: "Reset password" }));
-    const details = await screen.findByRole("dialog", { name: "Sign-in details" });
-    expect(within(details).getByText("Password reset. root was signed out everywhere.")).toBeInTheDocument();
-    expect(within(details).getByText("short-now-long-enough")).toBeInTheDocument();
+    await u.type(
+      within(dialog).getByLabelText("New password"),
+      "-now-long-enough",
+    );
+    await u.click(
+      within(dialog).getByRole("button", { name: "Reset password" }),
+    );
+    const details = await screen.findByRole("dialog", {
+      name: "Sign-in details",
+    });
+    expect(
+      within(details).getByText(
+        "Password reset. root was signed out everywhere.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(details).getByText("short-now-long-enough"),
+    ).toBeInTheDocument();
     expect(resets).toEqual([
-      { path: "/v1/admin/users/1/password", body: { password: "short-now-long-enough", must_change_password: true } },
+      {
+        path: "/v1/admin/users/1/password",
+        body: { password: "short-now-long-enough", must_change_password: true },
+      },
     ]);
     await u.click(within(details).getByRole("button", { name: "Done" }));
     expect(screen.queryByText("short-now-long-enough")).not.toBeInTheDocument();

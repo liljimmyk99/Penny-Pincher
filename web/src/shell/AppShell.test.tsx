@@ -191,13 +191,22 @@ describe("account menu", () => {
     expect(within(menu).getByText("alex")).toBeInTheDocument(); // the username
 
     await user.click(within(menu).getByRole("menuitem", { name: "Admin dashboard" }));
-    expect(heading()).toHaveTextContent("Admin dashboard");
+    expect(heading()).toHaveTextContent("Settings");
+    expect(screen.getByRole("region", { name: "Admin" })).toBeInTheDocument();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  it("hides the admin dashboard from members who type its address", () => {
-    renderShell({ path: "/admin" });
+  it("hides the admin sections from members who type their address", () => {
+    const first = renderShell({ path: "/settings/admin" });
     expect(heading()).toHaveTextContent("Page not found");
+    first.unmount();
+    renderShell({ path: "/settings/backups" });
+    expect(heading()).toHaveTextContent("Page not found");
+  });
+
+  it("sends /admin to Settings › Admin", () => {
+    renderShell({ me: admin, path: "/admin" });
+    expect(screen.getByRole("region", { name: "Admin" })).toBeInTheDocument();
   });
 
   it("offers no theme choice: the app is always dark", async () => {

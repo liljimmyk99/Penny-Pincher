@@ -12,8 +12,8 @@ const HOST_PATH = /^\/srv\/penny-pincher\/backups\/manual\/penny-pincher-\d{8}T\
 
 test("Back up now shows progress, then where the file was saved and an scp line, and the file downloads encrypted", async ({ page }) => {
   const admin = createAccount("admin", { role: "admin" });
-  await signIn(page, admin, "/admin");
-  await expect(page.getByRole("heading", { level: 1, name: "Admin dashboard" })).toBeVisible();
+  await signIn(page, admin, "/settings/backups");
+  await expect(page.getByRole("region", { name: "Backups" }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Back up now" }).click();
   // A small database backs up in well under a second, so either the progress
