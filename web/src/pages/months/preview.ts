@@ -1,6 +1,6 @@
 import type { Schemas } from "../../api";
 import { formatCount } from "../../lib/format";
-import { templateTotals, type TemplateTotals } from "../templates/totals";
+import { templateTotals, type TemplateTotals } from "../settings/templates/totals";
 
 type Expense = Schemas["Expense"];
 type IncomeEntry = Schemas["IncomeEntry"];

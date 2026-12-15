@@ -1,5 +1,5 @@
-import { errorMessage, useTemplateMutations, type Schemas } from "../../api";
-import { toast } from "../../lib/toast";
+import { errorMessage, useTemplateMutations, type Schemas } from "../../../api";
+import { toast } from "../../../lib/toast";
 
 /**
  * Deletes a template at once and offers Undo in the toast instead of asking

@@ -175,7 +175,7 @@ test.describe("under the Content-Security-Policy", () => {
         ["/add", "Add entries"],
         ["/yearly", "Yearly"],
         ["/trends", "Trends"],
-        ["/templates", "Your templates"],
+        ["/templates", "Month templates"],
         ["/settings/categories", "Expense categories"],
         ["/settings", "Settings"],
         ["/settings/data", "Danger zone"],

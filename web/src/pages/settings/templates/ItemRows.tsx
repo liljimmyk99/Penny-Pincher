@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { errorMessage, useTemplateItemMutations, type Schemas } from "../../api";
+import { errorMessage, useTemplateItemMutations, type Schemas } from "../../../api";
 import { AlertCircleIcon, CheckIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MoneyInput } from "@/components/MoneyInput";
@@ -7,8 +7,8 @@ import { Input, inputVariants } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { stackedFields } from "@/components/tableStyles";
-import { MerchantCombobox } from "../../components/MerchantCombobox";
-import { serverErrors } from "../transactions/form";
+import { MerchantCombobox } from "../../../components/MerchantCombobox";
+import { serverErrors } from "../../transactions/form";
 import {
   EXPENSE_API_FIELDS,
   expenseForm,

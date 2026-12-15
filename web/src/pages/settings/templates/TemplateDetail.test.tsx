@@ -1,9 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { ApiProvider, createApiClient, type Schemas } from "../../api";
-import { TemplatesPage } from "./TemplatesPage";
+import { ApiProvider, createApiClient, type Schemas } from "../../../api";
+import { TemplatesSection } from "./TemplatesSection";
 
 const stamp = "2026-01-01T00:00:00Z";
 
@@ -76,6 +76,10 @@ function fakeBackend(templates: Tpl[]) {
       const t: Tpl = { id: newId(), name: b.name, is_default: false, expense_items: [], income_items: [], created_at: stamp, updated_at: stamp };
       state.templates.push(t);
       return Response.json(t, { status: 201 });
+    }
+    if (req.method === "POST" && parts[1] === "months" && parts[3] === "apply-template") {
+      if (!b.reset_month) return Response.json({ error: { code: "month_not_empty", message: "This month already has entries." } }, { status: 409 });
+      return Response.json({ apply_id: "a1", month: parts[2], expense_count: 2, income_count: 1, deleted_expense_count: 3, deleted_income_count: 0, expenses_created: 2, income_created: 1 });
     }
     const tpl = parts[1] === "templates" ? find(parts[2]) : undefined;
     if (!tpl) return Response.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
@@ -154,7 +158,7 @@ function standardMonth(): Tpl {
   };
 }
 
-function renderPage(templates: Tpl[] = [standardMonth()]) {
+function renderPage(templates: Tpl[] = [standardMonth()], entry = "/settings/templates?template=t1") {
   const backend = fakeBackend(templates);
   const client = createApiClient({
     baseUrl: "http://api.test",
@@ -164,8 +168,8 @@ function renderPage(templates: Tpl[] = [standardMonth()]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <ApiProvider client={client} queryClient={queryClient}>
-      <MemoryRouter initialEntries={["/templates"]}>
-        <TemplatesPage />
+      <MemoryRouter initialEntries={[entry]}>
+        <TemplatesSection />
       </MemoryRouter>
     </ApiProvider>,
   );
@@ -181,6 +185,8 @@ const lastCall = (backend: ReturnType<typeof fakeBackend>, method: string) =>
 async function loaded() {
   await screen.findByRole("group", { name: "Template totals" });
 }
+
+const heading = () => screen.getByRole("heading", { level: 2 });
 
 /** Holds the next PATCH until `release()`, so a test can act while that save is in flight. */
 function holdNextPatch(backend: ReturnType<typeof fakeBackend>) {
@@ -208,13 +214,13 @@ async function pick(user: ReturnType<typeof userEvent.setup>, trigger: HTMLEleme
 }
 
 describe("Templates", () => {
-  it("lists templates and shows the first one's items, grouped, with totals", async () => {
+  it("shows the chosen template's items, grouped, with totals and the day note", async () => {
     renderPage();
     await loaded();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Standard month");
-    const pick = screen.getByRole("button", { name: /Standard month/ });
-    expect(pick).toHaveAttribute("aria-pressed", "true");
-    expect(pick).toHaveTextContent("3 items");
+    expect(heading()).toHaveTextContent("Standard month");
+    expect(heading()).toHaveTextContent("Default");
+    expect(screen.getByText(/2 expenses · 1 income item/)).toBeInTheDocument();
+    expect(screen.getByText(/Day 31 moves to the last day of shorter months/)).toBeInTheDocument();
 
     expect(tile("Net income")).toHaveTextContent("$2,100.00");
     expect(tile("Planned spending")).toHaveTextContent("$1,500.00");
@@ -233,8 +239,9 @@ describe("Templates", () => {
   });
 
   it("starts with an empty state and creates a template", async () => {
-    const { backend, user } = renderPage([]);
-    expect(await screen.findByRole("heading", { name: "No templates yet" })).toBeInTheDocument();
+    const { backend, user } = renderPage([], "/settings/templates");
+    expect(await screen.findByText(/No templates yet/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New template" }));
     await user.click(screen.getByRole("button", { name: "Create template" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a name.");
 
@@ -242,7 +249,7 @@ describe("Templates", () => {
     await user.click(screen.getByRole("button", { name: "Create template" }));
     expect(lastCall(backend, "POST")).toEqual({ method: "POST", path: "/v1/templates", body: { name: "Standard month" } });
     await loaded();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Standard month");
+    expect(heading()).toHaveTextContent("Standard month");
     expect(tile("Net income")).toHaveTextContent("$0.00");
   });
 
@@ -462,10 +469,7 @@ describe("Templates", () => {
   it("renames and deletes the template", async () => {
     const { backend, user } = renderPage([standardMonth(), { ...standardMonth(), id: "t2", name: "Holiday month" }]);
     await loaded();
-    // Sorted by name: Holiday month is first, so it is open by default.
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Holiday month");
-    await user.click(screen.getByRole("button", { name: /Standard month/ }));
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Standard month"));
+    expect(heading()).toHaveTextContent("Standard month");
 
     await user.click(screen.getByRole("button", { name: "Rename" }));
     const dialog = await screen.findByRole("dialog", { name: "Rename template" });
@@ -475,15 +479,17 @@ describe("Templates", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(lastCall(backend, "PATCH")).toEqual({ method: "PATCH", path: "/v1/templates/t1", body: { name: "Usual month" } });
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Usual month"));
+    await waitFor(() => expect(heading()).toHaveTextContent("Usual month"));
 
     // Deleting doesn't ask first; the toast offers Undo instead (root AGENTS.md §10).
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await waitFor(() => expect(lastCall(backend, "DELETE")).toBeDefined());
     expect(lastCall(backend, "DELETE")).toEqual({ method: "DELETE", path: "/v1/templates/t1", body: undefined });
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Holiday month"));
-    expect(screen.queryByRole("button", { name: /Usual month/ })).not.toBeInTheDocument();
+    // Back on the list, without the deleted template.
+    await screen.findByRole("table", { name: "Month templates" });
+    expect(screen.queryByRole("button", { name: "Usual month" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Holiday month" })).toBeInTheDocument();
   });
 
   it("adds several income items, one after another or side by side", async () => {
@@ -532,5 +538,19 @@ describe("Templates", () => {
     await user.click(document.body);
     await waitFor(() => expect(lastCall(backend, "PATCH")?.body).toEqual({ note: null }));
   });
-});
 
+  it("applies to a month, asking before it replaces a month that has entries", async () => {
+    const { backend, user } = renderPage();
+    await loaded();
+    fireEvent.change(screen.getByLabelText("Month to apply to"), { target: { value: "2026-03" } });
+    await user.click(screen.getByRole("button", { name: "Apply to month" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(confirm).toHaveTextContent("Replace everything in March");
+    await user.click(within(confirm).getByRole("button", { name: "Delete all and copy template" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(backend.calls.filter((c) => c.path.endsWith("apply-template")).map((c) => c.body)).toEqual([
+      { template_id: "t1", reset_month: false },
+      { template_id: "t1", reset_month: true },
+    ]);
+  });
+});

@@ -1,4 +1,4 @@
-import type { Schemas } from "../../api";
+import type { Schemas } from "../../../api";
 
 type Template = Schemas["Template"];
 type ExpenseItem = Schemas["TemplateExpenseItem"];

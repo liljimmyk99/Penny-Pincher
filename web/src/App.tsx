@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { AddEntriesPage } from "./pages/add/AddEntriesPage";
 import { AdminPage } from "./pages/admin/AdminPage";
 import { AdminOnly } from "./pages/AdminOnly";
@@ -11,7 +11,6 @@ import { SummaryPage } from "./pages/summary/SummaryPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { SettingsPage } from "./pages/settings/SettingsPage";
 import { TrendsPage } from "./pages/trends/TrendsPage";
-import { TemplatesPage } from "./pages/templates/TemplatesPage";
 import { YearlyPage } from "./pages/yearly/YearlyPage";
 import { TransactionsPage } from "./pages/transactions/TransactionsPage";
 import { AppShell } from "./shell/AppShell";
@@ -26,7 +25,6 @@ const SCREENS: Record<string, ReactElement> = {
   "/import": <ImportPage />,
   "/search": <SearchPage />,
   "/summary": <SummaryPage />,
-  "/templates": <TemplatesPage />,
   "/transactions": <TransactionsPage />,
   "/trends": <TrendsPage />,
   "/yearly": <YearlyPage />,
@@ -47,8 +45,8 @@ export function AppRoutes() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/summary" replace />} />
-        {/* Settings has its own routes below; /add and /templates are not dock items. */}
-        {[...NAV_ITEMS.filter(({ path }) => path !== SETTINGS_PATH), ADD_ITEM, { path: "/templates", label: "Templates" }].map(
+        {/* Settings has its own routes below; /add is not a dock item. */}
+        {[...NAV_ITEMS.filter(({ path }) => path !== SETTINGS_PATH), ADD_ITEM].map(
           ({ path, label }) => (
             <Route
               key={path}
@@ -60,6 +58,8 @@ export function AppRoutes() {
         <Route path={MORE_PATH} element={<MorePage />} />
         <Route path={SETTINGS_PATH} element={<SettingsPage />} />
         <Route path={`${SETTINGS_PATH}/:section`} element={<SettingsPage />} />
+        {/* Templates moved into Settings (#345); keep ?template= for old links. */}
+        <Route path="/templates" element={<TemplatesRedirect />} />
         {/* Categories & sources moved into Settings (#254). */}
         <Route path="/categories" element={<Navigate to={`${SETTINGS_PATH}/categories`} replace />} />
         {/* Export moved into Settings › Data (#258). */}
@@ -76,4 +76,9 @@ export function AppRoutes() {
       </Route>
     </Routes>
   );
+}
+
+function TemplatesRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`${SETTINGS_PATH}/templates${search}`} replace />;
 }

@@ -1,33 +1,53 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router";
-import { AlertCircleIcon, PencilIcon, StarIcon, Trash2Icon } from "lucide-react";
+import { useId, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { AlertCircleIcon, ChevronLeft, CopyIcon, PencilIcon, PlusIcon, StarIcon, Trash2Icon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage, useTemplateMutations, useTemplates, type Schemas } from "../../../api";
 import { LoadError } from "../../../components/LoadError";
 import { LoadingSection } from "../../../components/LoadingSection";
 import { SectionCard } from "../../../components/SectionCard";
 import { StatusLine } from "../../../components/StatusLine";
+import { isMonth, monthName, monthOf, todayISO } from "../../../lib/dates";
 import { formatCount, formatDay } from "../../../lib/format";
 import { toast } from "../../../lib/toast";
-import { useDeleteTemplate } from "../../templates/useDeleteTemplate";
+import { SaveAsTemplateDialog } from "../../months/SaveAsTemplateDialog";
+import { useApplyTemplate } from "../../months/useApplyTemplate";
+import { invalidProps } from "../../transactions/form";
+import { RenameTemplateDialog } from "./RenameTemplateDialog";
+import { TemplateEditor } from "./TemplateEditor";
+import { useDeleteTemplate } from "./useDeleteTemplate";
 
 type Template = Schemas["TemplateSummary"];
 
-const items = (t: Template) => t.expense_item_count + t.income_item_count;
+const plural = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`;
+const currentMonth = () => monthOf(todayISO());
 
 /**
- * Settings › Templates (#257): the list with item counts and when each was
- * last edited; rename, set default, and delete with Undo in the toast (no
- * confirm, root AGENTS.md §10). Items are edited on the Templates screen.
+ * Settings › Templates (#257, #345): the list (name, Default badge, item
+ * counts), New template and Save a month as template; a template opens in a
+ * detail view (`?template=<id>`) with Rename, Apply to month and its items.
+ * Delete has no confirm: the toast offers Undo (root AGENTS.md §10).
  */
 export function TemplatesSection() {
   const list = useTemplates();
+  const [params, setParams] = useSearchParams();
+  const selected = list.data?.find((t) => t.id === params.get("template"));
+  const open = (id: string | null) => setParams(id ? { template: id } : {});
+
+  if (selected) return <TemplateDetail template={selected} onBack={() => open(null)} />;
+  return <TemplateList list={list} onOpen={open} />;
+}
+
+function TemplateList({ list, onOpen }: { list: ReturnType<typeof useTemplates>; onOpen: (id: string) => void }) {
   const { setDefault } = useTemplateMutations();
   const { deleteTemplate } = useDeleteTemplate();
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [month, setMonth] = useState(currentMonth());
+  const [saving, setSaving] = useState(false);
 
   let body;
   if (list.isPending) body = <LoadingSection label="templates" className="px-5" />;
@@ -40,15 +60,7 @@ export function TemplatesSection() {
       />
     );
   else if (list.data.length === 0)
-    body = (
-      <StatusLine inset>
-        No templates yet.{" "}
-        <Link to="/templates" className="text-link hover:text-link-hover">
-          Build one on the Templates screen
-        </Link>
-        .
-      </StatusLine>
-    );
+    body = <StatusLine inset>No templates yet. Create one, or save a month as a template.</StatusLine>;
   else
     body = (
       <Table className="min-w-[560px]">
@@ -58,9 +70,7 @@ export function TemplatesSection() {
             <TableHead scope="col" className="pl-5">
               Name
             </TableHead>
-            <TableHead scope="col" numeric>
-              Items
-            </TableHead>
+            <TableHead scope="col">Items</TableHead>
             <TableHead scope="col">Last edited</TableHead>
             <TableHead scope="col" className="pr-5 text-right">
               Actions
@@ -69,21 +79,50 @@ export function TemplatesSection() {
         </TableHeader>
         <TableBody>
           {list.data.map((t) => (
-            <TemplateRow
-              key={t.id}
-              template={t}
-              renaming={renaming === t.id}
-              onStartRename={() => setRenaming(t.id)}
-              onEndRename={() => setRenaming(null)}
-              settingDefault={setDefault.isPending && setDefault.variables === t.id}
-              onSetDefault={() =>
-                setDefault.mutate(t.id, {
-                  onSuccess: () => toast(`“${t.name}” is now the default template`),
-                  onError: (err) => toast.error(`Couldn’t set the default. ${errorMessage(err)}`),
-                })
-              }
-              onDelete={() => void deleteTemplate(t)}
-            />
+            <TableRow key={t.id}>
+              <TableHead scope="row" className="pl-5 font-semibold whitespace-normal text-foreground">
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <Button variant="link" className="h-auto min-h-11 p-0 font-semibold" onClick={() => onOpen(t.id)}>
+                    {t.name}
+                  </Button>
+                  {t.is_default && <Badge variant="selected">Default</Badge>}
+                </span>
+              </TableHead>
+              <TableCell>
+                {plural(t.expense_item_count, "expense", "expenses")} · {plural(t.income_item_count, "income", "income")}
+              </TableCell>
+              <TableCell>{formatDay(t.updated_at)}</TableCell>
+              <TableCell className="pr-5 text-right">
+                <span className="inline-flex items-center gap-1">
+                  {!t.is_default && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={setDefault.isPending && setDefault.variables === t.id}
+                      aria-label={`Set ${t.name} as default`}
+                      onClick={() =>
+                        setDefault.mutate(t.id, {
+                          onSuccess: () => toast(`“${t.name}” is now the default template`),
+                          onError: (err) => toast.error(`Couldn’t set the default. ${errorMessage(err)}`),
+                        })
+                      }
+                    >
+                      <StarIcon aria-hidden="true" />
+                      Set default
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="hover:bg-danger-alert hover:text-danger-alert-foreground"
+                    aria-label={`Delete ${t.name}`}
+                    onClick={() => void deleteTemplate(t)}
+                  >
+                    <Trash2Icon aria-hidden="true" />
+                  </Button>
+                </span>
+              </TableCell>
+            </TableRow>
           ))}
         </TableBody>
       </Table>
@@ -95,142 +134,160 @@ export function TemplatesSection() {
       title="Month templates"
       description="The default template is offered first when you start a new month. Deleting one can be undone from the message that follows."
       action={
-        <Button variant="outline" size="sm" asChild>
-          <Link to="/templates">Open template editor</Link>
+        <Button className="min-h-11" size="sm" disabled={creating} onClick={() => setCreating(true)}>
+          <PlusIcon aria-hidden="true" />
+          New template
         </Button>
       }
     >
+      {creating && <NewTemplateForm onCancel={() => setCreating(false)} onCreated={(t) => onOpen(t.id)} />}
       {body}
+      <div className="flex flex-wrap items-end gap-3 px-5">
+        <MonthField label="Month to save" value={month} onChange={setMonth} />
+        <Button variant="outline" disabled={!isMonth(month)} onClick={() => setSaving(true)}>
+          Save a month as template
+        </Button>
+      </div>
+      {saving && isMonth(month) && (
+        <SaveAsTemplateDialog
+          key={month}
+          month={month}
+          open
+          onClose={() => setSaving(false)}
+          onSaved={(t) => {
+            setSaving(false);
+            toast(`Saved ${monthName(month)} as the template “${t.name}”`);
+            onOpen(t.id);
+          }}
+        />
+      )}
     </SectionCard>
   );
 }
 
-function TemplateRow({
-  template: t,
-  renaming,
-  onStartRename,
-  onEndRename,
-  settingDefault,
-  onSetDefault,
-  onDelete,
-}: {
-  template: Template;
-  renaming: boolean;
-  onStartRename: () => void;
-  onEndRename: () => void;
-  settingDefault: boolean;
-  onSetDefault: () => void;
-  onDelete: () => void;
-}) {
-  const { rename } = useTemplateMutations();
-  const [draft, setDraft] = useState(t.name);
+function MonthField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type="month" className="w-[180px]" value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+function NewTemplateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (t: Schemas["Template"]) => void }) {
+  const id = useId();
+  const { create } = useTemplateMutations();
+  const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const renameButton = useRef<HTMLButtonElement>(null);
-  const wasRenaming = useRef(renaming);
-  const errorId = `template-rename-error-${t.id}`;
 
-  useEffect(() => {
-    if (wasRenaming.current && !renaming) renameButton.current?.focus();
-    wasRenaming.current = renaming;
-  }, [renaming]);
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const name = draft.trim();
-    if (!name) return setError("Enter a name.");
-    if (name === t.name) return onEndRename();
+  async function submit() {
+    const trimmed = name.trim();
+    if (!trimmed) return setError("Enter a name.");
     setError(null);
     try {
-      await rename.mutateAsync({ id: t.id, name });
-      onEndRename();
+      onCreated(await create.mutateAsync(trimmed));
     } catch (err) {
       setError(errorMessage(err));
     }
   }
 
   return (
-    <TableRow>
-      <TableHead scope="row" className="pl-5 font-semibold whitespace-normal text-foreground">
-        {renaming ? (
-          <form className="flex flex-wrap items-center gap-2 py-1" onSubmit={(e) => void save(e)}>
-            <Input
-              className="h-9 max-w-[240px] font-normal"
-              aria-label="Template name"
-              value={draft}
-              maxLength={100}
-              autoFocus
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? errorId : undefined}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                setError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  onEndRename();
-                }
-              }}
-            />
-            <Button type="submit" variant="success" size="sm" disabled={rename.isPending}>
-              Save
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onEndRename}>
-              Cancel
-            </Button>
-            {error && (
-              <p
-                id={errorId}
-                role="alert"
-                className="m-0 flex basis-full items-center gap-1.5 text-[13px] font-medium text-danger-alert-foreground"
-              >
-                <AlertCircleIcon aria-hidden="true" className="size-4" />
-                {error}
-              </p>
-            )}
-          </form>
-        ) : (
+    <form
+      className="flex flex-col gap-2 px-5"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <Label htmlFor={id}>New template name</Label>
+      <Input
+        id={id}
+        className="max-w-[360px]"
+        value={name}
+        maxLength={100}
+        placeholder="e.g. Standard month"
+        autoFocus
+        {...invalidProps(id, error ?? undefined)}
+        onChange={(e) => {
+          setName(e.target.value);
+          setError(null);
+        }}
+        onKeyDown={(e) => e.key === "Escape" && onCancel()}
+      />
+      {error && (
+        <p id={`${id}-err`} role="alert" className="m-0 flex items-center gap-1.5 text-[13px] font-medium text-danger-alert-foreground">
+          <AlertCircleIcon aria-hidden="true" className="size-4" />
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={create.isPending}>
+          Create template
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function TemplateDetail({ template, onBack }: { template: Template; onBack: () => void }) {
+  const navigate = useNavigate();
+  const { deleteTemplate, pending: deleting } = useDeleteTemplate();
+  const [renaming, setRenaming] = useState(false);
+  const [month, setMonth] = useState(currentMonth());
+  const flow = useApplyTemplate(month, () => {
+    toast(`Copied “${template.name}” into ${monthName(month)}`);
+    void navigate(`/summary?month=${month}`);
+  });
+  const empty = template.expense_item_count + template.income_item_count === 0;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <Button variant="link" className="min-h-11 w-fit gap-1 px-0" onClick={onBack}>
+        <ChevronLeft aria-hidden="true" />
+        All templates
+      </Button>
+      <SectionCard
+        title={
           <span className="inline-flex flex-wrap items-center gap-2">
-            {t.name}
-            {t.is_default && <Badge variant="selected">Default</Badge>}
+            {template.name}
+            {template.is_default && <Badge variant="selected">Default</Badge>}
           </span>
-        )}
-      </TableHead>
-      <TableCell numeric>{formatCount(items(t))}</TableCell>
-      <TableCell>{formatDay(t.updated_at)}</TableCell>
-      <TableCell className="pr-5 text-right">
-        <span className="inline-flex items-center gap-1">
-          {!t.is_default && (
-            <Button variant="ghost" size="sm" disabled={settingDefault} onClick={onSetDefault} aria-label={`Set ${t.name} as default`}>
-              <StarIcon aria-hidden="true" />
-              Set default
+        }
+        description={`${plural(template.expense_item_count, "expense", "expenses")} · ${plural(template.income_item_count, "income item", "income items")}. Day 31 moves to the last day of shorter months.`}
+        action={
+          <span className="inline-flex gap-1">
+            <Button variant="ghost" size="sm" onClick={() => setRenaming(true)}>
+              <PencilIcon aria-hidden="true" />
+              Rename
             </Button>
-          )}
-          <Button
-            ref={renameButton}
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Rename ${t.name}`}
-            disabled={renaming}
-            onClick={() => {
-              setDraft(t.name);
-              setError(null);
-              onStartRename();
-            }}
-          >
-            <PencilIcon aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="hover:bg-danger-alert hover:text-danger-alert-foreground"
-            aria-label={`Delete ${t.name}`}
-            onClick={onDelete}
-          >
-            <Trash2Icon aria-hidden="true" />
-          </Button>
-        </span>
-      </TableCell>
-    </TableRow>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={deleting}
+              onClick={() => void deleteTemplate(template).then((ok) => ok && onBack())}
+            >
+              <Trash2Icon aria-hidden="true" />
+              Delete
+            </Button>
+          </span>
+        }
+        contentClassName="flex flex-wrap items-end gap-3"
+      >
+        <MonthField label="Month to apply to" value={month} onChange={setMonth} />
+        <Button disabled={!isMonth(month) || empty || flow.pending} onClick={() => void flow.apply(template)}>
+          <CopyIcon aria-hidden="true" />
+          {flow.pending ? "Copying…" : "Apply to month"}
+        </Button>
+        {flow.error && <LoadError className="basis-full" message={flow.error} />}
+        {flow.dialog}
+      </SectionCard>
+      <TemplateEditor key={template.id} templateId={template.id} />
+      <RenameTemplateDialog key={`${template.id}-${renaming}`} open={renaming} template={template} onClose={() => setRenaming(false)} />
+    </div>
   );
 }

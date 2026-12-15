@@ -39,7 +39,7 @@ export function Welcome({ hasEntries }: { hasEntries: boolean }) {
 
   const steps = [
     { done: categoriesChecked, label: "Check your categories & sources", to: "/categories", onGo: () => { write(CHECKED_KEY); setCategoriesChecked(true); } },
-    { done: templates.data.some((t) => t.expense_item_count + t.income_item_count > 0), label: "Build a template month", to: "/templates" },
+    { done: templates.data.some((t) => t.expense_item_count + t.income_item_count > 0), label: "Build a template month", to: "/settings/templates" },
     { done: hasEntries, label: "Log your first entry", to: "/add" },
   ];
   const doneCount = steps.filter((s) => s.done).length;

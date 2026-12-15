@@ -58,10 +58,9 @@ describe("Settings › Templates", () => {
     );
     await screen.findByRole("table", { name: "Month templates" });
     expect(row("Standard month")).toHaveTextContent("Default");
-    expect(row("Standard month")).toHaveTextContent("4");
+    expect(row("Standard month")).toHaveTextContent("3 expenses · 1 income");
     expect(row("Standard month")).toHaveTextContent("03/04/2026");
     expect(within(row("Standard month")).queryByRole("button", { name: /Set .* as default/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open template editor" })).toHaveAttribute("href", "/templates");
   });
 
   it("sets another template as the default", async () => {
@@ -105,21 +104,5 @@ describe("Settings › Templates", () => {
     await user.click(screen.getByRole("button", { name: "Delete Lean month" }));
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     expect(await screen.findByText("Couldn’t restore “Lean month”. This template can no longer be restored.")).toBeInTheDocument();
-  });
-
-  it("renames in place and explains a taken name", async () => {
-    const { user } = renderSection(
-      <TemplatesSection />,
-      templatesBackend([template("1", "Standard month", { is_default: true }), template("2", "Lean month")]),
-    );
-    await screen.findByRole("table", { name: "Month templates" });
-    await user.click(screen.getByRole("button", { name: "Rename Lean month" }));
-    const field = screen.getByRole("textbox", { name: "Template name" });
-    await user.clear(field);
-    await user.type(field, "Standard month{Enter}");
-    expect(await screen.findByRole("alert")).toHaveTextContent("You already have a template with that name.");
-    await user.clear(field);
-    await user.type(field, "Holiday month{Enter}");
-    await waitFor(() => expect(row("Holiday month")).toBeInTheDocument());
   });
 });
