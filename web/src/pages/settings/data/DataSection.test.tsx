@@ -87,17 +87,17 @@ describe("Settings › Data", () => {
       return undefined;
     };
     const { calls, user } = renderSection(<ImportHistory />, handler);
-    const table = await screen.findByRole("table", { name: "Import history" });
+    const table = await screen.findByRole("table", { name: "Recent imports" });
     const row = within(table).getByRole("row", { name: /budget\.xlsx/ });
     expect(row).toHaveTextContent("1,214");
     expect(row).toHaveTextContent("Completed");
 
-    await user.click(within(row).getByRole("button", { name: "Undo batch budget.xlsx" }));
+    await user.click(within(row).getByRole("button", { name: "Undo import budget.xlsx" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Undo this import?" });
     expect(dialog).toHaveAccessibleDescription(
       "This removes all 1,214 entries added from budget.xlsx on 12/03/2026. Entries you added by hand stay.",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Undo batch" }));
+    await user.click(within(dialog).getByRole("button", { name: "Undo import" }));
     expect(await screen.findByText("Import of budget.xlsx undone")).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.path === "/v1/imports/1/undo")).toBe(true);
     await waitFor(() => expect(within(table).getByRole("row", { name: /budget\.xlsx/ })).toHaveTextContent("Undone"));

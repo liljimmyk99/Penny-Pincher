@@ -151,11 +151,11 @@ test("undoing an import from the Import page removes only its entries", async ({
   expect(await api.expenses(month)).toHaveLength(1 + f.expenseCount);
 
   await page.goto("/import");
-  const history = page.getByRole("table", { name: "Import history" });
-  await history.getByRole("button", { name: "Undo batch past-years.xlsx" }).click();
+  const history = page.getByRole("table", { name: "Recent imports" });
+  await history.getByRole("button", { name: "Undo import past-years.xlsx" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Undo this import?" });
   await expect(dialog).toContainText(`removes all ${f.expenseCount + f.incomeCount} entries`);
-  await dialog.getByRole("button", { name: "Undo batch" }).click();
+  await dialog.getByRole("button", { name: "Undo import" }).click();
   await expect(history.getByRole("row", { name: /past-years\.xlsx/ }).getByText("Undone")).toBeVisible();
 
   expect((await api.expenses(month)).map((e) => e.id)).toEqual([hand.id]);

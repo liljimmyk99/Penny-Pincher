@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import type { EditField } from "./EditRowsDialog";
 
 /**
  * "N rows selected" with the bulk actions. The count line is a polite live region,
@@ -17,7 +18,7 @@ export function SelectionBar({
   count: number;
   busy: boolean;
   announcement: string;
-  onEdit: () => void;
+  onEdit: (field: EditField) => void;
   onSkip: () => void;
   onRestore: () => void;
   onRevert: () => void;
@@ -29,11 +30,17 @@ export function SelectionBar({
         {count > 0 ? `${count} ${count === 1 ? "row" : "rows"} selected` : "No rows selected"}
         {announcement && <span className="sr-only">. {announcement}</span>}
       </p>
-      <Button type="button" size="sm" disabled={count === 0 || busy} onClick={onEdit}>
-        Edit selected
+      <Button type="button" size="sm" disabled={count === 0 || busy} onClick={() => onEdit("merchant")}>
+        Edit merchant
+      </Button>
+      <Button type="button" size="sm" disabled={count === 0 || busy} onClick={() => onEdit("category")}>
+        Edit category
+      </Button>
+      <Button type="button" size="sm" disabled={count === 0 || busy} onClick={() => onEdit("date")}>
+        Set date or day
       </Button>
       <Button type="button" size="sm" variant="outline" disabled={count === 0 || busy} onClick={onSkip}>
-        Skip
+        Skip rows
       </Button>
       <Button type="button" size="sm" variant="outline" disabled={count === 0 || busy} onClick={onRestore}>
         Restore

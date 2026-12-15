@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Segmented } from "@/components/Segmented";
 import { monthName } from "../../../lib/dates";
 import type { ImportRowFilter, Schemas } from "../../../api";
+import type { ReviewView } from "./helpers";
 
 const ALL = "all";
 type Sheet = Schemas["ImportSheet"];
@@ -13,12 +14,16 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 /** Sheet, year, month, status and search for the review list. Search is debounced. */
 export function RowFilters({
   filter,
+  view,
   years,
   onChange,
+  onView,
 }: {
   filter: ImportRowFilter;
+  view: ReviewView;
   years: readonly number[];
   onChange: (next: ImportRowFilter) => void;
+  onView: (view: ReviewView) => void;
 }) {
   const [text, setText] = useState(filter.q ?? "");
   useEffect(() => {
@@ -33,6 +38,18 @@ export function RowFilters({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
+      <Segmented<ReviewView>
+        label="Show"
+        value={view}
+        options={[
+          { value: "all", label: "All" },
+          { value: "problem", label: "Needs attention" },
+          { value: "duplicates", label: "Possible duplicates" },
+          { value: "edited", label: "Edited" },
+          { value: "skipped", label: "Skipped" },
+        ]}
+        onChange={onView}
+      />
       <Segmented<Sheet | typeof ALL>
         label="Sheet"
         value={filter.sheet ?? ALL}
@@ -67,20 +84,6 @@ export function RowFilters({
               {monthName(`2000-${String(m).padStart(2, "0")}`)}
             </SelectItem>
           ))}
-        </SelectContent>
-      </Select>
-      <Select
-        value={filter.status ?? ALL}
-        onValueChange={(v) => set({ status: v === ALL ? undefined : (v as Schemas["ImportRowStatus"]) })}
-      >
-        <SelectTrigger aria-label="Status" className="w-[140px]">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>Any status</SelectItem>
-          <SelectItem value="ready">Ready</SelectItem>
-          <SelectItem value="problem">Problem</SelectItem>
-          <SelectItem value="skipped">Skipped</SelectItem>
         </SelectContent>
       </Select>
       <Input

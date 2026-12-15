@@ -3,7 +3,7 @@ import { formatCount, formatDay } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import { Undo2Icon } from "lucide-react";
 import { LoadingSection } from "@/components/LoadingSection";
-import { errorMessage, useImportMutations, useImports, type ImportSummary } from "../../api";
+import { errorMessage, useImportMutations, useImportProgress, useImports, type ImportSummary } from "../../api";
 import { DeleteDialog } from "../../components/DeleteDialog";
 import { LoadError } from "@/components/LoadError";
 import { SectionCard } from "@/components/SectionCard";
@@ -40,7 +40,8 @@ const CHIP = {
  */
 export function ImportHistory() {
   const imports = useImports();
-  const { undo } = useImportMutations();
+  const { undo, cancel } = useImportMutations();
+  const [stopping, setStopping] = useState<ImportSummary | null>(null);
   const [target, setTarget] = useState<ImportSummary | null>(null);
   const rows = (imports.data ?? []).filter((i) => i.status !== "review");
 
@@ -63,7 +64,7 @@ export function ImportHistory() {
     );
   else
     body = (
-      <Table aria-label="Import history" className={cn("min-w-[680px]", edgeColumns)}>
+      <Table aria-label="Recent imports" className={cn("min-w-[680px]", edgeColumns)}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead scope="col">Date</TableHead>
@@ -89,17 +90,23 @@ export function ImportHistory() {
               <TableCell className="tabular-nums">{years(i)}</TableCell>
               <TableCell>
                 <Badge variant={CHIP[i.status]}>{LABEL[i.status]}</Badge>
+                {i.status === "running" && <LivePercent id={i.id} total={i.rows_ready} />}
               </TableCell>
               <TableCell className="text-right">
+                {i.status === "running" && (
+                  <Button type="button" variant="ghost" size="sm" aria-label={`Cancel import ${i.file_name}`} onClick={() => setStopping(i)}>
+                    Cancel
+                  </Button>
+                )}
                 {i.status === "completed" && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label={`Undo batch ${i.file_name}`}
+                    aria-label={`Undo import ${i.file_name}`}
                     onClick={() => setTarget(i)}
                   >
-                    Undo batch
+                    Undo import
                   </Button>
                 )}
               </TableCell>
@@ -110,7 +117,7 @@ export function ImportHistory() {
     );
 
   return (
-    <SectionCard title="Import history" description="Undo removes every entry that batch added. It can’t be redone." flush>
+    <SectionCard title="Recent imports" description="Undo import removes every entry that file added. It can’t be redone." flush>
       {body}
       <DeleteDialog
         open={target !== null}
@@ -122,7 +129,7 @@ export function ImportHistory() {
             : ""
         }
         extra="Entries from it that you edited since are removed too."
-        confirmLabel="Undo batch"
+        confirmLabel="Undo import"
         pending={undo.isPending}
         error={undo.isError ? errorMessage(undo.error) : null}
         onConfirm={() =>
@@ -139,6 +146,20 @@ export function ImportHistory() {
           undo.reset();
         }}
       />
+      <DeleteDialog
+        open={stopping !== null}
+        title="Cancel this import?"
+        body="The import stops and every entry it already added is removed. Nothing from the file stays."
+        confirmLabel="Cancel import and remove entries"
+        cancelLabel="Keep importing"
+        pending={cancel.isPending}
+        error={cancel.isError ? errorMessage(cancel.error) : null}
+        onConfirm={() => stopping && cancel.mutate(stopping.id, { onSuccess: () => setStopping(null) })}
+        onCancel={() => {
+          setStopping(null);
+          cancel.reset();
+        }}
+      />
     </SectionCard>
   );
 }
@@ -148,4 +169,12 @@ function years(i: ImportSummary): string {
   const a = i.first_month.slice(0, 4);
   const b = i.last_month.slice(0, 4);
   return a === b ? a : `${a}–${b}`;
+}
+
+/** Live percent for a running import in the list (same stream as the running stage). */
+function LivePercent({ id, total }: { id: string; total: number }) {
+  const p = useImportProgress(id, true);
+  const done = p?.rows_done ?? 0;
+  const of = p?.rows_total ?? total;
+  return <span className="ml-2 text-xs tabular-nums text-muted-foreground">{of > 0 ? Math.min(100, Math.floor((done / of) * 100)) : 0}%</span>;
 }

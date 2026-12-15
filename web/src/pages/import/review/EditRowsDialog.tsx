@@ -32,7 +32,7 @@ import { dateChange, datePreview, type DateMode } from "./helpers";
 import { selectionCount, selectionSheets, targetForSheet, type Selection } from "./selection";
 
 const KEEP = "__keep__";
-export type EditField = "category" | "source" | "merchant";
+export type EditField = "category" | "source" | "merchant" | "date";
 
 /**
  * Edit one row or many (#285). Fields stay unchanged unless filled. The API edits one
@@ -254,7 +254,7 @@ export function EditRowsDialog({
               className="self-start"
             />
             {mode === "exact" ? (
-              <Input type="date" aria-label="Exact date" value={exact} onChange={(e) => setExact(e.target.value)} />
+              <Input id="import-edit-date" type="date" aria-label="Exact date" value={exact} onChange={(e) => setExact(e.target.value)} />
             ) : (
               <Input
                 type="number"

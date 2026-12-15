@@ -28,7 +28,7 @@ export function ImportPage() {
   const current = useImport(currentId ?? null);
   const record = currentId ? current.data : undefined;
 
-  let step = 1;
+  let step = 0;
   let body;
   if (currentId === undefined || (currentId !== null && !record)) {
     body = current.isError ? (
@@ -37,7 +37,7 @@ export function ImportPage() {
       <StatusLine>Loading…</StatusLine>
     );
   } else if (record?.status === "review") {
-    step = 2;
+    step = 1;
     body = (
       <ReviewStage
         record={record}
@@ -47,16 +47,16 @@ export function ImportPage() {
       />
     );
   } else if (record?.status === "running") {
-    step = 3;
+    step = 2;
     body = <ImportingStage record={record} />;
   } else if (record && ["completed", "cancelled", "failed"].includes(record.status)) {
-    step = 3;
+    step = 2;
     body = <FinishedStage record={record} onAnother={() => setCurrentId(null)} />;
   } else {
     body = <UploadStage onUploaded={(next) => setCurrentId(next.id)} />;
   }
 
-  const showHistory = step === 1 || (step === 3 && record?.status !== "running");
+  const showHistory = step === 0 || (step === 2 && record?.status !== "running");
   return (
     <Page title="Import">
       <StepIndicator current={step} />
