@@ -319,6 +319,7 @@ export function SearchPage() {
       )}
     </Page>
   );
-  // On a phone the search is a full-screen layer with Done.
-  return mobile ? <div className="fixed inset-0 z-40 overflow-auto bg-background p-4">{content}</div> : content;
+  // On a phone the search is a full-screen layer with Done. The wrapper is always there, so
+  // crossing the breakpoint (a resize) keeps the tree and an open bulk edit's values.
+  return <div className={mobile ? "fixed inset-0 z-40 overflow-auto bg-background p-4" : "contents"}>{content}</div>;
 }

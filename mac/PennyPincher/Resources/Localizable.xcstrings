@@ -8502,12 +8502,102 @@
         }
       }
     },
-    "quickAdd.menuBar": {
+    "menuBar.title": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Penny Pincher quick add"
+            "value": "Penny Pincher"
+          }
+        }
+      }
+    },
+    "menuBar.label %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ left"
+          }
+        }
+      }
+    },
+    "menuBar.leftOver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "left over"
+          }
+        }
+      }
+    },
+    "menuBar.netIncome %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Net income %@"
+          }
+        }
+      }
+    },
+    "menuBar.spent %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spent %@"
+          }
+        }
+      }
+    },
+    "menuBar.addEntry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add entry…"
+          }
+        }
+      }
+    },
+    "menuBar.open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Penny Pincher"
+          }
+        }
+      }
+    },
+    "menuBar.settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings…"
+          }
+        }
+      }
+    },
+    "menuBar.quit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Penny Pincher"
+          }
+        }
+      }
+    },
+    "menuBar.signedOut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in from the main window to see this month’s totals."
           }
         }
       }

@@ -30,14 +30,15 @@ struct PennyPincherApp: App {
             }
         }
 
-        // Settings › Mac app's "Menu bar quick add" (#262); the global shortcut
-        // opens the same form in a panel (App/QuickAddPanel.swift).
+        // Settings › Mac app's "Menu bar quick add" (#262): the month's left
+        // over and a popover (#348) whose Add entry, like the global shortcut,
+        // opens quick add in a panel (App/QuickAddPanel.swift).
         MenuBarExtra(isInserted: quickAddInserted) {
             if let container {
-                QuickAddView(viewModel: container.quickAdd)
+                MenuBarView(viewModel: container.menuBar)
             }
         } label: {
-            Label("quickAdd.menuBar", systemImage: "dollarsign.circle")
+            MenuBarLabel(text: container?.menuBar.labelText)
         }
         .menuBarExtraStyle(.window)
     }

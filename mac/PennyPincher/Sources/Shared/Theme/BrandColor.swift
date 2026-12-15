@@ -5,6 +5,7 @@ enum BrandColor: String, CaseIterable {
     case income = "Income"
     case saving = "Saving"
     case spent = "Spent"
+    case spending = "Spending"
     case refund = "Refund"
     case refundBackground = "RefundBackground"
     case unconfirmed = "Unconfirmed"
