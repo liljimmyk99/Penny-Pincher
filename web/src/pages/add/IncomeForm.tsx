@@ -229,7 +229,8 @@ export function IncomeForm({ month }: { month: string }) {
                   }}
                   // Arrow keys move and select, as a radio group does.
                   onFocus={() => select(s.id)}
-                  className="h-11 flex-1 rounded-sm px-3.5 font-medium text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-xs"
+                  // Content width, so long names wrap onto another row instead of overlapping (#328).
+                  className="h-auto min-h-11 max-w-full flex-auto whitespace-normal rounded-sm px-3.5 py-2 font-medium text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-xs"
                 >
                   {s.name}
                 </ToggleGroupItem>
