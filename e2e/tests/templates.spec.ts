@@ -182,7 +182,7 @@ test("AT-1 create Test Month with every fixture item; the totals match", async (
   await page.getByRole("button", { name: "New template" }).click();
   await page.getByLabel("New template name").fill("Test Month");
   await page.getByRole("button", { name: "Create template" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Test Month" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Test Month" })).toBeVisible();
 
   for (const item of INCOME_ITEMS) await addIncomeItem(page, item);
   for (const item of EXPENSE_ITEMS) await addExpenseItem(page, item);
@@ -263,10 +263,10 @@ test("AT-5 renaming one template and deleting another persist", async ({ signedI
   const rename = page.getByRole("dialog", { name: "Rename template" });
   await rename.getByLabel("Template name").fill("Test Month Renamed");
   await rename.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Test Month Renamed" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Test Month Renamed" })).toBeVisible();
 
   await page.goto(`/templates?template=${spare.id}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Spare" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Spare" })).toBeVisible();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   // No confirm: it is deleted at once and the toast offers Undo (#257).
   await expect(page.getByText("Template “Spare” deleted")).toBeVisible();
@@ -348,7 +348,7 @@ test("AT-11 Start blank leaves the month empty; Edit template opens the editor",
   await pickInOffer(page, "September");
   await offer(page, "September").getByRole("link", { name: "Edit template" }).click();
   await expect(page).toHaveURL(new RegExp(`/templates\\?template=${templateId}`));
-  await expect(page.getByRole("heading", { level: 1, name: "Test Month" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Test Month" })).toBeVisible();
 });
 
 test.describe("AT-12 applying in a time zone whose day differs from UTC's", () => {
@@ -556,7 +556,7 @@ test("AT-22 a second user sees none of your templates, and applying there never 
     const context = await browser.newContext();
     const page = await context.newPage();
     await signIn(page, other, "/templates");
-    await expect(page.getByRole("heading", { name: "Your templates" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Month templates" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Their Month/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Test Month/ })).toHaveCount(0);
     await context.close();
