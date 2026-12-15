@@ -38,7 +38,7 @@ test('"Other" can be recolored and reordered but not renamed or deleted', async 
   await openCategories(page);
   const table = categoriesTable(page);
   const other = table.locator("tbody tr").filter({ hasText: "Other" });
-  await expect(other).toContainText("Locked");
+  await expect(other).toContainText("Can’t rename or delete");
   await expect(other.getByRole("button", { name: "Rename Other" })).toHaveCount(0);
   await expect(other.getByRole("button", { name: "Delete Other" })).toHaveCount(0);
 

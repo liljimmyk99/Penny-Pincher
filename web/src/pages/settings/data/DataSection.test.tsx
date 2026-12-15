@@ -71,6 +71,7 @@ describe("Settings › Data", () => {
   it("has no import card or history: those are on the Import screen", async () => {
     const { calls } = renderSection(<DataSection />, () => undefined);
     expect(screen.getByRole("button", { name: "Export CSV" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Import" })).toHaveAttribute("href", "/import");
     expect(screen.queryByRole("link", { name: "Upload file" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Import history" })).not.toBeInTheDocument();
     expect(calls).toEqual([]);
