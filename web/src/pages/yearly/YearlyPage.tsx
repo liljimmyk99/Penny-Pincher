@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { errorMessage, useYearlySummary } from "../../api";
+import { errorMessage, useCategoryTrends, useYearlySummary } from "../../api";
 import { PairedBars } from "../../charts/PairedBars";
 import { RankedBars, type RankedBar } from "../../charts/RankedBars";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -8,12 +8,14 @@ import { LoadError } from "../../components/LoadError";
 import { SectionCard } from "../../components/SectionCard";
 import { StatTile } from "../../components/StatTile";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { monthName, todayISO } from "../../lib/dates";
 import { formatCents } from "../../lib/money";
 import { categoryColor } from "../summary/summary";
 import { Page } from "../Page";
+import { MonthDetailDialog } from "./MonthDetailDialog";
 import { averageCents, rankedAverages, type Yearly } from "./yearly";
 
 const MIN_YEAR = 2000;
@@ -77,20 +79,14 @@ function YearlyBody({ data }: { data: Yearly }) {
   const { totals, average_month_count: n } = data;
   const empty = n === 0;
   const tone = (t: "income" | "saving" | "default") => (empty ? "muted" : t);
-  const avg = (cents: number) => `${formatCents(averageCents(cents, n))} / month`;
 
   return (
     <>
-      <div className="flex flex-wrap gap-4" role="group" aria-label={`${data.year} totals`}>
-        <StatTile label="Net income" value={formatCents(totals.net_cents)} tone={tone("income")} sub={`${avg(totals.net_cents)} average`} />
-        <StatTile label="Spent" value={formatCents(totals.spent_cents)} tone={tone("default")} sub={`${avg(totals.spent_cents)} average`} />
-        <StatTile
-          label="Saved & invested"
-          value={formatCents(totals.saving_cents)}
-          tone={tone("saving")}
-          sub={`Counted in Spent · ${avg(totals.saving_cents)}`}
-        />
-        <StatTile label="Left over" value={formatCents(totals.left_over_cents)} tone={tone("default")} sub={`${avg(totals.left_over_cents)} average`} />
+      <p className="m-0 text-[13px] text-muted-foreground">Averages use months with entries.</p>
+      <div className="flex flex-wrap gap-4" role="group" aria-label={`${data.year} monthly averages`}>
+        <StatTile label="Income per month" value={formatCents(averageCents(totals.net_cents, n))} tone={tone("income")} sub={`Net · ${formatCents(totals.net_cents)} in ${data.year}`} />
+        <StatTile label="Spent per month" value={formatCents(averageCents(totals.spent_cents, n))} tone={tone("default")} sub={`${formatCents(totals.spent_cents)} in ${data.year}, ${formatCents(totals.saving_cents)} of it saved`} />
+        <StatTile label="Left over per month" value={formatCents(averageCents(totals.left_over_cents, n))} tone={tone("default")} sub={`${formatCents(totals.left_over_cents)} in ${data.year}`} />
       </div>
 
       {empty && (
@@ -102,6 +98,7 @@ function YearlyBody({ data }: { data: Yearly }) {
       <IncomeVsSpent data={data} />
       <CategoryAverages data={data} />
       <MonthTable data={data} />
+      <CategoryTotals data={data} />
     </>
   );
 }
@@ -172,36 +169,42 @@ function CategoryAverages({ data }: { data: Yearly }) {
 }
 
 function MonthTable({ data }: { data: Yearly }) {
-  const navigate = useNavigate();
+  const [open, setOpen] = useState<string | null>(null);
   const n = data.average_month_count;
   const { totals } = data;
   const cell = (cents: number, has: boolean) => (has ? formatCents(cents) : <span aria-label="none">—</span>);
   return (
-    <SectionCard flush id="yearly-table-h" title="Month by month" description="Select a month to open its summary.">
-      <Table aria-labelledby="yearly-table-h" className="min-w-[520px]">
+    <SectionCard flush id="yearly-table-h" title="Month by month" description="Select a month to see it in detail, read-only.">
+      <Table aria-labelledby="yearly-table-h">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead scope="col" className="pl-6">Month</TableHead>
-            <TableHead scope="col" numeric>Net income</TableHead>
+            <TableHead scope="col" numeric className="max-md:hidden">Net income</TableHead>
             <TableHead scope="col" numeric>Spent</TableHead>
             <TableHead scope="col" numeric className="pr-6">Left over</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {data.months.map((m) => (
-            // The whole row opens the month (§6.10); the month's link is the keyboard and screen-reader path.
+            // The row is the control (mouse and keyboard); the dialog is read-only, "Open full month" leads to Summary.
             <TableRow
               key={m.month}
+              tabIndex={0}
+              aria-haspopup="dialog"
               data-quiet={m.has_entries ? undefined : true}
-              className={cn("cursor-pointer", !m.has_entries && "text-muted-foreground")}
-              onClick={() => void navigate(`/summary?month=${m.month}`)}
+              className={cn("cursor-pointer focus-visible:ring-[3px] focus-visible:ring-ring/35 focus-visible:outline-none", !m.has_entries && "text-muted-foreground")}
+              onClick={() => setOpen(m.month)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setOpen(m.month);
+                }
+              }}
             >
               <TableHead scope="row" className="pl-6 font-bold text-foreground">
-                <Link to={`/summary?month=${m.month}`} onClick={(e) => e.stopPropagation()}>
-                  {monthName(m.month)}
-                </Link>
+                {monthName(m.month)}
               </TableHead>
-              <TableCell numeric className="text-income">{cell(m.net_cents, m.has_entries)}</TableCell>
+              <TableCell numeric className="text-income max-md:hidden">{cell(m.net_cents, m.has_entries)}</TableCell>
               <TableCell numeric>{cell(m.spent_cents, m.has_entries)}</TableCell>
               <TableCell numeric className="pr-6">{cell(m.left_over_cents, m.has_entries)}</TableCell>
             </TableRow>
@@ -210,15 +213,61 @@ function MonthTable({ data }: { data: Yearly }) {
         <TableFooter className="font-bold">
           <TableRow className="hover:bg-transparent">
             <TableHead scope="row" className="pl-6 text-foreground">Total</TableHead>
-            <TableCell numeric className="text-income">{formatCents(totals.net_cents)}</TableCell>
+            <TableCell numeric className="text-income max-md:hidden">{formatCents(totals.net_cents)}</TableCell>
             <TableCell numeric>{formatCents(totals.spent_cents)}</TableCell>
             <TableCell numeric className="pr-6">{formatCents(totals.left_over_cents)}</TableCell>
           </TableRow>
           <TableRow className="hover:bg-transparent">
             <TableHead scope="row" className="pl-6 text-foreground">Monthly average</TableHead>
-            <TableCell numeric className="text-income">{formatCents(averageCents(totals.net_cents, n))}</TableCell>
+            <TableCell numeric className="text-income max-md:hidden">{formatCents(averageCents(totals.net_cents, n))}</TableCell>
             <TableCell numeric>{formatCents(averageCents(totals.spent_cents, n))}</TableCell>
             <TableCell numeric className="pr-6">{formatCents(averageCents(totals.left_over_cents, n))}</TableCell>
+          </TableRow>
+        </TableFooter>
+      </Table>
+      {open && <MonthDetailDialog month={open} onClose={() => setOpen(null)} />}
+    </SectionCard>
+  );
+}
+
+/** Spending per category: the year, then each month (from the by-category trends), with Total spent. */
+function CategoryTotals({ data }: { data: Yearly }) {
+  const trends = useCategoryTrends(data.year);
+  const months = data.months.map((m) => shortMonth(m.month));
+  const byId = new Map(trends.data?.categories.map((c) => [c.category_id, c.this_year_cents]));
+  const monthCell = (cents: number | undefined) => (cents === undefined ? "…" : cents === 0 ? <span aria-label="none">—</span> : formatCents(cents));
+  return (
+    <SectionCard flush id="yearly-totals-h" title="Category totals" description="Spending per category for the year and for each month. Saving is counted in Spent.">
+      <Table aria-labelledby="yearly-totals-h" className="min-w-[960px]" container={{ tabIndex: 0, role: "region", "aria-label": "Category totals, scrolls sideways" }}>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead scope="col" className="pl-6">Category</TableHead>
+            <TableHead scope="col" numeric>Year</TableHead>
+            {months.map((m) => (
+              <TableHead key={m} scope="col" numeric>{m}</TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.categories.map((c) => (
+            <TableRow key={c.category_id} className="hover:bg-transparent">
+              <TableHead scope="row" className="pl-6 text-foreground">
+                {c.name} {c.is_saving && <Badge variant="saving">Saving</Badge>}
+              </TableHead>
+              <TableCell numeric className="font-semibold">{formatCents(c.total_cents)}</TableCell>
+              {months.map((m, i) => (
+                <TableCell key={m} numeric>{monthCell(byId.get(c.category_id)?.[i])}</TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+        <TableFooter className="font-bold">
+          <TableRow className="hover:bg-transparent">
+            <TableHead scope="row" className="pl-6 text-foreground">Total spent</TableHead>
+            <TableCell numeric>{formatCents(data.totals.spent_cents)}</TableCell>
+            {data.months.map((m) => (
+              <TableCell key={m.month} numeric>{monthCell(m.spent_cents)}</TableCell>
+            ))}
           </TableRow>
         </TableFooter>
       </Table>

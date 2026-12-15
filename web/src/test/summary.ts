@@ -29,6 +29,10 @@ export function shellFetch(me: unknown) {
     if (month) return Response.json(emptySummary(month));
     const year = /^\/v1\/summaries\/yearly\/(\d+)$/.exec(path)?.[1];
     if (year) return Response.json(emptyYearly(Number(year)));
+    if (path === "/v1/trends/by-category") {
+      const none = { category_id: null, name: "All", color: null, is_saving: false, this_year_cents: [], last_year_cents: [] };
+      return Response.json({ year: 0, all_spending: none, categories: [] });
+    }
     return Response.json({ items: [], next_cursor: null });
   };
 }

@@ -38,6 +38,27 @@ function summary(year: number, filled: boolean): Yearly {
   };
 }
 
+function monthly(): Schemas["MonthlySummary"] {
+  const totals = { gross_cents: 400000, gross_taxable_cents: 380000, net_cents: 300000, entry_count: 1 };
+  return {
+    month: "2020-02",
+    is_empty: false,
+    left_over_cents: 100000,
+    income: {
+      sources: [{ income_source_id: "s1", name: "Day job", is_protected: false, ...totals }],
+      combined: totals,
+    },
+    spending: {
+      total_cents: 200000,
+      previous_month_total_cents: 150000,
+      saving_cents: 0,
+      categories: [
+        { category_id: "c2", name: "Housing", color: null, is_saving: false, is_protected: false, total_cents: 200000, previous_month_total_cents: 150000 },
+      ],
+    },
+  } as unknown as Schemas["MonthlySummary"];
+}
+
 function Where() {
   const l = useLocation();
   return <p data-testid="where">{l.pathname + l.search}</p>;
@@ -45,7 +66,16 @@ function Where() {
 
 function renderPage(filled = true, path = "/yearly?year=2020") {
   const fetchMock = vi.fn(async (req: Request) => {
-    const year = Number(/\/v1\/summaries\/yearly\/(\d+)$/.exec(new URL(req.url).pathname)?.[1]);
+    const path = new URL(req.url).pathname;
+    if (path === "/v1/trends/by-category") {
+      const series = (id: string | null, name: string, cents: number) => ({
+        category_id: id, name, color: null, is_saving: false,
+        this_year_cents: [cents, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], last_year_cents: Array(12).fill(0),
+      });
+      return Response.json({ year: 2020, all_spending: series(null, "All", 250000), categories: [series("c2", "Housing", 250000)] });
+    }
+    if (path.startsWith("/v1/summaries/monthly/")) return Response.json(monthly());
+    const year = Number(/\/v1\/summaries\/yearly\/(\d+)$/.exec(path)?.[1]);
     return Response.json(summary(year, filled));
   });
   const client = createApiClient({ baseUrl: "http://api.test", getToken: () => "tok", fetch: fetchMock as unknown as typeof fetch });
@@ -64,24 +94,24 @@ function renderPage(filled = true, path = "/yearly?year=2020") {
 }
 
 const tile = (label: string) =>
-  within(screen.getByRole("group", { name: /totals$/ })).getByText(label).closest("[data-slot=stat-tile]") as HTMLElement;
+  within(screen.getByRole("group", { name: /monthly averages$/ })).getByText(label).closest("[data-slot=stat-tile]") as HTMLElement;
 
 describe("YearlyPage", () => {
-  it("shows tiles with monthly averages", async () => {
+  it("shows the monthly average tiles", async () => {
     renderPage();
-    await screen.findByRole("group", { name: "2020 totals" });
-    expect(tile("Net income")).toHaveTextContent("$6,000.00");
-    expect(tile("Net income")).toHaveTextContent("$3,000.00 / month average");
-    expect(tile("Spent")).toHaveTextContent("$4,000.00");
-    expect(tile("Saved & invested")).toHaveTextContent("$1,000.00");
-    expect(tile("Left over")).toHaveTextContent("$2,000.00");
+    await screen.findByRole("group", { name: "2020 monthly averages" });
+    expect(screen.getByText("Averages use months with entries.")).toBeInTheDocument();
+    expect(tile("Income per month")).toHaveTextContent("$3,000.00");
+    expect(tile("Income per month")).toHaveTextContent("$6,000.00 in 2020");
+    expect(tile("Spent per month")).toHaveTextContent("$2,000.00");
+    expect(tile("Left over per month")).toHaveTextContent("$1,000.00");
   });
 
   it("switches year", async () => {
     const { user, fetchMock } = renderPage();
-    await screen.findByRole("group", { name: "2020 totals" });
+    await screen.findByRole("group", { name: "2020 monthly averages" });
     await user.click(screen.getByRole("button", { name: /^Previous year/ }));
-    await screen.findByRole("group", { name: "2019 totals" });
+    await screen.findByRole("group", { name: "2019 monthly averages" });
     expect(fetchMock.mock.calls.some(([r]) => new URL(r.url).pathname === "/v1/summaries/yearly/2019")).toBe(true);
   });
 
@@ -100,22 +130,36 @@ describe("YearlyPage", () => {
     expect(names).toEqual(["Housing, $1,500.00, $3,000.00 for the year", "Saving, $500.00, $1,000.00 for the year"]);
   });
 
-  it("has a month table with total and average rows; a row opens that month", async () => {
+  it("has a month table with total and average rows; a row opens a read-only month detail by keyboard or click", async () => {
     const { user } = renderPage();
-    const table = await screen.findByRole("table");
+    const table = await screen.findByRole("table", { name: "Month by month" });
     expect(within(table).getAllByRole("row")).toHaveLength(1 + 12 + 2);
-    const total = within(table).getByRole("row", { name: /^Total/ });
+    const total = within(table).getByRole("row", { name: /^Total$|^Total / });
     expect(total).toHaveTextContent("$6,000.00$4,000.00$2,000.00");
     expect(within(table).getByRole("row", { name: /^Monthly average/ })).toHaveTextContent("$3,000.00$2,000.00$1,000.00");
-    await user.click(within(table).getByRole("row", { name: /^February/ }));
+    const feb = within(table).getByRole("row", { name: /^February/ });
+    feb.focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Read-only")).toBeInTheDocument();
+    expect(await within(dialog).findByRole("table", { name: "Spending in February" })).toHaveTextContent("Housing $2,000.0067%");
+    expect(within(dialog).getByRole("table", { name: "Income in February" })).toHaveTextContent("Day job$3,000.00");
+    await user.click(within(dialog).getByRole("link", { name: "Open full month" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/summary?month=2020-02");
+  });
+
+  it("lists category totals for the year and each month, with Total spent", async () => {
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Category totals" });
+    expect(await within(table).findByRole("row", { name: /^Housing/ })).toHaveTextContent("$3,000.00$2,500.00");
+    expect(within(table).getByRole("row", { name: /^Total spent/ })).toHaveTextContent("$4,000.00$2,000.00");
   });
 
   it("explains an empty year", async () => {
     renderPage(false);
     await screen.findByText(/Nothing logged in 2020 yet/);
-    expect(tile("Spent")).toHaveTextContent("$0.00");
-    expect(tile("Spent")).toHaveAttribute("data-tone", "muted");
+    expect(tile("Spent per month")).toHaveTextContent("$0.00");
+    expect(tile("Spent per month")).toHaveAttribute("data-tone", "muted");
     expect(screen.getByText("No spending logged in 2020.")).toBeInTheDocument();
   });
 });
