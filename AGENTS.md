@@ -49,11 +49,11 @@ All money is stored as **integer cents**. Never use floats.
 The schema is defined in `backend/migrations/0001_init.sql` (SQLite). That file is the reference for table and column names.
 
 - **User**: id, username (case-insensitive, unique), password hash (argon2id, never returned by the API), optional email and display name, role (`admin` | `member`), `must_change_password` flag
-- **Session**: user, token hash, created at, last used at. One row per sign-in; deleting it signs that device out.
+- **Session**: user, token hash, client (`web` | `mac` | `unknown`, sent by the client at sign-in; #361), created at, last used at. One row per sign-in; deleting it signs that device out.
 - **IncomeSource**: user, name, sort order, `is_protected`. Seeded: Other (protected)
 - **IncomeEntry**: user, source, date, gross, gross taxable, net, optional note, `confirmed` flag, optional template apply, optional import. One row per paycheck or one-off job.
 - **Category**: user, name, sort order, color, `is_saving` flag, `is_protected`. Seeded: Saving (`is_saving`), Housing, Utilities, Food, Transportation, Entertainment, Debt, Other (protected)
-- **Merchant**: user, name (case-insensitive, unique per user). Expenses reference a merchant row; autocomplete reads from this table.
+- **Merchant**: user, name (case-insensitive, unique per user). Expenses reference a merchant row; autocomplete reads from this table. Its **usual category** (the category its expenses use most, refunds excluded) is derived in the query for autocomplete, never stored (#362).
 - **Expense**: user, category, merchant, date, amount, optional note, type (`expense` | `refund`, derived from the amount's sign), optional `refunded_expense_id`, `confirmed` flag, optional template apply, optional import
 - **Template**: user, name. A template is a full filled-out month (like a spreadsheet "Example Month" tab). A user may have several.
 - **TemplateExpenseItem**: template, category, merchant, **day of month** (1–31), amount, optional note, sort order
@@ -94,15 +94,18 @@ Rules:
    - Screens carry no line above a page title that only restates it, tile labels are sentence case, and the sign-in screen lists no selling points (decided 2026-12-14, #320).
 6. Browse any past month.
 7. Edit and delete expenses and income entries.
-8. Manage categories, income sources, and templates. (Income sources with entries can be renamed but not deleted; see section 5.) Categories and income sources are managed in **Settings** (15), not from their own sidebar item.
+8. Manage categories, income sources, and templates. (Income sources with entries can be renamed but not deleted; see section 5.) Categories and income sources are managed in **Settings** (15), not from their own navigation item.
 9. Start a month from a template:
    - Every template item is copied into the month as a real entry, dated on the item's **day of month**.
    - If that day doesn't exist in the month (29, 30 or 31 in a shorter month), the entry is dated on the **last day of the month** instead.
    - Copies are marked **not yet confirmed** (shown as "Unconfirmed") and stay visibly flagged until the user edits or confirms them. "Confirm all as-is" confirms them in one step.
-   - Right after copying, the user can **undo**. This deletes the entries that copy created that are still unconfirmed.
+   - After applying, the user can **undo** the apply, which puts the month back exactly as it was before (see the modes below).
    - Editing a month never changes the template. "Save this month as a template" is supported; it copies the month's expenses and income entries and **skips refunds**.
    - An empty new month offers to copy the template or start blank.
-   - **Applying a template to a month that already has data resets the month.** The user must first confirm that **all** of that month's expenses and income entries (confirmed or not) will be deleted and replaced by the template's copies. Undo afterwards removes only the new copies; it cannot bring back the deleted data.
+   - **Applying a template to a month that already has data** (decided 2026-12-15, #331; backend in #360; supersedes the reset-only rule) offers two modes:
+     - **Add missing items** (the default): copies only the template items the month doesn't have yet. An expense item is already there when the month has an expense with the **same category and merchant** (any day, confirmed or not; refunds don't count); an income item when the month has an income entry from the **same source**. One existing entry covers one template item.
+     - **Replace the whole month**: deletes **all** of that month's expenses and income entries (confirmed or not) and copies every template item. The user confirms first.
+     - Either way the month is **snapshotted** before anything is written, and **Undo** restores that snapshot, including entries a replace deleted.
 10. Summaries (totals only; budgets and what-if are v2):
     - **Monthly:** laid out vertically like the user's spreadsheet. Income shows gross, gross taxable, and net per source, plus the **calculated tax rate** (derived, never stored), followed by an **"All sources combined"** block with the same four figures totaled across sources. Spending shows each category with its total, its **percent of income** (of combined **net** income), and a **comparison to the previous month**. Left over = combined net income − total spent.
     - **Yearly:** all three of (a) a month-by-month table (income, spent, left over per month), (b) category totals for the year, and (c) monthly averages. Averages divide by the number of months in that year that have any entries, so a year in progress isn't pulled down. **Tapping a month's row** opens that month's summary, read-only. There is no separate column or button for this.
@@ -112,7 +115,7 @@ Rules:
     - **By category:** for any category, or all spending, show:
       - how spend changed **month over month** (January compares with the previous December)
       - how it changed **year over year** (same month last year, and year to date vs. last year)
-      - a "biggest movers" ranking of every category's year-over-year change for the selected month
+      - a "biggest movers" ranking of every category's change for the selected month, with a **toggle between year over year (default) and month over month** (decided 2026-12-15, #331; no backend change)
     - **"All spending" includes Saving for now**, matching the totals elsewhere. This may change, since Saving's better/worse direction is the opposite of other spending.
     - **Change indicators:** orange means spending went up (worse), blue means it went down (better). For **Saving the meaning flips**: saving more is shown as positive (blue). An arrow and a +/− sign always accompany the colour.
     - **Approved chart types** (use only these):
@@ -129,16 +132,16 @@ Rules:
       - **Yearly view:** income vs. spent paired bars per month, placed above the month-by-month table. Also ranked category bars showing each category's **monthly average** for the year.
       - **Custom trends:** vertical bars per month or year, for whichever measure the user picked (amount or count).
       - **Trends by category:** this-year vs. last-year paired bars per month, with the biggest-movers diverging bars beside them.
-12. **Admin panel** (admins only, web only), limited in v1 to app status and backups:
+12. **Admin panel** (admins only, web only), limited in v1 to app status and backups. Since the redesign (#331) it is a tab inside **Settings** on desktop and an item under **More** on phones; it has no page of its own in the navigation:
     - Status: API health and version (from `/healthz`), database size and last write, backup schedule and last run.
     - Backups: a list of snapshots, "Back up now", and download of the encrypted snapshot. While a backup runs the panel shows live progress (step, a bar where it can be measured, elapsed time). When it finishes it shows where the file was saved on the server and a ready-to-run `scp` line, each with a copy button (#308).
     - **Users (add users and reset passwords):** a list of the app's users (name, username, email, role, whether they must change their password, added date), an **Add user** form and a **Reset password** action on each row.
       - **Add user:** username (unique, case-insensitive), optional display name and email, a role (`admin` | `member`) and an **initial password** (at least 12 characters, with a Generate button). A checkbox, on by default, makes the person choose their own at first sign-in. Seeding is the same as for the CLI (default categories, "Other" category and income source, empty template). A taken username is refused (`user_exists`).
       - **Reset password:** the admin sets a new password (same rules and checkbox). All of that user's sessions are revoked. A confirmation shows the new sign-in details **once**, with a copy button; the admin passes them on, since there is no email.
       - The list shows account details only. Admins never see any user's entries, amounts or counts of them.
-    - **Not in v1:** invites and email, disable/enable, editing a user's role or name, removing users, user counts. `api user revoke` stays as the lock-out fallback.
+    - **Not in v1:** invites and email, disable/enable, editing a user's role or name, removing users, user counts, a user's last-active time or a user cap (#355), a database entry count (#356), restoring a backup from the app (#353; restore stays the manual procedure in §10) and a backup verification status (#354; the list shows `status`: succeeded, failed or running). `api user revoke` stays as the lock-out fallback.
 13. Export to CSV/Excel. **Export and import (14) are the last v1 items**, built after the UI and backend for everything above are complete.
-14. **Import past years from Excel** (web and Mac; reached from the sidebar's **Import** item only; the import history is on that screen. Decided 2026-12-14, #320):
+14. **Import past years from Excel** (web and Mac; reached from the navigation's **Import** item, plus an "Open Import" link in Settings › Data and on the phone Settings list (decided 2026-12-15, #331; it replaces #320's nav-only rule). The import history is only on the Import screen):
     - **Download the template:** an `.xlsx` with an **Expenses** sheet (Date, Category, Merchant, Amount, Note) and an **Income** sheet (Date, Source, Gross, Gross taxable, Net, Note). Category and Source are dropdowns filled with the user's current categories and sources. Amounts are dollars in the file and integer cents everywhere else. Refunds are negative amounts. One file may hold any number of years.
     - **Upload and review first.** The server checks every row; **nothing is saved until the user starts the import.** The review shows rows found, date range, rows ready, rows with problems, a per-year table, and problems grouped by type with their sheet and row number. The user can download the problem rows (with a Problem column), fix them and upload again, or import only the valid rows.
     - **Unknown categories and income sources are problems**, never created automatically. Merchants are matched or created, as when adding an expense.
@@ -148,16 +151,17 @@ Rules:
     - **Undo** a finished import as one batch from the import history. It deletes every entry the import added, including ones edited since; entries added by hand are never touched.
     - Imported entries are **confirmed** (not flagged like template copies).
     - **Review before starting** (#284): while an import is in `review` the user can list every checked row (filters, paging), **edit** one or many rows (explicit rows or "all matching this filter"; only the filled fields change; existing categories and sources only; date exact or day of month, clamped to month end), **skip** and **restore** rows, and **revert** rows to the file's values. Edited rows are checked again with the upload's rules. Rows show a merchant match (exact, similar stored merchants, or new) and a possible-duplicate warning. Every action is one history step with **undo** and a 1-step **redo** (100 steps, 200,000 row snapshots; the oldest are dropped). Skipped rows are not imported and not in the problems download. Editing does not extend the 24-hour expiry and is not possible after the import starts.
-15. **Settings** (web and Mac, #247; design: the **Settings** rows of the Penny-Pincher Design V2 canvas). Reached from the account menu (⌘, on Mac); it has no sidebar item. Per-user settings and management only; server-wide controls stay in the admin panel (12). Sections:
-    - **Account:** display name, email, change password, sign out. **Active sessions** lists each session with what the `sessions` table already stores: when it signed in (and when it ends, 30 days later), when it was last used, and which one is this device. No device name, location or IP is stored or shown. Sign out one session, or all other sessions.
+15. **Settings** (web and Mac, #247; design: the Settings boards of the **Penny Pincher redesign v2** canvas, #331). Reached from the dock's **Settings** item on desktop, **More** on phones, and the account menu (⌘, on Mac). Per-user settings and management only; server-wide controls stay in the admin panel (12). Sections:
+    - **Account:** display name, email, change password, sign out. **Active sessions** lists each session with what the `sessions` table already stores: when it signed in (and when it ends, 30 days later), when it was last used, and which one is this device, and the client it signed in from ("Web" or "Mac app", "Session" when unknown; #361). No device name, location or IP is stored or shown. Sign out one session, or all other sessions.
     - **Preferences:** currency symbol, number format, date format, first day of week, default landing month (current month or last viewed) and default income view on Summary (gross, taxable or net; Summary has no switch of its own, so this preference alone picks the income tile and the highlighted row), with a live preview line. They apply app-wide (amounts, dates, week-based views, charts, exports) and are stored per user on the server.
     - **Categories & income:** the rules of section 5 and use case 8: add, rename, recolor, reorder (drag handle) and delete categories, with a confirm saying the expenses move to Other; "Other" shows a lock and a tooltip and can only be recolored and reordered. Income sources: add, rename, reorder; a source with entries shows a disabled delete with the reason.
     - **Merchants:** a searchable list with entry counts. Rename one, or select two or more and **merge** them into one name; the confirm says how many entries change. Merging updates every matching entry and any saved trend that uses the merged merchants. **Delete** a merchant that nothing uses (no expenses, refunds or template expense items); the confirm names it and says how many saved trends that match it are removed with it. A merchant with entries can't be deleted (`409 merchant_in_use`): its Delete is disabled with the reason and points to Merge or Rename (decided #309; no reassign-on-delete and no protected "Unknown" merchant).
-    - **Templates:** list with item count and last edited date; rename, set default, delete. **Deleting a template does not ask first:** it shows a message with **Undo**.
-    - **Data:** export (CSV or Excel, 13) and a **Danger zone** (import and its history are on the Import screen, 14) with "Delete all data", which needs the user to type `DELETE`. It deletes every entry, template, merchant and import of that user; the login, categories, income sources and settings stay.
-    - **Layout:** "Start with nav collapsed". There is no theme choice: the app is always dark (section 10).
+    - **Templates:** list with item count and last edited date; rename, set default, delete, and the template editor (templates have no navigation item since the redesign; `/templates` redirects here, #331). **Deleting a template does not ask first:** it shows a message with **Undo**. Duplicate is not in v1 (#358).
+    - **Data:** export (CSV or Excel, 13), an "Open Import" link (import and its history are on the Import screen, 14), and a **Danger zone** with "Delete all data", which needs the user to type `DELETE`. It deletes every entry, template, merchant and import of that user; the login, categories, income sources and settings stay.
+    - There is no Layout section: "Start with nav collapsed" was removed with the sidebar (#331), and there is no theme choice since the app is always dark (section 10). The redesign's other Preferences changes (*Open the app on*, *Show cents*, *Compare with last month*, *Show "Not confirmed" flags*, and dropping the format fields) are not in v1 (#359).
     - **Mac app (Mac only, stored on the Mac):** launch at login, and a menu bar quick add (log an expense without opening the window) with a keyboard shortcut recorder.
     - **Server:** server URL, connection status (Connected or Unreachable) and app and API versions. Only the Mac app can change the URL (changing it signs you out); on the web it is read-only, since it is the address the page was opened from.
+    - Undo after a category delete or a merchant merge, and merchant merge suggestions, are not in v1 (#350, #351, #352).
     - Destructive actions (category delete, merchant merge, merchant delete, session sign-out, undo import, delete all data) use a confirm dialog that says what happens. Every list (categories, merchants, sessions, and the Import screen's history) has loading, empty and error states.
 
 16. **Search and bulk edit** (#292; API in #294, clients follow). Global search over saved entries and a bulk edit of what it finds.
@@ -167,7 +171,7 @@ Rules:
    - **In the bulk edit:** Date starts as Day of month when the selection may span months (nothing moves until a day is given). A merchant name that isn't stored is flagged as new and offers the closest stored name, by the import review's rules. The preview shows category or source and, for income, gross, gross taxable and net.
    - **Preview first:** a dry run returns each entry before and after, and says which merchants would be created, without writing.
     - **Undo and redo:** each applied edit is a stored batch with the previous values. Only the newest batch that is not undone can be undone; only the batch undone last can be redone; a new edit clears redo. Entries deleted since are skipped. The last 50 batches are kept.
-    - **Not in v1:** fuzzy matching, bulk delete, saved searches, searching templates, categories or settings.
+    - **Not in v1:** fuzzy matching, bulk delete (#357), saved searches, searching templates, categories or settings.
 
 ## 7. Scope
 
@@ -217,6 +221,17 @@ Rules:
 
 ### Decided
 
+- **Redesign v2: where the canvas differs from this file** (decided 2026-12-15, #331; docs #332; milestone M13 · Redesign v2, tracking #349)
+  - **Reference:** the **Penny Pincher redesign v2** canvas (https://claude.ai/artifact/HwP8aqmir4iTWKp9xPwtKi), dark only, is the visual reference; this file and `web/AGENTS.md` win on behavior. The redesign is UI only except the three backend changes below.
+  - **Navigation:** the sidebar is gone. Desktop has a **floating dock** (Summary, Transactions, Trends, Yearly, Import | Search, Settings, and a primary **Add** button); phones have a **bottom tab bar** (Summary, Transactions, Add, Trends, More), and More holds Yearly, Search, Import, Settings and Admin. Admin is a Settings tab on desktop. Templates live in Settings › Templates (`/templates` redirects to `/settings/templates`). "Start with nav collapsed" is removed.
+  - **Add entries:** the dock's Add opens an Add dialog (desktop) or sheet (phone) with "Save and add another". The `/add` batch page **stays** for logging many entries at once.
+  - **Money colors:** green = money coming in (income, refunds), violet = saving, blue = spending, cyan = status (ready, verified, healthy, current). Green is only ever money gained. Saving still counts as spending, and left over is never moved to Saving automatically. Tokens: #333.
+  - **Built in v1 (backend + API):** apply-template modes with snapshot and Undo (§6.9, #360); each session's client type, shown as "Web" / "Mac app" (§6.15, #361); a merchant's usual category in autocomplete, which pre-fills the category (#362).
+  - **Kept from the spec, restyled:** Summary keeps §6.10 in full (gross, gross taxable, net and tax rate per source, the "All sources combined" block, percent of income, the vs-last-month comparison and the Bars / Donut toggle). Sign-in stays by **username**: the field is labelled "Username", and the admin's create-account form has a Username field.
+  - **Changed in the spec:** Biggest movers toggles between year over year and month over month (§6.11). Import is also linked from Settings (§6.14).
+  - **Deferred until after v1** (milestone "Later · after v1"; the canvas shows them, don't build them): Undo after a category delete (#350) or a merchant merge (#351), merchant merge suggestions (#352), restoring a backup from the app (#353), backup verification status (#354), admin last active and user cap (#355), admin database entry count (#356), bulk delete in Search (#357), template Duplicate (#358), and the redesign's Preferences changes (#359).
+  - **Still open:** the offline read-only boards. Offline stays out of v1 (§7) until this is answered; don't build them.
+
 - **Backups go to a folder on the server, with live progress** (decided 2026-12-14, #308; runbook: `docs/backups.md`)
   - **Destination:** `BACKUP_DIR` (container path, `/backups`), bind-mounted from `/srv/penny-pincher/backups` on the encrypted volume. Same `weekly/`, `monthly/` and `manual/` folders, names and retention. Only the `age`-encrypted file is written there, through a temp name, `fsync` and rename; the plaintext copy stays in the `/tmp` tmpfs.
   - **S3 is a future option.** The `BACKUP_S3_*` code and settings keep working (S3 alone as before, or the folder plus an S3 `upload` step), but backups no longer need them, and no S3 UI is added. Backups are configured when `BACKUP_AGE_RECIPIENT` and at least one destination are set.
@@ -226,7 +241,7 @@ Rules:
 
 - **Settings screen and an always-dark app** (decided 2026-12-11, #247; use case §6.15)
   - **Dark only.** The app always uses its dark theme on web and Mac. The Light / Dark / System choice is removed from the account menu, from Settings and from the Mac Settings window. The light design boards are historical; the dark boards are the reference. Removing the light tokens and the theme switcher is implementation work for the #247 issues.
-  - **Navigation:** the sidebar drops "Categories & sources" (now a Settings section) and has no Settings item. Settings opens from the account menu (and ⌘, on Mac). Sidebar order: Summary, Add entries, Transactions, Search, Yearly, Trends, Templates, Import. Import is reached from the sidebar only: the account menu and Settings › Data have no import entry or history (decided 2026-12-14, #320).
+  - **Navigation** (*superseded by Redesign v2 above: dock and tab bar, Import also linked from Settings*): the sidebar drops "Categories & sources" (now a Settings section) and has no Settings item. Settings opens from the account menu (and ⌘, on Mac). Sidebar order: Summary, Add entries, Transactions, Search, Yearly, Trends, Templates, Import. Import is reached from the sidebar only: the account menu and Settings › Data have no import entry or history (decided 2026-12-14, #320).
   - **Sessions show only stored data:** sign-in time, end date, last used and "this device". Device names, locations and IPs are not collected, so no migration is needed for them.
   - **Template delete is undone, not confirmed:** delete happens at once and the message offers Undo. Other destructive actions keep their confirm dialogs.
   - **Mac-only settings** (launch at login, menu bar quick add and its shortcut) are stored on the Mac; everything else is stored per user on the server. The server URL is edited only in the Mac app.
@@ -280,7 +295,7 @@ Rules:
   - Google sign-in uses a popup with the account chooser. The web config (API key, project id) is public and passed to the web build as `FIREBASE_WEB_API_KEY` / `FIREBASE_PROJECT_ID` in `.env`.
 
 - **Web routing and menus** (decided 2026-11-05)
-  - **Routing: React Router (`react-router`, declarative `<Routes>`).** Screens render inside the app shell (sidebar + account menu). Unknown addresses show a "Page not found" page; admin-only pages show it to members too.
+  - **Routing: React Router (`react-router`, declarative `<Routes>`).** Screens render inside the app shell (sidebar + account menu; the dock and tab bar since the redesign, #331). Unknown addresses show a "Page not found" page; admin-only pages show it to members too.
   - **Menus: Radix DropdownMenu** (from the `radix-ui` package, reached through shadcn's `DropdownMenu` since #172) for the account menu's keyboard and focus behaviour.
 
 - **Categories & sources stats** (decided 2026-11-05)
