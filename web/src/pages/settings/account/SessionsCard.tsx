@@ -18,10 +18,10 @@ type Session = Schemas["Session"];
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The name a session's row goes by: "This device", else "Session N" in list order. */
+/** The name a session's row goes by: "Current", else "Session N" in list order. */
 function labels(sessions: Session[]): Map<string, string> {
   let n = 1;
-  return new Map(sessions.map((s) => [s.id, s.current ? "This device" : `Session ${++n}`]));
+  return new Map(sessions.map((s) => [s.id, s.current ? "Current" : `Session ${++n}`]));
 }
 
 /**
@@ -82,7 +82,7 @@ export function SessionsCard() {
               {list.map((s) => (
                 <TableRow key={s.id} data-current={s.current || undefined}>
                   <TableHead scope="row" className="font-semibold text-foreground">
-                    {s.current ? <Badge variant="selected">This device</Badge> : names.get(s.id)}
+                    {s.current ? <Badge variant="selected">Current</Badge> : names.get(s.id)}
                   </TableHead>
                   <TableCell>
                     <span className="flex flex-col">

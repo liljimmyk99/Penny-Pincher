@@ -9,6 +9,9 @@ export function AccountSection() {
       <ProfileCard />
       <PasswordCard />
       <SessionsCard />
+      <p className="m-0 text-xs leading-[1.5] text-muted-foreground">
+        Mac app settings (launch at login, menu bar shortcut) appear only in the Mac app.
+      </p>
     </>
   );
 }
