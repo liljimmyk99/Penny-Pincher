@@ -46,7 +46,7 @@ export function ImportingStage({ record }: { record: ImportRecord }) {
               <span className="font-semibold">{y.year}</span>
               <span aria-hidden="true" className="block h-2 overflow-hidden rounded-full bg-muted">
                 <span
-                  className={cn("block h-full rounded-full bg-primary", y.rows_done >= y.rows_total && "bg-income")}
+                  className={cn("block h-full rounded-full bg-primary", y.rows_done >= y.rows_total && "bg-status")}
                   style={{ width: `${y.rows_total > 0 ? Math.min(100, (y.rows_done / y.rows_total) * 100) : 0}%` }}
                 />
               </span>

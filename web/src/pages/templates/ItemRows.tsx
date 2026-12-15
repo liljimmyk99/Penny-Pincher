@@ -477,7 +477,7 @@ function RowActions({
   return (
     <span className="inline-flex justify-end gap-1 max-md:col-span-2" onMouseDown={keepFocus}>
       {draft && (
-        <Button variant="ghost" size="icon-sm" className="text-income" aria-label={`Save ${label}`} onClick={onSave}>
+        <Button variant="ghost" size="icon-sm" className="text-status" aria-label={`Save ${label}`} onClick={onSave}>
           <CheckIcon aria-hidden="true" />
         </Button>
       )}

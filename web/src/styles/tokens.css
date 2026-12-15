@@ -53,13 +53,15 @@
   --brand: #f97316;
   --on-brand: #09090b; /* the letter on the orange logo mark */
   --brand-on-sidebar: #fdba74; /* orange text and focus outline on the sidebar */
-  --income: #5bd68a;
+  --status: #22d3ee; /* cyan = status: ready, verified, healthy, current */
+  --income: #5bd68a; /* green = money in only */
   --success: #15803d; /* the green Save button */
   --success-hover: #166534;
   --success-foreground: #ffffff;
-  --saving-text: #a9c4ff;
-  --saving-bar: #3d78ea;
-  --spent: #8c9ab0;
+  --saving-text: #c4b5fd;
+  --saving-bar: #8b5cf6;
+  --saving-pill: #2e1065; /* the Saving badge's fill */
+  --spent: #60a5fa; /* blue = spending */
   --refund-row: #0f2a1c;
   --refund-text: #6ee7a0;
   --refund-pill: #12391f;
@@ -70,9 +72,9 @@
   --danger-alert-border: #7f1d1d;
   --danger-alert-text: #fca5a5;
   --danger-alert-line: #f87171; /* invalid field border */
-  --success-alert-bg: #0f2a1c;
-  --success-alert-border: #1e4d33;
-  --success-alert-text: #86efac;
+  --status-alert-bg: #083344;
+  --status-alert-border: #155e75;
+  --status-alert-text: #67e8f9;
   --info-alert-bg: #172554;
   --info-alert-border: #1e3a8a;
   --info-alert-text: #bfdbfe;
@@ -88,7 +90,7 @@
   /* Fallback slice colours for categories without their own (donut). Saving keeps --saving-bar. */
   --chart-1: #2dd4bf;
   --chart-2: #fbbf24;
-  --chart-3: #c4b5fd;
+  --chart-3: #f472b6;
   --chart-4: #fb7185;
   --chart-5: #a3e635;
   --chart-6: #38bdf8;

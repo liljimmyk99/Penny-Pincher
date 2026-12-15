@@ -8,7 +8,7 @@ import { Slot } from "radix-ui"
  * - Badges are 6px radius (rounded-sm), 12px/600 with tabular numerals.
  * - Our domain variants live here so every screen draws them the same way:
  *   `refund` (refund tags), `unconfirmed` (template copies not yet confirmed),
- *   `saving` (Saving's badge), `income`, and `selected` (the picked-option fill,
+ *   `saving` (Saving's badge), `income`, `status` (cyan: ready, verified, healthy), and `selected` (the picked-option fill,
  *   for "From <Month>" refund tags and the Suggested match, #176). Colours come
  *   from tokens only.
  * - `destructive` uses the danger-alert tokens, like inline errors.
@@ -30,8 +30,9 @@ const badgeVariants = cva(
           "border-danger-alert-border bg-danger-alert text-danger-alert-foreground",
         refund: "bg-refund-pill text-refund-text",
         unconfirmed: "bg-unconfirmed-pill text-unconfirmed-text",
-        saving: "bg-selected text-saving",
-        income: "bg-success-alert text-income",
+        saving: "bg-saving-pill text-saving",
+        income: "bg-refund-pill text-income",
+        status: "border-status-alert-border bg-status-alert text-status-alert-foreground",
         selected: "bg-selected text-selected-foreground",
         worse: "bg-transparent px-0 text-worse",
         better: "bg-transparent px-0 text-better",

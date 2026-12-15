@@ -65,8 +65,8 @@ describe("Badge", () => {
     ["destructive", ["bg-danger-alert", "text-danger-alert-foreground"]],
     ["refund", ["bg-refund-pill", "text-refund-text"]],
     ["unconfirmed", ["bg-unconfirmed-pill", "text-unconfirmed-text"]],
-    ["saving", ["bg-selected", "text-saving"]],
-    ["income", ["bg-success-alert", "text-income"]],
+    ["saving", ["bg-saving-pill", "text-saving"]],
+    ["income", ["bg-refund-pill", "text-income"]],
     ["worse", ["bg-transparent", "text-worse"]],
     ["better", ["bg-transparent", "text-better"]],
     ["unchanged", ["bg-transparent", "text-muted-foreground"]],
@@ -98,7 +98,7 @@ describe("Alert", () => {
 
   it.each([
     ["default", ["bg-card", "border-border"]],
-    ["success", ["bg-success-alert", "border-success-alert-border", "text-success-alert-foreground"]],
+    ["success", ["bg-status-alert", "border-status-alert-border", "text-status-alert-foreground"]],
     ["info", ["bg-info-alert", "border-info-alert-border", "text-info-alert-foreground"]],
   ] as const)("%s is a polite status", (variant, classes) => {
     render(<Alert variant={variant}>Backup finished</Alert>);

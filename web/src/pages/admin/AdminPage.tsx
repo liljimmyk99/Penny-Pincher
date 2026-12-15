@@ -129,7 +129,7 @@ function Tile({
         {tone && (
           <span
             aria-hidden="true"
-            className={cn("size-2.5 flex-none rounded-full", tone === "ok" ? "bg-income" : "bg-destructive")}
+            className={cn("size-2.5 flex-none rounded-full", tone === "ok" ? "bg-status" : "bg-destructive")}
           />
         )}
         {value}

@@ -75,7 +75,7 @@ export function Welcome({ hasEntries }: { hasEntries: boolean }) {
             <span
               className={cn(
                 "inline-flex size-[22px] items-center justify-center rounded-full border-2 border-solid border-input",
-                s.done && "border-income bg-income text-card",
+                s.done && "border-status bg-status text-card",
               )}
               aria-hidden="true"
             >
