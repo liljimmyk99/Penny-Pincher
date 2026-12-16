@@ -16,7 +16,7 @@ function timeLeft(seconds: number | null | undefined): string | null {
 const entries = (n: number) => `${formatCount(n)} ${n === 1 ? "entry" : "entries"}`;
 
 /** One row: icon, text, then the actions; the Alert's grid becomes a wrapping flex row. */
-const row = "mb-4 flex flex-wrap items-center gap-x-3.5 gap-y-2 overflow-hidden py-2 pr-2 pl-5 text-sm [&>svg]:size-5 [&>svg]:translate-y-0";
+const row = "mb-4 md:mr-14 flex flex-wrap items-center gap-x-3.5 gap-y-2 overflow-hidden py-2 pr-2 pl-5 text-sm [&>svg]:size-5 [&>svg]:translate-y-0";
 const action = "text-inherit hover:bg-black/5 dark:hover:bg-white/10";
 
 /**

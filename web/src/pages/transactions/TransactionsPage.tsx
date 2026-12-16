@@ -159,7 +159,7 @@ export function TransactionsPage() {
           <Button variant="ghost" disabled={!loaded || isEmpty} onClick={() => setMonthDialog("save")}>
             Save as template…
           </Button>
-          <Button asChild>
+          <Button variant="ghost" asChild>
             <Link to={`/add?month=${month}`}>
               <PlusIcon aria-hidden="true" />
               Add entries
@@ -505,7 +505,7 @@ function IncomeSection({
     );
 
   return (
-    <SectionCard flush id="tx-income-h" title="Income">
+    <SectionCard flush id="tx-income-h" title="Income" className={HEADER_FOR_READERS}>
       {income.isSuccess && all.length > 0 && (
         <CountLine shown={shown.length} total={all.length} cents={sumCents(shown.map((e) => e.net_cents))} noun="net" />
       )}
@@ -513,6 +513,9 @@ function IncomeSection({
     </SectionCard>
   );
 }
+
+/** The Expenses | Income tab already says which list this is, so the card's title is for screen readers. */
+const HEADER_FOR_READERS = "[&>[data-slot=card-header]]:sr-only";
 
 /** Whether an entry is marked as unconfirmed (never, if Preferences turns the flags off). */
 function useUnconfirmedFlag() {
@@ -538,13 +541,13 @@ function SpendingSections({ month, filters, ...rest }: SpendingProps) {
 
   if (expenses.isPending || categories.isPending)
     return (
-      <SectionCard flush id="tx-exp-h" title="Expenses">
+      <SectionCard flush id="tx-exp-h" title="Expenses" className={HEADER_FOR_READERS}>
         <p className={statusLine}>Loading expenses…</p>
       </SectionCard>
     );
   if (expenses.isError || categories.isError)
     return (
-      <SectionCard flush id="tx-exp-h" title="Expenses">
+      <SectionCard flush id="tx-exp-h" title="Expenses" className={HEADER_FOR_READERS}>
         <LoadError className="mx-5 w-auto" message={`Couldn’t load this month’s expenses. ${errorMessage(expenses.error ?? categories.error)}`} onRetry={() => {
             if (expenses.isError) void expenses.refetch();
             if (categories.isError) void categories.refetch();
@@ -649,11 +652,11 @@ function ExpenseSection({
       <>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {open ? (
-            <button type="button" className={cn(openButton, "font-semibold")} aria-label={`Edit ${nameOf(e)}`} onClick={(ev) => { ev.stopPropagation(); onEdit(e); }}>
+            <button type="button" className={cn(openButton, "font-medium")} aria-label={`Edit ${nameOf(e)}`} onClick={(ev) => { ev.stopPropagation(); onEdit(e); }}>
               {e.merchant.name}
             </button>
           ) : (
-            <strong className="font-semibold">{e.merchant.name}</strong>
+            <span className="font-medium">{e.merchant.name}</span>
           )}
           {refund && (
             <Badge variant={tag ? TAG_VARIANT[tag.kind] : "refund"} data-tag={tag?.kind ?? "refund"}>
@@ -746,7 +749,7 @@ function ExpenseSection({
                     {e.note ? ` · ${e.note}` : ""}
                   </p>
                 </div>
-                <strong className={cn("font-bold tabular-nums", refund && "text-refund-text", status?.full && "text-muted-foreground")}>
+                <strong className={cn("font-semibold tabular-nums", refund && "text-refund-text", status?.full && "text-muted-foreground")}>
                   {amountCell(e)}
                 </strong>
               </div>
@@ -798,7 +801,7 @@ function ExpenseSection({
                 <TableCell
                   numeric
                   data-col="amount"
-                  className={cn("font-bold", refund && "text-refund-text", status?.full && "text-muted-foreground")}
+                  className={cn("font-medium", refund && "text-refund-text", status?.full && "text-muted-foreground")}
                 >
                   {amountCell(e)}
                 </TableCell>
@@ -813,7 +816,8 @@ function ExpenseSection({
   return (
     <SectionCard flush
       id="tx-exp-h"
-      title="Expenses"
+      title={<span className="sr-only">Expenses</span>}
+      className={cn(refundCounts.refunds === 0 && HEADER_FOR_READERS)}
       description={
         refundCounts.refunds > 0
           ? "Refunds are negative amounts. They lower spending in their category for the month they’re logged, even when the purchase was in an earlier month."

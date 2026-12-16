@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { monthName, todayISO } from "../../lib/dates";
 import { formatCents } from "../../lib/money";
 import { categoryColor } from "../summary/summary";
+import { showSavingBadge } from "../../charts/rowNames";
 import { Page } from "../Page";
 import { MonthDetailDialog } from "./MonthDetailDialog";
 import { averageCents, rankedAverages, type Yearly } from "./yearly";
@@ -82,11 +83,13 @@ function YearlyBody({ data }: { data: Yearly }) {
 
   return (
     <>
-      <p className="m-0 text-[13px] text-muted-foreground">Averages use months with entries.</p>
-      <div className="flex flex-wrap gap-4" role="group" aria-label={`${data.year} monthly averages`}>
-        <StatTile label="Income per month" value={formatCents(averageCents(totals.net_cents, n))} tone={tone("income")} sub={`Net · ${formatCents(totals.net_cents)} in ${data.year}`} />
-        <StatTile label="Spent per month" value={formatCents(averageCents(totals.spent_cents, n))} tone={tone("default")} sub={`${formatCents(totals.spent_cents)} in ${data.year}, ${formatCents(totals.saving_cents)} of it saved`} />
-        <StatTile label="Left over per month" value={formatCents(averageCents(totals.left_over_cents, n))} tone={tone("default")} sub={`${formatCents(totals.left_over_cents)} in ${data.year}`} />
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-4" role="group" aria-label={`${data.year} monthly averages`}>
+          <StatTile label="Income per month" value={formatCents(averageCents(totals.net_cents, n))} tone={tone("income")} sub={`Net · ${formatCents(totals.net_cents)} in ${data.year}`} />
+          <StatTile label="Spent per month" value={formatCents(averageCents(totals.spent_cents, n))} tone={tone("default")} sub={`${formatCents(totals.spent_cents)} in ${data.year}, ${formatCents(totals.saving_cents)} of it saved`} />
+          <StatTile label="Left over per month" value={formatCents(averageCents(totals.left_over_cents, n))} tone={tone("default")} sub={`${formatCents(totals.left_over_cents)} in ${data.year}`} />
+        </div>
+        <p className="m-0 text-[13px] text-muted-foreground">Averages use months with entries.</p>
       </div>
 
       {empty && (
@@ -132,12 +135,12 @@ function IncomeVsSpent({ data }: { data: Yearly }) {
 function CategoryAverages({ data }: { data: Yearly }) {
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const ranked = rankedAverages(data.categories);
-  const rows: RankedBar[] = ranked.map((c, i) => ({
+  const rows: RankedBar[] = ranked.map((c) => ({
     id: c.category_id,
     label: c.name,
     cents: c.monthly_average_cents,
     amount: formatCents(c.monthly_average_cents),
-    color: categoryColor(c, i),
+    color: categoryColor(c),
     saving: c.is_saving,
     detail: `${formatCents(c.total_cents)} for the year`,
   }));
@@ -252,7 +255,7 @@ function CategoryTotals({ data }: { data: Yearly }) {
           {data.categories.map((c) => (
             <TableRow key={c.category_id} className="hover:bg-transparent">
               <TableHead scope="row" className="pl-6 text-foreground">
-                {c.name} {c.is_saving && <Badge variant="saving">Saving</Badge>}
+                {c.name} {showSavingBadge({ label: c.name, saving: c.is_saving }) && <Badge variant="saving">Saving</Badge>}
               </TableHead>
               <TableCell numeric className="font-semibold">{formatCents(c.total_cents)}</TableCell>
               {months.map((m, i) => (

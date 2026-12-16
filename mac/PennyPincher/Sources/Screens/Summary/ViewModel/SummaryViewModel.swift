@@ -233,16 +233,16 @@ final class SummaryViewModel {
         guard let summary else { return [] }
         let net = summary.combined.netCents
         let compares = preferences?.preferences.compareLastMonth ?? true
-        return summary.categories.enumerated()
-            .filter { $0.element.totalCents > 0 }
-            .sorted { $0.element.totalCents > $1.element.totalCents }
-            .map { index, category in
+        return summary.categories
+            .filter { $0.totalCents > 0 }
+            .sorted { $0.totalCents > $1.totalCents }
+            .map { category in
                 let change = Change(current: category.totalCents, previous: category.previousMonthTotalCents,
                                     isSaving: category.isSaving)
                 let share = Percent.share(category.totalCents, of: net)
                 return RankedBarItem(
                     id: category.id, name: category.name, valueCents: category.totalCents,
-                    color: ChartPalette.color(isSaving: category.isSaving, hex: category.color, index: index),
+                    color: ChartPalette.color(isSaving: category.isSaving, hex: category.color, id: category.id),
                     isSaving: category.isSaving, amountText: Money.format(category.totalCents),
                     detailText: net > 0 ? String(localized: "summary.category.share \(share)") : nil,
                     change: compares ? change : nil,

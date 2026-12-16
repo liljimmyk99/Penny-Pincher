@@ -34,8 +34,10 @@ export function LeftOverHero({
         <span style={{ width: `${seg.other}%`, background: "var(--spent)" }} />
         <span className="bg-foreground/30" style={{ width: `${seg.left}%` }} />
       </div>
-      <p className="m-0 text-[13px] text-muted-foreground">{line}</p>
-      <p className="m-0 text-xs text-muted-foreground">Left over isn’t moved to Saving automatically.</p>
+      <div className="flex flex-col gap-1">
+        <p className="m-0 text-[13px] text-muted-foreground">{line}</p>
+        <p className="m-0 text-xs text-muted-foreground">Left over isn’t moved to Saving automatically.</p>
+      </div>
     </Card>
   );
 }

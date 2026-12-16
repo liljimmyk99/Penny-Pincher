@@ -41,7 +41,7 @@ export function AppShell() {
         {isMobile ? (
           <PhoneTopBar />
         ) : (
-          <div className="fixed top-3 right-4 z-40">
+          <div className="fixed top-8 right-[clamp(1rem,4vw,2.5rem)] z-40">
             <AccountMenu />
           </div>
         )}

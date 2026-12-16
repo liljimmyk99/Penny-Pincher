@@ -1,5 +1,5 @@
 import type { Schemas } from "../../api";
-import { barSegments, barWidth, donutGradient, donutSlices, percentOfIncome, rankedCategories } from "./summary";
+import { barSegments, barWidth, categoryColor, donutGradient, donutSlices, percentOfIncome, rankedCategories } from "./summary";
 
 type Category = Schemas["MonthlySummary"]["spending"]["categories"][number];
 const cat = (id: string, total: number, extra: Partial<Category> = {}): Category => ({
@@ -57,4 +57,8 @@ describe("barSegments", () => {
     expect(barSegments(0, 300, -100)).toEqual({ saving: 0, other: 100, left: 0 });
     expect(barSegments(0, 0, 0)).toEqual({ saving: 0, other: 0, left: 0 });
   });
+});
+
+it("gives a category one fallback colour, by id, wherever it ranks", () => {
+  expect(categoryColor({ category_id: "10", is_saving: false, color: null })).toBe("var(--chart-3)");
 });
