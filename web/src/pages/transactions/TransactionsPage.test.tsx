@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { ApiProvider, createApiClient, type Schemas } from "../../api";
+import { ApiProvider, createApiClient, DEFAULT_PREFERENCES, type Schemas } from "../../api";
 import { TransactionsPage } from "./TransactionsPage";
 import { Toaster } from "../../components/ui/sonner";
 
@@ -94,6 +94,7 @@ function fakeBackend(setup?: (state: State) => void) {
       income("i3", { date: "2020-02-15" }),
     ],
     patchError: null as null | { status: number; body: unknown },
+    showUnconfirmed: true,
   };
   setup?.(state as State);
   const calls: { method: string; path: string; body?: unknown }[] = [];
@@ -116,6 +117,7 @@ function fakeBackend(setup?: (state: State) => void) {
     const body = req.method === "PATCH" ? await req.json() : undefined;
     if (req.method !== "GET") calls.push({ method: req.method, path, body });
 
+    if (req.method === "GET" && path === "/v1/me/preferences") return Response.json({ ...DEFAULT_PREFERENCES, show_unconfirmed: state.showUnconfirmed });
     if (req.method === "GET" && path === "/v1/categories") return Response.json({ items: state.categories });
     if (req.method === "GET" && path === "/v1/income-sources") return Response.json({ items: state.sources });
     if (req.method === "GET" && path === "/v1/merchants") return Response.json({ items: [], next_cursor: null });
@@ -215,6 +217,16 @@ async function readyIncome() {
 }
 
 describe("TransactionsPage: tabs", () => {
+  it("drops the unconfirmed flags, but keeps Confirm, when Preferences turns them off", async () => {
+    renderPage(INCOME, (s) => {
+      s.showUnconfirmed = false;
+    });
+    await readyIncome();
+    await waitFor(() => expect(within(incomeTable()).queryByText("Unconfirmed")).not.toBeInTheDocument());
+    expect(within(incomeTable()).getAllByRole("row")[2]).toHaveAttribute("data-variant", "default");
+    expect(within(incomeTable()).getByRole("button", { name: /^Confirm/ })).toBeInTheDocument();
+  });
+
   it("lists the month's income on the Income tab with a count and net total", async () => {
     renderPage(INCOME);
     await readyIncome();

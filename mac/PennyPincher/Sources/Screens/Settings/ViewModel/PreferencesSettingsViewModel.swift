@@ -58,6 +58,26 @@ final class PreferencesSettingsViewModel {
         set { Task { await save(PreferencesUpdate(incomeView: newValue)) } }
     }
 
+    var openOn: Preferences.OpenOn {
+        get { current.openOn }
+        set { Task { await save(PreferencesUpdate(openOn: newValue)) } }
+    }
+
+    var showCents: Bool {
+        get { current.showCents }
+        set { Task { await save(PreferencesUpdate(showCents: newValue)) } }
+    }
+
+    var compareLastMonth: Bool {
+        get { current.compareLastMonth }
+        set { Task { await save(PreferencesUpdate(compareLastMonth: newValue)) } }
+    }
+
+    var showUnconfirmed: Bool {
+        get { current.showUnconfirmed }
+        set { Task { await save(PreferencesUpdate(showUnconfirmed: newValue)) } }
+    }
+
     /// The web's list, plus the person's own symbol when it isn't one of them.
     var symbolOptions: [CurrencySymbolOption] {
         var options = [

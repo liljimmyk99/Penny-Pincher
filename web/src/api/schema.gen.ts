@@ -2316,6 +2316,11 @@ export interface components {
          */
         IncomeView: "gross" | "taxable" | "net";
         /**
+         * @description The first screen after sign-in (web) or launch (Mac).
+         * @enum {string}
+         */
+        OpenOn: "summary" | "transactions" | "trends" | "yearly";
+        /**
          * @description Shown with amounts. Display only; there is one currency (no conversion).
          * @example $
          */
@@ -2331,7 +2336,11 @@ export interface components {
          *       "landing_month": "current",
          *       "last_viewed_month": null,
          *       "income_view": "net",
-         *       "nav_collapsed": false
+         *       "nav_collapsed": false,
+         *       "open_on": "summary",
+         *       "show_cents": true,
+         *       "compare_last_month": true,
+         *       "show_unconfirmed": true
          *     }
          */
         Preferences: {
@@ -2354,6 +2363,23 @@ export interface components {
              * @default false
              */
             nav_collapsed: boolean;
+            /** @default summary */
+            open_on: components["schemas"]["OpenOn"];
+            /**
+             * @description Show cents in amounts. Display only; inputs and exports always keep cents.
+             * @default true
+             */
+            show_cents: boolean;
+            /**
+             * @description Show the change from the previous month beside each category on Summary.
+             * @default true
+             */
+            compare_last_month: boolean;
+            /**
+             * @description Show Unconfirmed badges and row tints. "Confirm all as-is" is offered either way.
+             * @default true
+             */
+            show_unconfirmed: boolean;
         };
         PreferencesUpdate: {
             currency_symbol?: components["schemas"]["CurrencySymbol"];
@@ -2364,6 +2390,10 @@ export interface components {
             last_viewed_month?: string | null;
             income_view?: components["schemas"]["IncomeView"];
             nav_collapsed?: boolean;
+            open_on?: components["schemas"]["OpenOn"];
+            show_cents?: boolean;
+            compare_last_month?: boolean;
+            show_unconfirmed?: boolean;
         };
         DeleteAllDataRequest: {
             /**

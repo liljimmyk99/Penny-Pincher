@@ -65,6 +65,14 @@ struct SummaryPreferencesTests {
         #expect(!api.calls.contains("preferences"))
     }
 
+    @Test("Compare with last month off drops the change beside categories")
+    func compareOff() async {
+        let (viewModel, _, _) = make { $0.preferences.compareLastMonth = false }
+        await viewModel.load()
+        #expect(!viewModel.rankedItems.isEmpty)
+        #expect(viewModel.rankedItems.allSatisfy { $0.change == nil })
+    }
+
     @Test("Income shows in the preferred view: the first tile and the source rows", arguments: [
         (Preferences.IncomeView.gross, "Gross income", "$3,000.00"),
         (.taxable, "Taxable income", "$2,700.00"),

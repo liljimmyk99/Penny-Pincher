@@ -25,7 +25,8 @@ func TestPreferencesDefaultsAndUpdate(t *testing.T) {
 	}
 	p := decodePreferences(t, rec.Body.Bytes())
 	if p.CurrencySymbol != "$" || p.NumberFormat != "comma_dot" || p.DateFormat != "mdy" || p.WeekStart != "sunday" ||
-		p.LandingMonth != "current" || !p.LastViewedMonth.IsNull() || p.IncomeView != "net" || p.NavCollapsed {
+		p.LandingMonth != "current" || !p.LastViewedMonth.IsNull() || p.IncomeView != "net" || p.NavCollapsed ||
+		p.OpenOn != "summary" || !p.ShowCents || !p.CompareLastMonth || !p.ShowUnconfirmed {
 		t.Fatalf("defaults = %s", rec.Body)
 	}
 
@@ -36,6 +37,12 @@ func TestPreferencesDefaultsAndUpdate(t *testing.T) {
 	p = decodePreferences(t, rec.Body.Bytes())
 	if p.WeekStart != "monday" || p.LastViewedMonth.MustGet() != "2026-11" || !p.NavCollapsed || p.DateFormat != "mdy" {
 		t.Fatalf("after update = %s", rec.Body)
+	}
+	rec = a.call("PATCH", "/v1/me/preferences", tokMember,
+		`{"open_on":"yearly","show_cents":false,"compare_last_month":false,"show_unconfirmed":false}`)
+	p = decodePreferences(t, rec.Body.Bytes())
+	if rec.Code != http.StatusOK || p.OpenOn != "yearly" || p.ShowCents || p.CompareLastMonth || p.ShowUnconfirmed {
+		t.Fatalf("new fields: %d %s", rec.Code, rec.Body)
 	}
 	// It round-trips, and the admin's preferences are their own.
 	if got := decodePreferences(t, a.call("GET", "/v1/me/preferences", tokMember, "").Body.Bytes()); got.WeekStart != "monday" {
@@ -64,6 +71,8 @@ func TestPreferencesRejectInvalidValues(t *testing.T) {
 		`{"income_view":"after_tax"}`,
 		`{"last_viewed_month":"2026-1"}`,
 		`{"nav_collapsed":"yes"}`,
+		`{"open_on":"search"}`,
+		`{"show_cents":"no"}`,
 		`{"theme":"light"}`,
 	} {
 		t.Run(body, func(t *testing.T) {

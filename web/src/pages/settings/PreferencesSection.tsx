@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DEFAULT_PREFERENCES, errorMessage, usePreferences, useUpdatePreferences, type Schemas } from "../../api";
 import { FormField } from "../../components/FormField";
@@ -12,7 +13,7 @@ import { formatCents } from "../../lib/money";
 import { toast } from "../../lib/toast";
 
 type Prefs = Schemas["Preferences"];
-type Editable = Pick<Prefs, "currency_symbol" | "number_format" | "date_format" | "week_start" | "landing_month" | "income_view">;
+type Editable = Pick<Prefs, "currency_symbol" | "number_format" | "date_format" | "week_start" | "landing_month" | "income_view" | "open_on" | "show_cents" | "compare_last_month" | "show_unconfirmed">;
 
 const SYMBOLS = [
   { value: "$", label: "$ US dollar" },
@@ -50,7 +51,25 @@ const INCOME_VIEWS = [
   { value: "net", label: "Net" },
 ] as const satisfies readonly { value: Prefs["income_view"]; label: string }[];
 
-const KEYS = ["currency_symbol", "number_format", "date_format", "week_start", "landing_month", "income_view"] as const;
+const OPEN_ON = [
+  { value: "summary", label: "Summary" },
+  { value: "transactions", label: "Transactions" },
+  { value: "trends", label: "Trends" },
+  { value: "yearly", label: "Yearly" },
+] as const satisfies readonly { value: Prefs["open_on"]; label: string }[];
+
+const KEYS = [
+  "currency_symbol",
+  "number_format",
+  "date_format",
+  "week_start",
+  "landing_month",
+  "income_view",
+  "open_on",
+  "show_cents",
+  "compare_last_month",
+  "show_unconfirmed",
+] as const;
 
 const pick = (p: Prefs): Editable => Object.fromEntries(KEYS.map((k) => [k, p[k]])) as Editable;
 
@@ -113,11 +132,24 @@ function PreferencesForm({ saved }: { saved: Prefs }) {
             <Choice label="Date format" value={draft.date_format} options={DATE_FORMATS} onChange={set("date_format")} />
             <Choice label="First day of week" value={draft.week_start} options={WEEK_STARTS} onChange={set("week_start")} />
           </div>
+          <Toggle
+            label="Show cents"
+            hint="Off rounds amounts on screen. Editing keeps the cents."
+            checked={draft.show_cents}
+            onChange={set("show_cents")}
+          />
         </div>
       </SectionCard>
 
-      <SectionCard title="Defaults" description="What you see when you open the app.">
+      <SectionCard title="Defaults" description="What the app opens on and what it shows.">
         <div className="flex flex-col gap-5">
+          <Segment
+            label="Open the app on"
+            hint="The first screen you see."
+            value={draft.open_on}
+            options={OPEN_ON}
+            onChange={set("open_on")}
+          />
           <Segment
             label="Default landing month"
             hint="Which month Summary opens on."
@@ -131,6 +163,18 @@ function PreferencesForm({ saved }: { saved: Prefs }) {
             value={draft.income_view}
             options={INCOME_VIEWS}
             onChange={set("income_view")}
+          />
+          <Toggle
+            label="Compare with last month"
+            hint="The change beside each category on Summary."
+            checked={draft.compare_last_month}
+            onChange={set("compare_last_month")}
+          />
+          <Toggle
+            label="Show “Unconfirmed” flags"
+            hint="Marks entries copied from a template that you haven’t checked."
+            checked={draft.show_unconfirmed}
+            onChange={set("show_unconfirmed")}
           />
         </div>
       </SectionCard>
@@ -200,5 +244,27 @@ function Segment<T extends string>({
       </div>
       <Segmented label={label} value={value} options={options} onChange={onChange} />
     </div>
+  );
+}
+
+function Toggle({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-semibold">{label}</span>
+        <span className="text-[13px] text-muted-foreground">{hint}</span>
+      </span>
+      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
+    </label>
   );
 }

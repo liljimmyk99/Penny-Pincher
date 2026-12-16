@@ -1,3 +1,4 @@
+import { DEFAULT_PREFERENCES } from "../../api";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { renderSection, type Call } from "../../test/renderSection";
@@ -68,6 +69,14 @@ const previewResult = {
 };
 
 describe("SearchPage", () => {
+  it("drops Not confirmed when Preferences turns the flags off", async () => {
+    setup([expense("3", "New", { confirmed: false })], 1, (call) =>
+      call.path === "/v1/me/preferences" ? Response.json({ ...DEFAULT_PREFERENCES, show_unconfirmed: false }) : undefined,
+    );
+    await screen.findByText(/1 result/);
+    await waitFor(() => expect(screen.queryByText("Not confirmed")).not.toBeInTheDocument());
+  });
+
   it("lists results with badges and counts, and highlights the match", async () => {
     setup([expense("1", "Corner Coffee"), expense("2", "Refund Shop", { amount_cents: -500 }), expense("3", "New", { confirmed: false }), income]);
     expect(await screen.findByText(/4 results/)).toBeInTheDocument();

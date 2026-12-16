@@ -2,13 +2,12 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The signed-in window: sidebar selection (remembered) and visibility (from
-/// Settings › Layout's "Start with sidebar collapsed"), the account footer and its menu.
+/// The signed-in window: sidebar selection (starting on the "Open the app on"
+/// preference) and visibility (from Settings › Layout's "Start with sidebar
+/// collapsed"), the account footer and its menu.
 @MainActor
 @Observable
 final class MainViewModel {
-    static let selectionKey = "sidebarSelection"
-
     @ObservationIgnored private let session: SessionService
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let openURL: @MainActor (URL) -> Void
@@ -29,9 +28,11 @@ final class MainViewModel {
     }
     let sidebarItems = SidebarItem.allCases
 
-    var selection: SidebarItem? {
-        didSet { defaults.set(selection?.rawValue, forKey: Self.selectionKey) }
+    var selection: SidebarItem? = .summary {
+        didSet { if selection != oldValue { navigatedFor = account?.id } }
     }
+    /// The account that has moved off the start screen, so late preferences don't pull it away.
+    @ObservationIgnored private var navigatedFor: String?
 
     /// Per visit: the window starts from the `nav_collapsed` preference, and
     /// ⌃⌘S or the toolbar button change it until the next launch.
@@ -62,7 +63,6 @@ final class MainViewModel {
         self.defaults = defaults
         self.openURL = openURL
         self.recordDelay = recordDelay
-        selection = defaults.string(forKey: Self.selectionKey).flatMap(SidebarItem.init(rawValue:)) ?? .summary
     }
 
     // MARK: Sidebar
@@ -75,9 +75,14 @@ final class MainViewModel {
 
     var detailItem: SidebarItem { selection ?? .summary }
 
-    /// Opens the window the way Settings › Layout says, once per account.
+    /// Opens the window the way the preferences say, once per account.
     func applyStartPreferences() async {
         guard let workspace, appliedStartFor != workspace.accountID else { return }
+        // Another account's screen doesn't carry over: Summary until this one's preferences arrive.
+        if navigatedFor != workspace.accountID {
+            selection = .summary
+            navigatedFor = nil
+        }
         do throws(APIError) {
             try await workspace.preferences.load()
         } catch {
@@ -86,7 +91,14 @@ final class MainViewModel {
         guard appliedStartFor != workspace.accountID else { return }
         appliedStartFor = workspace.accountID
         isSidebarCollapsed = workspace.preferences.preferences.navCollapsed
+        if navigatedFor != workspace.accountID {
+            selection = workspace.preferences.preferences.openOn.sidebarItem
+        }
+        // The landing month applies whichever screen opens, before a month is saved as last viewed.
+        await workspace.summary.start()
     }
+
+    var showsUnconfirmed: Bool { workspace?.preferences.preferences.showUnconfirmed ?? true }
 
     /// The person's display formats; the detail area redraws when they change.
     var formats: Formats { workspace?.preferences.formats ?? .defaults }
@@ -104,7 +116,7 @@ final class MainViewModel {
         guard let month = viewedMonth, let workspace else { return }
         try? await Task.sleep(for: recordDelay)
         guard !Task.isCancelled, viewedMonth == month else { return }
-        if detailItem == .summary && !workspace.summary.hasStarted { return }
+        if !workspace.summary.hasStarted { return }
         await workspace.preferences.recordLastViewed(month)
     }
 

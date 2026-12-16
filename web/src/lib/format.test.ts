@@ -96,7 +96,7 @@ describe("other formats", () => {
     expect(firstDayOfWeek(f({ weekStart: "monday" }))).toBe(1);
     expect(firstDayOfWeek(f({}))).toBe(0);
     expect(
-      formatsFrom({ currency_symbol: "£", number_format: "dot_comma", date_format: "iso", week_start: "monday" }),
-    ).toEqual({ symbol: "£", numberFormat: "dot_comma", dateFormat: "iso", weekStart: "monday" });
+      formatsFrom({ currency_symbol: "£", number_format: "dot_comma", date_format: "iso", week_start: "monday", show_cents: false }),
+    ).toEqual({ symbol: "£", numberFormat: "dot_comma", dateFormat: "iso", weekStart: "monday", showCents: false });
   });
 });

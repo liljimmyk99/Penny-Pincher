@@ -17,6 +17,16 @@ struct MoneyTests {
         #expect(Money.format(-1) == "−$0.01")
     }
 
+    @Test("Without cents, rounds half away from zero; fields keep them", arguments: [
+        (149, "$1"), (150, "$2"), (-150, "−$2"), (-49, "$0"), (99_999_950, "$1,000,000"),
+    ])
+    func hiddenCents(cents: Int, expected: String) {
+        let formats = Formats(showCents: false)
+        #expect(Money.format(cents, formats: formats) == expected)
+        #expect(Money.format(150, keepCents: true, formats: formats) == "$1.50")
+        #expect(Money.inputText(150, formats: formats) == "1.50")
+    }
+
     @Test("Never shows a sign for zero")
     func zero() {
         #expect(Money.format(0, showPlus: true) == "$0.00")

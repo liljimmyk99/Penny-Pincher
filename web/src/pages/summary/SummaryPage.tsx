@@ -332,6 +332,7 @@ function SpendingPanel({ month, data }: { month: string; data: Summary }) {
   const [view, setView] = useState<View>("bars");
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const { spending } = data;
+  const compare = usePreferences().data?.compare_last_month !== false;
   const net = data.income.combined.net_cents;
   const ranked = rankedCategories(spending.categories);
   const toggle = (id: string) => setHighlighted((h) => (h === id ? null : id));
@@ -348,8 +349,8 @@ function SpendingPanel({ month, data }: { month: string; data: Summary }) {
     color: categoryColor(c, i),
     saving: c.is_saving,
     detail: `${percentOfIncome(c.total_cents, net)} of income`,
-    change: <ChangeBadge current={c.total_cents} previous={c.previous_month_total_cents} saving={c.is_saving} suffix="" decorative />,
-    changeText: changeWords(c.total_cents, c.previous_month_total_cents, c.is_saving),
+    change: compare && <ChangeBadge current={c.total_cents} previous={c.previous_month_total_cents} saving={c.is_saving} suffix="" decorative />,
+    changeText: compare ? changeWords(c.total_cents, c.previous_month_total_cents, c.is_saving) : undefined,
   }));
 
   let body;
@@ -390,7 +391,7 @@ function SpendingPanel({ month, data }: { month: string; data: Summary }) {
   return (
     <SectionCard
       title="Spending by category"
-      description="Percent of net income, and change vs. last month. Saving is counted in Spent."
+      description={`Percent of net income${compare ? ", and change vs. last month" : ""}. Saving is counted in Spent.`}
       action={ranked.length > 0 && <Segmented label="Chart type" value={view} options={VIEWS} onChange={setView} />}
     >
       {body}

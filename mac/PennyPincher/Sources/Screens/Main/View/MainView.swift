@@ -22,6 +22,7 @@ struct MainView: View {
         } detail: {
             ScreenDetail(item: viewModel.detailItem, workspace: viewModel.workspace)
                 .id(viewModel.formats)
+                .environment(\.showsUnconfirmed, viewModel.showsUnconfirmed)
                 .environment(\.calendar, viewModel.formats.calendar())
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if let banner = viewModel.importBanner {

@@ -232,6 +232,7 @@ final class SummaryViewModel {
     var rankedItems: [RankedBarItem] {
         guard let summary else { return [] }
         let net = summary.combined.netCents
+        let compares = preferences?.preferences.compareLastMonth ?? true
         return summary.categories.enumerated()
             .filter { $0.element.totalCents > 0 }
             .sorted { $0.element.totalCents > $1.element.totalCents }
@@ -244,8 +245,10 @@ final class SummaryViewModel {
                     color: ChartPalette.color(isSaving: category.isSaving, hex: category.color, index: index),
                     isSaving: category.isSaving, amountText: Money.format(category.totalCents),
                     detailText: net > 0 ? String(localized: "summary.category.share \(share)") : nil,
-                    change: change,
-                    accessibilityLabel: String(localized: "summary.category.accessibility \(category.name) \(Money.format(category.totalCents)) \(share) \(change.words)"))
+                    change: compares ? change : nil,
+                    accessibilityLabel: compares
+                        ? String(localized: "summary.category.accessibility \(category.name) \(Money.format(category.totalCents)) \(share) \(change.words)")
+                        : String(localized: "summary.category.accessibility.noChange \(category.name) \(Money.format(category.totalCents)) \(share)"))
             }
     }
 

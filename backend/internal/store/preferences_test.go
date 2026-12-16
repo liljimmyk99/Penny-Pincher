@@ -12,6 +12,7 @@ import (
 var defaultPreferences = Preferences{
 	CurrencySymbol: "$", NumberFormat: "comma_dot", DateFormat: "mdy", WeekStart: "sunday",
 	LandingMonth: "current", IncomeView: "net",
+	OpenOn: "summary", ShowCents: true, CompareLastMonth: true, ShowUnconfirmed: true,
 }
 
 func samePreferences(a, b Preferences) bool {
@@ -43,6 +44,7 @@ func TestUpdatePreferencesRoundTripsAndIsScopedToUser(t *testing.T) {
 	got, err := s.Update(ctx, f.a, PreferencesPatch{
 		CurrencySymbol: ptr("€"), NumberFormat: ptr("dot_comma"), DateFormat: ptr("iso"),
 		WeekStart: ptr("monday"), LandingMonth: ptr("last_viewed"), IncomeView: ptr("gross"),
+		OpenOn: ptr("trends"), ShowCents: ptr(false), CompareLastMonth: ptr(false), ShowUnconfirmed: ptr(false),
 		NavCollapsed: ptr(true), SetLastViewedMonth: true, LastViewedMonth: ptr("2026-03"),
 	})
 	if err != nil {
@@ -51,6 +53,7 @@ func TestUpdatePreferencesRoundTripsAndIsScopedToUser(t *testing.T) {
 	want := Preferences{
 		CurrencySymbol: "€", NumberFormat: "dot_comma", DateFormat: "iso", WeekStart: "monday",
 		LandingMonth: "last_viewed", LastViewedMonth: ptr("2026-03"), IncomeView: "gross", NavCollapsed: true,
+		OpenOn: "trends",
 	}
 	if !samePreferences(got, want) {
 		t.Fatalf("after update = %+v", got)
@@ -84,6 +87,7 @@ func TestUpdatePreferencesRejectsInvalidValues(t *testing.T) {
 		"week_start":        {WeekStart: ptr("friday")},
 		"landing_month":     {LandingMonth: ptr("next")},
 		"income_view":       {IncomeView: ptr("after_tax")},
+		"open_on":           {OpenOn: ptr("search")},
 		"last_viewed_month": {SetLastViewedMonth: true, LastViewedMonth: ptr("2026-13")},
 		"body":              {},
 	} {

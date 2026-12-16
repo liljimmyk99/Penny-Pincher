@@ -1646,6 +1646,46 @@
         }
       }
     },
+    "preferences.openOn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the app on"
+          }
+        }
+      }
+    },
+    "preferences.showCents": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show cents"
+          }
+        }
+      }
+    },
+    "preferences.compareLastMonth": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare with last month"
+          }
+        }
+      }
+    },
+    "preferences.showUnconfirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show “Unconfirmed” flags"
+          }
+        }
+      }
+    },
     "refund.for %@": {
       "localizations": {
         "en": {
@@ -2894,6 +2934,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@: %2$@, %3$@ of income, %4$@"
+          }
+        }
+      }
+    },
+    "summary.category.accessibility.noChange %@ %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@, %3$@ of income"
           }
         }
       }

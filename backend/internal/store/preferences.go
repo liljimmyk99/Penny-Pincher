@@ -20,6 +20,11 @@ type Preferences struct {
 	LastViewedMonth *string // YYYY-MM, nil until a month is opened
 	IncomeView      string
 	NavCollapsed    bool
+
+	OpenOn           string
+	ShowCents        bool
+	CompareLastMonth bool
+	ShowUnconfirmed  bool
 }
 
 // PreferencesPatch holds the fields being changed; nil leaves one as it is.
@@ -35,6 +40,10 @@ type PreferencesPatch struct {
 	LastViewedMonth    *string
 	IncomeView         *string
 	NavCollapsed       *bool
+	OpenOn             *string
+	ShowCents          *bool
+	CompareLastMonth   *bool
+	ShowUnconfirmed    *bool
 }
 
 // The allowed values of each enum preference, as in api/openapi.yaml.
@@ -44,6 +53,7 @@ var preferenceEnums = map[string][]string{
 	"week_start":    {"sunday", "monday"},
 	"landing_month": {"current", "last_viewed"},
 	"income_view":   {"gross", "taxable", "net"},
+	"open_on":       {"summary", "transactions", "trends", "yearly"},
 }
 
 var yearMonthRe = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
@@ -77,6 +87,7 @@ func (p UserPreferences) Update(ctx context.Context, userID int64, patch Prefere
 		{"week_start", patch.WeekStart},
 		{"landing_month", patch.LandingMonth},
 		{"income_view", patch.IncomeView},
+		{"open_on", patch.OpenOn},
 	} {
 		if f.v == nil {
 			continue
@@ -92,8 +103,18 @@ func (p UserPreferences) Update(ctx context.Context, userID int64, patch Prefere
 		}
 		sets, args = append(sets, "last_viewed_month = ?"), append(args, patch.LastViewedMonth)
 	}
-	if patch.NavCollapsed != nil {
-		sets, args = append(sets, "nav_collapsed = ?"), append(args, *patch.NavCollapsed)
+	for _, f := range []struct {
+		col string
+		v   *bool
+	}{
+		{"nav_collapsed", patch.NavCollapsed},
+		{"show_cents", patch.ShowCents},
+		{"compare_last_month", patch.CompareLastMonth},
+		{"show_unconfirmed", patch.ShowUnconfirmed},
+	} {
+		if f.v != nil {
+			sets, args = append(sets, f.col+" = ?"), append(args, *f.v)
+		}
 	}
 	if len(sets) == 0 {
 		return Preferences{}, invalid("body", "must change at least one preference")
@@ -129,10 +150,12 @@ func getPreferences(ctx context.Context, q querier, userID int64) (Preferences, 
 	)
 	err := q.QueryRowContext(ctx,
 		`SELECT currency_symbol, number_format, date_format, week_start, landing_month,
-		        last_viewed_month, income_view, nav_collapsed
+		        last_viewed_month, income_view, nav_collapsed,
+		        open_on, show_cents, compare_last_month, show_unconfirmed
 		   FROM user_preferences WHERE user_id = ?`, userID).
 		Scan(&p.CurrencySymbol, &p.NumberFormat, &p.DateFormat, &p.WeekStart, &p.LandingMonth,
-			&last, &p.IncomeView, &p.NavCollapsed)
+			&last, &p.IncomeView, &p.NavCollapsed,
+			&p.OpenOn, &p.ShowCents, &p.CompareLastMonth, &p.ShowUnconfirmed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Preferences{}, ErrNotFound
 	}

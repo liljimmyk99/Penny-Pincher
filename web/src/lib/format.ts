@@ -20,6 +20,7 @@ export interface Formats {
   numberFormat: NumberFormat;
   dateFormat: DateFormat;
   weekStart: WeekStart;
+  showCents: boolean;
 }
 
 export const DEFAULT_FORMATS: Formats = {
@@ -27,6 +28,7 @@ export const DEFAULT_FORMATS: Formats = {
   numberFormat: "comma_dot",
   dateFormat: "mdy",
   weekStart: "sunday",
+  showCents: true,
 };
 
 let current: Formats = DEFAULT_FORMATS;
@@ -40,18 +42,19 @@ export function setFormats(next: Formats): void {
   current = next;
 }
 
-export function formatsFrom(prefs: Pick<Schemas["Preferences"], "currency_symbol" | "number_format" | "date_format" | "week_start">): Formats {
+export function formatsFrom(prefs: Pick<Schemas["Preferences"], "currency_symbol" | "number_format" | "date_format" | "week_start" | "show_cents">): Formats {
   return {
     symbol: prefs.currency_symbol,
     numberFormat: prefs.number_format,
     dateFormat: prefs.date_format,
     weekStart: prefs.week_start,
+    showCents: prefs.show_cents,
   };
 }
 
 /** A string that changes whenever anything shown would. */
 export function formatsKey(f: Formats): string {
-  return [f.symbol, f.numberFormat, f.dateFormat, f.weekStart].join("|");
+  return [f.symbol, f.numberFormat, f.dateFormat, f.weekStart, f.showCents].join("|");
 }
 
 /** Grouping and decimal separators: 1,234.56 · 1.234,56 · 1 234,56 (a narrow no-break space). */

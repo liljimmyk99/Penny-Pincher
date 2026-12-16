@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { edgeColumns } from "@/components/tableStyles";
 import { cn } from "@/lib/utils";
-import { useCategories, type SearchEntry } from "../../api";
+import { useCategories, usePreferences, type SearchEntry } from "../../api";
 import { formatShortDate } from "../../lib/dates";
 import { formatCents } from "../../lib/money";
 import { Highlight } from "./Highlight";
@@ -24,12 +24,12 @@ function GrossLine({ e }: { e: SearchEntry }) {
 
 const isRefund = (e: SearchEntry) => e.type === "expense" && (e.amount_cents ?? 0) < 0;
 
-function Badges({ e }: { e: SearchEntry }) {
+function Badges({ e, flag }: { e: SearchEntry; flag: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-1">
       {e.type === "income" && <Badge variant="income">Income</Badge>}
       {isRefund(e) && <Badge variant="refund">Refund</Badge>}
-      {!e.confirmed && <Badge variant="unconfirmed">Not confirmed</Badge>}
+      {flag && !e.confirmed && <Badge variant="unconfirmed">Not confirmed</Badge>}
     </span>
   );
 }
@@ -53,6 +53,7 @@ export function ResultsList({
   onEdit: (e: SearchEntry) => void;
 }) {
   const categories = useCategories();
+  const flag = usePreferences().data?.show_unconfirmed !== false;
   const categoryName = (id?: string) => (categories.data ?? []).find((c) => c.id === id)?.name ?? "—";
   const selectedOnPage = entries.filter((e) => isSelected(selection, e)).length;
   const all = entries.length > 0 && selectedOnPage === entries.length;
@@ -99,7 +100,7 @@ export function ResultsList({
                   <Highlight text={e.note} q={q} />
                 </span>
               )}
-              <Badges e={e} />
+              <Badges e={e} flag={flag} />
             </div>
             <div className="flex flex-col items-end justify-between">
               <span className={cn("font-semibold tabular-nums", isRefund(e) && "text-refund-text", e.type === "income" && "text-income")}>
@@ -143,7 +144,7 @@ export function ResultsList({
         {entries.map((e) => (
           <TableRow
             key={`${e.type}:${e.id}`}
-            variant={isRefund(e) ? "refund" : !e.confirmed ? "unconfirmed" : undefined}
+            variant={isRefund(e) ? "refund" : flag && !e.confirmed ? "unconfirmed" : undefined}
             data-state={isSelected(selection, e) ? "selected" : undefined}
           >
             <TableCell>
@@ -167,7 +168,7 @@ export function ResultsList({
               <GrossLine e={e} />
             </TableCell>
             <TableCell>
-              <Badges e={e} />
+              <Badges e={e} flag={flag} />
             </TableCell>
             <TableCell>
               <Button type="button" size="sm" variant="ghost" aria-label={`Edit ${entryLabel(e)}`} onClick={() => onEdit(e)}>

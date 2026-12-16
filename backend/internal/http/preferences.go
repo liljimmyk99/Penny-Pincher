@@ -37,6 +37,11 @@ func (s *Server) UpdatePreferences(ctx context.Context, req api.UpdatePreference
 		LandingMonth:   (*string)(b.LandingMonth),
 		IncomeView:     (*string)(b.IncomeView),
 		NavCollapsed:   b.NavCollapsed,
+		OpenOn:         (*string)(b.OpenOn),
+
+		ShowCents:        b.ShowCents,
+		CompareLastMonth: b.CompareLastMonth,
+		ShowUnconfirmed:  b.ShowUnconfirmed,
 	}
 	if b.LastViewedMonth.IsSpecified() {
 		patch.SetLastViewedMonth = true
@@ -63,5 +68,10 @@ func toAPIPreferences(p store.Preferences) api.Preferences {
 		LastViewedMonth: nullableOf(p.LastViewedMonth),
 		IncomeView:      api.IncomeView(p.IncomeView),
 		NavCollapsed:    p.NavCollapsed,
+		OpenOn:          api.OpenOn(p.OpenOn),
+
+		ShowCents:        p.ShowCents,
+		CompareLastMonth: p.CompareLastMonth,
+		ShowUnconfirmed:  p.ShowUnconfirmed,
 	}
 }

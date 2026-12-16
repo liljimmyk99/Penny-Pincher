@@ -36,6 +36,11 @@ struct PreferencesSectionView: View {
                     .foregroundStyle(.secondary)
             }
             Section {
+                Picker("preferences.openOn", selection: $viewModel.openOn) {
+                    ForEach(Preferences.OpenOn.allCases, id: \.self) { screen in
+                        Text(screen.title).tag(screen)
+                    }
+                }
                 Picker("preferences.landing", selection: $viewModel.landingMonth) {
                     ForEach(Preferences.LandingMonth.allCases, id: \.self) { landing in
                         Text(landing.title).tag(landing)
@@ -51,6 +56,9 @@ struct PreferencesSectionView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                Toggle("preferences.showCents", isOn: $viewModel.showCents)
+                Toggle("preferences.compareLastMonth", isOn: $viewModel.compareLastMonth)
+                Toggle("preferences.showUnconfirmed", isOn: $viewModel.showUnconfirmed)
                 FieldError(message: viewModel.errorMessage)
             } header: {
                 Text("preferences.defaults")

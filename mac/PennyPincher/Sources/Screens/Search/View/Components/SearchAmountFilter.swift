@@ -16,8 +16,8 @@ struct SearchAmountFilter: View {
         }
         .frame(width: 260)
         .onAppear {
-            minimum = filter.minAmountCents.map { Money.format($0, hideSymbol: true) } ?? ""
-            maximum = filter.maxAmountCents.map { Money.format($0, hideSymbol: true) } ?? ""
+            minimum = filter.minAmountCents.map { Money.format($0, hideSymbol: true, keepCents: true) } ?? ""
+            maximum = filter.maxAmountCents.map { Money.format($0, hideSymbol: true, keepCents: true) } ?? ""
         }
     }
 
