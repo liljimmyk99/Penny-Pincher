@@ -23,9 +23,10 @@ export function barWidth(cents: number, maxCents: number): number {
 export const CHART_PALETTE_SIZE = 8;
 
 /** The colour for a category's bar or slice. Saving always keeps its own colour. */
-export function categoryColor(category: Pick<Category, "is_saving" | "color">, index: number): string {
+export function categoryColor(category: Pick<Category, "category_id" | "is_saving" | "color">): string {
   if (category.is_saving) return "var(--saving-bar)";
-  return category.color ?? `var(--chart-${(index % CHART_PALETTE_SIZE) + 1})`;
+  // By id, not rank, so it is the same on every screen and month.
+  return category.color ?? `var(--chart-${(Number(category.category_id) % CHART_PALETTE_SIZE) + 1})`;
 }
 
 export interface DonutSlice {
@@ -40,10 +41,10 @@ export function donutSlices(ranked: Category[]): DonutSlice[] {
   const total = ranked.reduce((sum, c) => sum + c.total_cents, 0);
   if (total <= 0) return [];
   let used = 0;
-  return ranked.map((c, i) => {
+  return ranked.map((c) => {
     const from = (used / total) * 100;
     used += c.total_cents;
-    return { id: c.category_id, from, to: (used / total) * 100, color: categoryColor(c, i) };
+    return { id: c.category_id, from, to: (used / total) * 100, color: categoryColor(c) };
   });
 }
 

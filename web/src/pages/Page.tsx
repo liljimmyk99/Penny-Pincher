@@ -23,7 +23,8 @@ export function Page({
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      {/* The right padding keeps the fixed account avatar (AppShell) off the actions. */}
+      <header className="flex flex-wrap items-end justify-between gap-4 md:pr-14">
         <div className="flex flex-col gap-1.5">
           {eyebrow && <p className="m-0 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{eyebrow}</p>}
           {/* Focused by code after navigation, not something to operate: no focus outline. */}

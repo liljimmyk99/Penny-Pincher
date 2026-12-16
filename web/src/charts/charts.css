@@ -80,6 +80,8 @@
 @media (max-width: 720px) {
   .ranked__row {
     grid-template-columns: 1fr auto;
+    row-gap: 4px;
+    padding-block: 10px;
   }
   .ranked__track {
     grid-column: 1 / -1;
@@ -87,7 +89,10 @@
   }
   .ranked__detail,
   .ranked__extra {
-    grid-column: 1 / -1;
+    order: 4;
+  }
+  .ranked__extra {
+    justify-self: end;
   }
 }
 

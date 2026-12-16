@@ -94,13 +94,13 @@ final class YearlyViewModel {
     /// Each category's monthly average, largest first; zero averages are left out.
     var averageItems: [RankedBarItem] {
         guard let summary else { return [] }
-        return summary.categories.enumerated()
-            .filter { $0.element.monthlyAverageCents != 0 }
-            .sorted { $0.element.monthlyAverageCents > $1.element.monthlyAverageCents }
-            .map { index, category in
+        return summary.categories
+            .filter { $0.monthlyAverageCents != 0 }
+            .sorted { $0.monthlyAverageCents > $1.monthlyAverageCents }
+            .map { category in
                 RankedBarItem(
                     id: category.id, name: category.name, valueCents: category.monthlyAverageCents,
-                    color: ChartPalette.color(isSaving: category.isSaving, hex: category.color, index: index),
+                    color: ChartPalette.color(isSaving: category.isSaving, hex: category.color, id: category.id),
                     isSaving: category.isSaving, amountText: Money.format(category.monthlyAverageCents),
                     detailText: nil, change: nil,
                     accessibilityLabel: String(localized: "yearly.average.accessibility \(category.name) \(Money.format(category.monthlyAverageCents))"))

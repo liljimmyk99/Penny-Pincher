@@ -107,7 +107,7 @@ export function SummaryPage() {
       actions={
         <>
           <MonthSwitcher month={month} onChange={setMonth} />
-          <Button asChild>
+          <Button variant="outline" asChild>
             <Link to={`/add?month=${month}`}>
               <Plus aria-hidden="true" />
               Add entries
@@ -341,12 +341,12 @@ function SpendingPanel({ month, data }: { month: string; data: Summary }) {
   const [all, setAll] = useState(false);
   const capped = mobile && !all && ranked.length > 5;
 
-  const rows: RankedBar[] = (capped ? ranked.slice(0, 5) : ranked).map((c, i) => ({
+  const rows: RankedBar[] = (capped ? ranked.slice(0, 5) : ranked).map((c) => ({
     id: c.category_id,
     label: c.name,
     cents: c.total_cents,
     amount: formatCents(c.total_cents),
-    color: categoryColor(c, i),
+    color: categoryColor(c),
     saving: c.is_saving,
     detail: `${percentOfIncome(c.total_cents, net)} of income`,
     change: compare && <ChangeBadge current={c.total_cents} previous={c.previous_month_total_cents} saving={c.is_saving} suffix="" decorative />,
