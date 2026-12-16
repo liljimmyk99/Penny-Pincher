@@ -120,13 +120,14 @@ type UserRow struct {
 	DisplayName        *string
 	Role               string
 	CreatedAt          string
+	LastActiveAt       *string // nil if the user has never signed in
 }
 
 // ListUsers returns every user, oldest first. It is not scoped to a user
 // because it serves the admin-only Users tab and returns no user data.
 func ListUsers(ctx context.Context, db *sql.DB) ([]UserRow, error) {
 	rows, err := db.QueryContext(ctx,
-		`SELECT id, username, must_change_password, email, display_name, role, created_at FROM users ORDER BY id`)
+		`SELECT id, username, must_change_password, email, display_name, role, created_at, last_active_at FROM users ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +135,7 @@ func ListUsers(ctx context.Context, db *sql.DB) ([]UserRow, error) {
 	out := []UserRow{}
 	for rows.Next() {
 		var u UserRow
-		if err := rows.Scan(&u.ID, &u.Username, &u.MustChangePassword, &u.Email, &u.DisplayName, &u.Role, &u.CreatedAt); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.MustChangePassword, &u.Email, &u.DisplayName, &u.Role, &u.CreatedAt, &u.LastActiveAt); err != nil {
 			return nil, err
 		}
 		out = append(out, u)
@@ -146,8 +147,8 @@ func ListUsers(ctx context.Context, db *sql.DB) ([]UserRow, error) {
 func GetUserRow(ctx context.Context, db *sql.DB, id int64) (UserRow, error) {
 	var u UserRow
 	err := db.QueryRowContext(ctx,
-		`SELECT id, username, must_change_password, email, display_name, role, created_at FROM users WHERE id = ?`, id).
-		Scan(&u.ID, &u.Username, &u.MustChangePassword, &u.Email, &u.DisplayName, &u.Role, &u.CreatedAt)
+		`SELECT id, username, must_change_password, email, display_name, role, created_at, last_active_at FROM users WHERE id = ?`, id).
+		Scan(&u.ID, &u.Username, &u.MustChangePassword, &u.Email, &u.DisplayName, &u.Role, &u.CreatedAt, &u.LastActiveAt)
 	return u, err
 }
 

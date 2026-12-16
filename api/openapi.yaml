@@ -4471,7 +4471,7 @@ components:
       description: "`upload` happens only when an S3 bucket is configured."
     AdminUser:
       type: object
-      required: [id, username, email, display_name, role, must_change_password, created_at]
+      required: [id, username, email, display_name, role, must_change_password, created_at, last_active_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         username: { type: string }
@@ -4482,6 +4482,10 @@ components:
           enum: [admin, member]
         must_change_password: { type: boolean }
         created_at: { $ref: '#/components/schemas/Timestamp' }
+        last_active_at:
+          type: [string, 'null']
+          format: date-time
+          description: When any of the user's sessions was last used; null if never. Kept after sign-out.
     NewAdminUser:
       type: object
       required: [username, password]

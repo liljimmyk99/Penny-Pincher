@@ -11,6 +11,7 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { cn } from "@/lib/utils";
 import { toast } from "../../lib/toast";
 import { AddUserDialog } from "./AddUserDialog";
+import { formatDay } from "@/lib/format";
 import { formatDateTime } from "./format";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
 
@@ -41,7 +42,7 @@ export function UsersSection() {
           <LoadError message={errorMessage(users.error)} onRetry={() => void users.refetch()} />
         </div>
       ) : (
-        <Table className={cn("min-w-[760px]", edgeColumns)}>
+        <Table className={cn("min-w-[900px]", edgeColumns)}>
           <TableCaption className="sr-only">Accounts, oldest first</TableCaption>
           <TableHeader>
             <TableRow>
@@ -50,6 +51,7 @@ export function UsersSection() {
               <TableHead scope="col">Email</TableHead>
               <TableHead scope="col">Role</TableHead>
               <TableHead scope="col">Added</TableHead>
+              <TableHead scope="col">Last active</TableHead>
               <TableHead scope="col">Password</TableHead>
               <TableHead scope="col">
                 <span className="sr-only">Actions</span>
@@ -69,7 +71,10 @@ export function UsersSection() {
                     {u.role === "admin" ? "Admin" : "Member"}
                   </Badge>
                 </TableCell>
-                <TableCell className="tabular-nums">{formatDateTime(u.created_at)}</TableCell>
+                <TableCell className="tabular-nums">{formatDay(u.created_at)}</TableCell>
+                <TableCell className="tabular-nums">
+                  {u.last_active_at ? formatDateTime(u.last_active_at) : "Never"}
+                </TableCell>
                 <TableCell>
                   {u.must_change_password ? (
                     <Badge variant="unconfirmed">Must change at sign-in</Badge>

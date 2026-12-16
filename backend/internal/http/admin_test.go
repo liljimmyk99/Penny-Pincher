@@ -301,6 +301,10 @@ func TestAdminAddAndListUsers(t *testing.T) {
 	found := false
 	for _, u := range out.Items {
 		found = found || u.Username == "new-person"
+		// The test users have a session; the new one has never signed in.
+		if u.Username == "new-person" && !u.LastActiveAt.IsNull() || u.Username == "admin" && u.LastActiveAt.IsNull() {
+			t.Fatalf("last_active_at of %s: %s", u.Username, list.Body)
+		}
 	}
 	if !found {
 		t.Fatalf("list lacks the new user: %s", list.Body)
