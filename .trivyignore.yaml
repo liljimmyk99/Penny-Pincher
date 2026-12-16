@@ -23,3 +23,41 @@ vulnerabilities:
       - usr/bin/caddy
     expired_at: 2027-01-07
     statement: Caddy only encodes zstd responses; the zstd decoder is not reached.
+  # Go standard library and golang.org/x/net fixes published 2026-12-16 (Go 1.27.5,
+  # x/net 0.64.0). Caddy 2.11.9 (latest) is built with Go 1.27.3 and x/net v0.60.0.
+  # Our Caddy serves the web app's static files and proxies only to our own api and
+  # web containers, reachable only over Tailscale or the home network.
+  # Drop these once a Caddy release is built with Go >= 1.27.5 and x/net >= 0.64.0
+  # and Dependabot bumps it. Checked 2026-12-16; re-check on expiry.
+  # IDNA conversion of a very long Unicode hostname (CPU/memory). May be reached
+  # through a request's Host or SNI; only the private network limits who can send one.
+  - id: CVE-2026-97044
+    paths:
+      - usr/bin/caddy
+    expired_at: 2027-01-16
+    statement: Denial of service only; Caddy is reachable only on the private network.
+  # A malicious backend sending a huge number of trailers. Our only backends are
+  # our own api and web containers.
+  - id: CVE-2026-97047
+    paths:
+      - usr/bin/caddy
+    expired_at: 2027-01-16
+    statement: Caddy proxies only to our own api and web containers.
+  # mime parsing of crafted Content-Type / Content-Disposition headers. Our Caddyfiles
+  # match no request Content-Type; response headers come from our own containers.
+  - id: CVE-2026-97048
+    paths:
+      - usr/bin/caddy
+    expired_at: 2027-01-16
+    statement: No request Content-Type or Content-Disposition is parsed by our Caddy config.
+  - id: CVE-2026-97049
+    paths:
+      - usr/bin/caddy
+    expired_at: 2027-01-16
+    statement: No request Content-Type or Content-Disposition is parsed by our Caddy config.
+  # An outbound HTTPS proxy could observe content. Caddy uses no outbound proxy.
+  - id: CVE-2026-97053
+    paths:
+      - usr/bin/caddy
+    expired_at: 2027-01-16
+    statement: Caddy is configured with no outbound HTTP(S) proxy.
