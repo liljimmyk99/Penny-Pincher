@@ -218,6 +218,12 @@ struct PreviewLedgerAPI: LedgerAPI {
         return template
     }
 
+    func duplicateTemplate(id: String) async throws(APIError) -> Template {
+        var template = templateList.first { $0.id == id } ?? templateList[0]
+        template.name += " copy"
+        return template
+    }
+
     func deleteTemplate(id: String) async throws(APIError) {}
 
     func createExpenseItem(templateID: String, _ draft: TemplateExpenseItemDraft) async throws(APIError) -> TemplateExpenseItem {

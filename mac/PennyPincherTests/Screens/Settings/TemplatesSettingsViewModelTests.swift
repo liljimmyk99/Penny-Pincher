@@ -41,6 +41,17 @@ struct TemplatesSettingsViewModelTests {
         #expect(api.calls.count == calls)
     }
 
+    @Test("Duplicate lists the copy, which is not the default")
+    func duplicate() async {
+        let (viewModel, changes) = await loaded()
+        await viewModel.duplicate("t1")
+        #expect(api.calls.contains("duplicateTemplate:t1"))
+        #expect(viewModel.rows.map(\.name) == ["Lean", "Typical", "Typical copy"])
+        #expect(viewModel.rows.map(\.isDefault) == [false, true, false])
+        #expect(viewModel.statusMessage == "Duplicated as “Typical copy”.")
+        #expect(changes.count == 1)
+    }
+
     @Test("Delete happens at once and Undo restores it")
     func deleteAndUndo() async {
         let (viewModel, _) = await loaded()

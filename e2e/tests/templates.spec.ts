@@ -281,6 +281,15 @@ test("AT-5 renaming one template and deleting another persist", async ({ signedI
   expect(names).not.toContain("Spare");
 });
 
+test("Duplicate copies a template and its items, and opens the copy (#358)", async ({ signedIn: page, api }) => {
+  const { templateId } = await buildTestMonth(api);
+  await page.goto(`/templates?template=${templateId}`);
+  await page.getByRole("button", { name: "Duplicate", exact: true }).click();
+  await expect(page.getByText("Duplicated “Test Month” as “Test Month copy”")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Test Month copy" })).toBeVisible();
+  await expect(page.getByText("6 expenses · 2 income items.", { exact: false })).toBeVisible();
+});
+
 /* ---- B. Starting a month (#28, #30) ------------------------------------ */
 
 test("AT-7 an empty month offers to start from the template, with preview and actions", async ({ signedIn: page, api }) => {

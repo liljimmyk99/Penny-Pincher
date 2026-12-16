@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -194,6 +196,67 @@ func (x Templates) Create(ctx context.Context, userID int64, name string) (Templ
 		return Template{}, err
 	}
 	return t, tx.Commit()
+}
+
+// Duplicate copies a live template and its items under a free "<name> copy"
+// name. The copy is not the default.
+func (x Templates) Duplicate(ctx context.Context, userID, id int64) (Template, error) {
+	tx, err := x.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Template{}, err
+	}
+	defer tx.Rollback()
+
+	src, err := getTemplate(ctx, tx, userID, id)
+	if err != nil {
+		return Template{}, err
+	}
+	name, err := copyName(ctx, tx, userID, src.Name)
+	if err != nil {
+		return Template{}, err
+	}
+	// The source is live, so a default exists and the copy doesn't become it.
+	newID, err := insertTemplate(ctx, tx, userID, name)
+	if err != nil {
+		return Template{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO template_expense_items
+		(template_id, user_id, category_id, merchant_id, day_of_month, amount_cents, note, sort_order)
+		SELECT ?, user_id, category_id, merchant_id, day_of_month, amount_cents, note, sort_order
+		  FROM template_expense_items WHERE template_id = ? AND user_id = ? ORDER BY id`,
+		newID, id, userID); err != nil {
+		return Template{}, mapConstraint(err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO template_income_items
+		(template_id, user_id, income_source_id, day_of_month, gross_cents, gross_taxable_cents, net_cents, note, sort_order)
+		SELECT ?, user_id, income_source_id, day_of_month, gross_cents, gross_taxable_cents, net_cents, note, sort_order
+		  FROM template_income_items WHERE template_id = ? AND user_id = ? ORDER BY id`,
+		newID, id, userID); err != nil {
+		return Template{}, mapConstraint(err)
+	}
+	t, err := getTemplate(ctx, tx, userID, newID)
+	if err != nil {
+		return Template{}, err
+	}
+	return t, tx.Commit()
+}
+
+// copyName returns the first free "<name> copy", "<name> copy 2", …, cutting
+// name so the result stays within cleanName's 100 characters.
+func copyName(ctx context.Context, q querier, userID int64, name string) (string, error) {
+	for n := 1; ; n++ {
+		suffix := " copy"
+		if n > 1 {
+			suffix += " " + strconv.Itoa(n)
+		}
+		base := []rune(name)
+		base = base[:min(len(base), 100-len(suffix))]
+		candidate := strings.TrimSpace(string(base)) + suffix
+		err := checkTemplateNameFree(ctx, q, userID, candidate, 0)
+		if !errors.Is(err, ErrNameTaken) {
+			return candidate, err
+		}
+	}
 }
 
 // Rename changes a template's name.

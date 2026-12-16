@@ -1550,6 +1550,28 @@ paths:
                   code: restore_expired
                   message: This template can no longer be restored.
 
+  /v1/templates/{id}/duplicate:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [templates]
+      operationId: duplicateTemplate
+      summary: Duplicate a template
+      description: |
+        Copies the template with all its expense and income items (day of month, amounts, notes
+        and sort order). The copy is named "<name> copy", or "<name> copy 2", "copy 3" and so on
+        if that is taken, with the original name shortened to keep within 100 characters. The copy
+        is not the default. A deleted template is `404 not_found`.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /v1/templates/{id}/expense-items:
     parameters:
       - $ref: '#/components/parameters/Id'

@@ -25,7 +25,8 @@ struct TemplatesView: View {
                         if viewModel.selected != nil {
                             TemplateHeader(title: viewModel.title, detail: viewModel.itemCountText,
                                            canApply: viewModel.canApply, isDisabled: viewModel.isWorking,
-                                           onApply: beginApply, onRename: beginRename, onDelete: deleteTemplate)
+                                           onApply: beginApply, onRename: beginRename,
+                                           onDuplicate: duplicateTemplate, onDelete: deleteTemplate)
                             if let totals = viewModel.totals {
                                 TemplateTilesView(totals: totals)
                             }

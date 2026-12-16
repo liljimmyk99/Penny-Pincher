@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { AlertCircleIcon, ChevronLeft, CopyIcon, PencilIcon, PlusIcon, StarIcon, Trash2Icon } from "lucide-react";
+import { AlertCircleIcon, ChevronLeft, CopyIcon, CopyPlusIcon, PencilIcon, PlusIcon, StarIcon, Trash2Icon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,7 @@ import { invalidProps } from "../../transactions/form";
 import { RenameTemplateDialog } from "./RenameTemplateDialog";
 import { TemplateEditor } from "./TemplateEditor";
 import { useDeleteTemplate } from "./useDeleteTemplate";
+import { useDuplicateTemplate } from "./useDuplicateTemplate";
 
 type Template = Schemas["TemplateSummary"];
 
@@ -38,13 +39,14 @@ export function TemplatesSection() {
   const selected = list.data?.find((t) => t.id === params.get("template"));
   const open = (id: string | null) => setParams(id ? { template: id } : {});
 
-  if (selected) return <TemplateDetail template={selected} onBack={() => open(null)} />;
+  if (selected) return <TemplateDetail key={selected.id} template={selected} onOpen={open} onBack={() => open(null)} />;
   return <TemplateList list={list} onOpen={open} />;
 }
 
 function TemplateList({ list, onOpen }: { list: ReturnType<typeof useTemplates>; onOpen: (id: string) => void }) {
   const { setDefault } = useTemplateMutations();
   const { deleteTemplate } = useDeleteTemplate();
+  const { duplicateTemplate, pendingId: duplicating } = useDuplicateTemplate();
   const [creating, setCreating] = useState(false);
   const [month, setMonth] = useState(currentMonth());
   const [saving, setSaving] = useState(false);
@@ -111,6 +113,16 @@ function TemplateList({ list, onOpen }: { list: ReturnType<typeof useTemplates>;
                       Set default
                     </Button>
                   )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={duplicating === t.id}
+                    aria-label={`Duplicate ${t.name}`}
+                    onClick={() => void duplicateTemplate(t)}
+                  >
+                    <CopyPlusIcon aria-hidden="true" />
+                    Duplicate
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -234,9 +246,10 @@ function NewTemplateForm({ onCancel, onCreated }: { onCancel: () => void; onCrea
   );
 }
 
-function TemplateDetail({ template, onBack }: { template: Template; onBack: () => void }) {
+function TemplateDetail({ template, onOpen, onBack }: { template: Template; onOpen: (id: string) => void; onBack: () => void }) {
   const navigate = useNavigate();
   const { deleteTemplate, pending: deleting } = useDeleteTemplate();
+  const { duplicateTemplate, pendingId: duplicating } = useDuplicateTemplate();
   const [renaming, setRenaming] = useState(false);
   const [month, setMonth] = useState(currentMonth());
   const flow = useApplyTemplate(month, () => void navigate(`/summary?month=${month}`));
@@ -261,6 +274,15 @@ function TemplateDetail({ template, onBack }: { template: Template; onBack: () =
             <Button variant="ghost" size="sm" onClick={() => setRenaming(true)}>
               <PencilIcon aria-hidden="true" />
               Rename
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={duplicating === template.id}
+              onClick={() => void duplicateTemplate(template).then((copy) => copy && onOpen(copy.id))}
+            >
+              <CopyPlusIcon aria-hidden="true" />
+              Duplicate
             </Button>
             <Button
               variant="ghost"

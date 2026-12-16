@@ -35,7 +35,7 @@ struct TemplatesSectionView: View {
                 }
             } else {
                 TemplatesSettingsTable(rows: viewModel.rows, isBusy: viewModel.isWorking, onSetDefault: setDefault,
-                                       onRename: rename, onDelete: delete)
+                                       onRename: rename, onDuplicate: duplicate, onDelete: delete)
             }
         }
         .padding(16)

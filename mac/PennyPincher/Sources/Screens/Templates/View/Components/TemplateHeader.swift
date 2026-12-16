@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The chosen template's name with Apply, Rename and Delete beside it.
+/// The chosen template's name with Apply, Rename, Duplicate and Delete beside it.
 struct TemplateHeader: View {
     let title: String
     let detail: String?
@@ -8,6 +8,7 @@ struct TemplateHeader: View {
     let isDisabled: Bool
     let onApply: () -> Void
     let onRename: () -> Void
+    let onDuplicate: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
@@ -22,6 +23,8 @@ struct TemplateHeader: View {
             Button("templates.apply", systemImage: "doc.on.doc", action: onApply)
                 .disabled(isDisabled || !canApply)
             Button("templates.rename", systemImage: "pencil", action: onRename)
+                .disabled(isDisabled)
+            Button("templates.duplicate", systemImage: "plus.square.on.square", action: onDuplicate)
                 .disabled(isDisabled)
             Button("templates.delete", systemImage: "trash", role: .destructive, action: onDelete)
                 .disabled(isDisabled)
