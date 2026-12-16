@@ -336,7 +336,7 @@ Two tabs at the top: **Custom trends** and **By category**.
   - Saving carries a "Counted as savings" badge.
   - **Other** carries a "Default" badge and a lock. It can never be renamed or deleted, so it shows no rename or delete, but it has a colour swatch and a drag handle like the others: root §5 lets it be recoloured and reordered. The lock is a focusable "Locked" button whose tooltip says why and adds "You can still recolor and reorder it." (#257)
   - With only "Other" left, a note under the table says "Only “Other” so far" (#257).
-- **Deleting a category:** a confirmation dialog states how many expenses (and how much) move to Other, and that templates using it switch to Other. Then Other's totals update.
+- **Deleting a category:** a confirmation dialog states how many expenses (and how much) move to Other, and that templates using it switch to Other. Then Other's totals update. A toast then offers **Undo** for a category (`POST /v1/categories/{id}/restore`, #350), which works after leaving the screen; `restore_expired` and `name_taken` are error toasts.
 - **Income sources:** entries, gross YTD, net YTD, calculated tax rate.
   - Inline rename for every source except "Other", which is locked (no rename, delete or drag handle).
   - Delete works only for sources with no entries; its template items move to "Other". A source with entries shows a disabled Delete (`aria-disabled`, so it stays focusable) whose tooltip says "<Source> has N income entries, so it can’t be deleted. Rename it instead." (#257)

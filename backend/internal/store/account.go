@@ -16,8 +16,8 @@ type DeletedCounts struct {
 }
 
 // DeleteAllData removes, in one transaction, every expense, income entry,
-// template (with its items), template apply, merchant, saved trend and
-// import of the user (Settings › Data › Danger zone). The login, sessions,
+// template (with its items), template apply, merchant, saved trend,
+// undo record and import of the user (Settings › Data › Danger zone). The login, sessions,
 // categories, income sources and preferences stay. It refuses with
 // ErrImportInProgress while an import is running, since its goroutine would
 // keep writing.
@@ -51,7 +51,8 @@ func DeleteAllData(ctx context.Context, db *sql.DB, userID int64) (DeletedCounts
 		{"income_entries", &c.IncomeEntries},
 		{"saved_trends", &c.SavedTrends},
 		{"bulk_edits", nil}, // snapshots go by cascade
-		{"templates", nil},  // items go by cascade
+		{"undo_records", nil},
+		{"templates", nil}, // items go by cascade
 		{"template_applies", nil},
 		{"merchants", &c.Merchants},
 		{"imports", &c.Imports}, // rows and issues go by cascade

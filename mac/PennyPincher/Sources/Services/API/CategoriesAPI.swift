@@ -10,6 +10,9 @@ protocol CategoriesAPI: Sendable {
     func recolorCategory(id: String, color: String?) async throws(APIError) -> ExpenseCategory
     /// Moves its expenses and template items to "Other" in the same transaction.
     func deleteCategory(id: String) async throws(APIError)
+    /// Undo a delete, by the old id (the restored one may differ); `restore_expired` once the
+    /// window has passed, `name_taken` if the name is in use again.
+    func restoreCategory(id: String) async throws(APIError) -> ExpenseCategory
     /// `ids` lists every category once, "Other" included.
     func reorderCategories(ids: [String]) async throws(APIError) -> [ExpenseCategory]
 

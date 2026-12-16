@@ -17,6 +17,7 @@ import { SectionCard } from "../../../components/SectionCard";
 import { Badge } from "@/components/ui/badge";
 import { formatCents } from "../../../lib/money";
 import { formatTaxRate } from "../../../lib/taxRate";
+import { toast } from "../../../lib/toast";
 import { AddForm } from "./AddForm";
 import { DeleteDialog } from "../../../components/DeleteDialog";
 import { ManageTable, type Column } from "./ManageTable";
@@ -55,9 +56,23 @@ export function CategoriesSettings({ year = new Date().getFullYear() }: { year?:
     try {
       await removing.mutateAsync(target.row.id);
       setTarget(null);
+      if (target.kind === "category") offerUndo(target.row);
     } catch (err) {
       setDeleteError(errorMessage(err));
     }
+  }
+
+  function offerUndo({ id, name }: CategoryRow) {
+    // mutateAsync, not mutate's callbacks: the toast outlives this screen, and those don't run once it unmounts.
+    const undo = async () => {
+      try {
+        const restored = await categoryMutations.restore.mutateAsync(id);
+        toast(`Category “${restored.name}” restored`);
+      } catch (err) {
+        toast.error(`Couldn’t restore “${name}”. ${errorMessage(err)}`);
+      }
+    };
+    toast(`Category “${name}” deleted`, { action: { label: "Undo", onClick: () => void undo() } });
   }
 
   return (

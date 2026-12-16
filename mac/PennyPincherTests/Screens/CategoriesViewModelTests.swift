@@ -91,8 +91,27 @@ struct CategoriesViewModelTests {
 
         await viewModel.confirmDelete()
         #expect(api.calls.contains("deleteCategory:c-food"))
-        #expect(viewModel.statusMessage == "Category deleted. 12 entries moved to Other.")
+        #expect(viewModel.deletedMessage == "Category deleted. 12 entries moved to Other.")
         #expect(!viewModel.categories.contains(Fixture.food))
+
+        await viewModel.undoDelete()
+        #expect(api.calls.contains("restoreCategory:c-food"))
+        #expect(viewModel.categories.contains(Fixture.food))
+        #expect(viewModel.deletedMessage == nil && viewModel.errorMessage == nil)
+        #expect(viewModel.statusMessage?.contains("Food") == true)
+    }
+
+    @Test("A refused restore says why; only a fixable one keeps Undo", arguments: [
+        ("restore_expired", false), ("name_taken", true), ("not_found", false),
+    ])
+    func restoreRefused(code: String, keepsUndo: Bool) async {
+        let viewModel = await loaded()
+        viewModel.requestDelete(.category, Fixture.food.id)
+        await viewModel.confirmDelete()
+        api.with { $0.failures["restoreCategory:c-food"] = APIError(code: code, status: 409, message: "No") }
+        await viewModel.undoDelete()
+        #expect(viewModel.errorMessage?.contains("Food") == true)
+        #expect((viewModel.deletedMessage != nil) == keepsUndo)
     }
 
     @Test("Only a source with no entries can be deleted")

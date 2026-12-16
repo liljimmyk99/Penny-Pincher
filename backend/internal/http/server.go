@@ -83,7 +83,7 @@ func NewRouter(d Deps) http.Handler {
 	s := &Server{
 		version:       d.Version,
 		db:            d.DB,
-		categories:    store.Categories{DB: d.Data},
+		categories:    store.Categories{DB: d.Data, Now: d.Now},
 		incomeSources: store.IncomeSources{DB: d.Data},
 		incomeEntries: store.IncomeEntries{DB: d.Data},
 		expenses:      store.Expenses{DB: d.Data},

@@ -136,6 +136,33 @@ func (s *Server) DeleteCategory(ctx context.Context, req api.DeleteCategoryReque
 	return api.DeleteCategory204Response{}, nil
 }
 
+// RestoreCategory implements POST /v1/categories/{id}/restore: undo a delete
+// within its window.
+func (s *Server) RestoreCategory(ctx context.Context, req api.RestoreCategoryRequestObject) (api.RestoreCategoryResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	notFound := api.RestoreCategory404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+		newError(api.ErrorErrorCodeNotFound, msgCategoryNotFound))}
+	id, ok := parseID(req.Id)
+	if !ok {
+		return notFound, nil
+	}
+	cat, err := s.categories.Restore(ctx, uid, id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return notFound, nil
+	case errors.Is(err, store.ErrRestoreExpired):
+		return api.RestoreCategory409JSONResponse(newError(api.ErrorErrorCodeRestoreExpired, "This category can no longer be restored.")), nil
+	case errors.Is(err, store.ErrNameTaken):
+		return api.RestoreCategory409JSONResponse(newError(api.ErrorErrorCodeNameTaken, msgCategoryNameTaken)), nil
+	case err != nil:
+		return nil, err
+	}
+	return api.RestoreCategory200JSONResponse(toAPICategory(cat)), nil
+}
+
 // categoryError maps a store error to an HTTP status and error body. ok is
 // false for nil and for unexpected errors, which become 500.
 func categoryError(err error) (int, api.Error, bool) {

@@ -83,6 +83,14 @@ test('deleting a category moves its expenses to "Other"', async ({ signedIn: pag
   expect((await api.expense(e1.id)).category_id).toBe(other.id);
   expect((await api.expense(e2.id)).category_id).toBe(other.id);
   expect(await api.expenses(monthOf(today()))).toHaveLength(2); // nothing deleted
+
+  // Undo still works from another screen, and moves the expenses back (#350).
+  await page.getByRole("link", { name: "Summary" }).first().click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Category “Debt” restored")).toBeVisible();
+  const debt = await api.category("Debt");
+  expect((await api.expense(e1.id)).category_id).toBe(debt.id);
+  expect((await api.expense(e2.id)).category_id).toBe(debt.id);
 });
 
 test("a source with entries can be renamed but not deleted", async ({ signedIn: page, api }) => {

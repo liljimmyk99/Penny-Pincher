@@ -39,6 +39,7 @@ migrations/       numbered SQL migrations
 - **Categories:**
   - "Other" can never be renamed or deleted, and its `is_saving`/`is_protected` flags never change. Reject those requests with a clear error. It may be recolored and reordered.
   - Deleting any other category must, in one transaction, move its expenses and template items to the user's "Other" category before removing it.
+  - Delete records what it changed in `undo_records` (migration 0014, a generic table keyed by `kind`; `store/undo.go`), and `Restore` puts it back within `UndoWindow` (10 minutes, else `409 restore_expired`). Ids are reused, so moved expenses match on id and `created_at`, template items on id, merchant and their template's `created_at`, and only rows still in "Other" move. `main`'s `sweepTemplates` purges expired records; delete-all-data removes them.
   - Reordering updates `sort_order` for the whole list in one request.
   - Saving is identified by `is_saving`, never by name.
   - Test every path.

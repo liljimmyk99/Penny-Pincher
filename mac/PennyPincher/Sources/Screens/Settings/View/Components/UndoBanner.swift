@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Template deleted" with Undo: a delete that is undone instead of confirmed.
+/// "Template deleted" or "Category deleted" with Undo. It owns ⌘Z, so show only one at a time.
 struct UndoBanner: View {
     let message: String
     let onUndo: () -> Void

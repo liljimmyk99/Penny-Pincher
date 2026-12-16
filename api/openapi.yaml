@@ -507,12 +507,49 @@ paths:
       description: |
         In one transaction, moves the category's expenses and template items to "Other", deletes
         saved trends that match it, then deletes it. Deleting "Other" returns `409 protected_resource`.
+        What it changed is kept for 10 minutes so it can be undone (`restoreCategory`).
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/categories/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [categories]
+      operationId: restoreCategory
+      summary: Undo deleting a category
+      description: |
+        `id` is the deleted category's id. Within 10 minutes of the delete, in one transaction,
+        brings the category back with its name, colour, `is_saving` and position, moves back the
+        expenses and template items the delete moved that are still in "Other", and re-creates the
+        saved trends it removed (skipping any whose name has since been taken). Restore never
+        removes anything. The category normally keeps its old id; if that id has been reused since,
+        it gets a new one, so use the id in the response.
+        After the window, `409 restore_expired` (or `404` once the record has been purged).
+        `409 name_taken` if a category with the same name exists now; rename it and try again.
+        Nothing to restore (never deleted, already restored, or not the user's) is `404 not_found`.
+      responses:
+        '200':
+          description: Restored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Category' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The undo window has passed (`restore_expired`), or the name is in use again (`name_taken`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: restore_expired
+                  message: This category can no longer be restored.
 
   # ---------------------------------------------------------------------------
   # Income sources

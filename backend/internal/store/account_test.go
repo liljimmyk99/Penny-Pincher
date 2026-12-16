@@ -21,6 +21,7 @@ func TestDeleteAllData(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.exec(`INSERT INTO imports (user_id, file_name, status) VALUES (?, 'old.xlsx', 'completed')`, u)
+		f.exec(`INSERT INTO undo_records (user_id, kind, target_id, payload, created_at) VALUES (?, 'x', 1, '{}', '')`, u)
 	}
 	// A deleted template waiting for undo goes too.
 	hidden := f.newTemplate(f.a, "Hidden")
@@ -43,7 +44,7 @@ func TestDeleteAllData(t *testing.T) {
 		t.Fatalf("counts = %+v", c)
 	}
 	for _, table := range []string{"expenses", "income_entries", "templates", "template_expense_items",
-		"template_income_items", "template_applies", "merchants", "saved_trends", "imports"} {
+		"template_income_items", "template_applies", "merchants", "saved_trends", "imports", "undo_records"} {
 		if n := f.count(`SELECT count(*) FROM `+table+` WHERE user_id = ?`, f.a); n != 0 {
 			t.Errorf("%s: %d rows left for A", table, n)
 		}

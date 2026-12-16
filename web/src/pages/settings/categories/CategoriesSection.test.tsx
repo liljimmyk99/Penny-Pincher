@@ -1,7 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { ApiProvider, createApiClient, type Schemas } from "../../../api";
+import { renderSection } from "../../../test/renderSection";
 import { CategoriesSettings } from "./CategoriesSection";
 
 const YEAR = 2026;
@@ -59,11 +61,14 @@ function fakeBackend() {
   };
   const calls: { method: string; path: string; body?: unknown }[] = [];
   const conflict = (code: string, message: string) => Response.json({ error: { code, message } }, { status: 409 });
+  const deleted = new Map<string, Schemas["Category"]>();
+  let restoreError: [string, string] | null = null;
 
   async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
-    const body = req.method === "GET" || req.method === "DELETE" ? undefined : await req.json();
+    const text = req.method === "GET" || req.method === "DELETE" ? "" : await req.text();
+    const body = text ? JSON.parse(text) : undefined;
     calls.push({ method: req.method, path, body });
     const id = path.split("/").pop()!;
 
@@ -90,7 +95,15 @@ function fakeBackend() {
       });
       state.categoryStats.delete(id);
       state.categories = state.categories.filter((c) => c.id !== id);
+      deleted.set(id, cat);
       return new Response(null, { status: 204 });
+    }
+    if (path.endsWith("/restore")) {
+      if (restoreError) return conflict(...restoreError);
+      const cat = deleted.get(path.split("/")[3])!;
+      state.categories = [...state.categories, cat];
+      state.categoryStats.set(cat.id, { category_id: cat.id, entry_count: 3, total_cents: 4500, year_total_cents: 3000 });
+      return Response.json(cat);
     }
     if (req.method === "PATCH" && path.startsWith("/v1/categories/")) {
       if (!("name" in (body as object))) {
@@ -122,7 +135,8 @@ function fakeBackend() {
     return Response.json({ error: { code: "not_implemented", message: "no" } }, { status: 501 });
   }
 
-  return { state, calls, fetch: vi.fn((req: Request) => handle(req)) };
+  const failRestore = (code: string, message: string) => (restoreError = [code, message]);
+  return { state, calls, failRestore, fetch: vi.fn((req: Request) => handle(req)) };
 }
 
 function renderPage() {
@@ -204,6 +218,47 @@ describe("Categories & sources", () => {
 
     await waitFor(() => expect(within(categoriesTable()).queryByText("Food")).not.toBeInTheDocument());
     await waitFor(() => expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "", "4", "$32.50", "Can’t rename or delete"]));
+  });
+
+  async function deleteFood(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(within(row(categoriesTable(), "Food")).getByRole("button", { name: "Delete Food" }));
+    await user.click(await screen.findByRole("button", { name: "Delete and move to Other" }));
+    expect(await screen.findByText("Category “Food” deleted")).toBeInTheDocument();
+  }
+
+  it("Undo restores a deleted category, even after leaving the screen", async () => {
+    const backend = fakeBackend();
+    function Screen() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOpen(!open)}>navigate</button>
+          {open && <CategoriesSettings year={YEAR} />}
+        </>
+      );
+    }
+    const { user } = renderSection(<Screen />, (req) => backend.fetch(req));
+    await loaded();
+    await deleteFood(user);
+    await user.click(screen.getByRole("button", { name: "navigate" }));
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Category “Food” restored")).toBeInTheDocument();
+    expect(backend.calls).toContainEqual({ method: "POST", path: "/v1/categories/2/restore", body: undefined });
+    await user.click(screen.getByRole("button", { name: "navigate" }));
+    await waitFor(() => expect(row(categoriesTable(), "Food")).toBeInTheDocument());
+  });
+
+  it.each([
+    ["restore_expired", "This category can no longer be restored."],
+    ["name_taken", "A category with this name already exists."],
+  ])("says why Undo failed (%s)", async (code, message) => {
+    const backend = fakeBackend();
+    backend.failRestore(code, message);
+    const { user } = renderSection(<CategoriesSettings year={YEAR} />, (req) => backend.fetch(req));
+    await loaded();
+    await deleteFood(user);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText(`Couldn’t restore “Food”. ${message}`)).toBeInTheDocument();
   });
 
   it("cancelling the delete dialog keeps the category", async () => {

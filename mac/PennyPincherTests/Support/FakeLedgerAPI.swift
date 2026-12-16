@@ -66,6 +66,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var defaultTemplateID: String?
         /// Deleted templates waiting for Undo.
         var deletedTemplates: [Template] = []
+        var deletedCategories: [ExpenseCategory] = []
         var deleteAllConfirms: [String] = []
         /// Search and bulk edit: the stored entries, the requests, the scripted preview and the history.
         var searchEntries: [SearchEntry] = []
@@ -134,7 +135,22 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
 
     func deleteCategory(id: String) async throws(APIError) {
         try record("deleteCategory:\(id)")
-        with { $0.categories.removeAll { $0.id == id } }
+        with { state in
+            state.deletedCategories += state.categories.filter { $0.id == id }
+            state.categories.removeAll { $0.id == id }
+        }
+    }
+
+    func restoreCategory(id: String) async throws(APIError) -> ExpenseCategory {
+        try record("restoreCategory:\(id)")
+        let restored: ExpenseCategory? = with { state in
+            guard let index = state.deletedCategories.firstIndex(where: { $0.id == id }) else { return nil }
+            let category = state.deletedCategories.remove(at: index)
+            state.categories.append(category)
+            return category
+        }
+        guard let restored else { throw APIError.code("not_found", status: 404) }
+        return restored
     }
 
     func reorderCategories(ids: [String]) async throws(APIError) -> [ExpenseCategory] {

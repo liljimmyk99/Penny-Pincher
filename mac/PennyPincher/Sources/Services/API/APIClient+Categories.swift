@@ -33,6 +33,10 @@ extension APIClient: CategoriesAPI {
         try await perform { _ = try await client.deleteCategory(path: .init(id: id)).noContent }
     }
 
+    func restoreCategory(id: String) async throws(APIError) -> ExpenseCategory {
+        try await perform { ExpenseCategory(try await client.restoreCategory(path: .init(id: id)).ok.body.json) }
+    }
+
     func reorderCategories(ids: [String]) async throws(APIError) -> [ExpenseCategory] {
         try await perform {
             try await client.reorderCategories(body: .json(.init(ids: ids))).ok.body.json.items.map(ExpenseCategory.init)
