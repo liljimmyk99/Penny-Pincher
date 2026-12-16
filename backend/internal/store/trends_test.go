@@ -228,7 +228,7 @@ func TestSavedTrendsCRUD(t *testing.T) {
 		t.Errorf("type change = %+v, %v", u, err)
 	}
 	// Stray field for the current type, and clearing the required one.
-	if _, err := f.st.Update(ctx, f.a, m.ID, SavedTrendPatch{SetCategory: true, CategoryID: &food}); err == nil {
+	if _, err := f.st.Update(ctx, f.a, m.ID, SavedTrendPatch{SetMerchant: true, MerchantID: &cafe}); err == nil {
 		t.Error("extra field accepted")
 	}
 	if _, err := f.st.Update(ctx, f.a, m.ID, SavedTrendPatch{SetText: true}); err == nil {
@@ -241,7 +241,7 @@ func TestSavedTrendsCRUD(t *testing.T) {
 	// Bad input on create.
 	for name, in := range map[string]NewSavedTrend{
 		"missing field": {Name: "x", MatchType: "merchant", Measure: "amount"},
-		"extra field":   {Name: "x", MatchType: "merchant", MerchantID: &cafe, CategoryID: &food, Measure: "amount"},
+		"extra field":   {Name: "x", MatchType: "note", MatchText: &txt, MerchantID: &cafe, Measure: "amount"},
 		"bad type":      {Name: "x", MatchType: "tag", Measure: "amount", MatchText: &txt},
 		"bad measure":   {Name: "x", MatchType: "category", CategoryID: &food, Measure: "sum"},
 		"empty name":    {Name: " ", MatchType: "category", CategoryID: &food, Measure: "amount"},
