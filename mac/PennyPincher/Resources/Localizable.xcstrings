@@ -1996,6 +1996,76 @@
         }
       }
     },
+    "search.delete.confirm %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete %lld entries"
+          }
+        }
+      }
+    },
+    "search.delete.expenses %lld %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expenses: %1$lld, %2$@"
+          }
+        }
+      }
+    },
+    "search.delete.income %lld %@ %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Income entries: %1$lld, gross %2$@, taxable %3$@, net %4$@"
+          }
+        }
+      }
+    },
+    "search.delete.refunds %lld %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refunds: %1$lld, %2$@"
+          }
+        }
+      }
+    },
+    "search.delete.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the selected entries?"
+          }
+        }
+      }
+    },
+    "search.delete.undoable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can undo this."
+          }
+        }
+      }
+    },
+    "search.delete.unlinked %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refunds that stay but lose their link to a deleted expense: %lld"
+          }
+        }
+      }
+    },
     "search.edit.amount": {
       "localizations": {
         "en": {
@@ -2246,6 +2316,16 @@
         }
       }
     },
+    "search.error.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t delete the entries."
+          }
+        }
+      }
+    },
     "search.error.load": {
       "localizations": {
         "en": {
@@ -2392,6 +2472,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Year"
+          }
+        }
+      }
+    },
+    "search.history.deleted %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted %lld entries"
           }
         }
       }
@@ -2596,6 +2686,26 @@
         }
       }
     },
+    "search.result.deleted %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted %lld entries."
+          }
+        }
+      }
+    },
+    "search.result.deletedSkipped %lld %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted %1$lld entries; %2$lld skipped (deleted or no longer valid)."
+          }
+        }
+      }
+    },
     "search.result.nothingChanged": {
       "localizations": {
         "en": {
@@ -2702,6 +2812,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear selection"
+          }
+        }
+      }
+    },
+    "search.selection.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
           }
         }
       }

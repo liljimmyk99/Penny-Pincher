@@ -27,7 +27,7 @@ const income = {
 };
 
 const noHistory = { items: [], can_undo: false, can_redo: false };
-const batch = { id: "b1", created_at: "2026-03-11T10:00:00Z", fields: ["note"], entries_changed: 2, undone: false };
+const batch = { id: "b1", action: "edit", created_at: "2026-03-11T10:00:00Z", fields: ["note"], entries_changed: 2, undone: false };
 const history = { items: [batch], can_undo: true, can_redo: false };
 
 function setup(items: unknown[], total = items.length, extra?: (call: Call, url: URL, req: { body: unknown }) => Response | undefined) {
@@ -145,7 +145,57 @@ describe("SearchPage", () => {
     await screen.findByText(/1 result/);
     await user.click(screen.getByRole("checkbox", { name: /Select expense Corner Coffee/ }));
     for (const n of ["Edit merchant", "Edit category", "Set date or day", "Edit note"]) expect(screen.getByRole("button", { name: n })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
+  });
+
+  it("confirms a bulk delete with the dry run's totals, deletes, undoes and labels it in history", async () => {
+    const deletion = {
+      expense_count: 1, expense_cents: 1250, refund_count: 1, refund_cents: -500,
+      income_count: 1, gross_cents: 500000, gross_taxable_cents: 450000, net_cents: 400000,
+      unlinked_refunds: 1, items: [],
+    };
+    const deleted = { ...batch, action: "delete", fields: [], entries_changed: 3 };
+    const after = { items: [deleted], can_undo: true, can_redo: false };
+    const { user, calls } = setup([expense("1", "Corner Coffee"), expense("2", "Shop", { amount_cents: -500 }), income], 3, (c, _url, req) => {
+      if (c.method !== "POST") return undefined;
+      if (c.path === "/v1/bulk-edits") {
+        const dry = (req.body as { dry_run: boolean }).dry_run;
+        const out = { ...previewResult, dry_run: dry, matched: 3, changed: 3, items: [], deletion };
+        return Response.json(dry ? out : { ...out, batch: deleted, history: after });
+      }
+      if (c.path === "/v1/bulk-edits/b1/undo") return Response.json({ restored: 3, skipped: 0, history: noHistory });
+      return undefined;
+    });
+    await screen.findByText(/3 results/);
+    await user.click(screen.getByRole("checkbox", { name: "Select all results on this page" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = within(screen.getByRole("alertdialog", { name: "Delete 3 entries?" }));
+    expect(await dialog.findByText("1 expense: $12.50")).toBeInTheDocument();
+    expect(dialog.getByText("1 refund: −$5.00")).toBeInTheDocument();
+    expect(dialog.getByText("1 income entry: gross $5,000.00, taxable $4,500.00, net $4,000.00")).toBeInTheDocument();
+    expect(dialog.getByText(/1 refund that stays will lose its link/)).toBeInTheDocument();
+    expect(dialog.getByText("You can undo this from Search.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Delete 3 entries" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    const sent = calls.filter((c) => c.method === "POST" && c.path === "/v1/bulk-edits").map((c) => c.body);
+    const target = { expense_ids: ["1", "2"], income_ids: ["i1"] };
+    expect(sent).toEqual([
+      { target, delete: true, dry_run: true },
+      { target, delete: true, dry_run: false },
+    ]);
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/v1/bulk-edits/b1/undo")).toBe(true));
+  });
+
+  it("labels a delete in the edit history", async () => {
+    const items = [{ ...batch, action: "delete", fields: [] }];
+    const { user } = renderSection(<Routes><Route path="*" element={<SearchPage />} /></Routes>, async (_req, url) =>
+      url.pathname === "/v1/bulk-edits"
+        ? Response.json({ items, can_undo: true, can_redo: false })
+        : Response.json({ items: [], next_cursor: null, counts: { expenses: 0, income: 0, total: 0 }, merchants: [] }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Edit history" }));
+    expect(await screen.findByText("2 entries deleted")).toBeInTheDocument();
   });
 
   it("shows an income entry's gross and gross taxable", async () => {

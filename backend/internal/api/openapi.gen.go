@@ -126,6 +126,24 @@ func (e BackupVerification) Valid() bool {
 	}
 }
 
+// Defines values for BulkEditBatchAction.
+const (
+	BulkEditBatchActionDelete BulkEditBatchAction = "delete"
+	BulkEditBatchActionEdit   BulkEditBatchAction = "edit"
+)
+
+// Valid indicates whether the value is a known member of the BulkEditBatchAction enum.
+func (e BulkEditBatchAction) Valid() bool {
+	switch e {
+	case BulkEditBatchActionDelete:
+		return true
+	case BulkEditBatchActionEdit:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CustomTrendGroupBy.
 const (
 	CustomTrendGroupByMonth CustomTrendGroupBy = "month"
@@ -326,22 +344,22 @@ func (e ImportDateChangeMode) Valid() bool {
 
 // Defines values for ImportEditAction.
 const (
-	Edit    ImportEditAction = "edit"
-	Restore ImportEditAction = "restore"
-	Revert  ImportEditAction = "revert"
-	Skip    ImportEditAction = "skip"
+	ImportEditActionEdit    ImportEditAction = "edit"
+	ImportEditActionRestore ImportEditAction = "restore"
+	ImportEditActionRevert  ImportEditAction = "revert"
+	ImportEditActionSkip    ImportEditAction = "skip"
 )
 
 // Valid indicates whether the value is a known member of the ImportEditAction enum.
 func (e ImportEditAction) Valid() bool {
 	switch e {
-	case Edit:
+	case ImportEditActionEdit:
 		return true
-	case Restore:
+	case ImportEditActionRestore:
 		return true
-	case Revert:
+	case ImportEditActionRevert:
 		return true
-	case Skip:
+	case ImportEditActionSkip:
 		return true
 	default:
 		return false
@@ -922,11 +940,45 @@ type BackupPhase string
 // BackupVerification `verified`: the snapshot passed SQLite's integrity check before encryption and the saved file matched its SHA-256 when read back. A `failed` one also has `status` failed.
 type BackupVerification string
 
+// BulkDeletion What a delete removed or, in a preview, would remove. Totals cover every entry.
+type BulkDeletion struct {
+	ExpenseCents      NonNegativeCents `json:"expense_cents"`
+	ExpenseCount      int              `json:"expense_count"`
+	GrossCents        NonNegativeCents `json:"gross_cents"`
+	GrossTaxableCents NonNegativeCents `json:"gross_taxable_cents"`
+	IncomeCount       int              `json:"income_count"`
+
+	// Items At most the first 200 entries.
+	Items    []BulkDeletionItem `json:"items"`
+	NetCents NonNegativeCents   `json:"net_cents"`
+
+	// RefundCents Integer cents. `$12.34` is `1234`.
+	RefundCents Cents `json:"refund_cents"`
+	RefundCount int   `json:"refund_count"`
+
+	// UnlinkedRefunds Refunds that are not deleted but lose their link to a deleted expense.
+	UnlinkedRefunds int `json:"unlinked_refunds"`
+}
+
+// BulkDeletionItem defines model for BulkDeletionItem.
+type BulkDeletionItem struct {
+	// Id Opaque identifier.
+	//
+	// Examples: 42
+	Id   Id         `json:"id"`
+	Type SearchKind `json:"type"`
+
+	// Values One entry's values on one side of an edit. Same fields as `SearchEntry`.
+	Values BulkEditEntryValues `json:"values"`
+}
+
 // BulkEditBatch defines model for BulkEditBatch.
 type BulkEditBatch struct {
-	CreatedAt      *Timestamp `json:"created_at,omitempty"`
-	EntriesChanged int        `json:"entries_changed"`
-	Fields         []string   `json:"fields"`
+	// Action `fields` is empty for a delete.
+	Action         BulkEditBatchAction `json:"action"`
+	CreatedAt      *Timestamp          `json:"created_at,omitempty"`
+	EntriesChanged int                 `json:"entries_changed"`
+	Fields         []string            `json:"fields"`
 
 	// Id Opaque identifier.
 	//
@@ -934,6 +986,9 @@ type BulkEditBatch struct {
 	Id     Id   `json:"id"`
 	Undone bool `json:"undone"`
 }
+
+// BulkEditBatchAction `fields` is empty for a delete.
+type BulkEditBatchAction string
 
 // BulkEditChanges Only the fields present are set; at least one is required.
 type BulkEditChanges struct {
@@ -1022,11 +1077,14 @@ type BulkEditProblem struct {
 	Type    SearchKind `json:"type"`
 }
 
-// BulkEditRequest defines model for BulkEditRequest.
+// BulkEditRequest Exactly one of `changes` and `delete`.
 type BulkEditRequest struct {
 	// Changes Only the fields present are set; at least one is required.
-	Changes BulkEditChanges `json:"changes"`
-	DryRun  *bool           `json:"dry_run,omitempty"`
+	Changes *BulkEditChanges `json:"changes,omitempty"`
+
+	// Delete Delete the target's entries.
+	Delete *bool `json:"delete,omitempty"`
+	DryRun *bool `json:"dry_run,omitempty"`
 
 	// Target Either `expense_ids` and/or `income_ids` (up to 1,000 each), or `filter`; not both.
 	Target BulkEditTarget `json:"target"`
@@ -1039,9 +1097,12 @@ type BulkEditResult struct {
 	Changed int            `json:"changed"`
 
 	// CreatedMerchants Merchant names that were (or, in a preview, would be) created.
-	CreatedMerchants []string         `json:"created_merchants"`
-	DryRun           bool             `json:"dry_run"`
-	History          *BulkEditHistory `json:"history,omitempty"`
+	CreatedMerchants []string `json:"created_merchants"`
+
+	// Deletion Only for `delete`.
+	Deletion *BulkDeletion    `json:"deletion,omitempty"`
+	DryRun   bool             `json:"dry_run"`
+	History  *BulkEditHistory `json:"history,omitempty"`
 
 	// Items At most the first 200 changed entries.
 	Items   []BulkEditItem `json:"items"`
@@ -3024,7 +3085,7 @@ type ServerInterface interface {
 	// ListBulkEdits List applied bulk edits (edit batches)
 	// (GET /v1/bulk-edits)
 	ListBulkEdits(w http.ResponseWriter, r *http.Request)
-	// ApplyBulkEdit Preview or apply a bulk edit
+	// ApplyBulkEdit Preview or apply a bulk edit or bulk delete
 	// (POST /v1/bulk-edits)
 	ApplyBulkEdit(w http.ResponseWriter, r *http.Request)
 	// RedoBulkEdit Redo the most recently undone bulk edit
@@ -14008,7 +14069,7 @@ type StrictServerInterface interface {
 	// ListBulkEdits List applied bulk edits (edit batches)
 	// (GET /v1/bulk-edits)
 	ListBulkEdits(ctx context.Context, request ListBulkEditsRequestObject) (ListBulkEditsResponseObject, error)
-	// ApplyBulkEdit Preview or apply a bulk edit
+	// ApplyBulkEdit Preview or apply a bulk edit or bulk delete
 	// (POST /v1/bulk-edits)
 	ApplyBulkEdit(ctx context.Context, request ApplyBulkEditRequestObject) (ApplyBulkEditResponseObject, error)
 	// RedoBulkEdit Redo the most recently undone bulk edit

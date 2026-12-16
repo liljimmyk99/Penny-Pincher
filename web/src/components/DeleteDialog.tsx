@@ -25,6 +25,8 @@ interface Props {
   /** The safe button; defaults to "Cancel". */
   cancelLabel?: string;
   pending: boolean;
+  /** Blocks only the danger button, e.g. while what it deletes is still loading. */
+  confirmDisabled?: boolean;
   error: string | null;
   onConfirm: () => void;
   onCancel: () => void;
@@ -36,7 +38,7 @@ interface Props {
  * a danger button that names the outcome. The dialog stays open while the
  * action runs; the caller closes it on success.
  */
-export function DeleteDialog({ open, title, body, extra, icon: Icon = Trash2Icon, confirmLabel, cancelLabel = "Cancel", pending, error, onConfirm, onCancel }: Props) {
+export function DeleteDialog({ open, title, body, extra, icon: Icon = Trash2Icon, confirmLabel, cancelLabel = "Cancel", pending, confirmDisabled, error, onConfirm, onCancel }: Props) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onCancel()}>
       <AlertDialogContent>
@@ -54,7 +56,7 @@ export function DeleteDialog({ open, title, body, extra, icon: Icon = Trash2Icon
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
-            disabled={pending}
+            disabled={pending || confirmDisabled}
             onClick={(e) => {
               e.preventDefault();
               onConfirm();

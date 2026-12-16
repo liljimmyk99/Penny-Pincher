@@ -74,6 +74,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var searchMerchants: [SearchMerchant] = []
         var searchRequests: [(filter: SearchFilter, cursor: String?, limit: Int)] = []
         var bulkRequests: [(target: BulkEditTarget, changes: BulkEditChanges, dryRun: Bool)] = []
+        var deleteRequests: [(target: BulkEditTarget, dryRun: Bool)] = []
         var bulkPreview: BulkEditResult?
         var bulkHistory = BulkEditHistory.empty
         var bulkUndone: [String] = []
@@ -1022,6 +1023,27 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
             }
             return BulkEditResult(dryRun: dryRun, matched: count, changed: count, unchanged: 0, createdMerchants: [], items: [],
                                   problems: [], batch: batch, history: dryRun ? nil : state.bulkHistory)
+        }
+    }
+
+    func deleteEntries(target: BulkEditTarget, dryRun: Bool) async throws(APIError) -> BulkEditResult {
+        try record(dryRun ? "previewDelete" : "deleteEntries")
+        return with { state in
+            state.deleteRequests.append((target, dryRun))
+            let count: Int
+            switch target {
+            case .entries(let refs): count = refs.count
+            case .filter: count = state.searchEntries.count
+            }
+            var batch: BulkEditBatch?
+            if !dryRun {
+                batch = BulkEditBatch(id: "batch\(state.bulkHistory.items.count + 1)", createdAt: .now, fields: [], entriesChanged: count,
+                                      undone: false, isDelete: true)
+                state.bulkHistory = BulkEditHistory(items: [batch!] + state.bulkHistory.items, canUndo: true, canRedo: false)
+            }
+            return BulkEditResult(dryRun: dryRun, matched: count, changed: count, unchanged: 0, createdMerchants: [], items: [],
+                                  problems: [], batch: batch, history: dryRun ? nil : state.bulkHistory,
+                                  deletion: BulkDeletion(expenseCount: count, expenseCents: 1_200, unlinkedRefunds: 1))
         }
     }
 

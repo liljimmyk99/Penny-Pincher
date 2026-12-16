@@ -121,6 +121,7 @@ func (e *BulkProblemsError) Error() string { return "entries fail the checks" }
 // BulkBatch is one stored edit.
 type BulkBatch struct {
 	ID             int64
+	Action         string
 	CreatedAt      time.Time
 	Fields         []string
 	EntriesChanged int
@@ -145,6 +146,8 @@ type BulkResult struct {
 	Problems         []BulkProblem
 	Batch            *BulkBatch
 	History          BulkHistory
+	// Deletion is set by Delete only.
+	Deletion *BulkDeletion
 }
 
 // BulkUndoResult is what an undo or redo did.
@@ -518,33 +521,20 @@ func writeEntry(ctx context.Context, tx *sql.Tx, userID int64, kind string, id i
 	return err
 }
 
-// storeBatch records the batch, drops the one waiting for redo and trims old batches.
-func storeBatch(ctx context.Context, tx *sql.Tx, userID int64, fields []string, items []bulkItem) (BulkBatch, error) {
+// insertBatch adds a batch to the history, dropping the one waiting for redo
+// and trimming old batches. snapshot is a delete's rows, nil for an edit.
+func insertBatch(ctx context.Context, tx *sql.Tx, userID int64, action, fields string, n int, snapshot any) (BulkBatch, error) {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM bulk_edits WHERE user_id = ? AND undone = 1`, userID); err != nil {
 		return BulkBatch{}, err
 	}
-	fj, _ := json.Marshal(fields)
-	res, err := tx.ExecContext(ctx, `INSERT INTO bulk_edits (user_id, fields, entries_changed) VALUES (?, ?, ?)`,
-		userID, string(fj), len(items))
+	res, err := tx.ExecContext(ctx, `INSERT INTO bulk_edits (user_id, action, fields, entries_changed, snapshot)
+		VALUES (?, ?, ?, ?, ?)`, userID, action, fields, n, snapshot)
 	if err != nil {
 		return BulkBatch{}, err
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
 		return BulkBatch{}, err
-	}
-	stmt, err := tx.PrepareContext(ctx,
-		`INSERT INTO bulk_edit_entries (edit_id, user_id, kind, entry_id, before, after) VALUES (?, ?, ?, ?, ?, ?)`)
-	if err != nil {
-		return BulkBatch{}, err
-	}
-	defer stmt.Close()
-	for _, it := range items {
-		bj, _ := json.Marshal(it.before)
-		aj, _ := json.Marshal(it.after)
-		if _, err := stmt.ExecContext(ctx, id, userID, it.kind, it.id, string(bj), string(aj)); err != nil {
-			return BulkBatch{}, err
-		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM bulk_edits WHERE user_id = ? AND id NOT IN
 		(SELECT id FROM bulk_edits WHERE user_id = ? ORDER BY id DESC LIMIT ?)`, userID, userID, MaxBulkBatches); err != nil {
@@ -553,13 +543,39 @@ func storeBatch(ctx context.Context, tx *sql.Tx, userID int64, fields []string, 
 	return getBatch(ctx, tx, userID, id)
 }
 
+// storeBatch records an edit and its entries' values.
+func storeBatch(ctx context.Context, tx *sql.Tx, userID int64, fields []string, items []bulkItem) (BulkBatch, error) {
+	fj, _ := json.Marshal(fields)
+	batch, err := insertBatch(ctx, tx, userID, BulkActionEdit, string(fj), len(items), nil)
+	if err != nil {
+		return BulkBatch{}, err
+	}
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO bulk_edit_entries
+		(edit_id, user_id, kind, entry_id, before, after, entry_created) VALUES (?, ?, ?, ?, ?, ?, CASE ?
+		WHEN 'income' THEN (SELECT created_at FROM income_entries WHERE id = ? AND user_id = ?)
+		ELSE (SELECT created_at FROM expenses WHERE id = ? AND user_id = ?) END)`)
+	if err != nil {
+		return BulkBatch{}, err
+	}
+	defer stmt.Close()
+	for _, it := range items {
+		bj, _ := json.Marshal(it.before)
+		aj, _ := json.Marshal(it.after)
+		if _, err := stmt.ExecContext(ctx, batch.ID, userID, it.kind, it.id, string(bj), string(aj),
+			it.kind, it.id, userID, it.id, userID); err != nil {
+			return BulkBatch{}, err
+		}
+	}
+	return batch, nil
+}
+
 func scanBatch(s interface{ Scan(...any) error }) (BulkBatch, error) {
 	var (
 		bt     BulkBatch
 		fields string
 		at     string
 	)
-	if err := s.Scan(&bt.ID, &fields, &bt.EntriesChanged, &bt.Undone, &at); err != nil {
+	if err := s.Scan(&bt.ID, &bt.Action, &fields, &bt.EntriesChanged, &bt.Undone, &at); err != nil {
 		return BulkBatch{}, err
 	}
 	_ = json.Unmarshal([]byte(fields), &bt.Fields)
@@ -572,7 +588,7 @@ func scanBatch(s interface{ Scan(...any) error }) (BulkBatch, error) {
 
 func getBatch(ctx context.Context, q querier, userID, id int64) (BulkBatch, error) {
 	bt, err := scanBatch(q.QueryRowContext(ctx,
-		`SELECT id, fields, entries_changed, undone, created_at FROM bulk_edits WHERE id = ? AND user_id = ?`, id, userID))
+		`SELECT id, action, fields, entries_changed, undone, created_at FROM bulk_edits WHERE id = ? AND user_id = ?`, id, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return BulkBatch{}, ErrNotFound
 	}
@@ -580,7 +596,7 @@ func getBatch(ctx context.Context, q querier, userID, id int64) (BulkBatch, erro
 }
 
 func bulkHistory(ctx context.Context, q querier, userID int64) (BulkHistory, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, fields, entries_changed, undone, created_at FROM bulk_edits
+	rows, err := q.QueryContext(ctx, `SELECT id, action, fields, entries_changed, undone, created_at FROM bulk_edits
 		WHERE user_id = ? ORDER BY id DESC LIMIT ?`, userID, MaxBulkBatches)
 	if err != nil {
 		return BulkHistory{}, err
@@ -647,49 +663,17 @@ func (b BulkEdits) swap(ctx context.Context, userID, id int64, redo bool) (BulkU
 		}
 	}
 
-	rows, err := tx.QueryContext(ctx, `SELECT kind, entry_id, before, after FROM bulk_edit_entries
-		WHERE edit_id = ? AND user_id = ? ORDER BY id`, id, userID)
+	var out BulkUndoResult
+	switch {
+	case bt.Action != BulkActionDelete:
+		out.Restored, out.Skipped, err = swapEdit(ctx, tx, userID, id, redo)
+	case redo:
+		out.Restored, out.Skipped, err = redoDelete(ctx, tx, userID, id)
+	default:
+		out.Restored, out.Skipped, err = undoDelete(ctx, tx, userID, id)
+	}
 	if err != nil {
 		return BulkUndoResult{}, err
-	}
-	type rec struct {
-		kind          string
-		id            int64
-		before, after string
-	}
-	var recs []rec
-	for rows.Next() {
-		var r rec
-		if err := rows.Scan(&r.kind, &r.id, &r.before, &r.after); err != nil {
-			rows.Close()
-			return BulkUndoResult{}, err
-		}
-		recs = append(recs, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return BulkUndoResult{}, err
-	}
-
-	var out BulkUndoResult
-	for _, r := range recs {
-		raw := r.before
-		if redo {
-			raw = r.after
-		}
-		var v EntryValues
-		if err := json.Unmarshal([]byte(raw), &v); err != nil {
-			return BulkUndoResult{}, err
-		}
-		ok, err := restoreEntry(ctx, tx, userID, r.kind, r.id, v)
-		if err != nil {
-			return BulkUndoResult{}, err
-		}
-		if ok {
-			out.Restored++
-		} else {
-			out.Skipped++
-		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE bulk_edits SET undone = ? WHERE id = ? AND user_id = ?`,
 		!redo, id, userID); err != nil {
@@ -701,16 +685,57 @@ func (b BulkEdits) swap(ctx context.Context, userID, id int64, redo bool) (BulkU
 	return out, tx.Commit()
 }
 
+// swapEdit writes an edit batch's before (or, to redo, after) values.
+func swapEdit(ctx context.Context, tx *sql.Tx, userID, id int64, redo bool) (restored, skipped int, err error) {
+	type rec struct {
+		kind          string
+		id            int64
+		before, after string
+		created       sql.NullString
+	}
+	var recs []rec
+	if err := scanAll(ctx, tx, func(rows *sql.Rows) error {
+		var r rec
+		err := rows.Scan(&r.kind, &r.id, &r.before, &r.after, &r.created)
+		recs = append(recs, r)
+		return err
+	}, `SELECT kind, entry_id, before, after, entry_created FROM bulk_edit_entries
+		WHERE edit_id = ? AND user_id = ? ORDER BY id`, id, userID); err != nil {
+		return 0, 0, err
+	}
+	for _, r := range recs {
+		raw := r.before
+		if redo {
+			raw = r.after
+		}
+		var v EntryValues
+		if err := json.Unmarshal([]byte(raw), &v); err != nil {
+			return 0, 0, err
+		}
+		ok, err := restoreEntry(ctx, tx, userID, r.kind, r.id, r.created, v)
+		if err != nil {
+			return 0, 0, err
+		}
+		if ok {
+			restored++
+		} else {
+			skipped++
+		}
+	}
+	return restored, skipped, nil
+}
+
 // restoreEntry writes the values back. ok is false when the entry, or the
 // category, source or merchant it points at, no longer exists.
-func restoreEntry(ctx context.Context, tx *sql.Tx, userID int64, kind string, id int64, v EntryValues) (bool, error) {
+func restoreEntry(ctx context.Context, tx *sql.Tx, userID int64, kind string, id int64,
+	created sql.NullString, v EntryValues) (bool, error) {
 	var exists bool
 	table, ref, refCol := "expenses", v.CategoryID, "categories"
 	if kind == KindIncome {
 		table, ref, refCol = "income_entries", v.SourceID, "income_sources"
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+table+` WHERE id = ? AND user_id = ?)`,
-		id, userID).Scan(&exists); err != nil || !exists {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+table+` WHERE id = ? AND user_id = ? AND created_at = ?)`,
+		id, userID, created).Scan(&exists); err != nil || !exists {
 		return false, err
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+refCol+` WHERE id = ? AND user_id = ?)`,

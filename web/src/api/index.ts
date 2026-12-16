@@ -59,6 +59,7 @@ export {
   bulkEditsQueryKey,
   SEARCH_PAGE_SIZE,
   searchQueryKey,
+  useBulkDeletePreview,
   useBulkEditActions,
   useBulkEdits,
   useSearch,

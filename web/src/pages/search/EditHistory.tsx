@@ -7,9 +7,10 @@ import { LoadError } from "@/components/LoadError";
 import { errorMessage, useBulkEditActions, useBulkEdits } from "../../api";
 import { formatDateTime } from "../../lib/format";
 import { toast } from "../../lib/toast";
+import { undoRedoMessage } from "./labels";
 
 /**
- * "Edit history" (a side sheet): the last 50 bulk edits with Undo for the newest edit that is not
+ * "Edit history" (a side sheet): the last 50 bulk edits and deletes with Undo for the newest edit that is not
  * undone and Redo for the one undone last. The API refuses any other batch (409).
  */
 export function EditHistory() {
@@ -24,10 +25,7 @@ export function EditHistory() {
   async function run(kind: "undo" | "redo", id: string) {
     try {
       const r = await (kind === "undo" ? undo : redo).mutateAsync(id);
-      toast(
-        `${kind === "undo" ? "Undid" : "Redid"} the edit: ${r.restored} ${r.restored === 1 ? "entry" : "entries"} restored` +
-          (r.skipped > 0 ? `, ${r.skipped} skipped` : ""),
-      );
+      toast(undoRedoMessage(kind, items.find((b) => b.id === id)?.action === "delete", r));
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -43,7 +41,7 @@ export function EditHistory() {
         <SheetContent side="right">
           <SheetHeader>
             <SheetTitle>Edit history</SheetTitle>
-            <SheetDescription>Bulk edits from search, newest first. Only the latest can be undone.</SheetDescription>
+            <SheetDescription>Bulk edits and deletes from search, newest first. Only the latest can be undone.</SheetDescription>
           </SheetHeader>
           <div className="flex flex-col gap-3 overflow-auto px-4 pb-4">
             <div className="flex gap-2">
@@ -68,7 +66,7 @@ export function EditHistory() {
                   className={`flex flex-col gap-0.5 rounded-md border border-solid border-border p-3 text-sm ${b.undone ? "opacity-60" : ""}`}
                 >
                   <span className="flex flex-wrap items-center gap-2 font-semibold">
-                    {b.entries_changed} {b.entries_changed === 1 ? "entry" : "entries"} changed
+                    {b.entries_changed} {b.entries_changed === 1 ? "entry" : "entries"} {b.action === "delete" ? "deleted" : "changed"}
                     {b.id === undoId && <Badge variant="selected">Latest</Badge>}
                     {b.undone && <Badge variant="secondary">Undone</Badge>}
                   </span>

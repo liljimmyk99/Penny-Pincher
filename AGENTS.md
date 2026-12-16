@@ -166,16 +166,19 @@ Rules:
     - There is no Layout section: "Start with nav collapsed" was removed with the sidebar (#331), and there is no theme choice since the app is always dark (section 10).
     - **Mac app (Mac only, stored on the Mac):** launch at login, and a menu bar quick add (log an expense without opening the window) with a keyboard shortcut recorder.
     - **Server:** server URL, connection status (Connected or Unreachable) and app and API versions. Only the Mac app can change the URL (changing it signs you out); on the web it is read-only, since it is the address the page was opened from.
-    - Destructive actions (category delete, merchant merge, merchant delete, session sign-out, undo import, delete all data) use a confirm dialog that says what happens. Every list (categories, merchants, sessions, and the Import screen's history) has loading, empty and error states.
+    - Destructive actions (category delete, merchant merge, merchant delete, bulk delete, session sign-out, undo import, delete all data) use a confirm dialog that says what happens. Every list (categories, merchants, sessions, and the Import screen's history) has loading, empty and error states.
 
-16. **Search and bulk edit** (#292; API in #294, clients follow). Global search over saved entries and a bulk edit of what it finds.
+16. **Search, bulk edit and bulk delete** (#292; API in #294, clients follow; bulk delete #357). Global search over saved entries, and a bulk edit or delete of what it finds.
     - **Search:** a case-insensitive substring over an expense's merchant and note, an income entry's source and note, and stored merchants. Filters: expenses or income, year, month, category or source, amount range, refunds only. Results are paged and come with per-type counts and a merchants group (name, entries, total).
     - **Bulk edit:** pick entries by id or choose "all matching this search"; only the fields sent change: category or source (existing only), merchant (created if new), date (exact, or day of month keeping each entry's month and year, clamped to the month's last day), amount (income: gross, gross taxable, net) and note. A selection of both expenses and income accepts only date and note. Refunds stay negative. Edited entries become confirmed. The import review's checks apply.
     - **One entry:** Edit on a result row opens the month view's expense or income editor. It is a normal entry edit, so it is not in the search's edit history.
    - **In the bulk edit:** Date starts as Day of month when the selection may span months (nothing moves until a day is given). A merchant name that isn't stored is flagged as new and offers the closest stored name, by the import review's rules. The preview shows category or source and, for income, gross, gross taxable and net.
    - **Preview first:** a dry run returns each entry before and after, and says which merchants would be created, without writing.
     - **Undo and redo:** each applied edit is a stored batch with the previous values. Only the newest batch that is not undone can be undone; only the batch undone last can be redone; a new edit clears redo. Entries deleted since are skipped. The last 50 batches are kept.
-    - **Not in v1:** fuzzy matching, bulk delete (#357), saved searches, searching templates, categories or settings.
+    - **Bulk delete** (#357): pick entries the same way (by id or all matching this search) and delete expenses, refunds and income entries together. It is confirmed first, from a dry run that counts the entries and amounts by type and says how many refunds that stay will be unlinked. Refunds linked to a deleted expense are unlinked, not deleted, as when deleting one.
+      - A delete is a batch in the same history, with the same undo, redo and 50-batch rules; a new edit or delete clears redo. The batch keeps the whole rows.
+      - Undo puts the entries back as they were and relinks refunds that are still unlinked. A category or source deleted since becomes "Other", a deleted merchant is created again, and a template apply or import that no longer exists is dropped from the entry. Entries of an import undone, cancelled or failed since stay gone.
+    - **Not in v1:** fuzzy matching, saved searches, searching templates, categories or settings.
 
 ## 7. Scope
 

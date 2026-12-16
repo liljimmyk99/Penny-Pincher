@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "N selected" with Edit selected, and the offer to select every matching entry.
+/// "N selected" with Edit selected, Delete, and the offer to select every matching entry.
 struct SearchSelectionBar: View {
     let selectionText: String
     let total: Int
@@ -9,6 +9,7 @@ struct SearchSelectionBar: View {
     let isWorking: Bool
     let onSelectAllMatching: () -> Void
     let onEdit: () -> Void
+    let onDelete: () -> Void
     let onClear: () -> Void
 
     var body: some View {
@@ -17,6 +18,8 @@ struct SearchSelectionBar: View {
                 Text(selectionText).font(.headline)
                 Spacer()
                 Button("search.selection.edit", systemImage: "pencil", action: onEdit).disabled(isWorking)
+                Button("search.selection.delete", systemImage: "trash", role: .destructive, action: onDelete)
+                    .disabled(isWorking)
                 Button("search.selection.clear", action: onClear)
             }
             if offersAllMatching {

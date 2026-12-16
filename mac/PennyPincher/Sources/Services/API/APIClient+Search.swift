@@ -32,6 +32,13 @@ extension APIClient: SearchAPI {
         }
     }
 
+    func deleteEntries(target: BulkEditTarget, dryRun: Bool) async throws(APIError) -> BulkEditResult {
+        try await perform {
+            let body = Components.Schemas.BulkEditRequest(target: target.schema, delete: true, dryRun: dryRun)
+            return BulkEditResult(try await client.applyBulkEdit(body: .json(body)).ok.body.json)
+        }
+    }
+
     func undoBulkEdit(id: String) async throws(APIError) -> BulkEditUndoResult {
         try await perform { BulkEditUndoResult(try await client.undoBulkEdit(path: .init(id: id)).ok.body.json) }
     }
@@ -81,7 +88,7 @@ extension SearchPage {
 extension BulkEditBatch {
     init(_ schema: Components.Schemas.BulkEditBatch) {
         self.init(id: schema.id, createdAt: schema.createdAt, fields: schema.fields,
-                  entriesChanged: schema.entriesChanged, undone: schema.undone)
+                  entriesChanged: schema.entriesChanged, undone: schema.undone, isDelete: schema.action == .delete)
     }
 }
 
@@ -114,8 +121,18 @@ extension BulkEditResult {
                                 column: $0.column, code: $0.code, message: $0.message)
             },
             batch: schema.batch.map { BulkEditBatch($0.value1) },
-            history: schema.history.map(BulkEditHistory.init)
+            history: schema.history.map(BulkEditHistory.init),
+            deletion: schema.deletion.map { BulkDeletion($0.value1) }
         )
+    }
+}
+
+extension BulkDeletion {
+    init(_ schema: Components.Schemas.BulkDeletion) {
+        self.init(expenseCount: schema.expenseCount, expenseCents: Int(schema.expenseCents), refundCount: schema.refundCount,
+                  refundCents: Int(schema.refundCents), incomeCount: schema.incomeCount, grossCents: Int(schema.grossCents),
+                  grossTaxableCents: Int(schema.grossTaxableCents), netCents: Int(schema.netCents),
+                  unlinkedRefunds: schema.unlinkedRefunds)
     }
 }
 

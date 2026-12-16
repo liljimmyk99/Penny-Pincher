@@ -1,4 +1,4 @@
-/** #292 · Global search: find, edit one, bulk edit with a preview, undo, and axe at both widths. */
+/** #292 · Global search: find, edit one, bulk edit with a preview, bulk delete, undo, and axe at both widths. */
 import { expect, test } from "../support/fixtures";
 import { expectAccessible } from "../support/a11y";
 import { monthOf, shiftMonth, todayIn } from "../support/dates";
@@ -49,6 +49,16 @@ test("search, edit one entry, bulk edit with a preview and undo it", async ({ si
   await expectAccessible(page, testInfo, "search preview");
   await preview.getByRole("button", { name: "Apply to 2 entries" }).click();
   await expect(page.getByRole("cell", { name: "Housing" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("cell", { name: "Food" })).toHaveCount(2);
+
+  await page.getByRole("checkbox", { name: "Select all results on this page" }).check();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Delete 2 entries?" });
+  await expect(confirm).toContainText("2 expenses: $25.00");
+  await expectAccessible(page, testInfo, "search bulk delete");
+  await confirm.getByRole("button", { name: "Delete 2 entries" }).click();
+  await expect(page.getByText("No entries match this search.")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("cell", { name: "Food" })).toHaveCount(2);
 

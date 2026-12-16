@@ -54,6 +54,9 @@ final class SearchViewModel {
     private(set) var isPreviewing = false
     @ObservationIgnored private var draftTarget: BulkEditTarget?
 
+    /// The delete confirmation, built from its dry run.
+    private(set) var pendingDeletion: PendingDeletion?
+
     /// ⌘F: the toolbar search field should take the keyboard (the view clears it once it has).
     var wantsFocus = false
 
@@ -374,6 +377,54 @@ final class SearchViewModel {
         }
     }
 
+    // MARK: Delete
+
+    /// Dry run of deleting the selection; the answer is the confirmation.
+    func requestDelete() async {
+        guard hasSelection, !isWorking else { return }
+        let target = selection.target
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            let result = try await api.deleteEntries(target: target, dryRun: true)
+            // The selection moved on while waiting: that answer is about something else.
+            guard target == selection.target else { return }
+            if result.matched > 0, let summary = result.deletion {
+                pendingDeletion = PendingDeletion(target: target, summary: summary)
+            } else {
+                resultMessage = String(localized: "search.result.nothingChanged")
+                await runSearch(keepingLoaded: entries.count)
+            }
+        } catch {
+            errorMessage = (error as? APIError)?.message ?? String(localized: "search.error.delete")
+        }
+    }
+
+    /// Takes the confirmed value: the dialog may clear `pendingDeletion` before its button's action runs.
+    func confirmDelete(_ pending: PendingDeletion) async {
+        guard !isWorking else { return }
+        pendingDeletion = nil
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            let result = try await api.deleteEntries(target: pending.target, dryRun: false)
+            if let updated = result.history { history = updated }
+            selection.clear()
+            lastApplied = result.batch
+            resultMessage = result.batch == nil
+                ? String(localized: "search.result.nothingChanged")
+                : String(localized: "search.result.deleted \(result.changed)")
+            if result.batch != nil { onEntriesChanged() }
+            await runSearch(keepingLoaded: entries.count)
+        } catch {
+            errorMessage = (error as? APIError)?.message ?? String(localized: "search.error.delete")
+        }
+    }
+
+    func cancelDelete() { pendingDeletion = nil }
+
     // MARK: History
 
     var canUndo: Bool { history.canUndo && history.undoable != nil && !isWorking }
@@ -386,7 +437,7 @@ final class SearchViewModel {
 
     func redo() async {
         guard canRedo, let batch = history.redoable else { return }
-        await step { try await self.api.redoBulkEdit(id: batch.id) }
+        await step(deletes: batch.isDelete) { try await self.api.redoBulkEdit(id: batch.id) }
     }
 
     /// Undo from the banner: only while that edit is still the newest one not undone.
@@ -397,7 +448,8 @@ final class SearchViewModel {
 
     func dismissApplied() { lastApplied = nil }
 
-    private func step(_ call: @escaping () async throws -> BulkEditUndoResult) async {
+    /// `deletes`: redoing a delete removes the entries again rather than restoring them.
+    private func step(deletes: Bool = false, _ call: @escaping () async throws -> BulkEditUndoResult) async {
         isWorking = true
         errorMessage = nil
         defer { isWorking = false }
@@ -405,9 +457,15 @@ final class SearchViewModel {
             let result = try await call()
             history = result.history
             lastApplied = nil
-            resultMessage = result.skipped > 0
-                ? String(localized: "search.result.restoredSkipped \(result.restored) \(result.skipped)")
-                : String(localized: "search.result.restored \(result.restored)")
+            resultMessage = if result.skipped > 0 {
+                deletes
+                    ? String(localized: "search.result.deletedSkipped \(result.restored) \(result.skipped)")
+                    : String(localized: "search.result.restoredSkipped \(result.restored) \(result.skipped)")
+            } else if deletes {
+                String(localized: "search.result.deleted \(result.restored)")
+            } else {
+                String(localized: "search.result.restored \(result.restored)")
+            }
             selection.clear()
             onEntriesChanged()
             await runSearch(keepingLoaded: entries.count)

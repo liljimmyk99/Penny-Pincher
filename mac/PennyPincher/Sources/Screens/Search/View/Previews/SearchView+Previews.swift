@@ -13,6 +13,11 @@ import SwiftUI
     )
 }
 
+#Preview("Selection", traits: .dark) {
+    SearchSelectionBar(selectionText: "2 selected", total: 2, offersAllMatching: false, isTooMany: false, isWorking: false,
+                       onSelectAllMatching: {}, onEdit: {}, onDelete: {}, onClear: {}).frame(width: 600).padding()
+}
+
 #Preview("History", traits: .dark) {
     EditHistoryPopover(history: PreviewSearch.history, canUndo: true, canRedo: false, onUndo: {}, onRedo: {})
 }

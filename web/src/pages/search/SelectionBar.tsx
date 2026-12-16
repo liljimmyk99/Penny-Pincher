@@ -11,19 +11,21 @@ const ACTIONS: { focus: EditFocus; label: string }[] = [
 ];
 
 /**
- * "N entries selected" with the edit actions and Clear. All of them open the bulk edit dialog, at
+ * "N entries selected" with the edit actions, Delete and Clear. The edit actions open the bulk edit dialog, at
  * the field they name; a phone gets one Edit button. A polite live region. On a phone it is a bar
- * fixed to the bottom of the screen. There is no bulk delete (out of v1, #357).
+ * fixed to the bottom of the screen.
  */
 export function SelectionBar({
   count,
   mobile,
   onEdit,
+  onDelete,
   onClear,
 }: {
   count: number;
   mobile: boolean;
   onEdit: (focus?: EditFocus) => void;
+  onDelete: () => void;
   onClear: () => void;
 }) {
   return (
@@ -47,6 +49,9 @@ export function SelectionBar({
           </Button>
         ))
       )}
+      <Button type="button" size="sm" variant="destructive" disabled={count === 0} onClick={onDelete}>
+        Delete
+      </Button>
       <Button type="button" size="sm" variant="ghost" disabled={count === 0} onClick={onClear}>
         Clear selection
       </Button>

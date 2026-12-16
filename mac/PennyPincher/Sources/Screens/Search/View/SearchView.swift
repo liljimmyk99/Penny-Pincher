@@ -26,7 +26,7 @@ struct SearchView: View {
                 SearchSelectionBar(selectionText: viewModel.selectionText, total: viewModel.matchingCount,
                                    offersAllMatching: viewModel.offersSelectAllMatching, isTooMany: viewModel.matchingIsTooMany,
                                    isWorking: viewModel.isWorking, onSelectAllMatching: selectAllMatching,
-                                   onEdit: editSelected, onClear: clearSelection)
+                                   onEdit: editSelected, onDelete: requestDelete, onClear: clearSelection)
             }
             if viewModel.loadFailed {
                 LoadFailedView(message: viewModel.errorMessage ?? String(localized: "search.error.load"), onRetry: retry)
@@ -65,6 +65,11 @@ struct SearchView: View {
         .task(id: query, debounceQuery)
         .onChange(of: viewModel.filter.query, syncQuery)
         .onChange(of: viewModel.wantsFocus, initial: true, focusRequested)
+        .confirmationDialog("search.delete.title", isPresented: deletePresented, presenting: viewModel.pendingDeletion) { pending in
+            Button("search.delete.confirm \(pending.summary.count)", role: .destructive) { confirmDelete(pending) }
+        } message: { pending in
+            Text(pending.message)
+        }
         .sheet(item: $viewModel.expenseEditor) { editor in
             ExpenseEditorView(viewModel: editor, onSave: saveExpenseEditor, onCancel: closeEditors)
         }

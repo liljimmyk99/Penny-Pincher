@@ -215,10 +215,11 @@ func (x Months) Undo(ctx context.Context, userID, applyID int64) (UndoResult, er
 		return UndoResult{}, err
 	}
 	if snapshot.Valid {
-		if out.RestoredExpenseCount, out.RestoredIncomeEntryCount, err =
-			restoreSnapshot(ctx, tx, userID, snapshot.String); err != nil {
+		expenses, income, err := restoreSnapshot(ctx, tx, userID, snapshot.String)
+		if err != nil {
 			return UndoResult{}, err
 		}
+		out.RestoredExpenseCount, out.RestoredIncomeEntryCount = len(expenses), len(income)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE template_applies SET snapshot = NULL, undone_at = `+nowSQL+`
 		WHERE id = ? AND user_id = ?`, applyID, userID); err != nil {
