@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_TIME_FROM, describeMatch, lastPurchase, leadingEmpty, matchesTrend, rangeLabel, transactionsLink, trendRange, trendStats } from "./trends";
+import { ALL_TIME_FROM, describeMatch, fetchRange, lastPurchase, toRange, leadingEmpty, matchesTrend, rangeLabel, transactionsLink, trendRange, trendStats } from "./trends";
 
 const bucket = (period: string, total_cents: number, count: number) => ({ period, total_cents, count });
 const trend = { id: "t", name: "T", match_type: "merchant", merchant_id: "m1", category_id: null, match_text: null, split_by_category: false, range: "last_12", since_date: null, measure: "amount", sort_order: 0, created_at: "", updated_at: "" } as const;
@@ -29,7 +29,37 @@ describe("trendRange", () => {
   });
 });
 
+describe("fetchRange and toRange", () => {
+  const months = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07"];
+  const data = {
+    group_by: "month" as const,
+    last_date: null,
+    buckets: months.map((m) => bucket(m, 100, 1)),
+    series: [
+      { category_id: "c1", total_cents: 700, count: 7, buckets: months.map((m) => bucket(m, 100, 1)) },
+      { category_id: "c2", total_cents: 50, count: 1, buckets: months.map((m) => bucket(m, m === "2026-02" ? 50 : 0, m === "2026-02" ? 1 : 0)) },
+    ],
+  };
+  const last3 = { range: "last_3", since_date: null } as const;
+  it("widens the fetch back to January 1 when the range starts later this year", () => {
+    expect(fetchRange(last3, "2026-07")).toEqual({ from: "2026-01-01", to: "2026-07-31" });
+    expect(fetchRange({ range: "last_12", since_date: null }, "2026-07")).toEqual({ from: "2025-08-01", to: "2026-07-31" });
+    expect(fetchRange({ range: "since", since_date: "2026-05-10" }, "2026-07")).toEqual({ from: "2026-01-01", to: "2026-07-31" });
+  });
+  it("charts the range only, while Year to date covers January to now", () => {
+    const view = toRange(data, last3, "2026-07");
+    expect(view.buckets.map((b) => b.period)).toEqual(["2026-05", "2026-06", "2026-07"]);
+    expect(trendStats(view.buckets, "amount", "2026-07").since).toBe("2026-05");
+    expect(trendStats(data.buckets, "amount", "2026-07").ytd).toBe(700);
+    // Series totals are the range's; a category with nothing in the range is dropped.
+    expect(view.series).toEqual([expect.objectContaining({ category_id: "c1", total_cents: 300, count: 3 })]);
+  });
+});
+
 describe("lastPurchase", () => {
+  it("names the date when it is after today", () => {
+    expect(lastPurchase("2026-03-25", "2026-03-10")).toBe("Last purchase on 03/25/2026");
+  });
   it("says today, yesterday or N days ago, and nothing without a date", () => {
     expect(lastPurchase("2026-03-10", "2026-03-10")).toBe("Last purchase today");
     expect(lastPurchase("2026-03-09", "2026-03-10")).toBe("Last purchase yesterday");

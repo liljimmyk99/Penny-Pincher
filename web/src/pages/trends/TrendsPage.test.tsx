@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { ApiProvider, createApiClient } from "../../api";
-import { todayISO } from "../../lib/dates";
+import { shiftMonth, todayISO } from "../../lib/dates";
 import { TrendsPage } from "./TrendsPage";
 
 const month = todayISO().slice(0, 7);
@@ -15,7 +15,7 @@ function Where() {
 }
 
 const monthBuckets = (cents: number, n: number) =>
-  Array.from({ length: 12 }, (_, i) => ({ period: i === 11 ? month : `1999-${String(i + 1).padStart(2, "0")}`, total_cents: i === 11 ? cents : 0, count: i === 11 ? n : 0 }));
+  Array.from({ length: 12 }, (_, i) => ({ period: shiftMonth(month, i - 11), total_cents: i === 11 ? cents : 0, count: i === 11 ? n : 0 }));
 
 function renderPage(list: unknown[] = [saved], lastDate: string | null = null) {
   const posted: unknown[] = [];

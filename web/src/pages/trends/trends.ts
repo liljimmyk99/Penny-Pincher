@@ -1,5 +1,6 @@
 import type { Schemas } from "../../api";
 import { formatMonth, monthBounds, shiftMonth } from "../../lib/dates";
+import { formatDate } from "../../lib/format";
 
 type Trend = Schemas["SavedTrend"];
 type Bucket = Schemas["CustomTrend"]["buckets"][number];
@@ -30,6 +31,32 @@ export function trendRange(t: Pick<Trend, "range" | "since_date">, currentMonth:
   return { from: (t.range === "since" && t.since_date) || ALL_TIME_FROM, to };
 }
 
+/** What to fetch: the range, widened back to January 1 so Year to date is whole (last 3 months in July, say). */
+export function fetchRange(t: Pick<Trend, "range" | "since_date">, currentMonth: string) {
+  const range = trendRange(t, currentMonth);
+  const jan1 = `${currentMonth.slice(0, 4)}-01-01`;
+  return { from: range.from < jan1 ? range.from : jan1, to: range.to };
+}
+
+/**
+ * The fetched trend cut back to the trend's range (and, for "All time", from the first match):
+ * what is charted, listed per category and used for every stat but Year to date.
+ */
+export function toRange(data: Schemas["CustomTrend"], t: Pick<Trend, "range" | "since_date">, currentMonth: string) {
+  const first = trendRange(t, currentMonth).from.slice(0, 7);
+  const inRange = (bs: Bucket[]) => bs.filter((b) => b.period >= first);
+  const buckets = inRange(data.buckets);
+  const skip = leadingEmpty(t, buckets);
+  const sum = (bs: Bucket[], k: "total_cents" | "count") => bs.reduce((a, b) => a + b[k], 0);
+  const series = data.series
+    ?.map((s) => {
+      const bs = inRange(s.buckets).slice(skip);
+      return { ...s, buckets: bs, total_cents: sum(bs, "total_cents"), count: sum(bs, "count") };
+    })
+    .filter((s) => s.buckets.some((b) => b.total_cents !== 0 || b.count !== 0));
+  return { buckets: buckets.slice(skip), series };
+}
+
 /** "Last 12 months", "All time" or "Since March 2025". */
 export function rangeLabel(t: Pick<Trend, "range" | "since_date">): string {
   if (t.range === "since" && t.since_date) return `Since ${formatMonth(t.since_date.slice(0, 7))}`;
@@ -43,11 +70,15 @@ export function leadingEmpty(t: Pick<Trend, "range">, buckets: Bucket[]): number
   return i < 0 ? Math.max(0, buckets.length - 1) : i;
 }
 
-/** "Last purchase today", "… yesterday", "… 5 days ago"; null when nothing ever matched. */
+/**
+ * "Last purchase today", "… yesterday", "… 5 days ago", or "… on <date>" when it is dated after
+ * today (a template copy later this month); null when nothing ever matched.
+ */
 export function lastPurchase(lastDate: string | null, today: string): string | null {
   if (!lastDate) return null;
+  if (lastDate > today) return `Last purchase on ${formatDate(lastDate)}`;
   const day = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
-  const n = Math.max(0, Math.round((day(today) - day(lastDate)) / 86_400_000));
+  const n = Math.round((day(today) - day(lastDate)) / 86_400_000);
   return `Last purchase ${n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`}`;
 }
 

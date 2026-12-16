@@ -32,12 +32,12 @@ import { CategoryTrends } from "./CategoryTrends";
 import { NewTrendDialog } from "./NewTrendDialog";
 import {
   describeMatch,
+  fetchRange,
   lastPurchase,
-  leadingEmpty,
   matchesTrend,
   rangeLabel,
+  toRange,
   transactionsLink,
-  trendRange,
   trendStats,
   valueOf,
   type Measure,
@@ -138,15 +138,10 @@ function CustomTrends() {
   );
 }
 
-/** A trend's series over its range, with "All time"'s empty leading months dropped. */
+/** A trend fetched from January 1 at the latest (for Year to date), and cut back to its range. */
 function useTrendData(trend: Trend, currentMonth: string) {
-  const data = useCustomTrend(trend, trendRange(trend, currentMonth));
-  const skip = data.data ? leadingEmpty(trend, data.data.buckets) : 0;
-  const trimmed = data.data && {
-    ...data.data,
-    buckets: data.data.buckets.slice(skip),
-    series: data.data.series?.map((s) => ({ ...s, buckets: s.buckets.slice(skip) })),
-  };
+  const data = useCustomTrend(trend, fetchRange(trend, currentMonth));
+  const trimmed = data.data && { ...data.data, ...toRange(data.data, trend, currentMonth) };
   return { ...data, trimmed };
 }
 
@@ -209,7 +204,8 @@ function TrendDetail({ trend }: { trend: Trend }) {
   const { buckets, series, last_date } = data.trimmed!;
   const last = lastPurchase(last_date, today);
   const span = rangeLabel(trend);
-  const stats = trendStats(buckets, measure, currentMonth);
+  // Year to date reads everything fetched (from January 1); the rest only the range.
+  const stats = { ...trendStats(buckets, measure, currentMonth), ytd: trendStats(data.data.buckets, measure, currentMonth).ytd };
   const fmt = (v: number) => formatValue(v, measure);
   const bars = buckets.map((b) => {
     const v = valueOf(b, measure);
