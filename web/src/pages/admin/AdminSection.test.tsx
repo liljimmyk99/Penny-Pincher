@@ -25,6 +25,7 @@ function backup(
     location: null,
     host_path: null,
     copy_command: null,
+    verification: null,
     phase: null,
     bytes_done: null,
     bytes_total: null,
@@ -163,6 +164,19 @@ describe("Admin and Backups sections", () => {
       within(table).getAllByRole("button", { name: /download/i }),
     ).toHaveLength(2);
     expect(within(table).getByText("bucket unreachable")).toBeInTheDocument();
+  });
+
+  it("says whether each backup passed its check", async () => {
+    renderPage([
+      backup("3", "manual", { status: "failed", verification: "failed" }),
+      backup("2", "monthly", { verification: "verified" }),
+      backup("1", "weekly"),
+    ]);
+    const table = await screen.findByRole("table", {
+      name: /backup snapshots/i,
+    });
+    for (const label of ["Check failed", "Verified", "Not checked"])
+      expect(within(table).getByText(label)).toBeInTheDocument();
   });
 
   it("starts a backup and confirms with a toast", async () => {

@@ -87,6 +87,12 @@ func toAPIBackup(r backup.Run) api.Backup {
 	} else {
 		b.Phase = nullableOf[api.BackupPhase](nil)
 	}
+	if r.Verification != "" {
+		v := api.BackupVerification(r.Verification)
+		b.Verification = nullableOf(&v)
+	} else {
+		b.Verification = nullableOf[api.BackupVerification](nil)
+	}
 	b.BytesDone = nullableOf(r.BytesDone)
 	b.BytesTotal = nullableOf(r.BytesTotal)
 	b.Location = nullableOf(strPtr(r.Location))

@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
 )
 
 // Status is where a Run stands.
@@ -51,6 +53,9 @@ type Run struct {
 	Location    string
 	HostPath    string
 	CopyCommand string
+	// Verification is Verified or CheckFailed; "" when the snapshot was never
+	// checked (or there is none).
+	Verification string
 	// Duration is known for runs finished by this process.
 	Duration *time.Duration
 }
@@ -80,6 +85,15 @@ func (s *Service) runFromResult(r Result) Run {
 		out.Status, out.Error = StatusFailed, failedMessage
 	}
 	return out
+}
+
+// checked adds a stored snapshot's verification result. One that failed its
+// check is not a succeeded backup, so it gets no download or location.
+func checked(r *Run, result string) {
+	r.Verification = result
+	if result == CheckFailed {
+		r.Status, r.Error = StatusFailed, failedMessage
+	}
 }
 
 // locate fills the location fields of a succeeded run stored under key.
@@ -115,6 +129,11 @@ func ShellQuote(s string) string {
 // stored snapshot's id, size and location.
 func (s *Service) finalRun(ctx context.Context, res Result) Run {
 	r := s.runFromResult(res)
+	if res.Key != "" {
+		// A lookup error only leaves the run "not checked"; the list reports it.
+		checks, _ := store.BackupVerifications(ctx, s.DB)
+		r.Verification = checks[res.Key]
+	}
 	if r.Status == StatusSucceeded && res.Key != "" {
 		r.ID = idForKey(res.Key)
 		if o, ok := s.find(ctx, res.Key); ok {
@@ -151,6 +170,10 @@ func (s *Service) LastRun(ctx context.Context) *Run {
 func (s *Service) Runs(ctx context.Context) ([]Run, error) {
 	var out []Run
 	have := map[string]bool{}
+	checks, err := store.BackupVerifications(ctx, s.DB)
+	if err != nil {
+		return nil, err
+	}
 	for _, k := range []Kind{Weekly, Monthly, Manual} {
 		objs, err := s.List(ctx, k)
 		if err != nil {
@@ -161,6 +184,7 @@ func (s *Service) Runs(ctx context.Context) ([]Run, error) {
 			t := o.Time
 			have[o.Key] = true
 			r := Run{ID: idForKey(o.Key), Kind: k, Status: StatusSucceeded, Started: o.Time, Finished: &t, Size: &size}
+			checked(&r, checks[o.Key])
 			s.locate(&r, o.Key)
 			out = append(out, r)
 		}
@@ -286,6 +310,11 @@ func (s *Service) Subscribe(ctx context.Context, id string) (*Subscription, erro
 		}
 	}
 	s.mu.Unlock()
+	checks, err := store.BackupVerifications(ctx, s.DB)
+	if err != nil {
+		return nil, err
+	}
+	checked(&r, checks[key])
 	s.locate(&r, key)
 	return &Subscription{s: s, fin: &r}, nil
 }

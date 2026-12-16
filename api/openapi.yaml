@@ -4422,7 +4422,7 @@ components:
       enum: [weekly, monthly, manual]
     Backup:
       type: object
-      required: [id, kind, status, started_at, finished_at, size_bytes, error_message, location, host_path, copy_command, phase, bytes_done, bytes_total, duration_ms]
+      required: [id, kind, status, started_at, finished_at, size_bytes, error_message, location, host_path, copy_command, phase, bytes_done, bytes_total, duration_ms, verification]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         kind: { $ref: '#/components/schemas/BackupKind' }
@@ -4465,6 +4465,15 @@ components:
           type: [integer, 'null']
           format: int64
           description: Total run time, once finished.
+        verification:
+          oneOf:
+            - $ref: '#/components/schemas/BackupVerification'
+            - type: 'null'
+          description: What the check of the stored file found. Null when it was never checked (older backups, a running backup, or one that saved nothing).
+    BackupVerification:
+      type: string
+      enum: [verified, failed]
+      description: "`verified`: the snapshot passed SQLite's integrity check before encryption and the saved file matched its SHA-256 when read back. A `failed` one also has `status` failed."
     BackupPhase:
       type: string
       enum: [snapshot, encrypt, save, upload, prune]
