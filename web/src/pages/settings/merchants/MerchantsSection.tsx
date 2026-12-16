@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { errorMessage, useMerchantList, useMerchantMutations, type Schemas } from "../../../api";
-import { LoadError } from "../../../components/LoadError";
+import { errorMessage, useMerchantList, useMerchantMutations, useMerchantSuggestions, type Schemas } from "../../../api";
+import { ErrorAlert, LoadError } from "../../../components/LoadError";
 import { LoadingSection } from "../../../components/LoadingSection";
 import { SectionCard } from "../../../components/SectionCard";
 import { StatusLine } from "../../../components/StatusLine";
@@ -29,7 +29,8 @@ function useDebounced<T>(value: T, ms = 200): T {
 /**
  * Settings › Merchants (#257, #309): search, entry counts, rename in place,
  * merge two or more into one name, and delete one nothing uses. Selection is kept across searches, so
- * spellings found by different searches can be merged together.
+ * spellings found by different searches can be merged together. A "Similar
+ * names" card above offers pairs that look alike, to merge or dismiss (#352).
  */
 export function MerchantsSection() {
   const [q, setQ] = useState("");
@@ -37,9 +38,10 @@ export function MerchantsSection() {
   const list = useMerchantList(search);
   const [selected, setSelected] = useState<Map<string, Merchant>>(new Map());
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [merging, setMerging] = useState(false);
+  const [merging, setMerging] = useState<Merchant[] | null>(null);
   const [deleting, setDeleting] = useState<Merchant | null>(null);
-  const { rename, merge, remove } = useMerchantMutations();
+  const { rename, merge, remove, dismiss } = useMerchantMutations();
+  const suggestions = useMerchantSuggestions().data ?? [];
 
   function toggle(m: Merchant, on: boolean) {
     setSelected((cur) => {
@@ -55,13 +57,17 @@ export function MerchantsSection() {
   const chosen = [...selected.values()].map((m) => latest.get(m.id) ?? m);
   const canMerge = chosen.length >= 2 && list.isSuccess;
 
-  async function onMerge(keep: Merchant) {
-    const others = chosen.filter((m) => m.id !== keep.id);
+  async function onMerge(merchants: Merchant[], keep: Merchant) {
+    const others = merchants.filter((m) => m.id !== keep.id);
     const result = await merge.mutateAsync({ ids: [keep.id, ...others.map((m) => m.id)], name: keep.name });
-    setMerging(false);
-    setSelected(new Map());
+    setMerging(null);
+    setSelected((cur) => {
+      const next = new Map(cur);
+      for (const m of merchants) next.delete(m.id);
+      return next;
+    });
     toast(
-      `Merged ${chosen.length} merchants into “${result.merchant.name}”. ${entriesLabel(result.entries_changed)} changed.`,
+      `Merged ${merchants.length} merchants into “${result.merchant.name}”. ${entriesLabel(result.entries_changed)} changed.`,
     );
   }
 
@@ -122,57 +128,103 @@ export function MerchantsSection() {
   }
 
   return (
-    <SectionCard
-      flush
-      title="Merchants"
-      description="Clean up spellings so trends add up. Select two or more to merge them into one name."
-      action={
-        <Button size="sm" disabled={!canMerge} onClick={() => setMerging(true)}>
-          <GitMergeIcon aria-hidden="true" />
-          {chosen.length >= 2 ? `Merge ${chosen.length}` : "Merge"}
-        </Button>
-      }
-    >
-      <div className="flex items-center gap-2.5 border-b border-border px-4 pb-3">
-        <SearchIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
-        <Input
-          type="search"
-          aria-label="Search merchants"
-          placeholder="Search merchants…"
-          className="h-10 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <span className="text-[13px] whitespace-nowrap text-muted-foreground" aria-live="polite">
-          {chosen.length > 0 && `${chosen.length} selected`}
-        </span>
-      </div>
-      <TooltipProvider delayDuration={200}>{body}</TooltipProvider>
-      {merging && (
-        <MergeDialog
-          merchants={chosen}
-          pending={merge.isPending}
-          error={merge.error ? errorMessage(merge.error) : null}
-          onMerge={(keep) => void onMerge(keep).catch(() => {})}
-          onCancel={() => {
-            merge.reset();
-            setMerging(false);
-          }}
-        />
+    <div className="flex min-w-0 flex-col gap-4">
+      {suggestions.length > 0 && (
+        <SectionCard
+          flush
+          title="Similar names"
+          description={`Similar names found in your history: ${suggestions.length} ${suggestions.length === 1 ? "pair" : "pairs"}.`}
+        >
+          {dismiss.error && <ErrorAlert>{errorMessage(dismiss.error)}</ErrorAlert>}
+          <ul aria-label="Similar names" className="m-0 list-none p-0">
+            {suggestions.map(({ merchants }) => {
+              const names = merchants.map((m) => m.name).join(" and ");
+              return (
+                <li
+                  key={merchants.map((m) => m.id).join()}
+                  className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2"
+                >
+                  <span className="min-w-0 flex-1 basis-52 break-words">
+                    {merchants.map((m, i) => (
+                      <span key={m.id}>
+                        {i > 0 && " and "}
+                        <span className="font-medium">{m.name}</span>{" "}
+                        <span className="text-[13px] text-muted-foreground tabular-nums">
+                          ({entriesLabel(m.entry_count ?? 0)})
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                  <Button size="sm" variant="outline" aria-label={`Merge ${names}`} onClick={() => setMerging(merchants)}>
+                    Merge…
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Dismiss ${names}`}
+                    disabled={dismiss.isPending}
+                    onClick={() => dismiss.mutate(merchants.map((m) => m.id))}
+                  >
+                    Dismiss
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </SectionCard>
       )}
-      {deleting && (
-        <DeleteDialog
-          merchant={latest.get(deleting.id) ?? deleting}
-          pending={remove.isPending}
-          error={remove.error ? errorMessage(remove.error) : null}
-          onDelete={() => void onDelete(deleting).catch(() => {})}
-          onCancel={() => {
-            remove.reset();
-            setDeleting(null);
-          }}
-        />
-      )}
-    </SectionCard>
+      <SectionCard
+        flush
+        title="Merchants"
+        description="Clean up spellings so trends add up. Select two or more to merge them into one name."
+        action={
+          <Button size="sm" disabled={!canMerge} onClick={() => setMerging(chosen)}>
+            <GitMergeIcon aria-hidden="true" />
+            {chosen.length >= 2 ? `Merge ${chosen.length}` : "Merge"}
+          </Button>
+        }
+      >
+        <div className="flex items-center gap-2.5 border-b border-border px-4 pb-3">
+          <SearchIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Search merchants"
+            placeholder="Search merchants…"
+            className="h-10 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <span className="text-[13px] whitespace-nowrap text-muted-foreground" aria-live="polite">
+            {chosen.length > 0 && `${chosen.length} selected`}
+          </span>
+        </div>
+        <TooltipProvider delayDuration={200}>{body}</TooltipProvider>
+        {merging && (
+          <MergeDialog
+            merchants={merging}
+            pending={merge.isPending}
+            error={merge.error ? errorMessage(merge.error) : null}
+            onMerge={(keep) => void onMerge(merging, keep).catch(() => {})}
+            onCancel={() => {
+              merge.reset();
+              setMerging(null);
+            }}
+          />
+        )}
+        {deleting && (
+          <DeleteDialog
+            merchant={latest.get(deleting.id) ?? deleting}
+            pending={remove.isPending}
+            error={remove.error ? errorMessage(remove.error) : null}
+            onDelete={() => void onDelete(deleting).catch(() => {})}
+            onCancel={() => {
+              remove.reset();
+              setDeleting(null);
+            }}
+          />
+        )}
+      </SectionCard>
+    </div>
   );
 }
 

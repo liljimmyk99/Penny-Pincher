@@ -13,6 +13,10 @@ struct MerchantsSectionView: View {
             if let message = viewModel.errorMessage ?? viewModel.statusMessage {
                 NoticeBanner(message: message, isError: viewModel.errorMessage != nil, onDismiss: dismissMessages)
             }
+            if !viewModel.suggestions.isEmpty && viewModel.phase == .loaded {
+                MerchantSuggestionsCard(suggestions: viewModel.suggestions, isDisabled: viewModel.isWorking,
+                                        onMerge: merge, onDismiss: dismissSuggestion)
+            }
             if let message = viewModel.phase.errorMessage {
                 LoadFailedView(message: message, onRetry: retry)
             } else if viewModel.phase == .loading {

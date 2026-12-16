@@ -7612,6 +7612,76 @@
         }
       }
     },
+    "merchants.suggestions.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Similar names"
+          }
+        }
+      }
+    },
+    "merchants.suggestions.pair %@ %@ %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@) and %3$@ (%4$@)"
+          }
+        }
+      }
+    },
+    "merchants.suggestions.merge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge…"
+          }
+        }
+      }
+    },
+    "merchants.suggestions.merge.label %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge %1$@ and %2$@"
+          }
+        }
+      }
+    },
+    "merchants.suggestions.dismiss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "merchants.suggestions.dismiss.label %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss the suggestion for %1$@ and %2$@"
+          }
+        }
+      }
+    },
+    "merchants.suggestions.error %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t dismiss the suggestion. %@"
+          }
+        }
+      }
+    },
     "merchants.merge.title %lld": {
       "localizations": {
         "en": {

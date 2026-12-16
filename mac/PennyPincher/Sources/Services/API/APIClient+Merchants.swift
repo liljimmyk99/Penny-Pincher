@@ -24,6 +24,21 @@ extension APIClient: MerchantsAPI {
         return items
     }
 
+    func merchantSuggestions() async throws(APIError) -> [MerchantSuggestion] {
+        try await perform {
+            try await client.listMerchantSuggestions().ok.body.json.items.compactMap { item in
+                guard item.merchants.count == 2 else { return nil }
+                return MerchantSuggestion(first: MerchantSummary(item.merchants[0]), second: MerchantSummary(item.merchants[1]))
+            }
+        }
+    }
+
+    func dismissMerchantSuggestion(ids: [String]) async throws(APIError) {
+        try await perform {
+            _ = try await client.dismissMerchantSuggestion(body: .json(.init(merchantIds: ids))).noContent
+        }
+    }
+
     func renameMerchant(id: String, name: String) async throws(APIError) -> Merchant {
         try await perform {
             Merchant(try await client.renameMerchant(path: .init(id: id), body: .json(.init(name: name))).ok.body.json)

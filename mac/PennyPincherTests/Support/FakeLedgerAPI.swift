@@ -60,6 +60,8 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         /// Settings › Merchants: the list with counts, the searches sent and the merges.
         var merchantSummaries: [MerchantSummary] = []
         var merchantSearches: [String] = []
+        var merchantSuggestions: [MerchantSuggestion] = []
+        var dismissals: [[String]] = []
         var merges: [(ids: [String], name: String)] = []
         var defaultTemplateID: String?
         /// Deleted templates waiting for Undo.
@@ -832,6 +834,19 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
             return state.merchantSummaries
                 .filter { text.isEmpty || $0.name.lowercased().contains(text) }
                 .sorted { $0.name.lowercased() < $1.name.lowercased() }
+        }
+    }
+
+    func merchantSuggestions() async throws(APIError) -> [MerchantSuggestion] {
+        try record("merchantSuggestions")
+        return with { $0.merchantSuggestions }
+    }
+
+    func dismissMerchantSuggestion(ids: [String]) async throws(APIError) {
+        try record("dismissMerchantSuggestion")
+        with { state in
+            state.dismissals.append(ids)
+            state.merchantSuggestions.removeAll { $0.ids == ids }
         }
     }
 

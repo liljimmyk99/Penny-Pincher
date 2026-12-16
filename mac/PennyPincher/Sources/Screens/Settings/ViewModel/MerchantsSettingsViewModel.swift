@@ -15,6 +15,8 @@ final class MerchantsSettingsViewModel {
 
     private(set) var phase: LoadPhase = .loading
     private(set) var merchants: [MerchantSummary] = []
+    /// Pairs that look like the same merchant.
+    private(set) var suggestions: [MerchantSuggestion] = []
     var search = ""
     /// The search the list shows (nil before the first load).
     private(set) var loadedSearch: String?
@@ -59,11 +61,24 @@ final class MerchantsSettingsViewModel {
             guard trimmedSearch != loadedSearch else { return }
             try? await Task.sleep(for: debounce)
             guard !Task.isCancelled else { return }
+            await loadList()
+        } else {
+            await load()
         }
-        await load()
     }
 
+    /// The list and the suggestions: on first load, retry and after a change.
     func load() async {
+        await loadList()
+        await loadSuggestions()
+    }
+
+    /// The suggestions are extra: a failure just hides the card.
+    private func loadSuggestions() async {
+        suggestions = (try? await api.merchantSuggestions()) ?? []
+    }
+
+    private func loadList() async {
         if merchants.isEmpty { phase = .loading }
         let text = trimmedSearch
         do throws(APIError) {
@@ -177,6 +192,31 @@ final class MerchantsSettingsViewModel {
         mergeNewName = ""
         mergeError = nil
         showsMerge = true
+    }
+
+    // MARK: Similar names
+
+    /// Opens the merge sheet on a suggested pair.
+    func beginMerge(_ pair: MerchantSuggestion) {
+        guard !isWorking else { return }
+        for merchant in [pair.first, pair.second] { known[merchant.id] = merchant }
+        selection = Set(pair.ids)
+        beginMerge()
+    }
+
+    func dismiss(_ pair: MerchantSuggestion) async {
+        guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do throws(APIError) {
+            try await api.dismissMerchantSuggestion(ids: pair.ids)
+            suggestions.removeAll { $0.id == pair.id }
+            errorMessage = nil
+        } catch {
+            statusMessage = nil
+            errorMessage = String(localized: "merchants.suggestions.error \(error.message)")
+        }
+        await loadSuggestions()
     }
 
     func cancelMerge() {

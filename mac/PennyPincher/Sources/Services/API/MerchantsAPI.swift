@@ -4,6 +4,10 @@ protocol MerchantsAPI: Sendable {
     /// Every merchant whose name contains `search` (case-insensitively; all of
     /// them when it is empty), sorted by name, each with its entry count.
     func merchantList(search: String) async throws(APIError) -> [MerchantSummary]
+    /// Pairs of stored merchants that look alike, without the dismissed ones.
+    func merchantSuggestions() async throws(APIError) -> [MerchantSuggestion]
+    /// The pair is never suggested again.
+    func dismissMerchantSuggestion(ids: [String]) async throws(APIError)
     /// Stored names close to `name` by the import review's rules; empty when one matches exactly or none is close.
     func similarMerchants(name: String) async throws(APIError) -> [String]
     /// `name_taken` when another merchant has the name: merge them instead.

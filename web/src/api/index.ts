@@ -137,6 +137,7 @@ export {
   useHealth,
   useMerchantList,
   useMerchantMutations,
+  useMerchantSuggestions,
   usePreferences,
   useRevokeSessions,
   useSessions,

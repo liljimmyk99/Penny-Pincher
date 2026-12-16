@@ -111,6 +111,41 @@ struct MerchantsSettingsViewModelTests {
         #expect(viewModel.statusMessage == "Merged 3 merchants into “Corner Shop”. 4 entries changed.")
     }
 
+    @Test("A suggested pair opens the merge sheet on the two, or is dismissed; changes reload the suggestions")
+    func suggestions() async {
+        let store = MerchantSummary(id: "m-store", name: "Corner Store", entryCount: 12)
+        let store2 = MerchantSummary(id: "m-store2", name: "corner str", entryCount: 3)
+        let pair = MerchantSuggestion(first: store, second: store2)
+        api.with { $0.merchantSuggestions = [pair] }
+        let viewModel = await loaded()
+        #expect(viewModel.suggestions == [pair])
+
+        // Typing a search doesn't ask again.
+        viewModel.search = "cafe"
+        await viewModel.searchChanged()
+        #expect(api.calls.filter { $0 == "merchantSuggestions" }.count == 1)
+
+        viewModel.selection = ["m-cafe"]
+        viewModel.beginMerge(pair)
+        #expect(viewModel.showsMerge && viewModel.selection == ["m-store", "m-store2"])
+        #expect(viewModel.mergeChoice == .existing("m-store"))
+
+        api.with { $0.merchantSuggestions = [] }
+        await viewModel.confirmMerge()
+        #expect(viewModel.suggestions.isEmpty)
+
+        api.with { $0.merchantSuggestions = [pair] }
+        await viewModel.load()
+        api.with { $0.failures["dismissMerchantSuggestion"] = .network() }
+        await viewModel.dismiss(pair)
+        #expect(viewModel.suggestions == [pair] && viewModel.errorMessage != nil)
+
+        api.with { $0.failures = [:] }
+        await viewModel.dismiss(pair)
+        #expect(api.with { $0.dismissals } == [["m-store", "m-store2"]])
+        #expect(viewModel.suggestions.isEmpty && viewModel.errorMessage == nil)
+    }
+
     @Test("A selection hidden by a new search still merges")
     func selectionAcrossSearches() async {
         let viewModel = await loaded()

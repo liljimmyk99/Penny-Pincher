@@ -722,6 +722,54 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /v1/merchants/suggestions:
+    get:
+      tags: [merchants]
+      operationId: listMerchantSuggestions
+      summary: Pairs of stored merchants that look like the same one
+      description: |
+        Pairs of the user's merchants that look alike by the import review's rules: the same
+        after ignoring case, spaces and punctuation, or a small typo apart. Pairs the user
+        dismissed are left out. At most 50 pairs are returned, those with the most entries
+        (both merchants together) first; merging or dismissing some brings up the rest.
+        Writes nothing; merge a pair with `POST /v1/merchants/merge`.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: '#/components/schemas/MerchantSuggestion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/merchants/suggestions/dismiss:
+    post:
+      tags: [merchants]
+      operationId: dismissMerchantSuggestion
+      summary: Stop suggesting a pair of merchants
+      description: |
+        The pair, in either order, is never suggested again. Dismissing it twice is not an
+        error. The dismissal goes when either merchant is deleted or merged away. An id that
+        isn't one of the user's merchants gets `404 not_found`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MerchantSuggestionDismiss' }
+      responses:
+        '204': { description: Dismissed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /v1/merchants/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -3832,6 +3880,28 @@ components:
             The merchant's usual category: the one its expenses use most (refunds excluded),
             ties going to the most recent expense. Only present with `include_counts=true`, and
             absent when the merchant has no expenses.
+    MerchantSuggestion:
+      type: object
+      required: [merchants]
+      properties:
+        merchants:
+          type: array
+          description: |
+            The two merchants, the one with more entries first, with the same counts and
+            `top_category_id` as `listMerchants` with `include_counts=true`.
+          minItems: 2
+          maxItems: 2
+          items: { $ref: '#/components/schemas/Merchant' }
+    MerchantSuggestionDismiss:
+      type: object
+      required: [merchant_ids]
+      properties:
+        merchant_ids:
+          type: array
+          minItems: 2
+          maxItems: 2
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Id' }
     MerchantUpdate:
       type: object
       required: [name]

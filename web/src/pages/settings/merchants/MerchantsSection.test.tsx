@@ -5,9 +5,21 @@ import { MerchantsSection } from "./MerchantsSection";
 
 type Merchant = Schemas["Merchant"];
 
-function merchantsBackend(start: Merchant[]) {
+function merchantsBackend(start: Merchant[], pairs: [string, string][] = []) {
   let merchants = [...start];
+  let open = [...pairs];
   return async (req: Request, url: URL) => {
+    if (url.pathname === "/v1/merchants/suggestions") {
+      const items = open
+        .map((ids) => ({ merchants: merchants.filter((m) => ids.includes(m.id)) }))
+        .filter((s) => s.merchants.length === 2);
+      return Response.json({ items });
+    }
+    if (url.pathname === "/v1/merchants/suggestions/dismiss") {
+      const { merchant_ids } = (await req.json()) as Schemas["MerchantSuggestionDismiss"];
+      open = open.filter((ids) => !ids.every((id) => merchant_ids.includes(id)));
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/v1/merchants" && req.method === "GET") {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       return Response.json({
@@ -66,8 +78,10 @@ describe("Settings › Merchants", () => {
     await screen.findByRole("list", { name: "Merchants" });
     expect(item("Corner Store")).toHaveTextContent("148 entries");
     expect(item("Bakery")).toHaveTextContent("1 entry");
-    expect(calls[0].search).toContain("include_counts=true");
-    expect(calls[0].search).toContain("match=contains");
+    const listCall = calls.find((c) => c.path === "/v1/merchants")!;
+    expect(listCall.search).toContain("include_counts=true");
+    expect(listCall.search).toContain("match=contains");
+    expect(screen.queryByRole("region", { name: "Similar names" })).not.toBeInTheDocument();
 
     await user.type(screen.getByRole("searchbox", { name: "Search merchants" }), "bak");
     await waitFor(() => expect(within(list()).getAllByRole("listitem")).toHaveLength(1));
@@ -110,6 +124,30 @@ describe("Settings › Merchants", () => {
     expect(queryClient.getQueryState(["expenses", "month", "2026-03"])?.isInvalidated).toBe(true);
     await waitFor(() => expect(within(list()).getAllByRole("listitem")).toHaveLength(2));
     expect(item("Corner Store")).toHaveTextContent("165 entries");
+  });
+
+  it("merges or dismisses suggested pairs, hiding the card when none are left", async () => {
+    const { calls, user } = renderSection(
+      <MerchantsSection />,
+      merchantsBackend(sample, [
+        ["1", "2"],
+        ["1", "3"],
+      ]),
+    );
+    const card = await screen.findByRole("region", { name: "Similar names" });
+    expect(card).toHaveTextContent("Similar names found in your history: 2 pairs.");
+
+    await user.click(within(card).getByRole("button", { name: "Dismiss Corner Store and Corner Store #812" }));
+    await waitFor(() => expect(card).toHaveTextContent("1 pair."));
+    expect(calls.find((c) => c.path === "/v1/merchants/suggestions/dismiss")!.body).toEqual({
+      merchant_ids: ["1", "3"],
+    });
+
+    await user.click(within(card).getByRole("button", { name: "Merge Corner Store and CORNER STORE" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Merge 2 merchants" });
+    await user.click(within(dialog).getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Similar names" })).not.toBeInTheDocument());
+    expect(calls.find((c) => c.path === "/v1/merchants/merge")!.body).toEqual({ ids: ["1", "2"], name: "Corner Store" });
   });
 
   it("renames a merchant in place and explains a taken name", async () => {

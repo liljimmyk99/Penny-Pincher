@@ -280,6 +280,14 @@ func (Unimplemented) SimilarMerchants(context.Context, SimilarMerchantsRequestOb
 	return nil, ErrNotImplemented
 }
 
+func (Unimplemented) ListMerchantSuggestions(context.Context, ListMerchantSuggestionsRequestObject) (ListMerchantSuggestionsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) DismissMerchantSuggestion(context.Context, DismissMerchantSuggestionRequestObject) (DismissMerchantSuggestionResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (Unimplemented) DeleteMerchant(context.Context, DeleteMerchantRequestObject) (DeleteMerchantResponseObject, error) {
 	return nil, ErrNotImplemented
 }

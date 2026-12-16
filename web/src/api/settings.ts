@@ -131,6 +131,17 @@ export function useMerchantList(q: string) {
   });
 }
 
+/** Settings › Merchants: pairs that look like the same merchant (#352). Under "merchants", so changes refetch it. */
+export const merchantSuggestionsQueryKey = ["merchants", "suggestions"] as const;
+
+export function useMerchantSuggestions() {
+  const api = useApi();
+  return useQuery<Schemas["MerchantSuggestion"][]>({
+    queryKey: merchantSuggestionsQueryKey,
+    queryFn: async ({ signal }) => (await unwrap(api.GET("/v1/merchants/suggestions", { signal }))).items,
+  });
+}
+
 /**
  * Renaming, merging or deleting merchants changes what Transactions, Trends, saved
  * trends and autocomplete show, so every cached list is refetched.
@@ -153,7 +164,12 @@ export function useMerchantMutations() {
     mutationFn: (id: string) => unwrap(api.DELETE("/v1/merchants/{id}", { params: { path: { id } } })),
     onSuccess,
   });
-  return { rename, merge, remove };
+  const dismiss = useMutation({
+    mutationFn: (merchant_ids: string[]) =>
+      unwrap(api.POST("/v1/merchants/suggestions/dismiss", { body: { merchant_ids } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: merchantSuggestionsQueryKey }),
+  });
+  return { rename, merge, remove, dismiss };
 }
 
 /**

@@ -451,6 +451,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/merchants/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pairs of stored merchants that look like the same one
+         * @description Pairs of the user's merchants that look alike by the import review's rules: the same
+         *     after ignoring case, spaces and punctuation, or a small typo apart. Pairs the user
+         *     dismissed are left out. At most 50 pairs are returned, those with the most entries
+         *     (both merchants together) first; merging or dismissing some brings up the rest.
+         *     Writes nothing; merge a pair with `POST /v1/merchants/merge`.
+         */
+        get: operations["listMerchantSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/merchants/suggestions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop suggesting a pair of merchants
+         * @description The pair, in either order, is never suggested again. Dismissing it twice is not an
+         *     error. The dismissal goes when either merchant is deleted or merged away. An id that
+         *     isn't one of the user's merchants gets `404 not_found`.
+         */
+        post: operations["dismissMerchantSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/merchants/{id}": {
         parameters: {
             query?: never;
@@ -2540,6 +2586,16 @@ export interface components {
              */
             top_category_id?: components["schemas"]["Id"];
         };
+        MerchantSuggestion: {
+            /**
+             * @description The two merchants, the one with more entries first, with the same counts and
+             *     `top_category_id` as `listMerchants` with `include_counts=true`.
+             */
+            merchants: components["schemas"]["Merchant"][];
+        };
+        MerchantSuggestionDismiss: {
+            merchant_ids: components["schemas"]["Id"][];
+        };
         MerchantUpdate: {
             name: components["schemas"]["Name"];
         };
@@ -3896,6 +3952,56 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listMerchantSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MerchantSuggestion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    dismissMerchantSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MerchantSuggestionDismiss"];
+            };
+        };
+        responses: {
+            /** @description Dismissed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     deleteMerchant: {

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -172,5 +174,60 @@ func TestDeleteMerchantHTTP(t *testing.T) {
 	}
 	if rec := a.call("GET", "/v1/saved-trends", tokMember, ""); strings.Contains(rec.Body.String(), "Coffee") {
 		t.Fatalf("saved trend survived: %s", rec.Body)
+	}
+}
+
+func TestMerchantSuggestionsHTTP(t *testing.T) {
+	a := newTestAPI(t)
+	// "Chick-fil-A" and "chickfila" normalize identically; "Bakery" is alone.
+	for _, m := range []string{"Chick-fil-A", "chickfila", "chickfila", "Corner Cafe", "Corner Cafee", "Bakery"} {
+		a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-01", 100, m))
+	}
+	list := func(token string) (names []string, items []api.MerchantSuggestion) {
+		t.Helper()
+		rec := a.call("GET", "/v1/merchants/suggestions", token, "")
+		var out struct{ Items []api.MerchantSuggestion }
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); rec.Code != http.StatusOK || err != nil || out.Items == nil {
+			t.Fatalf("suggestions: %d %s", rec.Code, rec.Body)
+		}
+		for _, p := range out.Items {
+			names = append(names, p.Merchants[0].Name+"/"+p.Merchants[1].Name)
+		}
+		return names, out.Items
+	}
+	names, items := list(tokMember)
+	want := []string{"chickfila/Chick-fil-A", "Corner Cafe/Corner Cafee"}
+	if !slices.Equal(names, want) || *items[0].Merchants[0].EntryCount != 2 {
+		t.Fatalf("suggestions = %v", names)
+	}
+	if got, _ := list(tokAdmin); len(got) != 0 {
+		t.Fatalf("admin sees member's suggestions: %v", got)
+	}
+
+	first, second := items[0].Merchants[0].Id, items[0].Merchants[1].Id
+	dismiss := func(token, x, y string) *httptest.ResponseRecorder {
+		return a.call("POST", "/v1/merchants/suggestions/dismiss", token, `{"merchant_ids":["`+x+`","`+y+`"]}`)
+	}
+	wantError(t, dismiss(tokAdmin, first, second), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+	wantError(t, dismiss(tokMember, first, first), http.StatusBadRequest, api.ErrorErrorCodeInvalidRequest)
+	// Either order, twice.
+	for _, p := range [][2]string{{second, first}, {first, second}} {
+		if rec := dismiss(tokMember, p[0], p[1]); rec.Code != http.StatusNoContent {
+			t.Fatalf("dismiss: %d %s", rec.Code, rec.Body)
+		}
+	}
+	if got, _ := list(tokMember); !slices.Equal(got, want[1:]) {
+		t.Fatalf("after dismiss = %v", got)
+	}
+
+	// Merging a dismissed merchant away takes the dismissal with it.
+	other := items[1].Merchants[0].Id
+	if rec := a.call("POST", "/v1/merchants/merge", tokMember,
+		`{"ids":["`+other+`","`+second+`"],"name":"Corner Cafe"}`); rec.Code != http.StatusOK {
+		t.Fatalf("merge: %d %s", rec.Code, rec.Body)
+	}
+	var n int
+	if err := a.db.QueryRow(`SELECT count(*) FROM merchant_suggestion_dismissals`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("dismissals left = %d, %v", n, err)
 	}
 }
