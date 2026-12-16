@@ -418,7 +418,8 @@ export interface paths {
          * @description Case-insensitive search when `q` is given (a prefix by default, anywhere in the name with
          *     `match=contains`); otherwise every merchant. Sorted by name.
          *     Merchants are created implicitly when an expense or template item uses a new `merchant_name`.
-         *     Settings › Merchants sends `include_counts=true&match=contains`; autocomplete leaves both off.
+         *     Settings › Merchants sends `include_counts=true&match=contains`; autocomplete sends
+         *     `include_counts=true` to pre-fill the merchant's usual category (`top_category_id`).
          */
         get: operations["listMerchants"];
         put?: never;
@@ -2455,6 +2456,12 @@ export interface components {
              *     `include_counts=true`.
              */
             saved_trend_count?: number;
+            /**
+             * @description The merchant's usual category: the one its expenses use most (refunds excluded),
+             *     ties going to the most recent expense. Only present with `include_counts=true`, and
+             *     absent when the merchant has no expenses.
+             */
+            top_category_id?: components["schemas"]["Id"];
         };
         MerchantUpdate: {
             name: components["schemas"]["Name"];
@@ -3738,7 +3745,7 @@ export interface operations {
                 q?: string;
                 /** @description Where `q` must match. `prefix` (the default) is for autocomplete. */
                 match?: "prefix" | "contains";
-                /** @description Also return each merchant's `entry_count`. */
+                /** @description Also return each merchant's usage counts and `top_category_id`. */
                 include_counts?: boolean;
                 limit?: components["parameters"]["Limit"];
                 /** @description The `next_cursor` from the previous page. */

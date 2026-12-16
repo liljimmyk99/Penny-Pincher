@@ -206,18 +206,9 @@ final class QuickAddViewModel {
 
     private func resolve(_ merchant: Merchant) {
         row.merchantID = merchant.id
-        guard !row.categoryTouched, let target = target() else { return }
-        Task { [weak self] in
-            guard let latest = try? await target.api.expenses(
-                ExpenseQuery(merchantID: merchant.id, kind: .expense, limit: 1)).first else { return }
-            self?.prefill(latest.categoryID, for: merchant.id)
-        }
-    }
-
-    private func prefill(_ categoryID: String, for merchantID: String) {
-        guard row.merchantID == merchantID, !row.categoryTouched,
-              categories.contains(where: { $0.id == categoryID }) else { return }
-        row.categoryID = categoryID
+        guard !row.categoryTouched, let top = merchant.topCategoryID,
+              categories.contains(where: { $0.id == top }) else { return }
+        row.categoryID = top
         errors[.category] = nil
     }
 }

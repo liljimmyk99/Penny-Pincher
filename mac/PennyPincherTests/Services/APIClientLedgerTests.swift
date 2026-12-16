@@ -36,15 +36,15 @@ struct APIClientLedgerTests {
         #expect(transport.requests[1].path?.contains("cursor=next") == true)
     }
 
-    @Test("A limited query reads one page")
-    func limited() async throws {
+    @Test("Merchant autocomplete asks for counts and reads the usual category")
+    func autocomplete() async throws {
         let (client, transport) = client([
-            .init(status: 200, json: #"{"items":[\#(Self.expenseJSON("e1", cents: 1))],"next_cursor":"next"}"#),
+            .init(status: 200, json: #"{"items":[{"id":"m1","name":"Cafe","entry_count":3,"top_category_id":"c1"},{"id":"m2","name":"Cart","entry_count":0}],"next_cursor":null}"#),
         ])
-        _ = try await client.expenses(ExpenseQuery(merchantID: "m1", kind: .expense, limit: 1))
-        #expect(transport.requests.count == 1)
-        let path = transport.requests[0].path ?? ""
-        #expect(path.contains("merchant_id=m1") && path.contains("type=expense") && path.contains("limit=1"))
+        let found = try await client.merchants(prefix: "ca")
+        #expect(found == [Merchant(id: "m1", name: "Cafe", entryCount: 3, topCategoryID: "c1"),
+                          Merchant(id: "m2", name: "Cart", entryCount: 0)])
+        #expect(transport.requests[0].path?.contains("include_counts=true") == true)
     }
 
     @Test("A failed batch keeps the server's code and details")

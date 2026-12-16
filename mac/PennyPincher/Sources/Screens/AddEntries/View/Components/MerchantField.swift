@@ -6,6 +6,7 @@ struct MerchantField: View {
     let number: Int
     @Binding var text: String
     let suggestions: [Merchant]
+    let categories: [ExpenseCategory]
     let invalid: Bool
     var focus: FocusState<EntryFocus?>.Binding
     let onSubmit: (UUID) -> Void
@@ -15,7 +16,7 @@ struct MerchantField: View {
             .textFieldStyle(.roundedBorder)
             .textInputSuggestions {
                 ForEach(suggestions) { merchant in
-                    Text(merchant.name)
+                    Text(merchant.suggestionLabel(categories: categories))
                         .textInputCompletion(merchant.name)
                 }
             }

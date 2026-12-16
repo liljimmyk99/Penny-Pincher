@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   errorMessage,
   findMerchant,
-  lastCategoryFor,
   useApi,
   useCategories,
   useEntryMutations,
@@ -101,14 +100,14 @@ export function ExpenseBatch({ month }: { month: string }) {
     }
   }
 
-  /** Once the merchant is known, prefill the category from its latest expense. */
+  /** Once the merchant is known, prefill its usual category. */
   async function resolveMerchant(row: ExpenseRow, merchant: Schemas["Merchant"] | null) {
     try {
       const found = merchant ?? (await findMerchant(qc, api, row.merchant));
       if (!found) return;
       update(row.key, { merchantId: found.id, ...(merchant ? { merchant: found.name } : {}) }, ["merchant"]);
       if (row.categoryTouched) return;
-      const categoryId = await lastCategoryFor(qc, api, found.id);
+      const categoryId = found.top_category_id;
       if (!categoryId) return;
       setRows((rs) =>
         rs.map((r) =>

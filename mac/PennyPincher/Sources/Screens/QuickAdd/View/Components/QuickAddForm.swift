@@ -10,7 +10,7 @@ struct QuickAddForm: View {
             TextField("quickAdd.merchant", text: $viewModel.merchant, prompt: Text("add.merchant.prompt"))
                 .textInputSuggestions {
                     ForEach(viewModel.suggestions) { merchant in
-                        Text(merchant.name)
+                        Text(merchant.suggestionLabel(categories: viewModel.categories))
                             .textInputCompletion(merchant.name)
                     }
                 }

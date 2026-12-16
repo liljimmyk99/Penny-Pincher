@@ -5,8 +5,11 @@ import Testing
 @MainActor
 @Suite("Menu bar quick add")
 struct QuickAddViewModelTests {
+    static let cafe = Merchant(id: Fixture.cafe.id, name: Fixture.cafe.name, entryCount: 1,
+                               topCategoryID: Fixture.fun.id)
+
     let api = Fixture.ledger { state in
-        state.merchants = [Fixture.store, Fixture.cafe]
+        state.merchants = [Fixture.store, Self.cafe]
         state.expenses = [Fixture.expense("old", "2026-09-30", 4_000, category: Fixture.fun.id, merchant: Fixture.cafe)]
     }
 
@@ -152,7 +155,7 @@ struct QuickAddViewModelTests {
         let viewModel = await loaded()
         viewModel.merchant = "caf"
         await settle()
-        #expect(viewModel.suggestions == [Fixture.cafe])
+        #expect(viewModel.suggestions == [Self.cafe])
         viewModel.merchant = "Cafe"
         await settle()
         #expect(viewModel.categoryID == Fixture.fun.id)

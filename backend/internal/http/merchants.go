@@ -53,6 +53,10 @@ func (s *Server) ListMerchants(ctx context.Context, req api.ListMerchantsRequest
 		if opts.IncludeCounts {
 			n, t, st := m.EntryCount, m.TemplateItemCount, m.SavedTrendCount
 			out[i].EntryCount, out[i].TemplateItemCount, out[i].SavedTrendCount = &n, &t, &st
+			if m.TopCategoryID != 0 {
+				id := formatID(m.TopCategoryID)
+				out[i].TopCategoryId = &id
+			}
 		}
 	}
 	return api.ListMerchants200JSONResponse{Items: out, NextCursor: cursorOf(next)}, nil

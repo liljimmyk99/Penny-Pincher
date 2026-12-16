@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -40,6 +41,44 @@ func TestListMerchantsForSettings(t *testing.T) {
 		t.Fatalf("admin sees member's merchants: %+v", got)
 	}
 	wantError(t, a.call("GET", "/v1/merchants?match=suffix", tokMember, ""), http.StatusBadRequest, api.ErrorErrorCodeInvalidRequest)
+}
+
+func TestListMerchantsTopCategory(t *testing.T) {
+	a := newTestAPI(t)
+	food, fun := a.category(tokMember, "Food").Id, a.category(tokMember, "Entertainment").Id
+	add := func(merchant, category, date string, cents int64) {
+		body := a.expenseBody(tokMember, date, cents, merchant)
+		a.createExpense(tokMember, strings.Replace(body, `"`+food+`"`, `"`+category+`"`, 1))
+	}
+	// Most used wins over most recent; refunds don't count.
+	add("Most", fun, "2026-03-01", 100)
+	add("Most", fun, "2026-03-02", 100)
+	add("Most", food, "2026-03-09", 100)
+	add("Most", food, "2026-03-10", -50)
+	add("Most", food, "2026-03-11", -50)
+	// A tie goes to the latest date, then to the latest added.
+	add("Tie Date", fun, "2026-03-05", 100)
+	add("Tie Date", food, "2026-03-04", 100)
+	add("Tie Id", food, "2026-03-05", 100)
+	add("Tie Id", fun, "2026-03-05", 100)
+	add("Refunds Only", food, "2026-03-01", -100)
+
+	got := map[string]string{}
+	for _, m := range a.merchantList(tokMember, "?include_counts=true") {
+		if m.TopCategoryId != nil {
+			got[m.Name] = *m.TopCategoryId
+		}
+	}
+	want := map[string]string{"Most": fun, "Tie Date": fun, "Tie Id": fun}
+	if !maps.Equal(got, want) {
+		t.Fatalf("top categories = %v, want %v", got, want)
+	}
+	if rec := a.call("GET", "/v1/merchants", tokMember, ""); strings.Contains(rec.Body.String(), "top_category_id") {
+		t.Fatalf("without include_counts = %s", rec.Body)
+	}
+	if got := a.merchantList(tokAdmin, "?include_counts=true"); len(got) != 0 {
+		t.Fatalf("admin sees member's merchants: %+v", got)
+	}
 }
 
 func TestRenameMerchantHTTP(t *testing.T) {

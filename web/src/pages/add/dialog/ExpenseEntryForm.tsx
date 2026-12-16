@@ -1,5 +1,14 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
-import { errorMessage, useCategories, useEntryMutations } from "../../../api";
+import {
+  errorMessage,
+  findMerchant,
+  sameMerchantName,
+  useApi,
+  useCategories,
+  useEntryMutations,
+  type Schemas,
+} from "../../../api";
 import { FormField } from "../../../components/FormField";
 import { MerchantCombobox } from "../../../components/MerchantCombobox";
 import { MoneyInput } from "../../../components/MoneyInput";
@@ -15,6 +24,8 @@ import { EntryFooter, focusInvalid } from "./EntryFooter";
 /** One expense or refund (web/AGENTS.md "Add entry dialog", #338). Amount first. */
 export function ExpenseEntryForm({ month, onClose }: { month: string; onClose: () => void }) {
   const uid = useId();
+  const api = useApi();
+  const qc = useQueryClient();
   const categories = useCategories();
   const { createExpenses } = useEntryMutations();
   const [row, setRow] = useState<ExpenseRow>(() => emptyRow(defaultDateFor(month)));
@@ -33,6 +44,24 @@ export function ExpenseEntryForm({ month, onClose }: { month: string; onClose: (
     setSaved(null);
     if (field && errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
   };
+
+  /** A known merchant brings its usual category, unless one was chosen. */
+  const withMerchant = (r: ExpenseRow, m: Schemas["Merchant"]): ExpenseRow => ({
+    ...r,
+    merchantId: m.id,
+    categoryId: (!r.categoryTouched && m.top_category_id) || r.categoryId,
+  });
+
+  /** A typed name that matches a merchant counts as picking it. */
+  async function resolveTypedMerchant() {
+    if (current.merchantId || !current.merchant.trim()) return;
+    try {
+      const m = await findMerchant(qc, api, current.merchant);
+      if (m) setRow((r) => (sameMerchantName(r.merchant, m.name) ? withMerchant(r, m) : r));
+    } catch {
+      // Autocomplete is a convenience; the user can still pick a category.
+    }
+  }
 
   async function save(another: boolean) {
     if (createExpenses.isPending) return;
@@ -114,8 +143,8 @@ export function ExpenseEntryForm({ month, onClose }: { month: string; onClose: (
               invalid={!!errors.merchant}
               describedBy={props["aria-describedby"]}
               onChange={(merchant) => change({ merchant, merchantId: null, refundedExpenseId: null }, "merchant")}
-              onPick={(m) => change({ merchant: m.name, merchantId: m.id, refundedExpenseId: null }, "merchant")}
-              onCommit={() => {}}
+              onPick={(m) => change({ ...withMerchant(row, m), merchant: m.name, refundedExpenseId: null }, "merchant")}
+              onCommit={() => void resolveTypedMerchant()}
             />
           )}
         </FormField>

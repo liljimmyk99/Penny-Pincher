@@ -29,7 +29,7 @@ struct ExpenseRowEditor: View {
                     .pickerDateFormat()
                     .frame(width: EntryColumns.date, alignment: .leading)
                 MerchantField(rowID: row.id, number: number, text: $row.merchant, suggestions: suggestions,
-                              invalid: errors[.merchant] != nil, focus: focus, onSubmit: onSubmit)
+                              categories: categories, invalid: errors[.merchant] != nil, focus: focus, onSubmit: onSubmit)
                     .frame(minWidth: 150)
                 CategoryPicker(title: "add.column.category", categories: categories, selection: category)
                     .labelsHidden()

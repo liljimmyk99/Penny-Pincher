@@ -247,7 +247,7 @@ test("AT-4 typing \"rent\" offers the existing Rent; no duplicate merchant", asy
   await group.getByRole("button", { name: "Add item to Food" }).click();
   const draft = group.getByRole("group", { name: "New expense item" });
   await draft.getByRole("combobox", { name: "Name, new item" }).fill("rent");
-  await page.getByRole("option", { name: "Rent", exact: true }).click();
+  await page.getByRole("option", { name: /^Rent · / }).click();
   await expect(draft.getByRole("combobox", { name: "Name, new item" })).toHaveValue("Rent");
   await draft.getByLabel("Amount, new item").fill("10");
   await draft.getByLabel("Amount, new item").press("Enter");
