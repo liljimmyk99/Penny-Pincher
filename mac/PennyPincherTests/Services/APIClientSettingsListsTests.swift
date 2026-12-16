@@ -58,15 +58,23 @@ struct APIClientSettingsListsTests {
     @Test("Merge posts the ids, kept one first, and the name")
     func merge() async throws {
         let (client, transport) = client([
-            .init(status: 200, json: #"{"merchant":{"id":"m1","name":"Cafe"},"entries_changed":5,"saved_trends_changed":1}"#),
+            .init(status: 200, json: #"{"merchant":{"id":"m1","name":"Cafe"},"entries_changed":5,"saved_trends_changed":1,"undo_id":"u1"}"#),
         ])
         let result = try await client.mergeMerchants(ids: ["m1", "m2"], name: "Cafe")
         #expect(result == MerchantMergeResult(merchant: Merchant(id: "m1", name: "Cafe"), entriesChanged: 5,
-                                              savedTrendsChanged: 1))
+                                              savedTrendsChanged: 1, undoID: "u1"))
         #expect(transport.requests[0].method == .post && transport.requests[0].path == "/v1/merchants/merge")
         let sent = try body(transport, 0)
         #expect(sent["ids"] as? [String] == ["m1", "m2"])
         #expect(sent["name"] as? String == "Cafe")
+    }
+
+    @Test("Undo merge posts to the merge's id")
+    func undoMerge() async throws {
+        let (client, transport) = client([.init(status: 200, json: #"{"entries_changed":4,"saved_trends_changed":1}"#)])
+        let result = try await client.undoMerchantMerge(id: "u1")
+        #expect(result == MerchantMergeUndoResult(entriesChanged: 4, savedTrendsChanged: 1))
+        #expect(transport.requests[0].method == .post && transport.requests[0].path == "/v1/merchants/merges/u1/undo")
     }
 
     @Test("Suggestions are pairs with counts; dismiss posts the two ids")

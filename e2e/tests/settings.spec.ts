@@ -72,6 +72,12 @@ test("merging merchants changes their entries", async ({ signedIn: page, api }) 
   expect(merchants.map((m) => m.name)).toEqual(["Corner Store"]);
   const expenses = await api.expenses(monthOf(date));
   expect(new Set(expenses.map((e) => e.merchant.id))).toEqual(new Set([merchants[0].id]));
+
+  // Undo still works from another screen, and brings the merged spelling back (#351).
+  await page.getByRole("link", { name: "Summary" }).first().click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Merge undone. 1 entry moved back.")).toBeVisible();
+  expect((await api.merchants()).map((m) => m.name).sort()).toEqual(["Corner Store", "Corner Store #2"]);
 });
 
 test("similar merchant names can be dismissed or merged", async ({ signedIn: page, api }) => {

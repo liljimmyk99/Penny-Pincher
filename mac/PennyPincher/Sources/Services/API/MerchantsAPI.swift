@@ -14,6 +14,8 @@ protocol MerchantsAPI: Sendable {
     func renameMerchant(id: String, name: String) async throws(APIError) -> Merchant
     /// The first id is kept and renamed to `name`; the others' entries move to it.
     func mergeMerchants(ids: [String], name: String) async throws(APIError) -> MerchantMergeResult
+    /// Undoes the newest merge: `not_latest_batch`, `name_taken`, `restore_expired` or `not_found`.
+    func undoMerchantMerge(id: String) async throws(APIError) -> MerchantMergeUndoResult
     /// Deletes an unused merchant and the saved trends that match it; `merchant_in_use`
     /// when entries or template items use it.
     func deleteMerchant(id: String) async throws(APIError)

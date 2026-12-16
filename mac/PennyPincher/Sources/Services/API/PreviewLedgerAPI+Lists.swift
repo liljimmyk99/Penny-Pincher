@@ -40,7 +40,12 @@ extension PreviewLedgerAPI {
     }
 
     func mergeMerchants(ids: [String], name: String) async throws(APIError) -> MerchantMergeResult {
-        MerchantMergeResult(merchant: Merchant(id: ids.first ?? "m", name: name), entriesChanged: 2, savedTrendsChanged: 0)
+        MerchantMergeResult(merchant: Merchant(id: ids.first ?? "m", name: name), entriesChanged: 2, savedTrendsChanged: 0, undoID: "u1")
+    }
+
+    func undoMerchantMerge(id: String) async throws(APIError) -> MerchantMergeUndoResult {
+        if failing { throw failure }
+        return MerchantMergeUndoResult(entriesChanged: 2, savedTrendsChanged: 0)
     }
 
     func deleteMerchant(id: String) async throws(APIError) {

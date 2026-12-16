@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// "Template deleted" or "Category deleted" with Undo. It owns ⌘Z, so show only one at a time.
+/// "Template deleted", "Category deleted" or a merchant merge, with Undo. It owns ⌘Z, so show only one at a time.
 struct UndoBanner: View {
     let message: String
+    var systemImage = "trash"
     let onUndo: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "trash")
+            Image(systemName: systemImage)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(message)

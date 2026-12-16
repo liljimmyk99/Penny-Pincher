@@ -28,4 +28,12 @@ struct MerchantMergeResult: Equatable, Sendable {
     var merchant: Merchant
     var entriesChanged: Int
     var savedTrendsChanged: Int
+    /// Names this merge for undo, for 10 minutes.
+    var undoID: String
+}
+
+/// What undoing a merge moved back (`MerchantMergeUndoResult`).
+struct MerchantMergeUndoResult: Equatable, Sendable {
+    var entriesChanged: Int
+    var savedTrendsChanged: Int
 }

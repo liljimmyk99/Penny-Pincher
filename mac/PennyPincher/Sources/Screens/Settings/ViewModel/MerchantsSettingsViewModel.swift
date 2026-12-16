@@ -39,6 +39,8 @@ final class MerchantsSettingsViewModel {
     var mergeChoice = MergeChoice.newName
     var mergeNewName = ""
     private(set) var mergeError: String?
+    /// The last merge, while Undo is offered.
+    private(set) var mergeUndo: (id: String, message: String)?
 
     // Delete
     /// Drives the delete confirmation.
@@ -284,13 +286,46 @@ final class MerchantsSettingsViewModel {
             showsMerge = false
             selection = []
             for id in ids.dropFirst() { known[id] = nil }
-            statusMessage = String(localized: "merchants.merged \(ids.count) \(result.merchant.name) \(Self.entriesText(result.entriesChanged))")
+            statusMessage = nil
+            mergeUndo = (result.undoID, String(localized: "merchants.merged \(ids.count) \(result.merchant.name) \(Self.entriesText(result.entriesChanged))"))
             errorMessage = nil
             await load()
             onChange()
         } catch {
             mergeError = error.code == "name_taken" ? String(localized: "merchants.error.mergeNameTaken") : error.message
         }
+    }
+
+    // MARK: Undo merge
+
+    /// The offer stays after a failure that a retry can fix.
+    func undoMerge() async {
+        guard let target = mergeUndo, !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do throws(APIError) {
+            let result = try await api.undoMerchantMerge(id: target.id)
+            mergeUndo = nil
+            errorMessage = nil
+            statusMessage = String(localized: "merchants.mergeUndone \(Self.entriesText(result.entriesChanged))")
+            await load()
+            onChange()
+        } catch {
+            statusMessage = nil
+            switch error.code {
+            case "restore_expired", "not_found":
+                mergeUndo = nil
+                errorMessage = String(localized: "merchants.error.undoExpired")
+            case "name_taken":
+                errorMessage = String(localized: "merchants.error.undoNameTaken")
+            default:
+                errorMessage = String(localized: "merchants.error.undo \(error.message)")
+            }
+        }
+    }
+
+    func dismissMergeUndo() {
+        mergeUndo = nil
     }
 
     // MARK: Delete

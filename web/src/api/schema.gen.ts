@@ -576,8 +576,40 @@ export interface paths {
          *     `name` may be any of the merged names in another case, or a new name no other merchant has
          *     (else `409 name_taken`). Fewer than two ids gets `400 merge_needs_two`; an id that isn't
          *     one of the user's merchants gets `404 not_found`. Totals are unchanged by a merge.
+         *     What it changed is kept for 10 minutes so it can be undone (`undoMerchantMerge` with `undo_id`).
          */
         post: operations["mergeMerchants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/merchants/merges/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a merchant merge
+         * @description `id` is the merge's `undo_id`. Within 10 minutes of the merge, in one transaction, gives
+         *     the kept merchant its previous name back (unless it has been renamed since), re-creates the
+         *     merged merchants (with their old ids unless reused since), and moves back the expenses,
+         *     refunds, template items and saved trends that still use the kept merchant. Anything edited
+         *     to another merchant or deleted since is skipped. Undo never removes anything. Dismissed
+         *     merge suggestions of the merged merchants don't return.
+         *     Only the newest merge not yet undone can be undone (`409 not_latest_batch`). After the
+         *     window, `409 restore_expired` (or `404` once the record has been purged).
+         *     `409 name_taken` if one of the old names is in use again. Nothing to undo (unknown,
+         *     already undone, or not the user's) is `404 not_found`.
+         */
+        post: operations["undoMerchantMerge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2638,9 +2670,17 @@ export interface components {
         };
         MerchantMergeResult: {
             merchant: components["schemas"]["Merchant"];
+            /** @description Identifies this merge for `undoMerchantMerge`, for 10 minutes. */
+            undo_id: components["schemas"]["Id"];
             /** @description Expenses and refunds moved from the merged merchants to the kept one. */
             entries_changed: number;
             /** @description Saved trends that now match the kept merchant. */
+            saved_trends_changed: number;
+        };
+        MerchantMergeUndoResult: {
+            /** @description Expenses and refunds moved back. */
+            entries_changed: number;
+            /** @description Saved trends that match their previous merchant again. */
             saved_trends_changed: number;
         };
         /**
@@ -4207,6 +4247,48 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    undoMerchantMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantMergeUndoResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description A newer merge must be undone first (`not_latest_batch`), the window has passed (`restore_expired`), or a name is in use again (`name_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "restore_expired",
+                     *         "message": "This merge can no longer be undone."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listExpenses: {

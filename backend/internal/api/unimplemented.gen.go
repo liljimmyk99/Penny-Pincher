@@ -280,6 +280,10 @@ func (Unimplemented) MergeMerchants(context.Context, MergeMerchantsRequestObject
 	return nil, ErrNotImplemented
 }
 
+func (Unimplemented) UndoMerchantMerge(context.Context, UndoMerchantMergeRequestObject) (UndoMerchantMergeResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (Unimplemented) SimilarMerchants(context.Context, SimilarMerchantsRequestObject) (SimilarMerchantsResponseObject, error) {
 	return nil, ErrNotImplemented
 }

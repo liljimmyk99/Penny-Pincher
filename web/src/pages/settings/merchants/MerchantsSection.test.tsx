@@ -1,12 +1,14 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import type { Schemas } from "../../../api";
 import { conflict, renderSection } from "../../../test/renderSection";
 import { MerchantsSection } from "./MerchantsSection";
 
 type Merchant = Schemas["Merchant"];
 
-function merchantsBackend(start: Merchant[], pairs: [string, string][] = []) {
+function merchantsBackend(start: Merchant[], pairs: [string, string][] = [], undoError?: [string, string]) {
   let merchants = [...start];
+  let beforeMerge = merchants;
   let open = [...pairs];
   return async (req: Request, url: URL) => {
     if (url.pathname === "/v1/merchants/suggestions") {
@@ -33,8 +35,14 @@ function merchantsBackend(start: Merchant[], pairs: [string, string][] = []) {
       const changed = moved.reduce((n, m) => n + (m.entry_count ?? 0), 0);
       const kept = { ...merchants.find((m) => m.id === ids[0])!, name };
       kept.entry_count = (kept.entry_count ?? 0) + changed;
+      beforeMerge = merchants;
       merchants = merchants.filter((m) => !ids.slice(1).includes(m.id)).map((m) => (m.id === kept.id ? kept : m));
-      return Response.json({ merchant: kept, entries_changed: changed, saved_trends_changed: 0 });
+      return Response.json({ merchant: kept, entries_changed: changed, saved_trends_changed: 0, undo_id: "1" });
+    }
+    if (url.pathname === "/v1/merchants/merges/1/undo") {
+      if (undoError) return conflict(...undoError);
+      merchants = beforeMerge;
+      return Response.json({ entries_changed: 17, saved_trends_changed: 0 });
     }
     if (url.pathname.startsWith("/v1/merchants/") && req.method === "DELETE") {
       const id = url.pathname.split("/").pop()!;
@@ -148,6 +156,46 @@ describe("Settings › Merchants", () => {
     await user.click(within(dialog).getByRole("button", { name: "Merge" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Similar names" })).not.toBeInTheDocument());
     expect(calls.find((c) => c.path === "/v1/merchants/merge")!.body).toEqual({ ids: ["1", "2"], name: "Corner Store" });
+  });
+
+  async function mergeSuggested(user: ReturnType<typeof renderSection>["user"]) {
+    await user.click(await screen.findByRole("button", { name: "Merge Corner Store and CORNER STORE" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Merge" }));
+    expect(await screen.findByText("Merged 2 merchants into “Corner Store”. 12 entries changed.")).toBeInTheDocument();
+  }
+
+  it("Undo after a merge brings the merchants and suggestion back, even after leaving the screen", async () => {
+    function Screen() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOpen(!open)}>navigate</button>
+          {open && <MerchantsSection />}
+        </>
+      );
+    }
+    const { calls, queryClient, user } = renderSection(<Screen />, merchantsBackend(sample, [["1", "2"]]));
+    await mergeSuggested(user);
+    await user.click(screen.getByRole("button", { name: "navigate" }));
+    queryClient.setQueryData(["expenses", "month", "2026-03"], { items: [] });
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Merge undone. 17 entries moved back.")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.path === "/v1/merchants/merges/1/undo")).toBe(true);
+    expect(queryClient.getQueryState(["expenses", "month", "2026-03"])?.isInvalidated).toBe(true);
+    await user.click(screen.getByRole("button", { name: "navigate" }));
+    await screen.findByRole("region", { name: "Similar names" });
+    await waitFor(() => expect(within(list()).getAllByRole("listitem")).toHaveLength(4));
+  });
+
+  it.each([
+    ["not_latest_batch", "Undo the newer merge first."],
+    ["restore_expired", "This merge can no longer be undone."],
+    ["name_taken", "A merchant with one of the old names exists now. Rename it and try again."],
+  ])("says why undoing a merge failed (%s)", async (code, message) => {
+    const { user } = renderSection(<MerchantsSection />, merchantsBackend(sample, [["1", "2"]], [code, message]));
+    await mergeSuggested(user);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText(`Couldn’t undo the merge into “Corner Store”. ${message}`)).toBeInTheDocument();
   });
 
   it("renames a merchant in place and explains a taken name", async () => {

@@ -145,6 +145,16 @@ func TestMergeMerchantsHTTP(t *testing.T) {
 	if got := a.merchantList(tokAdmin, ""); len(got) != 1 || got[0].Id != adminOwn.Id {
 		t.Fatalf("admin's merchants = %+v", got)
 	}
+
+	undo := "/v1/merchants/merges/" + res.UndoId + "/undo"
+	wantError(t, a.call("POST", undo, tokAdmin, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+	if rec := a.call("POST", undo, tokMember, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"entries_changed":2`) {
+		t.Fatalf("undo: %d %s", rec.Code, rec.Body)
+	}
+	if got := a.merchantList(tokMember, ""); len(got) != 3 {
+		t.Fatalf("merchants after undo = %+v", got)
+	}
+	wantError(t, a.call("POST", undo, tokMember, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
 }
 
 func TestDeleteMerchantHTTP(t *testing.T) {

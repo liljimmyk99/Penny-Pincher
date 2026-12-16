@@ -159,6 +159,11 @@ export function useMerchantMutations() {
     mutationFn: (body: Schemas["MerchantMerge"]) => unwrap(api.POST("/v1/merchants/merge", { body })),
     onSuccess,
   });
+  /** Undoes a merge within the API's window (`409 not_latest_batch`, `restore_expired` or `name_taken`). */
+  const undoMerge = useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/v1/merchants/merges/{id}/undo", { params: { path: { id } } })),
+    onSuccess,
+  });
   // 409 merchant_in_use when entries or template items use it; saved trends that match it go too.
   const remove = useMutation({
     mutationFn: (id: string) => unwrap(api.DELETE("/v1/merchants/{id}", { params: { path: { id } } })),
@@ -169,7 +174,7 @@ export function useMerchantMutations() {
       unwrap(api.POST("/v1/merchants/suggestions/dismiss", { body: { merchant_ids } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: merchantSuggestionsQueryKey }),
   });
-  return { rename, merge, remove, dismiss };
+  return { rename, merge, undoMerge, remove, dismiss };
 }
 
 /**

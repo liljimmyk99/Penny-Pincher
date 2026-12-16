@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -40,7 +41,17 @@ var ErrMergeNeedsTwo = errors.New("merge needs two merchants")
 // Merchants reads the merchants table. Merchants are created implicitly when
 // an expense (or template item) names one that does not exist yet. Every
 // method is scoped to the given user.
-type Merchants struct{ DB *sql.DB }
+type Merchants struct {
+	DB  *sql.DB
+	Now func() time.Time // defaults to time.Now
+}
+
+func (m Merchants) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
 
 // List returns the user's merchants sorted by name (case-insensitively),
 // filtered and counted as opts asks. It returns at most limit rows, and a
@@ -204,6 +215,7 @@ type MergeResult struct {
 	Merchant           Merchant
 	EntriesChanged     int64
 	SavedTrendsChanged int64
+	UndoID             int64 // for UndoMerge
 }
 
 // Merge folds the user's merchants ids[1:] into ids[0] in one transaction:
@@ -211,6 +223,7 @@ type MergeResult struct {
 // of them moves to the kept merchant, which is renamed to name, and the
 // others are deleted. Totals are unchanged. name may be any of the merged
 // names (in any case) or a new one no other merchant has (else ErrNameTaken).
+// What changed is recorded so UndoMerge can put it back.
 func (m Merchants) Merge(ctx context.Context, userID int64, ids []int64, name string) (MergeResult, error) {
 	seen := map[int64]bool{}
 	var uniq []int64
@@ -241,6 +254,9 @@ func (m Merchants) Merge(ctx context.Context, userID int64, ids []int64, name st
 	keep, merged := uniq[0], uniq[1:]
 	in, inArgs := inList(merged)
 	var res MergeResult
+	if res.UndoID, err = m.recordMerge(ctx, tx, userID, keep, merged, name); err != nil {
+		return MergeResult{}, err
+	}
 	for _, u := range []struct {
 		table string
 		n     *int64
