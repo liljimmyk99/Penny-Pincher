@@ -21,7 +21,11 @@ struct EditHistoryPopover: View {
             } else {
                 List(history.items) { batch in
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("search.history.item \(batch.entriesChanged) \(batch.fields.joined(separator: ", "))")
+                        if batch.isDelete {
+                            Text("search.history.deleted \(batch.entriesChanged)")
+                        } else {
+                            Text("search.history.item \(batch.entriesChanged) \(batch.fields.joined(separator: ", "))")
+                        }
                         HStack {
                             Text(Formats.current.dateTime(batch.createdAt)).foregroundStyle(.secondary)
                             if batch.undone { Text("search.history.undone").foregroundStyle(Color.unconfirmed) }

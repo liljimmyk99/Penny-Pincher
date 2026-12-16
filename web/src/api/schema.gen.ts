@@ -780,7 +780,7 @@ export interface paths {
         get: operations["listBulkEdits"];
         put?: never;
         /**
-         * Preview or apply a bulk edit
+         * Preview or apply a bulk edit or bulk delete
          * @description Changes only the fields present in `changes`. The target is either lists of entry ids or
          *     `filter` (every entry the search with that filter returns, at most 20,000). Ids that are
          *     not the caller's are `400`.
@@ -802,6 +802,14 @@ export interface paths {
          *     values, and drops the batch that was waiting for redo. Entries whose values would not
          *     change are counted as `unchanged` and left alone. A selection that matches nothing is
          *     a no-op (`matched: 0`, no batch). `items` holds at most the first 200 changed entries.
+         *
+         *     **Delete:** send `delete: true` instead of `changes` (exactly one of the two, else `400`)
+         *     with the same kind of target; expenses, refunds and income entries may be mixed. The
+         *     result has `deletion` (counts, totals and the entries), `changed` is the number of entries
+         *     deleted, and `items` is empty. With `dry_run: true` nothing is written. A refund that
+         *     stays but was linked to a deleted expense is unlinked, not deleted. The batch is part of
+         *     the same history (`action: delete`), stores the whole rows, and drops the batch waiting
+         *     for redo.
          */
         post: operations["applyBulkEdit"];
         delete?: never;
@@ -827,6 +835,12 @@ export interface paths {
          *     each entry's previous values. An entry deleted since, or whose category, source or
          *     merchant no longer exists, is skipped and counted in `skipped`. Merchants the edit created
          *     stay. Any batch that was waiting for redo is dropped, so only this one can be redone.
+         *
+         *     Undoing a delete puts the entries back as they were (`restored`), with their refund links
+         *     where the refund is still unlinked. An entry keeps its id unless that has been taken. A
+         *     category or source deleted since becomes "Other", a deleted merchant is created again by
+         *     name, and a template apply or import that no longer exists is dropped from the entry.
+         *     Entries of an import that was since cancelled, failed or undone stay gone (`skipped`).
          */
         post: operations["undoBulkEdit"];
         delete?: never;
@@ -848,7 +862,8 @@ export interface paths {
         put?: never;
         /**
          * Redo the most recently undone bulk edit
-         * @description Only the batch that was undone last can be redone (`409 nothing_to_redo`). Skips entries as undo does.
+         * @description Only the batch that was undone last can be redone (`409 nothing_to_redo`). Skips entries as
+         *     undo does. Redoing a delete deletes the entries again (`restored` counts them).
          */
         post: operations["redoBulkEdit"];
         delete?: never;
@@ -2295,11 +2310,34 @@ export interface components {
             /** @description An empty string clears the note. */
             note?: string;
         };
+        /** @description Exactly one of `changes` and `delete`. */
         BulkEditRequest: {
             target: components["schemas"]["BulkEditTarget"];
-            changes: components["schemas"]["BulkEditChanges"];
+            changes?: components["schemas"]["BulkEditChanges"];
+            /** @description Delete the target's entries. */
+            delete?: boolean;
             /** @default false */
             dry_run: boolean;
+        };
+        BulkDeletionItem: {
+            type: components["schemas"]["SearchKind"];
+            id: components["schemas"]["Id"];
+            values: components["schemas"]["BulkEditEntryValues"];
+        };
+        /** @description What a delete removed or, in a preview, would remove. Totals cover every entry. */
+        BulkDeletion: {
+            expense_count: number;
+            expense_cents: components["schemas"]["NonNegativeCents"];
+            refund_count: number;
+            refund_cents: components["schemas"]["Cents"];
+            income_count: number;
+            gross_cents: components["schemas"]["NonNegativeCents"];
+            gross_taxable_cents: components["schemas"]["NonNegativeCents"];
+            net_cents: components["schemas"]["NonNegativeCents"];
+            /** @description Refunds that are not deleted but lose their link to a deleted expense. */
+            unlinked_refunds: number;
+            /** @description At most the first 200 entries. */
+            items: components["schemas"]["BulkDeletionItem"][];
         };
         /** @description One entry's values on one side of an edit. Same fields as `SearchEntry`. */
         BulkEditEntryValues: {
@@ -2330,6 +2368,11 @@ export interface components {
         };
         BulkEditBatch: {
             id: components["schemas"]["Id"];
+            /**
+             * @description `fields` is empty for a delete.
+             * @enum {string}
+             */
+            action: "edit" | "delete";
             created_at: components["schemas"]["Timestamp"];
             fields: string[];
             entries_changed: number;
@@ -2354,6 +2397,8 @@ export interface components {
             /** @description The stored batch; absent for a preview or when nothing changed. */
             batch?: components["schemas"]["BulkEditBatch"];
             history?: components["schemas"]["BulkEditHistory"];
+            /** @description Only for `delete`. */
+            deletion?: components["schemas"]["BulkDeletion"];
         };
         BulkEditUndoResult: {
             restored: number;

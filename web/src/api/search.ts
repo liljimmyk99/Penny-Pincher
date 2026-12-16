@@ -64,6 +64,21 @@ export function useBulkEdits() {
 }
 
 /**
+ * What a bulk delete of the target would remove (a dry run, asked afresh each time). Off while the
+ * delete runs, so the refetch after it doesn't empty the confirm it was confirmed in.
+ */
+export function useBulkDeletePreview(target: BulkEditTarget, enabled: boolean) {
+  const api = useApi();
+  return useQuery<BulkEditResult>({
+    queryKey: ["/v1/bulk-edits/delete-preview", target],
+    queryFn: ({ signal }) =>
+      unwrap(api.POST("/v1/bulk-edits", { body: { target, delete: true, dry_run: true }, signal })),
+    enabled,
+    gcTime: 0,
+  });
+}
+
+/**
  * Preview (dry run), apply, undo and redo. Applying, undoing and redoing change entries, so
  * everything except the signed-in user is refetched; a preview writes nothing.
  */
@@ -75,10 +90,11 @@ export function useBulkEditActions() {
     return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== meQueryKey[0] });
   };
   type Edit = { target: BulkEditTarget; changes: BulkEditChanges };
+  type Apply = Edit | { target: BulkEditTarget; delete: true };
   const preview = useMutation<BulkEditResult, Error, Edit>({
     mutationFn: (edit) => unwrap(api.POST("/v1/bulk-edits", { body: { ...edit, dry_run: true } })),
   });
-  const apply = useMutation<BulkEditResult, Error, Edit>({
+  const apply = useMutation<BulkEditResult, Error, Apply>({
     mutationFn: (edit) => unwrap(api.POST("/v1/bulk-edits", { body: { ...edit, dry_run: false } })),
     onSuccess: (r) => refresh(r.history),
   });

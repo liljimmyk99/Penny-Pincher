@@ -120,7 +120,7 @@ func entryValuesView(v store.EntryValues) api.BulkEditEntryValues {
 
 func batchView(b store.BulkBatch) api.BulkEditBatch {
 	created := b.CreatedAt
-	return api.BulkEditBatch{Id: formatID(b.ID), CreatedAt: &created, Fields: nonNil(b.Fields),
+	return api.BulkEditBatch{Id: formatID(b.ID), Action: api.BulkEditBatchAction(b.Action), CreatedAt: &created, Fields: nonNil(b.Fields),
 		EntriesChanged: b.EntriesChanged, Undone: b.Undone}
 }
 
@@ -179,12 +179,26 @@ func (s *Server) ApplyBulkEdit(ctx context.Context, req api.ApplyBulkEditRequest
 	if !ok {
 		return nil, errNoIdentity
 	}
-	reval, err := s.revalidator(ctx, uid)
-	if err != nil {
-		return nil, err
-	}
 	dry := req.Body.DryRun != nil && *req.Body.DryRun
-	res, err := s.bulkEdits.Apply(ctx, uid, bulkTargetFrom(req.Body.Target), bulkChangesFrom(req.Body.Changes), dry, reval)
+	target := bulkTargetFrom(req.Body.Target)
+	var res store.BulkResult
+	var err error
+	switch del := req.Body.Delete != nil && *req.Body.Delete; {
+	case del && req.Body.Changes != nil:
+		err = &store.ValidationError{Field: "changes", Issue: "must be left out when delete is true"}
+	case del:
+		res, err = s.bulkEdits.Delete(ctx, uid, target, dry)
+	default:
+		var changes store.BulkChanges
+		if req.Body.Changes != nil {
+			changes = bulkChangesFrom(*req.Body.Changes)
+		}
+		reval, rerr := s.revalidator(ctx, uid)
+		if rerr != nil {
+			return nil, rerr
+		}
+		res, err = s.bulkEdits.Apply(ctx, uid, target, changes, dry, reval)
+	}
 
 	var ve *store.ValidationError
 	var pe *store.BulkProblemsError
@@ -231,9 +245,28 @@ func (s *Server) ApplyBulkEdit(ctx context.Context, req api.ApplyBulkEditRequest
 		b := batchView(*res.Batch)
 		out.Batch = &b
 	}
+	if res.Deletion != nil {
+		d := bulkDeletionView(*res.Deletion)
+		out.Deletion = &d
+	}
 	h := bulkHistoryView(res.History)
 	out.History = &h
 	return api.ApplyBulkEdit200JSONResponse(out), nil
+}
+
+func bulkDeletionView(d store.BulkDeletion) api.BulkDeletion {
+	out := api.BulkDeletion{
+		ExpenseCount: int(d.ExpenseCount), ExpenseCents: d.ExpenseCents,
+		RefundCount: int(d.RefundCount), RefundCents: d.RefundCents,
+		IncomeCount: int(d.IncomeCount), GrossCents: d.Gross, GrossTaxableCents: d.Taxable, NetCents: d.Net,
+		UnlinkedRefunds: d.UnlinkedRefunds,
+		Items:           make([]api.BulkDeletionItem, len(d.Items)),
+	}
+	for i, it := range d.Items {
+		out.Items[i] = api.BulkDeletionItem{Type: api.SearchKind(it.Kind), Id: formatID(it.ID),
+			Values: entryValuesView(it.Before)}
+	}
+	return out
 }
 
 // ListBulkEdits implements GET /v1/bulk-edits.

@@ -20,9 +20,11 @@ import { toast } from "../../lib/toast";
 import { Page } from "../Page";
 import { EditExpenseDialog } from "../transactions/EditExpenseDialog";
 import { EditIncomeDialog } from "../transactions/EditIncomeDialog";
+import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { BulkEditDialog } from "./BulkEditDialog";
 import { EditHistory } from "./EditHistory";
 import { filterFromParams, paramsFromFilter } from "./filters";
+import { undoRedoMessage } from "./labels";
 import { MerchantsStrip } from "./MerchantsStrip";
 import { ResultsList } from "./ResultsList";
 import { SearchFilters } from "./SearchFilters";
@@ -43,7 +45,7 @@ const MAX_MATCHING = 20000;
 
 /**
  * Global search (#295, root §6.16): the text and filters are in the URL; results can be selected,
- * edited in bulk with a preview, and the edit undone from a toast or the edit history.
+ * edited or deleted in bulk with a preview, and that undone from a toast or the edit history.
  */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -58,6 +60,7 @@ export function SearchPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
   const [bulkEditing, setBulkEditing] = useState<{ focus?: EditFocus } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [softView, setSoftView] = useState<"all" | "merchants" | "notes">("all");
   const [editing, setEditing] = useState<SearchEntry | null>(null);
 
@@ -127,13 +130,13 @@ export function SearchPage() {
       return;
     }
     const id = result.batch.id;
-    toast(`Updated ${result.changed} ${result.changed === 1 ? "entry" : "entries"}`, {
+    const isDelete = result.batch.action === "delete";
+    toast(`${isDelete ? "Deleted" : "Updated"} ${result.changed} ${result.changed === 1 ? "entry" : "entries"}`, {
       action: {
         label: "Undo",
         onClick: () => {
           undo.mutateAsync(id).then(
-            (r) =>
-              toast(`Undid the edit: ${r.restored} restored${r.skipped > 0 ? `, ${r.skipped} skipped` : ""}`),
+            (r) => toast(undoRedoMessage("undo", isDelete, r)),
             (err: unknown) => toast.error(errorMessage(err)),
           );
         },
@@ -256,6 +259,7 @@ export function SearchPage() {
           count={count}
           mobile={mobile}
           onEdit={(focus) => setBulkEditing({ focus })}
+          onDelete={() => setDeleting(true)}
           onClear={() => setSelection(EMPTY_SELECTION)}
         />
       )}
@@ -287,6 +291,7 @@ export function SearchPage() {
           onApplied={applied}
         />
       )}
+      {deleting && <BulkDeleteDialog selection={selection} onClose={() => setDeleting(false)} onDeleted={applied} />}
       {editing?.type === "expense" && (
         <EditExpenseDialog
           key={editing.id}

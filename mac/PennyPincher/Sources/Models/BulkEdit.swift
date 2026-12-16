@@ -64,6 +64,7 @@ struct BulkEditBatch: Equatable, Identifiable, Sendable {
     var fields: [String]
     var entriesChanged: Int
     var undone: Bool
+    var isDelete = false
 }
 
 /// The latest edits, newest first (`BulkEditHistory`).
@@ -91,6 +92,24 @@ struct BulkEditResult: Equatable, Sendable {
     var problems: [BulkEditProblem]
     var batch: BulkEditBatch?
     var history: BulkEditHistory?
+    /// Only for a delete.
+    var deletion: BulkDeletion?
+}
+
+/// What a delete removed or, in a preview, would remove (`BulkDeletion`).
+struct BulkDeletion: Equatable, Sendable {
+    var expenseCount = 0
+    var expenseCents = 0
+    var refundCount = 0
+    var refundCents = 0
+    var incomeCount = 0
+    var grossCents = 0
+    var grossTaxableCents = 0
+    var netCents = 0
+    /// Refunds that stay but lose their link to a deleted expense.
+    var unlinkedRefunds = 0
+
+    var count: Int { expenseCount + refundCount + incomeCount }
 }
 
 /// What undo or redo did (`BulkEditUndoResult`).

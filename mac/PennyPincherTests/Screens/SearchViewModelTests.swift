@@ -229,4 +229,36 @@ struct SearchViewModelTests {
         await viewModel.undoLastApplied()
         #expect(api.with { $0.bulkUndone } == ["batch1"] && viewModel.lastApplied == nil)
     }
+
+    @Test("Delete confirms from a dry run, then deletes and offers Undo; redo says deleted")
+    func delete() async throws {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        var reloads = 0
+        viewModel.onEntriesChanged = { reloads += 1 }
+        viewModel.selectPage(true)
+        await viewModel.requestDelete()
+        let pending = try #require(viewModel.pendingDeletion)
+        #expect(api.with { $0.deleteRequests.map(\.dryRun) } == [true] && reloads == 0)
+        #expect(pending.summary.count == 4 && pending.message.contains(Money.format(1_200)))
+        viewModel.cancelDelete()
+        await viewModel.confirmDelete(pending)
+        #expect(api.with { $0.deleteRequests.last?.dryRun } == false)
+        #expect(api.with { $0.deleteRequests.last?.target } == pending.target)
+        #expect(viewModel.selectedCount == 0 && viewModel.lastApplied?.isDelete == true && reloads == 1)
+        await viewModel.undoLastApplied()
+        #expect(api.with { $0.bulkUndone } == ["batch1"])
+        await viewModel.redo()
+        #expect(viewModel.resultMessage == String(localized: "search.result.deleted \(1)"))
+    }
+
+    @Test("A failed delete preview shows the message and asks nothing")
+    func deleteFails() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        viewModel.selectPage(true)
+        api.with { $0.failures["previewDelete"] = APIError(code: "invalid_request", status: 400, message: "Nope") }
+        await viewModel.requestDelete()
+        #expect(viewModel.errorMessage == "Nope" && viewModel.pendingDeletion == nil && viewModel.selectedCount == 4)
+    }
 }

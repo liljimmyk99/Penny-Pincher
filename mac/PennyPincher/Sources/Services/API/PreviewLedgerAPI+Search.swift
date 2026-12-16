@@ -18,6 +18,13 @@ extension PreviewLedgerAPI {
                               batch: nil, history: PreviewSearch.history)
     }
 
+    func deleteEntries(target: BulkEditTarget, dryRun: Bool) async throws(APIError) -> BulkEditResult {
+        if failing { throw failure }
+        return BulkEditResult(dryRun: dryRun, matched: 2, changed: 2, unchanged: 0, createdMerchants: [], items: [], problems: [],
+                              batch: nil, history: PreviewSearch.history,
+                              deletion: BulkDeletion(expenseCount: 2, expenseCents: 6_050))
+    }
+
     func undoBulkEdit(id: String) async throws(APIError) -> BulkEditUndoResult {
         if failing { throw failure }
         return BulkEditUndoResult(restored: 2, skipped: 0, history: PreviewSearch.history)

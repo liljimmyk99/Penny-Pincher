@@ -11,6 +11,8 @@ extension SearchView {
     func editSelected() { viewModel.editSelected() }
     func selectAllMatching() { viewModel.selectAllMatching() }
     func clearSelection() { viewModel.clearSelection() }
+    func requestDelete() { Task { await viewModel.requestDelete() } }
+    func confirmDelete(_ pending: PendingDeletion) { Task { await viewModel.confirmDelete(pending) } }
     func cancelEdit() { viewModel.cancelEdit() }
     func saveExpenseEditor() {
         guard let editor = viewModel.expenseEditor else { return }
@@ -75,6 +77,10 @@ extension SearchView {
 
     var sheetPresented: Binding<Bool> {
         Binding(get: { viewModel.draft != nil }, set: { if !$0 { viewModel.cancelEdit() } })
+    }
+
+    var deletePresented: Binding<Bool> {
+        Binding(get: { viewModel.pendingDeletion != nil }, set: { if !$0 { viewModel.cancelDelete() } })
     }
 
     var draftBinding: Binding<BulkEditDraft>? {

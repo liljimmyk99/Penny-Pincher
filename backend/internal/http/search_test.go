@@ -270,3 +270,22 @@ func TestSearchReturnsRefundLink(t *testing.T) {
 		t.Fatalf("result = %+v", res.Items)
 	}
 }
+
+func TestBulkDeleteHTTP(t *testing.T) {
+	f := newSearchHTTP(t)
+	body := `{"delete":true,"dry_run":%v,"target":{"filter":{"q":"shop"}}}`
+	pre := f.bulk(fmt.Sprintf(body, true), 200)
+	if pre.Deletion == nil || pre.Deletion.ExpenseCount+pre.Deletion.RefundCount != pre.Matched || pre.Batch != nil ||
+		len(pre.Deletion.Items) != pre.Matched || pre.Matched == 0 {
+		t.Fatalf("preview = %+v", pre)
+	}
+	res := f.bulk(fmt.Sprintf(body, false), 200)
+	if res.Batch == nil || res.Batch.Action != "delete" || res.Changed != pre.Matched {
+		t.Fatalf("delete = %+v", res)
+	}
+	if rec := f.call("POST", "/v1/bulk-edits/"+res.Batch.Id+"/undo", tokMember, ""); rec.Code != 200 {
+		t.Fatalf("undo = %d (%s)", rec.Code, rec.Body)
+	}
+	f.bulk(`{"delete":true,"changes":{"note":"x"},"target":{"filter":{}}}`, 400)
+	f.bulk(`{"target":{"filter":{}}}`, 400)
+}
