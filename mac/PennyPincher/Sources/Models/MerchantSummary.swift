@@ -13,6 +13,15 @@ struct MerchantSummary: Identifiable, Equatable, Hashable, Sendable {
     var isInUse: Bool { entryCount + templateItemCount > 0 }
 }
 
+/// Two stored merchants that look like the same one, the one with more entries first.
+struct MerchantSuggestion: Identifiable, Equatable, Sendable {
+    var first: MerchantSummary
+    var second: MerchantSummary
+
+    var id: String { "\(first.id) \(second.id)" }
+    var ids: [String] { [first.id, second.id] }
+}
+
 /// What a merge changed (`MerchantMergeResult`): the kept merchant and how many
 /// entries and saved trends now use it.
 struct MerchantMergeResult: Equatable, Sendable {

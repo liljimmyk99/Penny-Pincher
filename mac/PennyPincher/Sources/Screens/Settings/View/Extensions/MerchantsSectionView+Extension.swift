@@ -33,6 +33,14 @@ extension MerchantsSectionView {
         viewModel.beginMerge()
     }
 
+    func merge(_ pair: MerchantSuggestion) {
+        viewModel.beginMerge(pair)
+    }
+
+    func dismissSuggestion(_ pair: MerchantSuggestion) {
+        Task { await viewModel.dismiss(pair) }
+    }
+
     func confirmMerge() {
         Task { await viewModel.confirmMerge() }
     }

@@ -24,6 +24,17 @@ extension PreviewLedgerAPI {
         return text.isEmpty ? all : all.filter { $0.name.lowercased().contains(text) }
     }
 
+    func merchantSuggestions() async throws(APIError) -> [MerchantSuggestion] {
+        if failing { throw APIError.network() }
+        if emptyLists { return [] }
+        return [MerchantSuggestion(first: MerchantSummary(id: "m3", name: "Corner Market", entryCount: 41),
+                                   second: MerchantSummary(id: "m4", name: "corner mkt", entryCount: 2))]
+    }
+
+    func dismissMerchantSuggestion(ids: [String]) async throws(APIError) {
+        if failing { throw failure }
+    }
+
     func renameMerchant(id: String, name: String) async throws(APIError) -> Merchant {
         Merchant(id: id, name: name)
     }

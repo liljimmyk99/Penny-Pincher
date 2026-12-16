@@ -161,6 +161,44 @@ func (m Merchants) Delete(ctx context.Context, userID, id int64) error {
 	return tx.Commit()
 }
 
+// DismissSuggestion records that two of the user's merchants are not the same,
+// so they aren't suggested for a merge again.
+func (m Merchants) DismissSuggestion(ctx context.Context, userID, a, b int64) error {
+	tx, err := m.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := checkMerchants(ctx, tx, userID, []int64{a, b}); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT OR IGNORE INTO merchant_suggestion_dismissals (user_id, lower_id, higher_id) VALUES (?, ?, ?)`,
+		userID, min(a, b), max(a, b)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DismissedSuggestions returns the user's dismissed pairs, lower id first.
+func (m Merchants) DismissedSuggestions(ctx context.Context, userID int64) (map[[2]int64]bool, error) {
+	rows, err := m.DB.QueryContext(ctx,
+		`SELECT lower_id, higher_id FROM merchant_suggestion_dismissals WHERE user_id = ?`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[[2]int64]bool{}
+	for rows.Next() {
+		var p [2]int64
+		if err := rows.Scan(&p[0], &p[1]); err != nil {
+			return nil, err
+		}
+		out[p] = true
+	}
+	return out, rows.Err()
+}
+
 // MergeResult is what a merge changed.
 type MergeResult struct {
 	Merchant           Merchant

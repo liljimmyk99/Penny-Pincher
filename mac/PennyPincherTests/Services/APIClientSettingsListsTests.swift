@@ -69,6 +69,21 @@ struct APIClientSettingsListsTests {
         #expect(sent["name"] as? String == "Cafe")
     }
 
+    @Test("Suggestions are pairs with counts; dismiss posts the two ids")
+    func suggestions() async throws {
+        let (client, transport) = client([
+            .init(status: 200, json: #"{"items":[{"merchants":[{"id":"m1","name":"Cafe","entry_count":4},{"id":"m2","name":"Caffe","entry_count":1}]}]}"#),
+            .init(status: 204),
+        ])
+        let pairs = try await client.merchantSuggestions()
+        #expect(pairs == [MerchantSuggestion(first: MerchantSummary(id: "m1", name: "Cafe", entryCount: 4),
+                                             second: MerchantSummary(id: "m2", name: "Caffe", entryCount: 1))])
+        #expect(transport.requests[0].path == "/v1/merchants/suggestions")
+        try await client.dismissMerchantSuggestion(ids: ["m1", "m2"])
+        #expect(transport.requests[1].method == .post && transport.requests[1].path == "/v1/merchants/suggestions/dismiss")
+        #expect(try body(transport, 1)["merchant_ids"] as? [String] == ["m1", "m2"])
+    }
+
     @Test("The merchant list reads template item and saved trend counts")
     func merchantCounts() async throws {
         let (client, _) = client([.init(status: 200, json:

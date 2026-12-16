@@ -1,9 +1,11 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
@@ -51,12 +53,7 @@ func (s *Server) ListMerchants(ctx context.Context, req api.ListMerchantsRequest
 	for i, m := range mers {
 		out[i] = toAPIMerchant(m)
 		if opts.IncludeCounts {
-			n, t, st := m.EntryCount, m.TemplateItemCount, m.SavedTrendCount
-			out[i].EntryCount, out[i].TemplateItemCount, out[i].SavedTrendCount = &n, &t, &st
-			if m.TopCategoryID != 0 {
-				id := formatID(m.TopCategoryID)
-				out[i].TopCategoryId = &id
-			}
+			out[i] = toAPIMerchantWithCounts(m)
 		}
 	}
 	return api.ListMerchants200JSONResponse{Items: out, NextCursor: cursorOf(next)}, nil
@@ -163,6 +160,93 @@ func (s *Server) SimilarMerchants(ctx context.Context, req api.SimilarMerchantsR
 	}
 	kind, similar := imports.MatchMerchant(name, stored)
 	return api.SimilarMerchants200JSONResponse{Kind: api.ImportMerchantMatchKind(kind), Similar: similar}, nil
+}
+
+const maxSuggestions = 50
+
+// ListMerchantSuggestions implements GET /v1/merchants/suggestions.
+func (s *Server) ListMerchantSuggestions(ctx context.Context, _ api.ListMerchantSuggestionsRequestObject) (api.ListMerchantSuggestionsResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	var mers []store.Merchant
+	page := store.Page{Limit: store.MaxLimit}
+	for {
+		got, next, err := s.merchants.List(ctx, uid, store.ListOptions{IncludeCounts: true}, page)
+		if err != nil {
+			return nil, err
+		}
+		mers = append(mers, got...)
+		if next == "" {
+			break
+		}
+		page.Cursor = next
+	}
+	dismissed, err := s.merchants.DismissedSuggestions(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(mers))
+	for i, m := range mers {
+		names[i] = m.Name
+	}
+	var pairs [][2]store.Merchant
+	for _, p := range imports.SimilarPairs(names) {
+		a, b := mers[p[0]], mers[p[1]]
+		if dismissed[[2]int64{min(a.ID, b.ID), max(a.ID, b.ID)}] {
+			continue
+		}
+		if b.EntryCount > a.EntryCount {
+			a, b = b, a
+		}
+		pairs = append(pairs, [2]store.Merchant{a, b})
+	}
+	slices.SortFunc(pairs, func(x, y [2]store.Merchant) int {
+		return cmp.Or(
+			cmp.Compare(y[0].EntryCount+y[1].EntryCount, x[0].EntryCount+x[1].EntryCount),
+			cmp.Compare(x[0].ID, y[0].ID),
+			cmp.Compare(x[1].ID, y[1].ID))
+	})
+	out := []api.MerchantSuggestion{}
+	for _, p := range pairs[:min(len(pairs), maxSuggestions)] {
+		out = append(out, api.MerchantSuggestion{
+			Merchants: []api.Merchant{toAPIMerchantWithCounts(p[0]), toAPIMerchantWithCounts(p[1])},
+		})
+	}
+	return api.ListMerchantSuggestions200JSONResponse{Items: out}, nil
+}
+
+// DismissMerchantSuggestion implements POST /v1/merchants/suggestions/dismiss.
+func (s *Server) DismissMerchantSuggestion(ctx context.Context, req api.DismissMerchantSuggestionRequestObject) (api.DismissMerchantSuggestionResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	ids := req.Body.MerchantIds
+	if len(ids) != 2 || ids[0] == ids[1] {
+		return api.DismissMerchantSuggestion400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(
+			validationError(&store.ValidationError{Field: "merchant_ids", Issue: "must be two different merchants"}))}, nil
+	}
+	switch err := s.merchants.DismissSuggestion(ctx, uid, idOrZero(ids[0]), idOrZero(ids[1])); {
+	case errors.Is(err, store.ErrNotFound):
+		return api.DismissMerchantSuggestion404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+			newError(api.ErrorErrorCodeNotFound, msgMerchantNotFound))}, nil
+	case err != nil:
+		return nil, err
+	}
+	return api.DismissMerchantSuggestion204Response{}, nil
+}
+
+func toAPIMerchantWithCounts(m store.Merchant) api.Merchant {
+	out := toAPIMerchant(m)
+	n, t, st := m.EntryCount, m.TemplateItemCount, m.SavedTrendCount
+	out.EntryCount, out.TemplateItemCount, out.SavedTrendCount = &n, &t, &st
+	if m.TopCategoryID != 0 {
+		id := formatID(m.TopCategoryID)
+		out.TopCategoryId = &id
+	}
+	return out
 }
 
 func toAPIMerchant(m store.Merchant) api.Merchant {

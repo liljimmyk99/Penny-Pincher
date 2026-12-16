@@ -1907,6 +1907,18 @@ type MerchantMergeResult struct {
 	SavedTrendsChanged int `json:"saved_trends_changed"`
 }
 
+// MerchantSuggestion defines model for MerchantSuggestion.
+type MerchantSuggestion struct {
+	// Merchants The two merchants, the one with more entries first, with the same counts and
+	// `top_category_id` as `listMerchants` with `include_counts=true`.
+	Merchants []Merchant `json:"merchants"`
+}
+
+// MerchantSuggestionDismiss defines model for MerchantSuggestionDismiss.
+type MerchantSuggestionDismiss struct {
+	MerchantIds []Id `json:"merchant_ids"`
+}
+
 // MerchantUpdate defines model for MerchantUpdate.
 type MerchantUpdate struct {
 	// Name Trimmed; unique per user, case-insensitively, within its kind.
@@ -2923,6 +2935,9 @@ type UpdatePreferencesJSONRequestBody = PreferencesUpdate
 // MergeMerchantsJSONRequestBody defines body for MergeMerchants for application/json ContentType.
 type MergeMerchantsJSONRequestBody = MerchantMerge
 
+// DismissMerchantSuggestionJSONRequestBody defines body for DismissMerchantSuggestion for application/json ContentType.
+type DismissMerchantSuggestionJSONRequestBody = MerchantSuggestionDismiss
+
 // RenameMerchantJSONRequestBody defines body for RenameMerchant for application/json ContentType.
 type RenameMerchantJSONRequestBody = MerchantUpdate
 
@@ -3156,6 +3171,12 @@ type ServerInterface interface {
 	// SimilarMerchants Stored merchants close to a typed name
 	// (GET /v1/merchants/similar)
 	SimilarMerchants(w http.ResponseWriter, r *http.Request, params SimilarMerchantsParams)
+	// ListMerchantSuggestions Pairs of stored merchants that look like the same one
+	// (GET /v1/merchants/suggestions)
+	ListMerchantSuggestions(w http.ResponseWriter, r *http.Request)
+	// DismissMerchantSuggestion Stop suggesting a pair of merchants
+	// (POST /v1/merchants/suggestions/dismiss)
+	DismissMerchantSuggestion(w http.ResponseWriter, r *http.Request)
 	// DeleteMerchant Delete an unused merchant
 	// (DELETE /v1/merchants/{id})
 	DeleteMerchant(w http.ResponseWriter, r *http.Request, id Id)
@@ -5056,6 +5077,34 @@ func (siw *ServerInterfaceWrapper) SimilarMerchants(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListMerchantSuggestions operation middleware
+func (siw *ServerInterfaceWrapper) ListMerchantSuggestions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMerchantSuggestions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DismissMerchantSuggestion operation middleware
+func (siw *ServerInterfaceWrapper) DismissMerchantSuggestion(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DismissMerchantSuggestion(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMerchant operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMerchant(w http.ResponseWriter, r *http.Request) {
 
@@ -6266,6 +6315,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/income-sources/{id}", wrapper.UpdateIncomeSource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/merchants", wrapper.ListMerchants)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/merchants/similar", wrapper.SimilarMerchants)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/merchants/suggestions", wrapper.ListMerchantSuggestions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/merchants/suggestions/dismiss", wrapper.DismissMerchantSuggestion)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/merchants/{id}", wrapper.DeleteMerchant)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/merchants/{id}", wrapper.RenameMerchant)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/merchants/merge", wrapper.MergeMerchants)
@@ -11247,6 +11298,129 @@ func (response SimilarMerchants403JSONResponse) VisitSimilarMerchantsResponse(w 
 	return err
 }
 
+type ListMerchantSuggestionsRequestObject struct {
+}
+
+type ListMerchantSuggestionsResponseObject interface {
+	VisitListMerchantSuggestionsResponse(w http.ResponseWriter) error
+}
+
+type ListMerchantSuggestions200JSONResponse struct {
+	Items []MerchantSuggestion `json:"items"`
+}
+
+func (response ListMerchantSuggestions200JSONResponse) VisitListMerchantSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMerchantSuggestions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListMerchantSuggestions401JSONResponse) VisitListMerchantSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMerchantSuggestions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListMerchantSuggestions403JSONResponse) VisitListMerchantSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissMerchantSuggestionRequestObject struct {
+	Body *DismissMerchantSuggestionJSONRequestBody
+}
+
+type DismissMerchantSuggestionResponseObject interface {
+	VisitDismissMerchantSuggestionResponse(w http.ResponseWriter) error
+}
+
+type DismissMerchantSuggestion204Response struct {
+}
+
+func (response DismissMerchantSuggestion204Response) VisitDismissMerchantSuggestionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DismissMerchantSuggestion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DismissMerchantSuggestion400JSONResponse) VisitDismissMerchantSuggestionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissMerchantSuggestion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DismissMerchantSuggestion401JSONResponse) VisitDismissMerchantSuggestionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissMerchantSuggestion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DismissMerchantSuggestion403JSONResponse) VisitDismissMerchantSuggestionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissMerchantSuggestion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DismissMerchantSuggestion404JSONResponse) VisitDismissMerchantSuggestionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMerchantRequestObject struct {
 	Id Id `json:"id"`
 }
@@ -13765,6 +13939,12 @@ type StrictServerInterface interface {
 	// SimilarMerchants Stored merchants close to a typed name
 	// (GET /v1/merchants/similar)
 	SimilarMerchants(ctx context.Context, request SimilarMerchantsRequestObject) (SimilarMerchantsResponseObject, error)
+	// ListMerchantSuggestions Pairs of stored merchants that look like the same one
+	// (GET /v1/merchants/suggestions)
+	ListMerchantSuggestions(ctx context.Context, request ListMerchantSuggestionsRequestObject) (ListMerchantSuggestionsResponseObject, error)
+	// DismissMerchantSuggestion Stop suggesting a pair of merchants
+	// (POST /v1/merchants/suggestions/dismiss)
+	DismissMerchantSuggestion(ctx context.Context, request DismissMerchantSuggestionRequestObject) (DismissMerchantSuggestionResponseObject, error)
 	// DeleteMerchant Delete an unused merchant
 	// (DELETE /v1/merchants/{id})
 	DeleteMerchant(ctx context.Context, request DeleteMerchantRequestObject) (DeleteMerchantResponseObject, error)
@@ -15734,6 +15914,61 @@ func (sh *strictHandler) SimilarMerchants(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SimilarMerchantsResponseObject); ok {
 		if err := validResponse.VisitSimilarMerchantsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMerchantSuggestions operation middleware
+func (sh *strictHandler) ListMerchantSuggestions(w http.ResponseWriter, r *http.Request) {
+	var request ListMerchantSuggestionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMerchantSuggestions(ctx, request.(ListMerchantSuggestionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMerchantSuggestions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMerchantSuggestionsResponseObject); ok {
+		if err := validResponse.VisitListMerchantSuggestionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DismissMerchantSuggestion operation middleware
+func (sh *strictHandler) DismissMerchantSuggestion(w http.ResponseWriter, r *http.Request) {
+	var request DismissMerchantSuggestionRequestObject
+
+	var body DismissMerchantSuggestionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DismissMerchantSuggestion(ctx, request.(DismissMerchantSuggestionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissMerchantSuggestion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissMerchantSuggestionResponseObject); ok {
+		if err := validResponse.VisitDismissMerchantSuggestionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

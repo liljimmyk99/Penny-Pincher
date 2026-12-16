@@ -13,7 +13,10 @@ const (
 	MatchNew     = "new"
 )
 
-const maxSimilar = 3
+const (
+	maxSimilar = 3
+	maxTypos   = 2
+)
 
 // NormalizeMerchant lower-cases a name and drops everything that is not a
 // letter or digit, so "Chick fil a", "Chickfila" and "Chick-fil-A" compare equal.
@@ -52,16 +55,7 @@ func MatchMerchant(name string, stored []string) (string, []string) {
 	}
 	var cands []cand
 	for _, m := range stored {
-		got := []rune(NormalizeMerchant(m))
-		if len(got) == 0 {
-			continue
-		}
-		short := min(len(want), len(got))
-		limit := min(2, max(1, short/5)) // 1 typo up to 9 letters, 2 beyond
-		if abs(len(want)-len(got)) > limit {
-			continue
-		}
-		if d := levenshtein(want, got); d <= limit {
+		if d, ok := near(want, []rune(NormalizeMerchant(m))); ok {
 			cands = append(cands, cand{m, d})
 		}
 	}
@@ -82,6 +76,43 @@ func MatchMerchant(name string, stored []string) (string, []string) {
 		out = append(out, c.name)
 	}
 	return MatchSimilar, out
+}
+
+// near reports whether two normalized names are close enough to be the same
+// merchant, and their edit distance.
+func near(a, b []rune) (int, bool) {
+	if len(a) == 0 || len(b) == 0 {
+		return 0, false
+	}
+	limit := min(maxTypos, max(1, min(len(a), len(b))/5)) // 1 typo up to 9 letters, 2 beyond
+	if abs(len(a)-len(b)) > limit {
+		return 0, false
+	}
+	d := levenshtein(a, b)
+	return d, d <= limit
+}
+
+// SimilarPairs returns the index pairs (lower first) of names that are close
+// by MatchMerchant's rule, including ones that normalize identically.
+func SimilarPairs(names []string) [][2]int {
+	norm := make([][]rune, len(names))
+	byLen := make([]int, len(names))
+	for i, n := range names {
+		norm[i], byLen[i] = []rune(NormalizeMerchant(n)), i
+	}
+	sort.Slice(byLen, func(i, j int) bool { return len(norm[byLen[i]]) < len(norm[byLen[j]]) })
+	var out [][2]int
+	for x, i := range byLen {
+		for _, j := range byLen[x+1:] {
+			if len(norm[j])-len(norm[i]) > maxTypos {
+				break
+			}
+			if _, ok := near(norm[i], norm[j]); ok {
+				out = append(out, [2]int{min(i, j), max(i, j)})
+			}
+		}
+	}
+	return out
 }
 
 func abs(n int) int {

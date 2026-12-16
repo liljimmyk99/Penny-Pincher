@@ -74,6 +74,27 @@ test("merging merchants changes their entries", async ({ signedIn: page, api }) 
   expect(new Set(expenses.map((e) => e.merchant.id))).toEqual(new Set([merchants[0].id]));
 });
 
+test("similar merchant names can be dismissed or merged", async ({ signedIn: page, api }) => {
+  const date = today();
+  for (const merchant of ["Corner Store", "Corner Stor", "Bakery", "Bakery."]) {
+    await api.createExpense({ date, amount_cents: 500, category: "Food", merchant });
+  }
+
+  await page.goto("/settings/merchants");
+  const pairs = page.getByRole("list", { name: "Similar names" });
+  await expect(pairs.getByRole("listitem")).toHaveCount(2);
+  await pairs.getByRole("button", { name: /^Dismiss .*Bakery/ }).click();
+  await expect(pairs.getByRole("listitem")).toHaveCount(1);
+
+  await pairs.getByRole("button", { name: /^Merge / }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Merge 2 merchants" });
+  await dialog.getByRole("button", { name: "Merge" }).click();
+  await expect(pairs).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Merchants" }).getByRole("listitem")).toHaveCount(3);
+  await expect(pairs).toHaveCount(0);
+});
+
 test("deleting an unused merchant removes it; one in use can't be deleted", async ({ signedIn: page, api }) => {
   const date = today();
   const gone = await api.createExpense({ date, amount_cents: 400, category: "Food", merchant: "Pop-up Stall" });
