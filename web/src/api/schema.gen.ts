@@ -2945,6 +2945,11 @@ export interface components {
             role: "admin" | "member";
             must_change_password: boolean;
             created_at: components["schemas"]["Timestamp"];
+            /**
+             * Format: date-time
+             * @description When any of the user's sessions was last used; null if never. Kept after sign-out.
+             */
+            last_active_at: string | null;
         };
         NewAdminUser: {
             /** @description Unique, compared case-insensitively. */

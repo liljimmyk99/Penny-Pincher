@@ -816,10 +816,13 @@ type AdminUser struct {
 	// Id Opaque identifier.
 	//
 	// Examples: 42
-	Id                 Id            `json:"id"`
-	MustChangePassword bool          `json:"must_change_password"`
-	Role               AdminUserRole `json:"role"`
-	Username           string        `json:"username"`
+	Id Id `json:"id"`
+
+	// LastActiveAt When any of the user's sessions was last used; null if never. Kept after sign-out.
+	LastActiveAt       nullable.Nullable[time.Time] `json:"last_active_at"`
+	MustChangePassword bool                         `json:"must_change_password"`
+	Role               AdminUserRole                `json:"role"`
+	Username           string                       `json:"username"`
 }
 
 // AdminUserRole defines model for AdminUser.Role.

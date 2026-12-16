@@ -374,6 +374,7 @@ describe("Accounts", () => {
     role,
     must_change_password: id !== "1",
     created_at: stamp,
+    last_active_at: id === "1" ? stamp : null,
   });
 
   function renderUsers(
@@ -435,6 +436,10 @@ describe("Accounts", () => {
     );
     expect(await screen.findByText("root")).toBeInTheDocument();
     expect(screen.getByText("Set by user")).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Last active" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Never")).not.toBeInTheDocument();
 
     await u.click(screen.getByRole("button", { name: "Add user" }));
     const dialog = await screen.findByRole("dialog", { name: "Add user" });
@@ -467,6 +472,7 @@ describe("Accounts", () => {
     expect(await screen.findByText("newbie")).toBeInTheDocument();
     expect(screen.getByText("User added")).toBeInTheDocument();
     expect(screen.getByText("Must change at sign-in")).toBeInTheDocument();
+    expect(screen.getByText("Never")).toBeInTheDocument();
     expect(bodies).toEqual([
       {
         username: "newbie",

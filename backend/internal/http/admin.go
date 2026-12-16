@@ -17,6 +17,7 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/backup"
 	"github.com/liljimmyk99/penny-pincher/backend/internal/logging"
 	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
+	"github.com/oapi-codegen/nullable"
 )
 
 // Backups is what the admin routes need from the backup service. A nil
@@ -294,6 +295,12 @@ func toAPIUser(u store.UserRow) api.AdminUser {
 	}
 	if t, err := time.Parse(time.RFC3339Nano, u.CreatedAt); err == nil {
 		out.CreatedAt = &t
+	}
+	out.LastActiveAt = nullable.NewNullNullable[time.Time]()
+	if u.LastActiveAt != nil {
+		if t, err := time.Parse(time.RFC3339Nano, *u.LastActiveAt); err == nil {
+			out.LastActiveAt = nullableOf(&t)
+		}
 	}
 	return out
 }
