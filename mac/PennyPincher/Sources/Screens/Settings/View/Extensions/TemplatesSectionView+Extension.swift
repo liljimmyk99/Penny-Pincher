@@ -35,6 +35,10 @@ extension TemplatesSectionView {
         viewModel.cancelRename()
     }
 
+    func duplicate(_ id: String) {
+        Task { await viewModel.duplicate(id) }
+    }
+
     func delete(_ id: String) {
         Task { await viewModel.delete(id) }
     }

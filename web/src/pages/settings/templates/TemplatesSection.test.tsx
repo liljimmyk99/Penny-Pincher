@@ -22,6 +22,13 @@ function templatesBackend(start: Summary[], { restore = "ok" }: { restore?: "ok"
   return async (req: Request, url: URL) => {
     if (url.pathname === "/v1/templates" && req.method === "GET") return Response.json({ items: list });
     const [, , , id, action] = url.pathname.split("/");
+    if (action === "duplicate") {
+      const source = list.find((t) => t.id === id);
+      if (!source) return undefined;
+      const copy = { ...source, id: `${id}-copy`, name: `${source.name} copy`, is_default: false };
+      list = [...list, copy];
+      return Response.json({ id: copy.id, name: copy.name, is_default: false, expense_items: [], income_items: [] }, { status: 201 });
+    }
     if (action === "restore") {
       if (restore === "expired") return conflict("restore_expired", "This template can no longer be restored.");
       const t = deleted.get(id)!;
@@ -74,6 +81,31 @@ describe("Settings › Templates", () => {
     expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ is_default: true });
     await waitFor(() => expect(row("Lean month")).toHaveTextContent("Default"));
     expect(row("Standard month")).not.toHaveTextContent("Default");
+  });
+
+  it("duplicates from the list", async () => {
+    const { calls, user } = renderSection(<TemplatesSection />, templatesBackend([template("1", "Standard month", { is_default: true })]));
+    await screen.findByRole("table", { name: "Month templates" });
+    await user.click(screen.getByRole("button", { name: "Duplicate Standard month" }));
+    expect(await screen.findByText("Duplicated “Standard month” as “Standard month copy”")).toBeInTheDocument();
+    await waitFor(() => expect(row("Standard month copy")).not.toHaveTextContent("Default"));
+    expect(calls.some((c) => c.method === "POST" && c.path === "/v1/templates/1/duplicate")).toBe(true);
+  });
+
+  it("duplicates from the detail view and opens the copy", async () => {
+    const { user } = renderSection(<TemplatesSection />, templatesBackend([template("1", "Standard month")]));
+    await user.click(await screen.findByRole("button", { name: "Standard month" }));
+    await user.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(await screen.findByRole("heading", { name: "Standard month copy" })).toBeInTheDocument();
+  });
+
+  it("says when a duplicate fails", async () => {
+    const list = templatesBackend([template("1", "Standard month")]);
+    const { user } = renderSection(<TemplatesSection />, async (req, url) =>
+      url.pathname.endsWith("/duplicate") ? conflict("not_found", "Not found.") : list(req, url),
+    );
+    await user.click(await screen.findByRole("button", { name: "Duplicate Standard month" }));
+    expect(await screen.findByText(/^Couldn’t duplicate “Standard month”\./)).toBeInTheDocument();
   });
 
   it("deletes at once and Undo restores it", async () => {

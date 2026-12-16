@@ -3608,6 +3608,16 @@
         }
       }
     },
+    "templates.duplicate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate"
+          }
+        }
+      }
+    },
     "templates.rename": {
       "localizations": {
         "en": {
@@ -7940,6 +7950,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rename %@"
+          }
+        }
+      }
+    },
+    "settings.templates.duplicate.accessibility %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicate %@"
+          }
+        }
+      }
+    },
+    "settings.templates.duplicated %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicated as “%@”."
+          }
+        }
+      }
+    },
+    "settings.templates.error.duplicate %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t duplicate “%1$@”. %2$@"
           }
         }
       }

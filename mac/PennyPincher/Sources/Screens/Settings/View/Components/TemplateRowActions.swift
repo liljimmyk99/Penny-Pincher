@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Set default (not on the default one), Rename and Delete (at once, with Undo after).
+/// Set default (not on the default one), Rename, Duplicate and Delete (at once, with Undo after).
 struct TemplateRowActions: View {
     let row: TemplateSettingsRow
     let isBusy: Bool
     let onSetDefault: (String) -> Void
     let onRename: (String) -> Void
+    let onDuplicate: (String) -> Void
     let onDelete: (String) -> Void
 
     var body: some View {
@@ -19,6 +20,10 @@ struct TemplateRowActions: View {
                    action: rename)
                 .labelStyle(.iconOnly)
                 .help(Text("settings.templates.rename"))
+            Button(String(localized: "settings.templates.duplicate.accessibility \(row.name)"),
+                   systemImage: "plus.square.on.square", action: duplicate)
+                .labelStyle(.iconOnly)
+                .help(Text("templates.duplicate"))
             Button(String(localized: "settings.templates.delete.accessibility \(row.name)"), systemImage: "trash",
                    role: .destructive, action: delete)
                 .labelStyle(.iconOnly)
@@ -30,5 +35,6 @@ struct TemplateRowActions: View {
 
     private func setDefault() { onSetDefault(row.id) }
     private func rename() { onRename(row.id) }
+    private func duplicate() { onDuplicate(row.id) }
     private func delete() { onDelete(row.id) }
 }

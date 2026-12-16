@@ -75,6 +75,12 @@ func TestTemplateCRUDHTTP(t *testing.T) {
 		t.Fatalf("list = %+v", list)
 	}
 
+	dup := decode[api.Template](t, a.call("POST", "/v1/templates/"+tm.Id+"/duplicate", tokMember, ""), http.StatusCreated)
+	if dup.Id == tm.Id || dup.Name != "Quiet month copy" || dup.IsDefault {
+		t.Fatalf("duplicate = %+v", dup)
+	}
+	wantError(t, a.call("POST", "/v1/templates/abc/duplicate", tokMember, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+
 	decode[struct{}](t, a.call("DELETE", "/v1/templates/"+tm.Id, tokMember, ""), http.StatusNoContent)
 	wantError(t, a.call("GET", "/v1/templates/"+tm.Id, tokMember, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
 	wantError(t, a.call("DELETE", "/v1/templates/"+tm.Id, tokMember, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
@@ -181,6 +187,7 @@ func TestTemplateTenancyHTTP(t *testing.T) {
 		{"GET", base, ""},
 		{"PATCH", base, `{"name":"Taken"}`},
 		{"DELETE", base, ""},
+		{"POST", base + "/duplicate", ""},
 		{"POST", base + "/expense-items", `{"category_id":"` + adminFood + `","merchant_name":"X","day_of_month":1,"amount_cents":1}`},
 		{"POST", base + "/income-items", `{"income_source_id":"` + a.incomeSource(tokAdmin, "Other").Id + `","day_of_month":1,"gross_cents":0,"gross_taxable_cents":0,"net_cents":0}`},
 		{"PATCH", base + "/expense-items/" + exp.Id, `{"day_of_month":2}`},

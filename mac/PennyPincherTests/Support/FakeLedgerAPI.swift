@@ -336,6 +336,17 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         }
     }
 
+    func duplicateTemplate(id: String) async throws(APIError) -> Template {
+        try record("duplicateTemplate:\(id)")
+        return with { state in
+            var copy = state.templates.first { $0.id == id }!
+            copy = Template(id: "\(id)-copy", name: "\(copy.name) copy",
+                            expenseItems: copy.expenseItems, incomeItems: copy.incomeItems)
+            state.templates.append(copy)
+            return copy
+        }
+    }
+
     func deleteTemplate(id: String) async throws(APIError) {
         try record("deleteTemplate:\(id)")
         with { state in

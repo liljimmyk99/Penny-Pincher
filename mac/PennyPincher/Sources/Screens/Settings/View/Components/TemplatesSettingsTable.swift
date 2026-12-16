@@ -6,6 +6,7 @@ struct TemplatesSettingsTable: View {
     let isBusy: Bool
     let onSetDefault: (String) -> Void
     let onRename: (String) -> Void
+    let onDuplicate: (String) -> Void
     let onDelete: (String) -> Void
 
     var body: some View {
@@ -26,9 +27,9 @@ struct TemplatesSettingsTable: View {
             .width(min: 90, ideal: 110, max: 140)
             TableColumn("settings.templates.column.actions") { row in
                 TemplateRowActions(row: row, isBusy: isBusy, onSetDefault: onSetDefault, onRename: onRename,
-                                   onDelete: onDelete)
+                                   onDuplicate: onDuplicate, onDelete: onDelete)
             }
-            .width(min: 170, ideal: 190, max: 220)
+            .width(min: 195, ideal: 215, max: 245)
         }
     }
 }

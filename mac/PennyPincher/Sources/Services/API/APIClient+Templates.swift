@@ -23,6 +23,10 @@ extension APIClient: TemplatesAPI {
         }
     }
 
+    func duplicateTemplate(id: String) async throws(APIError) -> Template {
+        try await perform { Template(try await client.duplicateTemplate(path: .init(id: id)).created.body.json) }
+    }
+
     func deleteTemplate(id: String) async throws(APIError) {
         try await perform { _ = try await client.deleteTemplate(path: .init(id: id)).noContent }
     }

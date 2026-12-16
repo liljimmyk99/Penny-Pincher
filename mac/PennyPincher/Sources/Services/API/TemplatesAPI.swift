@@ -8,6 +8,8 @@ protocol TemplatesAPI: Sendable {
     func renameTemplate(id: String, name: String) async throws(APIError) -> Template
     /// Clears the flag on every other template, so exactly one is the default.
     func setDefaultTemplate(id: String) async throws(APIError) -> Template
+    /// Copies the template and its items as "<name> copy"; never the default.
+    func duplicateTemplate(id: String) async throws(APIError) -> Template
     /// Entries already copied into months stay. The API keeps it hidden for a
     /// while so it can be restored (Undo).
     func deleteTemplate(id: String) async throws(APIError)

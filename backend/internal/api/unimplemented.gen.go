@@ -372,6 +372,10 @@ func (Unimplemented) RenameTemplate(context.Context, RenameTemplateRequestObject
 	return nil, ErrNotImplemented
 }
 
+func (Unimplemented) DuplicateTemplate(context.Context, DuplicateTemplateRequestObject) (DuplicateTemplateResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (Unimplemented) CreateTemplateExpenseItem(context.Context, CreateTemplateExpenseItemRequestObject) (CreateTemplateExpenseItemResponseObject, error) {
 	return nil, ErrNotImplemented
 }

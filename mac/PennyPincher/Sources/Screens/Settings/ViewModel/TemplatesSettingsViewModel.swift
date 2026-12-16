@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Settings › Templates (root §6.15): the list with item counts and when each
-/// was last edited; rename, set default, and delete. Delete happens at once
+/// was last edited; rename, duplicate, set default, and delete. Delete happens at once
 /// and offers Undo instead of asking first (§10, #247). Items are edited on the
 /// Templates screen.
 @MainActor
@@ -64,6 +64,19 @@ final class TemplatesSettingsViewModel {
             statusMessage = String(localized: "settings.templates.defaultSet \(template.name)")
         } failure: { error in
             String(localized: "settings.templates.error.default \(error.message)")
+        }
+    }
+
+    // MARK: Duplicate
+
+    func duplicate(_ id: String) async {
+        guard let template = templates.first(where: { $0.id == id }), !isWorking else { return }
+        await work { () async throws(APIError) in
+            let copy = try await api.duplicateTemplate(id: id)
+            try await reload()
+            statusMessage = String(localized: "settings.templates.duplicated \(copy.name)")
+        } failure: { error in
+            String(localized: "settings.templates.error.duplicate \(template.name) \(error.message)")
         }
     }
 

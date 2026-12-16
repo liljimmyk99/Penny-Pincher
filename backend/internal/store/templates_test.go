@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -419,5 +420,68 @@ func purgeTemplates(t *testing.T, db *sql.DB) {
 	later := Templates{DB: db, Now: func() time.Time { return time.Now().Add(TemplateUndoWindow + time.Minute) }}
 	if _, err := later.PurgeDeleted(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDuplicateTemplate(t *testing.T) {
+	f := newTmplFixture(t)
+	ctx := context.Background()
+	tm := f.newTemplate(f.a, "Lean")
+	exp := f.expenseItem(f.a, tm.ID, 31)
+	inc := f.incomeItem(f.a, tm.ID, 15)
+	if _, err := f.tp.UpdateExpenseItem(ctx, f.a, tm.ID, exp.ID, TemplateExpenseItemPatch{SetNote: true, Note: ptr("rent"), SortOrder: ptr(7)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.tp.Update(ctx, f.a, tm.ID, nil, true); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := f.tp.Duplicate(ctx, f.a, tm.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID == tm.ID || got.Name != "Lean copy" || got.IsDefault || len(got.ExpenseItems) != 1 || len(got.IncomeItems) != 1 {
+		t.Fatalf("copy = %+v", got)
+	}
+	e, i := got.ExpenseItems[0], got.IncomeItems[0]
+	if e.ID == exp.ID || e.Note == nil || *e.Note != "rent" || e.SortOrder != 7 || e.DayOfMonth != 31 ||
+		e.AmountCents != exp.AmountCents || e.CategoryID != exp.CategoryID || e.Merchant != exp.Merchant {
+		t.Fatalf("expense item = %+v", e)
+	}
+	if i.ID == inc.ID {
+		t.Fatal("income item not copied")
+	}
+	i.ID = inc.ID
+	if !reflect.DeepEqual(i, inc) {
+		t.Fatalf("income item = %+v, want %+v", i, inc)
+	}
+
+	for _, want := range []string{"Lean copy 2", "Lean copy 3"} {
+		if c, err := f.tp.Duplicate(ctx, f.a, tm.ID); err != nil || c.Name != want {
+			t.Fatalf("copy = %q, %v; want %q", c.Name, err, want)
+		}
+	}
+	// A deleted copy's name is free again.
+	if err := f.tp.Delete(ctx, f.a, got.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := f.tp.Duplicate(ctx, f.a, tm.ID); err != nil || c.Name != "Lean copy" {
+		t.Fatalf("copy = %q, %v", c.Name, err)
+	}
+
+	// Long names are cut to stay within 100 characters.
+	long := f.newTemplate(f.a, strings.Repeat("é", 100))
+	for _, suffix := range []string{" copy", " copy 2"} {
+		want := strings.Repeat("é", 100-len(suffix)) + suffix
+		if c, err := f.tp.Duplicate(ctx, f.a, long.ID); err != nil || c.Name != want {
+			t.Fatalf("copy = %q, %v; want %q", c.Name, err, want)
+		}
+	}
+
+	if _, err := f.tp.Duplicate(ctx, f.b, tm.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("B duplicating A's template: %v", err)
+	}
+	if _, err := f.tp.Duplicate(ctx, f.a, got.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("duplicating a deleted template: %v", err)
 	}
 }

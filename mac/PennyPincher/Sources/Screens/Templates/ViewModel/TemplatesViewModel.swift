@@ -176,6 +176,18 @@ final class TemplatesViewModel {
         }
     }
 
+    /// Copies the chosen template and selects the copy.
+    func duplicateTemplate() async {
+        guard let id = selected?.id, canEdit else { return }
+        await work { () async throws(APIError) in
+            let copy = try await api.duplicateTemplate(id: id)
+            selection = copy.id
+            selected = copy
+            try await reloadTemplates()
+            statusMessage = String(localized: "settings.templates.duplicated \(copy.name)")
+        }
+    }
+
     func requestDeleteTemplate() {
         guard let selected, canEdit else { return }
         pendingDelete = TemplateDelete(

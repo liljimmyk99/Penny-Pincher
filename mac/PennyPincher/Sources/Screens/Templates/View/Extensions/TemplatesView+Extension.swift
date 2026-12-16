@@ -29,6 +29,10 @@ extension TemplatesView {
         Task { await viewModel.commitRename() }
     }
 
+    func duplicateTemplate() {
+        Task { await viewModel.duplicateTemplate() }
+    }
+
     func deleteTemplate() {
         viewModel.requestDeleteTemplate()
     }

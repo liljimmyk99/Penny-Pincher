@@ -83,6 +83,28 @@ func (s *Server) GetTemplate(ctx context.Context, req api.GetTemplateRequestObje
 	return api.GetTemplate200JSONResponse(toAPITemplate(t)), nil
 }
 
+// DuplicateTemplate implements POST /v1/templates/{id}/duplicate.
+func (s *Server) DuplicateTemplate(ctx context.Context, req api.DuplicateTemplateRequestObject) (api.DuplicateTemplateResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	notFound := api.DuplicateTemplate404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+		newError(api.ErrorErrorCodeNotFound, msgTemplateNotFound))}
+	id, ok := parseID(req.Id)
+	if !ok {
+		return notFound, nil
+	}
+	t, err := s.templates.Duplicate(ctx, uid, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return notFound, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.DuplicateTemplate201JSONResponse(toAPITemplate(t)), nil
+}
+
 // RenameTemplate implements PATCH /v1/templates/{id}: rename, make default,
 // or both.
 func (s *Server) RenameTemplate(ctx context.Context, req api.RenameTemplateRequestObject) (api.RenameTemplateResponseObject, error) {

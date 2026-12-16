@@ -54,6 +54,13 @@ export function useTemplateMutations() {
       return onSuccess();
     },
   });
+  const duplicate = useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/v1/templates/{id}/duplicate", { params: { path: { id } } })),
+    onSuccess: (template) => {
+      qc.setQueryData(templateQueryKey(template.id), template);
+      return onSuccess();
+    },
+  });
   const setDefault = useMutation({
     mutationFn: (id: string) =>
       unwrap(api.PATCH("/v1/templates/{id}", { params: { path: { id } }, body: { is_default: true } })),
@@ -67,7 +74,7 @@ export function useTemplateMutations() {
       return onSuccess();
     },
   });
-  return { create, rename, remove, setDefault, restore };
+  return { create, rename, remove, duplicate, setDefault, restore };
 }
 
 type ExpenseItemCreate = Schemas["TemplateExpenseItemCreate"];

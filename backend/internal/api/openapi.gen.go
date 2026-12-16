@@ -3155,6 +3155,9 @@ type ServerInterface interface {
 	// RenameTemplate Rename a template or make it the default
 	// (PATCH /v1/templates/{id})
 	RenameTemplate(w http.ResponseWriter, r *http.Request, id Id)
+	// DuplicateTemplate Duplicate a template
+	// (POST /v1/templates/{id}/duplicate)
+	DuplicateTemplate(w http.ResponseWriter, r *http.Request, id Id)
 	// CreateTemplateExpenseItem Add an expense item to a template
 	// (POST /v1/templates/{id}/expense-items)
 	CreateTemplateExpenseItem(w http.ResponseWriter, r *http.Request, id Id)
@@ -5672,6 +5675,32 @@ func (siw *ServerInterfaceWrapper) RenameTemplate(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// DuplicateTemplate operation middleware
+func (siw *ServerInterfaceWrapper) DuplicateTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DuplicateTemplate(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateTemplateExpenseItem operation middleware
 func (siw *ServerInterfaceWrapper) CreateTemplateExpenseItem(w http.ResponseWriter, r *http.Request) {
 
@@ -6197,6 +6226,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/templates/{id}", wrapper.GetTemplate)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/templates/{id}", wrapper.RenameTemplate)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/templates/{id}/restore", wrapper.RestoreTemplate)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/templates/{id}/duplicate", wrapper.DuplicateTemplate)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/templates/{id}/expense-items", wrapper.CreateTemplateExpenseItem)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/templates/{id}/expense-items/{item_id}", wrapper.DeleteTemplateExpenseItem)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/templates/{id}/expense-items/{item_id}", wrapper.UpdateTemplateExpenseItem)
@@ -12759,6 +12789,70 @@ func (response RenameTemplate409JSONResponse) VisitRenameTemplateResponse(w http
 	return err
 }
 
+type DuplicateTemplateRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type DuplicateTemplateResponseObject interface {
+	VisitDuplicateTemplateResponse(w http.ResponseWriter) error
+}
+
+type DuplicateTemplate201JSONResponse Template
+
+func (response DuplicateTemplate201JSONResponse) VisitDuplicateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateTemplate401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DuplicateTemplate401JSONResponse) VisitDuplicateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateTemplate403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DuplicateTemplate403JSONResponse) VisitDuplicateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DuplicateTemplate404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DuplicateTemplate404JSONResponse) VisitDuplicateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateTemplateExpenseItemRequestObject struct {
 	Id   Id `json:"id"`
 	Body *CreateTemplateExpenseItemJSONRequestBody
@@ -13670,6 +13764,9 @@ type StrictServerInterface interface {
 	// RenameTemplate Rename a template or make it the default
 	// (PATCH /v1/templates/{id})
 	RenameTemplate(ctx context.Context, request RenameTemplateRequestObject) (RenameTemplateResponseObject, error)
+	// DuplicateTemplate Duplicate a template
+	// (POST /v1/templates/{id}/duplicate)
+	DuplicateTemplate(ctx context.Context, request DuplicateTemplateRequestObject) (DuplicateTemplateResponseObject, error)
 	// CreateTemplateExpenseItem Add an expense item to a template
 	// (POST /v1/templates/{id}/expense-items)
 	CreateTemplateExpenseItem(ctx context.Context, request CreateTemplateExpenseItemRequestObject) (CreateTemplateExpenseItemResponseObject, error)
@@ -16204,6 +16301,32 @@ func (sh *strictHandler) RenameTemplate(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RenameTemplateResponseObject); ok {
 		if err := validResponse.VisitRenameTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DuplicateTemplate operation middleware
+func (sh *strictHandler) DuplicateTemplate(w http.ResponseWriter, r *http.Request, id Id) {
+	var request DuplicateTemplateRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DuplicateTemplate(ctx, request.(DuplicateTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DuplicateTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DuplicateTemplateResponseObject); ok {
+		if err := validResponse.VisitDuplicateTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
