@@ -59,7 +59,11 @@ extension Preferences {
             landingMonth: LandingMonth(rawValue: prefs.landingMonth.value1.rawValue) ?? .current,
             lastViewedMonth: prefs.lastViewedMonth,
             incomeView: IncomeView(rawValue: prefs.incomeView.value1.rawValue) ?? .net,
-            navCollapsed: prefs.navCollapsed
+            navCollapsed: prefs.navCollapsed,
+            openOn: OpenOn(rawValue: prefs.openOn.value1.rawValue) ?? .summary,
+            showCents: prefs.showCents,
+            compareLastMonth: prefs.compareLastMonth,
+            showUnconfirmed: prefs.showUnconfirmed
         )
     }
 }
@@ -74,7 +78,11 @@ extension PreferencesUpdate {
             landingMonth: landingMonth.flatMap { .init(rawValue: $0.rawValue) },
             lastViewedMonth: lastViewedMonth.map { $0 ?? JSONNullMiddleware.marker },
             incomeView: incomeView.flatMap { .init(rawValue: $0.rawValue) },
-            navCollapsed: navCollapsed
+            navCollapsed: navCollapsed,
+            openOn: openOn.flatMap { .init(rawValue: $0.rawValue) },
+            showCents: showCents,
+            compareLastMonth: compareLastMonth,
+            showUnconfirmed: showUnconfirmed
         )
     }
 }

@@ -17,18 +17,21 @@ export interface FormatOptions {
   formats?: Formats;
 }
 
-/** 123456 -> "$1,234.56" (or "€1.234,56"), -500 -> "−$5.00". Throws on non-integer input. */
+/** 123456 -> "$1,234.56" (or "€1.234,56"; "$1,235" with cents hidden), -500 -> "−$5.00". Throws on non-integer input. */
 export function formatCents(cents: number, options: FormatOptions = {}): string {
   if (!Number.isSafeInteger(cents)) {
     throw new RangeError(`formatCents expects integer cents, got ${cents}`);
   }
   const f = options.formats ?? getFormats();
   const abs = Math.abs(cents);
-  const whole = groupDigits(Math.trunc(abs / 100), f.numberFormat);
-  const fraction = String(abs % 100).padStart(2, "0");
-  const sign = cents < 0 ? MINUS : options.showPlus && cents > 0 ? "+" : "";
+  // Cents hidden (Preferences): round the magnitude half up, so halves go away from zero.
+  const shown = f.showCents ? abs : Math.floor((abs + 50) / 100) * 100;
+  const whole = groupDigits(Math.trunc(shown / 100), f.numberFormat);
+  const fraction = f.showCents ? separators(f.numberFormat).decimal + String(shown % 100).padStart(2, "0") : "";
+  // A figure that rounds to zero gets no sign ("$0", never "−$0").
+  const sign = shown === 0 ? "" : cents < 0 ? MINUS : options.showPlus ? "+" : "";
   const symbol = options.hideSymbol ? "" : f.symbol;
-  return `${sign}${symbol}${whole}${separators(f.numberFormat).decimal}${fraction}`;
+  return `${sign}${symbol}${whole}${fraction}`;
 }
 
 /** Puts typed text into the canonical form the parser reads: "," groups, "." decimals. */

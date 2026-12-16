@@ -9,6 +9,7 @@ struct Preferences: Equatable, Sendable {
     enum WeekStart: String, CaseIterable, Sendable { case sunday, monday }
     enum LandingMonth: String, CaseIterable, Sendable { case current, lastViewed = "last_viewed" }
     enum IncomeView: String, CaseIterable, Sendable { case gross, taxable, net }
+    enum OpenOn: String, CaseIterable, Sendable { case summary, transactions, trends, yearly }
 
     var currencySymbol = "$"
     var numberFormat = NumberFormat.commaDot
@@ -20,6 +21,14 @@ struct Preferences: Equatable, Sendable {
     var incomeView = IncomeView.net
     /// Settings › Layout › Start with sidebar collapsed.
     var navCollapsed = false
+    /// The screen shown at launch and sign-in.
+    var openOn = OpenOn.summary
+    /// Display only: inputs always keep cents.
+    var showCents = true
+    /// The change from last month beside each category on Summary.
+    var compareLastMonth = true
+    /// Unconfirmed pills; the banner and confirm actions stay either way.
+    var showUnconfirmed = true
 
     /// What a new user gets.
     static let defaults = Preferences()
@@ -35,6 +44,10 @@ struct Preferences: Equatable, Sendable {
         if let value = update.lastViewedMonth { next.lastViewedMonth = value }
         if let value = update.incomeView { next.incomeView = value }
         if let value = update.navCollapsed { next.navCollapsed = value }
+        if let value = update.openOn { next.openOn = value }
+        if let value = update.showCents { next.showCents = value }
+        if let value = update.compareLastMonth { next.compareLastMonth = value }
+        if let value = update.showUnconfirmed { next.showUnconfirmed = value }
         return next
     }
 }
@@ -50,4 +63,8 @@ struct PreferencesUpdate: Equatable, Sendable {
     var lastViewedMonth: String??
     var incomeView: Preferences.IncomeView?
     var navCollapsed: Bool?
+    var openOn: Preferences.OpenOn?
+    var showCents: Bool?
+    var compareLastMonth: Bool?
+    var showUnconfirmed: Bool?
 }

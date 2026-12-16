@@ -3521,6 +3521,10 @@ components:
       type: string
       description: Which income figure Summary shows by default.
       enum: [gross, taxable, net]
+    OpenOn:
+      type: string
+      description: The first screen after sign-in (web) or launch (Mac).
+      enum: [summary, transactions, trends, yearly]
     CurrencySymbol:
       type: string
       minLength: 1
@@ -3541,6 +3545,10 @@ components:
         - last_viewed_month
         - income_view
         - nav_collapsed
+        - open_on
+        - show_cents
+        - compare_last_month
+        - show_unconfirmed
       properties:
         currency_symbol:
           allOf: [{ $ref: '#/components/schemas/CurrencySymbol' }]
@@ -3568,6 +3576,21 @@ components:
           type: boolean
           default: false
           description: Settings › Layout › Start with nav collapsed.
+        open_on:
+          allOf: [{ $ref: '#/components/schemas/OpenOn' }]
+          default: summary
+        show_cents:
+          type: boolean
+          default: true
+          description: Show cents in amounts. Display only; inputs and exports always keep cents.
+        compare_last_month:
+          type: boolean
+          default: true
+          description: Show the change from the previous month beside each category on Summary.
+        show_unconfirmed:
+          type: boolean
+          default: true
+          description: Show Unconfirmed badges and row tints. "Confirm all as-is" is offered either way.
       example:
         currency_symbol: $
         number_format: comma_dot
@@ -3577,6 +3600,10 @@ components:
         last_viewed_month: null
         income_view: net
         nav_collapsed: false
+        open_on: summary
+        show_cents: true
+        compare_last_month: true
+        show_unconfirmed: true
     PreferencesUpdate:
       type: object
       minProperties: 1
@@ -3591,6 +3618,10 @@ components:
           pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
         income_view: { $ref: '#/components/schemas/IncomeView' }
         nav_collapsed: { type: boolean }
+        open_on: { $ref: '#/components/schemas/OpenOn' }
+        show_cents: { type: boolean }
+        compare_last_month: { type: boolean }
+        show_unconfirmed: { type: boolean }
     DeleteAllDataRequest:
       type: object
       required: [confirm]

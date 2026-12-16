@@ -43,3 +43,17 @@ extension Preferences.IncomeView {
         }
     }
 }
+
+extension Preferences.OpenOn {
+    var sidebarItem: SidebarItem {
+        switch self {
+        case .summary: .summary
+        case .transactions: .transactions
+        case .trends: .trends
+        case .yearly: .yearly
+        }
+    }
+
+    /// The same names as the sidebar's.
+    var title: LocalizedStringResource { sidebarItem.title }
+}

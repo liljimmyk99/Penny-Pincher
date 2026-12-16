@@ -52,10 +52,10 @@ struct ImportEditDraft: Equatable {
         values.category = row.category ?? ""
         values.source = row.source ?? ""
         values.merchant = row.merchant ?? ""
-        values.amount = row.amountCents.map { Money.format($0, hideSymbol: true) } ?? ""
-        values.gross = row.grossCents.map { Money.format($0, hideSymbol: true) } ?? ""
-        values.grossTaxable = row.grossTaxableCents.map { Money.format($0, hideSymbol: true) } ?? ""
-        values.net = row.netCents.map { Money.format($0, hideSymbol: true) } ?? ""
+        values.amount = row.amountCents.map { Money.format($0, hideSymbol: true, keepCents: true) } ?? ""
+        values.gross = row.grossCents.map { Money.format($0, hideSymbol: true, keepCents: true) } ?? ""
+        values.grossTaxable = row.grossTaxableCents.map { Money.format($0, hideSymbol: true, keepCents: true) } ?? ""
+        values.net = row.netCents.map { Money.format($0, hideSymbol: true, keepCents: true) } ?? ""
         values.note = row.note ?? ""
         original = values
         category = values.category; source = values.source; merchant = values.merchant; amount = values.amount

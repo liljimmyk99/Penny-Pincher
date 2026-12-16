@@ -21,6 +21,10 @@ export const DEFAULT_PREFERENCES: Schemas["Preferences"] = {
   last_viewed_month: null,
   income_view: "net",
   nav_collapsed: false,
+  open_on: "summary",
+  show_cents: true,
+  compare_last_month: true,
+  show_unconfirmed: true,
 };
 
 /** `PATCH /v1/me`: display name and email. The cached user is replaced with the answer. */

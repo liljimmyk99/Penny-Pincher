@@ -68,8 +68,23 @@ async function openAccountMenu(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("dock navigation", () => {
-  it("lists the screens in order and lands on Summary", () => {
+  it.each([
+    ["transactions", "Transactions"],
+    ["trends", "Trends"],
+    ["yearly", "Yearly"],
+  ] as const)("opens on %s when Preferences says so", async (open_on, title) => {
+    renderShell({ preferences: { open_on } });
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+  });
+
+  it("waits for the preferences before leaving /, showing no screen first", async () => {
     renderShell();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Summary" })).toBeInTheDocument();
+  });
+
+  it("lists the screens in order and lands on Summary", () => {
+    renderShell({ preferences: {} });
     const links = within(nav()).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual(DOCK_ORDER);
     expect(within(nav()).getByRole("button", { name: "Add" })).toBeInTheDocument();

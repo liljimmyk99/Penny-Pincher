@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
+import { LoadingSection } from "@/components/LoadingSection";
+import { usePreferences } from "./api";
 import { AddEntriesPage } from "./pages/add/AddEntriesPage";
 import { ImportPage } from "./pages/import/ImportPage";
 import { MorePage } from "./pages/more/MorePage";
@@ -42,7 +44,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/summary" replace />} />
+        <Route index element={<OpenOn />} />
         {/* Settings has its own routes below; /add is not a dock item. */}
         {[...NAV_ITEMS.filter(({ path }) => path !== SETTINGS_PATH), ADD_ITEM].map(
           ({ path, label }) => (
@@ -67,6 +69,13 @@ export function AppRoutes() {
       </Route>
     </Routes>
   );
+}
+
+/** "/" goes to the screen chosen in Preferences; Summary if they can't be read. */
+function OpenOn() {
+  const prefs = usePreferences();
+  if (prefs.isPending) return <LoadingSection label="preferences" rows={4} />;
+  return <Navigate to={`/${prefs.data?.open_on ?? "summary"}`} replace />;
 }
 
 function TemplatesRedirect() {

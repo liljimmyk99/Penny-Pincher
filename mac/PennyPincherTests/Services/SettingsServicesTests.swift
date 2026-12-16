@@ -66,7 +66,7 @@ struct APIClientSettingsTests {
     }
 
     private static let meJSON = #"{"id":"u1","username":"pat","email":null,"display_name":"Pat","role":"member","must_change_password":false}"#
-    private static let prefsJSON = #"{"currency_symbol":"€","number_format":"dot_comma","date_format":"dmy","week_start":"monday","landing_month":"last_viewed","last_viewed_month":"2026-10","income_view":"gross","nav_collapsed":true}"#
+    private static let prefsJSON = #"{"currency_symbol":"€","number_format":"dot_comma","date_format":"dmy","week_start":"monday","landing_month":"last_viewed","last_viewed_month":"2026-10","income_view":"gross","nav_collapsed":true,"open_on":"summary","show_cents":true,"compare_last_month":true,"show_unconfirmed":true}"#
 
     @Test("PATCH /v1/me sends only the changed fields, with null to clear")
     func updateMe() async throws {
@@ -103,7 +103,8 @@ struct APIClientSettingsTests {
         let (client, transport) = client([.init(status: 200, json: Self.prefsJSON), .init(status: 200, json: Self.prefsJSON)])
         let prefs = try await client.preferences()
         #expect(prefs == Preferences(currencySymbol: "€", numberFormat: .dotComma, dateFormat: .dmy, weekStart: .monday,
-                                     landingMonth: .lastViewed, lastViewedMonth: "2026-10", incomeView: .gross, navCollapsed: true))
+                                     landingMonth: .lastViewed, lastViewedMonth: "2026-10", incomeView: .gross, navCollapsed: true,
+                                     openOn: .summary, showCents: true, compareLastMonth: true, showUnconfirmed: true))
         _ = try await client.updatePreferences(PreferencesUpdate(lastViewedMonth: .some(nil), navCollapsed: false))
         let sent = try #require(transport.bodies[1])
         #expect(String(decoding: sent, as: UTF8.self) == #"{"last_viewed_month":null,"nav_collapsed":false}"#)

@@ -17,15 +17,20 @@ struct MainViewModelTests {
         return (viewModel, session, auth)
     }
 
-    @Test("Starts on Summary and remembers the selection")
-    func selection() async {
-        let (viewModel, session, _) = await makeViewModel()
+    @Test("Opens on the \"Open the app on\" screen, unless the person has already moved")
+    func openOn() async {
+        let (session, _) = await makeSession()
+        let api = FakeLedgerAPI()
+        api.with { $0.preferences.openOn = .yearly }
+        let viewModel = MainViewModel(session: session, api: api, adminURL: adminURL, defaults: defaults, openURL: { _ in })
         #expect(viewModel.selection == .summary)
-        viewModel.selection = .trends
-        #expect(viewModel.detailItem == .trends)
+        await viewModel.applyStartPreferences()
+        #expect(viewModel.selection == .yearly)
 
-        let next = MainViewModel(session: session, api: FakeLedgerAPI(), adminURL: adminURL, defaults: defaults, openURL: { _ in })
-        #expect(next.selection == .trends)
+        let moved = MainViewModel(session: session, api: api, adminURL: adminURL, defaults: defaults, openURL: { _ in })
+        moved.selection = .search
+        await moved.applyStartPreferences()
+        #expect(moved.selection == .search)
     }
 
     @Test("Starts the sidebar from Settings › Layout; the toggle lasts the visit")

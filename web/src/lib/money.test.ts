@@ -1,3 +1,4 @@
+import { DEFAULT_FORMATS } from "./format";
 import { centsToInput, formatCents, parseCents } from "./money";
 
 describe("formatCents", () => {
@@ -89,5 +90,30 @@ describe("centsToInput", () => {
     for (const cents of [0, 1, 99, 100, 2499, -2499, 123456789]) {
       expect(parseCents(centsToInput(cents))).toBe(cents);
     }
+  });
+});
+
+describe("formatCents with cents hidden", () => {
+  const formats = { ...DEFAULT_FORMATS, showCents: false };
+
+  it.each([
+    [0, "$0"],
+    [49, "$0"],
+    [50, "$1"],
+    [-49, "$0"],
+    [-50, "−$1"],
+    [123450, "$1,235"],
+    [-123449, "−$1,234"],
+  ])("rounds %i to %s, halves away from zero", (cents, expected) => {
+    expect(formatCents(cents, { formats })).toBe(expected);
+  });
+
+  it("gives a rounded zero no plus sign", () => {
+    expect(formatCents(49, { formats, showPlus: true })).toBe("$0");
+  });
+
+  it("leaves input values with their cents", () => {
+    expect(centsToInput(-123449, formats)).toBe("-1234.49");
+    expect(parseCents("12.34", formats)).toBe(1234);
   });
 });

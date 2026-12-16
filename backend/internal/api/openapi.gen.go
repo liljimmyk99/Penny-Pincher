@@ -600,6 +600,30 @@ func (e NumberFormat) Valid() bool {
 	}
 }
 
+// Defines values for OpenOn.
+const (
+	Summary      OpenOn = "summary"
+	Transactions OpenOn = "transactions"
+	Trends       OpenOn = "trends"
+	Yearly       OpenOn = "yearly"
+)
+
+// Valid indicates whether the value is a known member of the OpenOn enum.
+func (e OpenOn) Valid() bool {
+	switch e {
+	case Summary:
+		return true
+	case Transactions:
+		return true
+	case Trends:
+		return true
+	case Yearly:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SearchKind.
 const (
 	SearchKindExpense SearchKind = "expense"
@@ -2015,13 +2039,18 @@ type Note = string
 // `1.234,56`, `space_comma` is `1 234,56`. Amounts stay integer cents everywhere; this is display only.
 type NumberFormat string
 
+// OpenOn The first screen after sign-in (web) or launch (Mac).
+type OpenOn string
+
 // Preferences Per-user preferences, applied app-wide (amounts, dates, week-based views, charts, exports).
 // A new user gets the defaults shown here. There is no theme: the app is always dark.
 type Preferences struct {
-	CurrencySymbol CurrencySymbol `json:"currency_symbol"`
-	DateFormat     DateFormat     `json:"date_format"`
-	IncomeView     IncomeView     `json:"income_view"`
-	LandingMonth   LandingMonth   `json:"landing_month"`
+	// CompareLastMonth Show the change from the previous month beside each category on Summary.
+	CompareLastMonth bool           `json:"compare_last_month"`
+	CurrencySymbol   CurrencySymbol `json:"currency_symbol"`
+	DateFormat       DateFormat     `json:"date_format"`
+	IncomeView       IncomeView     `json:"income_view"`
+	LandingMonth     LandingMonth   `json:"landing_month"`
 
 	// LastViewedMonth The month (`YYYY-MM`) last opened on any client; null until one is.
 	LastViewedMonth nullable.Nullable[string] `json:"last_viewed_month"`
@@ -2029,11 +2058,20 @@ type Preferences struct {
 	// NavCollapsed Settings › Layout › Start with nav collapsed.
 	NavCollapsed bool         `json:"nav_collapsed"`
 	NumberFormat NumberFormat `json:"number_format"`
-	WeekStart    WeekStart    `json:"week_start"`
+	OpenOn       OpenOn       `json:"open_on"`
+
+	// ShowCents Show cents in amounts. Display only; inputs and exports always keep cents.
+	ShowCents bool `json:"show_cents"`
+
+	// ShowUnconfirmed Show Unconfirmed badges and row tints. "Confirm all as-is" is offered either way.
+	ShowUnconfirmed bool      `json:"show_unconfirmed"`
+	WeekStart       WeekStart `json:"week_start"`
 }
 
 // PreferencesUpdate defines model for PreferencesUpdate.
 type PreferencesUpdate struct {
+	CompareLastMonth *bool `json:"compare_last_month,omitempty"`
+
 	// CurrencySymbol Shown with amounts. Display only; there is one currency (no conversion).
 	//
 	// Examples: $
@@ -2053,7 +2091,12 @@ type PreferencesUpdate struct {
 	// NumberFormat Grouping and decimal separators for amounts: `comma_dot` is `1,234.56`, `dot_comma` is
 	// `1.234,56`, `space_comma` is `1 234,56`. Amounts stay integer cents everywhere; this is display only.
 	NumberFormat *NumberFormat `json:"number_format,omitempty"`
-	WeekStart    *WeekStart    `json:"week_start,omitempty"`
+
+	// OpenOn The first screen after sign-in (web) or launch (Mac).
+	OpenOn          *OpenOn    `json:"open_on,omitempty"`
+	ShowCents       *bool      `json:"show_cents,omitempty"`
+	ShowUnconfirmed *bool      `json:"show_unconfirmed,omitempty"`
+	WeekStart       *WeekStart `json:"week_start,omitempty"`
 }
 
 // ReorderRequest defines model for ReorderRequest.

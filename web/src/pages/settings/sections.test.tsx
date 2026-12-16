@@ -190,6 +190,22 @@ describe("Preferences", () => {
     ]);
   });
 
+  it("saves what to open on and the three switches", async () => {
+    const { calls, user } = renderSection(<PreferencesSection />, prefsBackend());
+    const openOn = await screen.findByRole("radiogroup", { name: "Open the app on" });
+    await user.click(within(openOn).getByRole("radio", { name: "Trends" }));
+    await user.click(screen.getByRole("switch", { name: "Show cents" }));
+    expect(preview()).toHaveTextContent("$1,235 · refund −$13");
+    await user.click(screen.getByRole("switch", { name: "Compare with last month" }));
+    await user.click(screen.getByRole("switch", { name: "Show “Unconfirmed” flags" }));
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+
+    await screen.findByText("Preferences saved");
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+      { open_on: "trends", show_cents: false, compare_last_month: false, show_unconfirmed: false },
+    ]);
+  });
+
   it("resets the form to the defaults", async () => {
     const { calls, user } = renderSection(
       <PreferencesSection />,

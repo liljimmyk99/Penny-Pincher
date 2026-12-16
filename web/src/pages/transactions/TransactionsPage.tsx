@@ -9,6 +9,7 @@ import {
   useIncomeSources,
   useMonthExpenses,
   useMonthIncome,
+  usePreferences,
   type Schemas,
 } from "../../api";
 import { CheckIcon, CopyIcon, LinkIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
@@ -418,6 +419,7 @@ function IncomeSection({
   const income = useMonthIncome(month);
   const sources = useIncomeSources();
   const isMobile = useIsMobile();
+  const flag = useUnconfirmedFlag();
   const sourceName = (id: string) => sources.data?.find((s) => s.id === id)?.name ?? "—";
   const all = income.data ?? [];
   const shown = sortEntries(
@@ -442,12 +444,12 @@ function IncomeSection({
     body = (
       <DayGroups label="Income entries" items={shown}>
         {(e) => (
-          <div data-variant={e.confirmed ? "default" : "unconfirmed"} className={cn("px-5 py-2", !e.confirmed && "bg-unconfirmed-tint")}>
+          <div data-variant={flag(e) ? "unconfirmed" : "default"} className={cn("px-5 py-2", flag(e) && "bg-unconfirmed-tint")}>
             <button type="button" className={cn(openButton, "flex w-full items-start justify-between gap-3 min-h-11")} aria-label={`Edit ${nameOf(e)}`} onClick={() => onEdit(e)}>
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Badge variant="income">{sourceName(e.income_source_id)}</Badge>
-                  {!e.confirmed && <UnconfirmedBadge />}
+                  {flag(e) && <UnconfirmedBadge />}
                 </span>
                 {e.note && <span className={cn("text-[13px]", muted)}>{e.note}</span>}
               </span>
@@ -478,7 +480,7 @@ function IncomeSection({
         </TableHeader>
         <TableBody>
           {shown.map((e) => (
-            <TableRow key={e.id} variant={e.confirmed ? "default" : "unconfirmed"} className="cursor-pointer" onClick={() => onEdit(e)}>
+            <TableRow key={e.id} variant={flag(e) ? "unconfirmed" : "default"} className="cursor-pointer" onClick={() => onEdit(e)}>
               <TableCell className={cn("pl-6", muted)}>{formatShortDate(e.date)}</TableCell>
               <TableCell>
                 <button type="button" className={openButton} aria-label={`Edit ${nameOf(e)}`} onClick={(ev) => { ev.stopPropagation(); onEdit(e); }}>
@@ -488,7 +490,7 @@ function IncomeSection({
               <TableCell>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>{e.note ?? <span className={muted}>—</span>}</span>
-                  {!e.confirmed && <UnconfirmedBadge />}
+                  {flag(e) && <UnconfirmedBadge />}
                 </div>
               </TableCell>
               <TableCell numeric>{formatCents(e.gross_cents)}</TableCell>
@@ -510,6 +512,12 @@ function IncomeSection({
       {body}
     </SectionCard>
   );
+}
+
+/** Whether an entry is marked as unconfirmed (never, if Preferences turns the flags off). */
+function useUnconfirmedFlag() {
+  const show = usePreferences().data?.show_unconfirmed !== false;
+  return (e: { confirmed: boolean }) => show && !e.confirmed;
 }
 
 /* ---- The expense list --------------------------------------------------- */
@@ -593,6 +601,7 @@ function ExpenseSection({
 } & Omit<SpendingProps, "month">) {
   const { hash } = useLocation();
   const isMobile = useIsMobile();
+  const flag = useUnconfirmedFlag();
   const { refundFilter, search, sort } = filters;
   const shown = sortEntries(
     expenses.filter(
@@ -651,7 +660,7 @@ function ExpenseSection({
               {tag?.label ?? "Refund"}
             </Badge>
           )}
-          {!e.confirmed && <UnconfirmedBadge />}
+          {flag(e) && <UnconfirmedBadge />}
         </div>
         {original && (
           <p data-slot="refund-for" className="mt-1 mb-0 flex items-center gap-1.5 text-xs font-semibold text-refund-text" onClick={(ev) => ev.stopPropagation()}>
@@ -697,7 +706,7 @@ function ExpenseSection({
 
   const rowVariant = (e: Schemas["Expense"]) =>
     // Unconfirmed wins the tint: it is the state that needs action. A refund keeps its badge and green amount.
-    !e.confirmed ? "unconfirmed" : isRefund(e) ? "refund" : "default";
+    flag(e) ? "unconfirmed" : isRefund(e) ? "refund" : "default";
 
   let body;
   if (expenses.length === 0)

@@ -17,14 +17,18 @@ enum Money {
     ///   - showPlus: prefix positive amounts with "+" (zero never gets a sign).
     ///   - hideSymbol: omit the currency symbol.
     ///   - formats: formats other than the current ones (the Preferences preview).
+    ///   - keepCents: show cents even when the person hides them (editable fields).
     static func format(_ cents: Int, showPlus: Bool = false, hideSymbol: Bool = false,
-                       formats: Formats = .current) -> String {
+                       keepCents: Bool = false, formats: Formats = .current) -> String {
+        let showsCents = keepCents || formats.showCents
         let magnitude = cents.magnitude
-        let whole = formats.groupDigits(magnitude / 100)
-        let fraction = magnitude % 100
-        let sign = cents < 0 ? minus : (showPlus && cents > 0 ? "+" : "")
+        // Without cents, round half away from zero; an amount that rounds to zero gets no sign.
+        let whole = showsCents ? magnitude / 100 : (magnitude + 50) / 100
+        let fraction = showsCents ? magnitude % 100 : 0
+        let sign = whole == 0 && fraction == 0 ? "" : cents < 0 ? minus : (showPlus ? "+" : "")
         let symbol = hideSymbol ? "" : formats.symbol
-        return "\(sign)\(symbol)\(whole)\(formats.decimalSeparator)\(fraction < 10 ? "0" : "")\(fraction)"
+        let decimals = showsCents ? "\(formats.decimalSeparator)\(fraction < 10 ? "0" : "")\(fraction)" : ""
+        return "\(sign)\(symbol)\(formats.groupDigits(whole))\(decimals)"
     }
 
     /// Parses what someone typed into a money field into cents, without any

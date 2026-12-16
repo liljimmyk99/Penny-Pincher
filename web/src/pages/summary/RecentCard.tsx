@@ -4,16 +4,17 @@ import { SectionCard } from "@/components/SectionCard";
 import { StatusLine } from "@/components/StatusLine";
 import { UnconfirmedBadge } from "@/components/UnconfirmedBadge";
 import { Badge } from "@/components/ui/badge";
-import { errorMessage, useCategories, useMonthExpenses } from "../../api";
+import { errorMessage, useCategories, useMonthExpenses, usePreferences } from "../../api";
 import { formatShortDate } from "../../lib/dates";
 import { formatCents } from "../../lib/money";
 
 const LIMIT = 5;
 
-/** The month's latest entries (newest first), with refund and "Not confirmed" badges and a link to Transactions. */
+/** The month's latest entries (newest first), with refund and "Unconfirmed" badges and a link to Transactions. */
 export function RecentCard({ month }: { month: string }) {
   const expenses = useMonthExpenses(month);
   const categories = useCategories();
+  const flag = usePreferences().data?.show_unconfirmed !== false;
   const names = new Map((categories.data ?? []).map((c) => [c.id, c.name]));
   const recent = [...(expenses.data ?? [])].sort((a, b) => b.date.localeCompare(a.date)).slice(0, LIMIT);
 
@@ -35,7 +36,7 @@ export function RecentCard({ month }: { month: string }) {
             </span>
             <span className="flex shrink-0 items-center gap-2">
               {e.type === "refund" && <Badge variant="refund">Refund</Badge>}
-              {!e.confirmed && <UnconfirmedBadge />}
+              {flag && !e.confirmed && <UnconfirmedBadge />}
               <span className={e.type === "refund" ? "font-semibold text-refund-text tabular-nums" : "font-semibold tabular-nums"}>
                 {formatCents(e.amount_cents)}
               </span>

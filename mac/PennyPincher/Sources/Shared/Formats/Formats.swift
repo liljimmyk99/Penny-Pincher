@@ -15,21 +15,25 @@ struct Formats: Hashable, Sendable {
     var numberFormat = Preferences.NumberFormat.commaDot
     var dateFormat = Preferences.DateFormat.mdy
     var weekStart = Preferences.WeekStart.sunday
+    var showCents = true
 
     /// What a new user gets, and what shows before the preferences load.
     static let defaults = Formats()
 
     init(symbol: String = "$", numberFormat: Preferences.NumberFormat = .commaDot,
-         dateFormat: Preferences.DateFormat = .mdy, weekStart: Preferences.WeekStart = .sunday) {
+         dateFormat: Preferences.DateFormat = .mdy, weekStart: Preferences.WeekStart = .sunday,
+         showCents: Bool = true) {
         self.symbol = symbol
         self.numberFormat = numberFormat
         self.dateFormat = dateFormat
         self.weekStart = weekStart
+        self.showCents = showCents
     }
 
     init(_ preferences: Preferences) {
         self.init(symbol: preferences.currencySymbol, numberFormat: preferences.numberFormat,
-                  dateFormat: preferences.dateFormat, weekStart: preferences.weekStart)
+                  dateFormat: preferences.dateFormat, weekStart: preferences.weekStart,
+                  showCents: preferences.showCents)
     }
 
     // MARK: Current

@@ -75,7 +75,8 @@ function renderPage(
     path = `/summary?month=${MONTH}`,
     unconfirmed = false,
     preferences,
-  }: { path?: string; unconfirmed?: boolean; preferences?: Partial<Schemas["Preferences"]> } = {},
+    recent = false,
+  }: { path?: string; unconfirmed?: boolean; preferences?: Partial<Schemas["Preferences"]>; recent?: boolean } = {},
 ) {
   const incomeEntries = [
     incomeEntry("i1", "s1"),
@@ -88,6 +89,10 @@ function renderPage(
     if (url.pathname === "/v1/income-entries") {
       const items = incomeEntries.map((e) => (unconfirmed ? { ...e, confirmed: false } : e));
       return Response.json({ items, next_cursor: null });
+    }
+    if (url.pathname === "/v1/expenses" && recent) {
+      const item = { id: "e1", date: "2020-03-02", category_id: "c2", merchant: { id: "m1", name: "Corner Coffee" }, amount_cents: 450, type: "expense", confirmed: false };
+      return Response.json({ items: [item], next_cursor: null });
     }
     return Response.json({ items: [], next_cursor: null });
   });
@@ -149,6 +154,19 @@ describe("SummaryPage", () => {
     ]);
     // Categories with nothing spent have no bar.
     expect(screen.queryByRole("button", { name: /^Utilities/ })).not.toBeInTheDocument();
+  });
+
+  it("hides the category changes, but not the tiles', when comparing is off", async () => {
+    renderPage(filledSummary(), { preferences: { compare_last_month: false } });
+    expect(await screen.findByRole("button", { name: "Food, $450.00, 17% of income" })).not.toHaveTextContent(/[▲▼]/);
+    expect(screen.queryByText(/change vs\. last month/)).not.toBeInTheDocument();
+    expect(within(tile("Spent")).getByText(/▼/)).toBeInTheDocument();
+  });
+
+  it.each([true, false])("flags unconfirmed recent entries only when Preferences says so (%s)", async (show) => {
+    renderPage(filledSummary(), { recent: true, preferences: { show_unconfirmed: show } });
+    const recent = await screen.findByRole("list", { name: "Recent entries" });
+    await waitFor(() => expect(within(recent).queryAllByText("Unconfirmed")).toHaveLength(show ? 1 : 0));
   });
 
   it("colours change by meaning: orange is worse, blue is better, and Saving flips", async () => {
