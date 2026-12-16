@@ -273,22 +273,16 @@ final class AddEntriesViewModel {
         }
     }
 
-    /// The row names a known merchant: use its latest category, and for a
+    /// The row names a known merchant: use its usual category, and for a
     /// refund, list its past expenses to link to.
     private func resolve(_ id: UUID, _ merchant: Merchant) {
         update(id) { $0.merchantID = merchant.id }
-        Task { await prefill(id, merchant) }
-    }
-
-    private func prefill(_ id: UUID, _ merchant: Merchant) async {
         guard let row = rows.first(where: { $0.id == id }) else { return }
-        if !row.categoryTouched,
-           let latest = try? await api.expenses(ExpenseQuery(merchantID: merchant.id, kind: .expense, limit: 1)).first,
-           let current = rows.first(where: { $0.id == id }), current.merchantID == merchant.id, !current.categoryTouched {
-            update(id) { $0.categoryID = latest.categoryID }
+        if !row.categoryTouched, let top = merchant.topCategoryID, categories.contains(where: { $0.id == top }) {
+            update(id) { $0.categoryID = top }
             clearError(id, .category)
         }
-        if row.isRefund { await loadRefundCandidates(id, merchant) }
+        if row.isRefund { Task { await loadRefundCandidates(id, merchant) } }
     }
 
     func loadRefundCandidates(_ id: UUID) async {

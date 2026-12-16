@@ -31,7 +31,7 @@ extension IncomeSourceStats {
 
 extension Merchant {
     init(_ schema: Components.Schemas.Merchant) {
-        self.init(id: schema.id, name: schema.name)
+        self.init(id: schema.id, name: schema.name, entryCount: schema.entryCount, topCategoryID: schema.topCategoryId?.value1)
     }
 }
 

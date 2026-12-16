@@ -101,7 +101,6 @@ export {
   exactMerchant,
   expensesBetweenQueryKey,
   findMerchant,
-  lastCategoryFor,
   merchantSearchQueryKey,
   monthExpensesQueryKey,
   monthIncomeQueryKey,

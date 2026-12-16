@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { Plus } from "lucide-react";
-import { exactMerchant, useMerchantSearch, type Schemas } from "../api";
+import { exactMerchant, useCategories, useMerchantSearch, type Schemas } from "../api";
+import { formatCount } from "../lib/format";
 import { inputVariants } from "./ui/input";
 import { MERCHANT_MAX } from "../lib/limits";
 import { Command, CommandItem, CommandList } from "./ui/command";
@@ -61,6 +62,14 @@ export function MerchantCombobox({
   const [active, setActive] = useState("");
   const search = useMerchantSearch(open ? value : "");
   const found = search.data ?? [];
+  const categories = useCategories();
+  /** What follows the name in a suggestion: " · Category · N entries". */
+  const details = (m: Schemas["Merchant"]) => {
+    const category = categories.data?.find((c) => c.id === m.top_category_id)?.name;
+    const n = m.entry_count;
+    const entries = n === undefined ? undefined : `${formatCount(n)} ${n === 1 ? "entry" : "entries"}`;
+    return [category, entries].map((part) => (part ? ` · ${part}` : "")).join("");
+  };
   const exact = exactMerchant(found, value);
   // Hide the list once the field already shows the only suggestion, spelled
   // the same way. A different case still offers it ("rent" → "Rent"), so the
@@ -210,7 +219,10 @@ export function MerchantCombobox({
                 onMouseMove={() => setActive(m.id)}
                 className="cursor-pointer font-semibold whitespace-nowrap data-[selected=true]:bg-selected data-[selected=true]:text-selected-foreground"
               >
-                {m.name}
+                <span>
+                  {m.name}
+                  <span className="font-normal text-muted-foreground">{details(m)}</span>
+                </span>
               </CommandItem>
             ))}
             {createName && (

@@ -15,6 +15,13 @@ function setup() {
     const { pathname } = new URL(req.url);
     if (req.method === "GET" && pathname === "/v1/categories") return Response.json({ items: [cat("1", "Food"), cat("2", "Fun")] });
     if (req.method === "GET" && pathname === "/v1/income-sources") return Response.json({ items: [src("1", "Job")] });
+    if (req.method === "GET" && pathname === "/v1/merchants")
+      return Response.json({
+        items: new URL(req.url).searchParams.get("q")?.toLowerCase().startsWith("cine")
+          ? [{ id: "m1", name: "Cinema", entry_count: 3, top_category_id: "2" }]
+          : [],
+        next_cursor: null,
+      });
     if (req.method === "GET") return Response.json({ items: [], next_cursor: null });
     posts.push({ path: pathname, body: (await req.json()) as never });
     return Response.json({ items: [] }, { status: 201 });
@@ -59,6 +66,21 @@ test("Save and add another keeps the dialog, date and category and clears the re
   expect(screen.getByRole("combobox", { name: "Merchant" })).toHaveValue("");
   expect(screen.getByLabelText("Date")).toHaveValue("2020-03-01");
   expect(amount()).toHaveFocus();
+});
+
+test.each([
+  ["picking", async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole("option", { name: /^Cinema.*Fun · 3 entries$/ }));
+  }],
+  ["typing", async (user: ReturnType<typeof userEvent.setup>) => user.tab()],
+])("%s a known merchant pre-fills its usual category", async (_, finish) => {
+  setup();
+  await screen.findByRole("dialog");
+  const category = screen.getByRole("combobox", { name: "Category" });
+  await waitFor(() => expect(category).toHaveTextContent("Food"));
+  await userEvent.type(screen.getByRole("combobox", { name: "Merchant" }), "cinema");
+  await finish(userEvent.setup());
+  await waitFor(() => expect(category).toHaveTextContent("Fun"));
 });
 
 test("a refund is saved negative", async () => {

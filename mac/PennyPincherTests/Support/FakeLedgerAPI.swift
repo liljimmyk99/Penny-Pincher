@@ -204,7 +204,6 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
                     && (query.kind.map { ($0 == .refund) == expense.isRefund } ?? true)
             }
             found.sort { $0.date > $1.date }
-            if let limit = query.limit { found = Array(found.prefix(limit)) }
             return found
         }
     }

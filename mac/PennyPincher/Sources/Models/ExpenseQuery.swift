@@ -7,7 +7,4 @@ struct ExpenseQuery: Equatable, Sendable {
     var to: String?
     var merchantID: String?
     var kind: Kind?
-    /// Only the first page, this long (for "latest expense at this merchant").
-    /// Nil reads every page.
-    var limit: Int?
 }

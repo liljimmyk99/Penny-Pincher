@@ -1372,6 +1372,28 @@
         }
       }
     },
+    "merchant.suggestion.entries %lld": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld entry"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld entries"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "merchants.delete.accessibility %@": {
       "localizations": {
         "en": {

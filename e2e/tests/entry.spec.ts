@@ -87,7 +87,7 @@ test("merchant autocomplete reuses the existing merchant, whatever the case", as
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(merchant(page, 1)).toHaveValue("Corner Store");
-  // The category comes from that merchant's last expense.
+  // The category is that merchant's usual one.
   await expect(category(page, 1)).toHaveText("Food");
   await amount(page, 1).fill("2.00");
 

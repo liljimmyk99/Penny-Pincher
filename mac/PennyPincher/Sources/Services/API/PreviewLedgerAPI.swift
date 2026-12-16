@@ -105,6 +105,13 @@ struct PreviewLedgerAPI: LedgerAPI {
     func merchants(prefix: String) async throws(APIError) -> [Merchant] {
         Set(expenseList.map(\.merchant)).filter { $0.name.lowercased().hasPrefix(prefix.lowercased()) }
             .sorted { $0.name < $1.name }
+            .map { merchant in
+                var merchant = merchant
+                let used = expenseList.filter { $0.merchant.id == merchant.id }
+                merchant.entryCount = used.count
+                merchant.topCategoryID = used.first { !$0.isRefund }?.categoryID
+                return merchant
+            }
     }
 
     func allMerchants() async throws(APIError) -> [Merchant] {

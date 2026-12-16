@@ -5,8 +5,12 @@ import Testing
 @MainActor
 @Suite("Add entries view model")
 struct AddEntriesViewModelTests {
+    /// Its usual category (Fun) is not the category of every one of its expenses.
+    static let store = Merchant(id: Fixture.store.id, name: Fixture.store.name, entryCount: 2,
+                                topCategoryID: Fixture.fun.id)
+
     let api = Fixture.ledger { state in
-        state.merchants = [Fixture.store, Fixture.cafe]
+        state.merchants = [Self.store, Fixture.cafe]
         state.expenses = [
             Fixture.expense("old", "2026-09-30", 4_000, category: Fixture.fun.id),
             Fixture.expense("older", "2026-08-01", 2_000),
@@ -120,14 +124,14 @@ struct AddEntriesViewModelTests {
         #expect(viewModel.rows[0].merchant == "Cafe")
     }
 
-    @Test("A known merchant fills in its latest category unless one was chosen")
+    @Test("A known merchant fills in its usual category unless one was chosen")
     func merchantPrefill() async {
         let viewModel = await loaded()
         let id = viewModel.rows[0].id
         viewModel.rows[0].merchant = "corner store"
         viewModel.merchantChanged(id)
         await settle()
-        #expect(viewModel.suggestions[id] == [Fixture.store])
+        #expect(viewModel.suggestions[id] == [Self.store])
         #expect(viewModel.rows[0].merchantID == Fixture.store.id)
         #expect(viewModel.rows[0].categoryID == Fixture.fun.id)
 
@@ -143,6 +147,13 @@ struct AddEntriesViewModelTests {
         viewModel.merchantChanged(second)
         await settle()
         #expect(viewModel.rows[index].merchantID == nil)
+    }
+
+    @Test("A suggestion shows the category and entry count, leaving out what isn't known")
+    func suggestionLabel() {
+        #expect(Self.store.suggestionLabel(categories: Fixture.categories) == "Corner Store · Fun · 2 entries")
+        let unused = Merchant(id: "m", name: "Kiosk", entryCount: 1)
+        #expect(unused.suggestionLabel(categories: Fixture.categories) == "Kiosk · 1 entry")
     }
 
     @Test("A refund row lists the merchant's past expenses, and picking one sets its category")

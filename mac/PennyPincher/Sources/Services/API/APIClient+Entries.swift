@@ -5,7 +5,9 @@ extension APIClient: EntriesAPI {
 
     func merchants(prefix: String) async throws(APIError) -> [Merchant] {
         try await perform {
-            try await client.listMerchants(query: .init(q: prefix, limit: Self.merchantSuggestions))
+            try await client.listMerchants(query: .init(
+                q: prefix, includeCounts: true, limit: Self.merchantSuggestions
+            ))
                 .ok.body.json.items.map(Merchant.init)
         }
     }
@@ -36,12 +38,12 @@ extension APIClient: EntriesAPI {
                     to: query.to,
                     merchantId: query.merchantID,
                     _type: query.kind.flatMap { Components.Schemas.ExpenseType(rawValue: $0.rawValue) },
-                    limit: query.limit ?? Self.pageSize,
+                    limit: Self.pageSize,
                     cursor: page
                 )).ok.body.json
             }
             items += body.items.map(Expense.init)
-            cursor = query.limit == nil ? body.nextCursor : nil
+            cursor = body.nextCursor
         } while cursor != nil
         return items
     }

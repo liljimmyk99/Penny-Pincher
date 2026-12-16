@@ -1812,6 +1812,11 @@ type Merchant struct {
 	// TemplateItemCount Template expense items that use this merchant. Only present with `include_counts=true`.
 	// A merchant can be deleted only when this and `entry_count` are 0.
 	TemplateItemCount *int `json:"template_item_count,omitempty"`
+
+	// TopCategoryId The merchant's usual category: the one its expenses use most (refunds excluded),
+	// ties going to the most recent expense. Only present with `include_counts=true`, and
+	// absent when the merchant has no expenses.
+	TopCategoryId *Id `json:"top_category_id,omitempty"`
 }
 
 // MerchantMerge defines model for MerchantMerge.
@@ -2648,7 +2653,7 @@ type ListMerchantsParams struct {
 	// Match Where `q` must match. `prefix` (the default) is for autocomplete.
 	Match *ListMerchantsParamsMatch `form:"match,omitempty" json:"match,omitempty"`
 
-	// IncludeCounts Also return each merchant's `entry_count`.
+	// IncludeCounts Also return each merchant's usage counts and `top_category_id`.
 	IncludeCounts *bool  `form:"include_counts,omitempty" json:"include_counts,omitempty"`
 	Limit         *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 

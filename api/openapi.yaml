@@ -662,7 +662,8 @@ paths:
         Case-insensitive search when `q` is given (a prefix by default, anywhere in the name with
         `match=contains`); otherwise every merchant. Sorted by name.
         Merchants are created implicitly when an expense or template item uses a new `merchant_name`.
-        Settings › Merchants sends `include_counts=true&match=contains`; autocomplete leaves both off.
+        Settings › Merchants sends `include_counts=true&match=contains`; autocomplete sends
+        `include_counts=true` to pre-fill the merchant's usual category (`top_category_id`).
       parameters:
         - name: q
           in: query
@@ -677,7 +678,7 @@ paths:
             default: prefix
         - name: include_counts
           in: query
-          description: Also return each merchant's `entry_count`.
+          description: Also return each merchant's usage counts and `top_category_id`.
           schema: { type: boolean, default: false }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -3743,6 +3744,13 @@ components:
           description: |
             Saved trends that match this merchant (deleted with it). Only present with
             `include_counts=true`.
+        top_category_id:
+          allOf:
+            - $ref: '#/components/schemas/Id'
+          description: |
+            The merchant's usual category: the one its expenses use most (refunds excluded),
+            ties going to the most recent expense. Only present with `include_counts=true`, and
+            absent when the merchant has no expenses.
     MerchantUpdate:
       type: object
       required: [name]

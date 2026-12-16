@@ -30,7 +30,7 @@ export function useMerchantSearch(q: string) {
 }
 
 async function searchMerchants(api: ApiClient, q: string, signal?: AbortSignal) {
-  const page = await unwrap(api.GET("/v1/merchants", { params: { query: { q, limit: SUGGESTIONS } }, signal }));
+  const page = await unwrap(api.GET("/v1/merchants", { params: { query: { q, limit: SUGGESTIONS, include_counts: true } }, signal }));
   return page.items;
 }
 
@@ -75,15 +75,6 @@ async function fetchMerchantExpenses(api: ApiClient, merchantId: string, signal?
     }),
   );
   return page.items;
-}
-
-/** The category of a merchant's latest expense, to prefill the next one. */
-export async function lastCategoryFor(qc: QueryClient, api: ApiClient, merchantId: string) {
-  const items = await qc.fetchQuery({
-    queryKey: merchantExpensesQueryKey(merchantId),
-    queryFn: ({ signal }) => fetchMerchantExpenses(api, merchantId, signal),
-  });
-  return items[0]?.category_id ?? null;
 }
 
 /** The API's largest page; a month rarely needs a second one. */

@@ -53,9 +53,9 @@ function expense(id: string, merchant: Schemas["Merchant"], extra: Partial<Schem
   };
 }
 
-const coffee = { id: "m1", name: "Corner Coffee" };
-const store = { id: "m2", name: "Corner Store" };
-const shop = { id: "m3", name: "Online Shop" };
+const coffee = { id: "m1", name: "Corner Coffee", entry_count: 1, top_category_id: "2" };
+const store = { id: "m2", name: "Corner Store", entry_count: 0 };
+const shop = { id: "m3", name: "Online Shop", entry_count: 2, top_category_id: "3" };
 
 function fakeBackend() {
   const state = {
@@ -249,7 +249,7 @@ describe("AddEntriesPage: expenses", () => {
     ]);
   });
 
-  it("autocompletes merchants and prefills the category from their last expense", async () => {
+  it("autocompletes merchants and prefills their usual category", async () => {
     const { user } = renderPage();
     await ready();
 
@@ -257,8 +257,8 @@ describe("AddEntriesPage: expenses", () => {
     await user.keyboard("cor");
     const list = await screen.findByRole("listbox", { name: "Past merchants" });
     expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Corner Coffee",
-      "Corner Store",
+      "Corner Coffee · Food · 1 entry",
+      "Corner Store · 0 entries",
       "Create “cor”",
     ]);
 
@@ -280,10 +280,20 @@ describe("AddEntriesPage: expenses", () => {
     await pick(user, categorySelect(), "Other");
     await user.click(merchant());
     await user.keyboard("Corner C");
-    await screen.findByRole("option", { name: "Corner Coffee" });
+    await screen.findByRole("option", { name: /^Corner Coffee/ });
     await user.keyboard("{ArrowDown}{Enter}");
     await user.tab();
     expect(categorySelect()).toHaveTextContent("Other");
+  });
+
+  it("prefills the usual category for a typed name that matches", async () => {
+    const { user } = renderPage();
+    await ready();
+
+    await user.click(merchant());
+    await user.keyboard("online shop");
+    await user.tab();
+    await waitFor(() => expect(categorySelect()).toHaveTextContent("Household"));
   });
 
   it("adds a refund linked to an original expense, saved as a negative amount", async () => {

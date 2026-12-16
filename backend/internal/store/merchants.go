@@ -19,6 +19,9 @@ type Merchant struct {
 	// and saved trends that use it. Filled only with IncludeCounts.
 	TemplateItemCount int
 	SavedTrendCount   int
+	// TopCategoryID is the category the merchant's expenses use most, refunds
+	// excluded; 0 when it has none. Filled only with IncludeCounts.
+	TopCategoryID int64
 }
 
 // ListOptions narrow and enrich Merchants.List.
@@ -27,7 +30,7 @@ type ListOptions struct {
 	// (autocomplete) unless Contains is set.
 	Query    string
 	Contains bool
-	// IncludeCounts fills EntryCount.
+	// IncludeCounts fills the counts and TopCategoryID.
 	IncludeCounts bool
 }
 
@@ -67,11 +70,15 @@ func (m Merchants) List(ctx context.Context, userID int64, opts ListOptions, pag
 		args = append(args, parts[0])
 	}
 	args = append(args, limit+1)
-	count := "0, 0, 0"
+	count := "0, 0, 0, 0"
 	if opts.IncludeCounts {
 		count = `(SELECT count(*) FROM expenses e WHERE e.user_id = m.user_id AND e.merchant_id = m.id),
 			(SELECT count(*) FROM template_expense_items t WHERE t.user_id = m.user_id AND t.merchant_id = m.id),
-			(SELECT count(*) FROM saved_trends st WHERE st.user_id = m.user_id AND st.merchant_id = m.id)`
+			(SELECT count(*) FROM saved_trends st WHERE st.user_id = m.user_id AND st.merchant_id = m.id),
+			COALESCE((SELECT c.category_id FROM expenses c
+				WHERE c.user_id = m.user_id AND c.merchant_id = m.id AND c.amount_cents > 0
+				GROUP BY c.category_id
+				ORDER BY count(*) DESC, max(c.occurred_on || printf('%020d', c.id)) DESC LIMIT 1), 0)`
 	}
 	rows, err := m.DB.QueryContext(ctx,
 		`SELECT m.id, m.name, `+count+` FROM merchants m WHERE `+strings.Join(where, " AND ")+
@@ -83,7 +90,7 @@ func (m Merchants) List(ctx context.Context, userID int64, opts ListOptions, pag
 	out := []Merchant{}
 	for rows.Next() {
 		var mer Merchant
-		if err := rows.Scan(&mer.ID, &mer.Name, &mer.EntryCount, &mer.TemplateItemCount, &mer.SavedTrendCount); err != nil {
+		if err := rows.Scan(&mer.ID, &mer.Name, &mer.EntryCount, &mer.TemplateItemCount, &mer.SavedTrendCount, &mer.TopCategoryID); err != nil {
 			return nil, "", err
 		}
 		out = append(out, mer)
