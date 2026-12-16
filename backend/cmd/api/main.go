@@ -174,7 +174,7 @@ func sweepImports(ctx context.Context, imports store.Imports, every time.Duratio
 }
 
 // sweepTemplates removes deleted templates whose undo window has passed, with
-// their items. Until then they are hidden; a restore after the window and
+// their items, and expired undo records. Until then they are hidden; a restore after the window and
 // before the sweep answers restore_expired.
 func sweepTemplates(ctx context.Context, templates store.Templates, every time.Duration, log *slog.Logger) {
 	t := time.NewTicker(every)
@@ -182,6 +182,9 @@ func sweepTemplates(ctx context.Context, templates store.Templates, every time.D
 	for {
 		if _, err := templates.PurgeDeleted(ctx); err != nil && ctx.Err() == nil {
 			log.Error("template purge failed", "err_type", fmt.Sprintf("%T", err))
+		}
+		if _, err := store.PurgeUndoRecords(ctx, templates.DB, time.Now()); err != nil && ctx.Err() == nil {
+			log.Error("undo record purge failed", "err_type", fmt.Sprintf("%T", err))
 		}
 		select {
 		case <-ctx.Done():

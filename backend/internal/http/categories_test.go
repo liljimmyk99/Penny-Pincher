@@ -237,6 +237,17 @@ func TestDeleteCategoryHTTP(t *testing.T) {
 	}
 	wantError(t, a.call("DELETE", "/v1/categories/"+food.Id, tokMember, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
 	wantError(t, a.call("DELETE", "/v1/categories/abc", tokMember, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+
+	restore := "/v1/categories/" + food.Id + "/restore"
+	wantError(t, a.call("POST", restore, tokAdmin, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+	if rec := a.call("POST", restore, tokMember, ""); rec.Code != http.StatusOK {
+		t.Fatalf("restore = %d (%s)", rec.Code, rec.Body)
+	}
+	a.db.QueryRow(`SELECT category_id FROM expenses WHERE id = ?`, exp).Scan(&cat)
+	if cat != a.category(tokMember, "Food").Id {
+		t.Fatalf("expense category = %s after restore", cat)
+	}
+	wantError(t, a.call("POST", restore, tokMember, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
 }
 
 func TestCategoriesTenancyHTTP(t *testing.T) {

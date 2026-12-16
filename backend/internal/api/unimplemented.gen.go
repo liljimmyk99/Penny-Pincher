@@ -104,6 +104,10 @@ func (Unimplemented) UpdateCategory(context.Context, UpdateCategoryRequestObject
 	return nil, ErrNotImplemented
 }
 
+func (Unimplemented) RestoreCategory(context.Context, RestoreCategoryRequestObject) (RestoreCategoryResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (Unimplemented) ListExpenses(context.Context, ListExpensesRequestObject) (ListExpensesResponseObject, error) {
 	return nil, ErrNotImplemented
 }

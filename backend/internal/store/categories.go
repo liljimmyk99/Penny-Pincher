@@ -40,7 +40,50 @@ type CategoryPatch struct {
 
 // Categories reads and writes the categories table. Every method is scoped to
 // the given user; another user's categories behave as if they do not exist.
-type Categories struct{ DB *sql.DB }
+type Categories struct {
+	DB  *sql.DB
+	Now func() time.Time // defaults to time.Now
+}
+
+func (c Categories) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
+}
+
+const undoCategoryDelete = "category_delete"
+
+// deletedCategory is the undo payload of Delete. *Created fields are the
+// created_at of the row an id pointed at: SQLite reuses ids, so the id alone
+// does not identify a row.
+type deletedCategory struct {
+	Name      string         `json:"name"`
+	Color     *string        `json:"color"`
+	IsSaving  bool           `json:"is_saving"`
+	SortOrder int            `json:"sort_order"`
+	CreatedAt string         `json:"created_at"`
+	Expenses  []deletedMove  `json:"expenses,omitempty"`
+	Items     []deletedMove  `json:"items,omitempty"`
+	Trends    []deletedTrend `json:"trends,omitempty"`
+}
+
+// deletedMove is an expense or template item that was moved to "Other". Items
+// have no created_at of their own, so they carry their template and merchant.
+type deletedMove struct {
+	ID         int64  `json:"id"`
+	CreatedAt  string `json:"created_at"` // of the expense, or of the item's template
+	TemplateID int64  `json:"template_id,omitempty"`
+	MerchantID int64  `json:"merchant_id,omitempty"`
+}
+
+type deletedTrend struct {
+	Name      string `json:"name"`
+	Measure   string `json:"measure"`
+	SortOrder int    `json:"sort_order"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
+}
 
 const categoryCols = `id, name, color, is_saving, is_protected, sort_order, created_at, updated_at`
 
@@ -192,7 +235,8 @@ func (c Categories) Reorder(ctx context.Context, userID int64, ids []int64) ([]C
 
 // Delete removes a category in one transaction: its expenses and template
 // items move to "Other", saved trends matching it are removed, then the row
-// is deleted. Deleting "Other" returns ErrProtected.
+// is deleted. What changed is recorded so Restore can undo it for UndoWindow.
+// Deleting "Other" returns ErrProtected.
 func (c Categories) Delete(ctx context.Context, userID, id int64) error {
 	tx, err := c.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -210,6 +254,42 @@ func (c Categories) Delete(ctx context.Context, userID, id int64) error {
 	var otherID int64
 	if err := tx.QueryRowContext(ctx,
 		`SELECT id FROM categories WHERE user_id = ? AND is_protected = 1`, userID).Scan(&otherID); err != nil {
+		return err
+	}
+
+	rec := deletedCategory{Name: cur.Name, Color: cur.Color, IsSaving: cur.IsSaving, SortOrder: cur.SortOrder}
+	if err := tx.QueryRowContext(ctx,
+		`SELECT created_at FROM categories WHERE id = ? AND user_id = ?`, id, userID).Scan(&rec.CreatedAt); err != nil {
+		return err
+	}
+	if err := scanAll(ctx, tx, func(rows *sql.Rows) error {
+		var m deletedMove
+		err := rows.Scan(&m.ID, &m.CreatedAt)
+		rec.Expenses = append(rec.Expenses, m)
+		return err
+	}, `SELECT id, created_at FROM expenses WHERE user_id = ? AND category_id = ?`, userID, id); err != nil {
+		return err
+	}
+	if err := scanAll(ctx, tx, func(rows *sql.Rows) error {
+		var m deletedMove
+		err := rows.Scan(&m.ID, &m.CreatedAt, &m.TemplateID, &m.MerchantID)
+		rec.Items = append(rec.Items, m)
+		return err
+	}, `SELECT i.id, t.created_at, i.template_id, i.merchant_id FROM template_expense_items i
+		JOIN templates t ON t.id = i.template_id AND t.user_id = i.user_id
+		WHERE i.user_id = ? AND i.category_id = ?`, userID, id); err != nil {
+		return err
+	}
+	if err := scanAll(ctx, tx, func(rows *sql.Rows) error {
+		var t deletedTrend
+		err := rows.Scan(&t.Name, &t.Measure, &t.SortOrder, &t.CreatedAt, &t.UpdatedAt)
+		rec.Trends = append(rec.Trends, t)
+		return err
+	}, `SELECT name, measure, sort_order, created_at, updated_at FROM saved_trends
+		WHERE user_id = ? AND match_type = 'category' AND category_id = ?`, userID, id); err != nil {
+		return err
+	}
+	if err := saveUndo(ctx, tx, userID, undoCategoryDelete, id, rec, c.now()); err != nil {
 		return err
 	}
 
@@ -233,6 +313,74 @@ func (c Categories) Delete(ctx context.Context, userID, id int64) error {
 		return mapConstraint(err)
 	}
 	return tx.Commit()
+}
+
+// Restore undoes Delete within UndoWindow, in one transaction: the category
+// comes back (with its old id unless that has been reused), expenses and
+// template items still in "Other" move back, and its saved trends return
+// unless their name has been taken. Nothing is removed. ErrNotFound if there is
+// nothing to restore, ErrRestoreExpired after the window, ErrNameTaken if
+// another category has the name.
+func (c Categories) Restore(ctx context.Context, userID, id int64) (Category, error) {
+	tx, err := c.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Category{}, err
+	}
+	defer tx.Rollback()
+
+	var rec deletedCategory
+	recID, err := loadUndo(ctx, tx, userID, undoCategoryDelete, id, &rec, c.now())
+	if err != nil {
+		return Category{}, err
+	}
+	if err := checkNameFree(ctx, tx, "categories", userID, rec.Name, 0); err != nil {
+		return Category{}, err
+	}
+	// NULL lets SQLite pick an id. Ids are shared by all users.
+	res, err := tx.ExecContext(ctx, `INSERT INTO categories
+		(id, user_id, name, color, is_saving, sort_order, created_at, updated_at)
+		VALUES ((SELECT ? WHERE NOT EXISTS (SELECT 1 FROM categories WHERE id = ?)), ?, ?, ?, ?, ?, ?, `+nowSQL+`)`,
+		id, id, userID, rec.Name, rec.Color, rec.IsSaving, rec.SortOrder, rec.CreatedAt)
+	if err != nil {
+		return Category{}, mapConstraint(err)
+	}
+	newID, err := res.LastInsertId()
+	if err != nil {
+		return Category{}, err
+	}
+
+	const other = `(SELECT id FROM categories WHERE user_id = ? AND is_protected = 1)`
+	for _, m := range rec.Expenses {
+		if _, err := tx.ExecContext(ctx, `UPDATE expenses SET category_id = ?, updated_at = `+nowSQL+`
+			WHERE id = ? AND created_at = ? AND user_id = ? AND category_id = `+other,
+			newID, m.ID, m.CreatedAt, userID, userID); err != nil {
+			return Category{}, err
+		}
+	}
+	for _, m := range rec.Items {
+		if _, err := tx.ExecContext(ctx, `UPDATE template_expense_items SET category_id = ?
+			WHERE id = ? AND template_id = ? AND merchant_id = ? AND user_id = ? AND category_id = `+other+`
+			AND EXISTS (SELECT 1 FROM templates WHERE id = ? AND user_id = ? AND created_at = ?)`,
+			newID, m.ID, m.TemplateID, m.MerchantID, userID, userID, m.TemplateID, userID, m.CreatedAt); err != nil {
+			return Category{}, err
+		}
+	}
+	for _, t := range rec.Trends {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO saved_trends
+			(user_id, name, match_type, category_id, measure, sort_order, created_at, updated_at)
+			VALUES (?, ?, 'category', ?, ?, ?, ?, ?) ON CONFLICT (user_id, name) DO NOTHING`,
+			userID, t.Name, newID, t.Measure, t.SortOrder, t.CreatedAt, t.UpdatedAt); err != nil {
+			return Category{}, mapConstraint(err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM undo_records WHERE id = ? AND user_id = ?`, recID, userID); err != nil {
+		return Category{}, err
+	}
+	cat, err := getCategory(ctx, tx, userID, newID)
+	if err != nil {
+		return Category{}, err
+	}
+	return cat, tx.Commit()
 }
 
 const nowSQL = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`

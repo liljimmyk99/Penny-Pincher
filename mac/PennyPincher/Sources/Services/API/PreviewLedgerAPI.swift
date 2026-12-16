@@ -68,6 +68,10 @@ struct PreviewLedgerAPI: LedgerAPI {
 
     func deleteCategory(id: String) async throws(APIError) {}
 
+    func restoreCategory(id: String) async throws(APIError) -> ExpenseCategory {
+        categoryList.first { $0.id == id } ?? categoryList[0]
+    }
+
     func reorderCategories(ids: [String]) async throws(APIError) -> [ExpenseCategory] {
         ids.compactMap { id in categoryList.first { $0.id == id } }
     }

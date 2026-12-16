@@ -301,6 +301,7 @@ export interface paths {
          * Delete a category
          * @description In one transaction, moves the category's expenses and template items to "Other", deletes
          *     saved trends that match it, then deletes it. Deleting "Other" returns `409 protected_resource`.
+         *     What it changed is kept for 10 minutes so it can be undone (`restoreCategory`).
          */
         delete: operations["deleteCategory"];
         options?: never;
@@ -313,6 +314,36 @@ export interface paths {
          *     (case-insensitively) returns `409 name_taken`.
          */
         patch: operations["updateCategory"];
+        trace?: never;
+    };
+    "/v1/categories/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo deleting a category
+         * @description `id` is the deleted category's id. Within 10 minutes of the delete, in one transaction,
+         *     brings the category back with its name, colour, `is_saving` and position, moves back the
+         *     expenses and template items the delete moved that are still in "Other", and re-creates the
+         *     saved trends it removed (skipping any whose name has since been taken). Restore never
+         *     removes anything. The category normally keeps its old id; if that id has been reused since,
+         *     it gets a new one, so use the id in the response.
+         *     After the window, `409 restore_expired` (or `404` once the record has been purged).
+         *     `409 name_taken` if a category with the same name exists now; rename it and try again.
+         *     Nothing to restore (never deleted, already restored, or not the user's) is `404 not_found`.
+         */
+        post: operations["restoreCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/income-sources": {
@@ -3728,6 +3759,48 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    restoreCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The undo window has passed (`restore_expired`), or the name is in use again (`name_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "restore_expired",
+                     *         "message": "This category can no longer be restored."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listIncomeSources: {

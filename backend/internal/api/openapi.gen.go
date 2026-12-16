@@ -3039,6 +3039,9 @@ type ServerInterface interface {
 	// UpdateCategory Update a category
 	// (PATCH /v1/categories/{id})
 	UpdateCategory(w http.ResponseWriter, r *http.Request, id Id)
+	// RestoreCategory Undo deleting a category
+	// (POST /v1/categories/{id}/restore)
+	RestoreCategory(w http.ResponseWriter, r *http.Request, id Id)
 	// ListExpenses List expenses
 	// (GET /v1/expenses)
 	ListExpenses(w http.ResponseWriter, r *http.Request, params ListExpensesParams)
@@ -3689,6 +3692,32 @@ func (siw *ServerInterfaceWrapper) UpdateCategory(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCategory(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreCategory operation middleware
+func (siw *ServerInterfaceWrapper) RestoreCategory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreCategory(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6307,6 +6336,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/categories/stats", wrapper.ListCategoryStats)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/categories/{id}", wrapper.DeleteCategory)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/categories/{id}", wrapper.UpdateCategory)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/categories/{id}/restore", wrapper.RestoreCategory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/income-sources", wrapper.ListIncomeSources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/income-sources", wrapper.CreateIncomeSource)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/income-sources/order", wrapper.ReorderIncomeSources)
@@ -7864,6 +7894,84 @@ func (response UpdateCategory404JSONResponse) VisitUpdateCategoryResponse(w http
 type UpdateCategory409JSONResponse struct{ ConflictJSONResponse }
 
 func (response UpdateCategory409JSONResponse) VisitUpdateCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreCategoryRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type RestoreCategoryResponseObject interface {
+	VisitRestoreCategoryResponse(w http.ResponseWriter) error
+}
+
+type RestoreCategory200JSONResponse Category
+
+func (response RestoreCategory200JSONResponse) VisitRestoreCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreCategory401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RestoreCategory401JSONResponse) VisitRestoreCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreCategory403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RestoreCategory403JSONResponse) VisitRestoreCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreCategory404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RestoreCategory404JSONResponse) VisitRestoreCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreCategory409JSONResponse Error
+
+func (response RestoreCategory409JSONResponse) VisitRestoreCategoryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -13807,6 +13915,9 @@ type StrictServerInterface interface {
 	// UpdateCategory Update a category
 	// (PATCH /v1/categories/{id})
 	UpdateCategory(ctx context.Context, request UpdateCategoryRequestObject) (UpdateCategoryResponseObject, error)
+	// RestoreCategory Undo deleting a category
+	// (POST /v1/categories/{id}/restore)
+	RestoreCategory(ctx context.Context, request RestoreCategoryRequestObject) (RestoreCategoryResponseObject, error)
 	// ListExpenses List expenses
 	// (GET /v1/expenses)
 	ListExpenses(ctx context.Context, request ListExpensesRequestObject) (ListExpensesResponseObject, error)
@@ -14678,6 +14789,32 @@ func (sh *strictHandler) UpdateCategory(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateCategoryResponseObject); ok {
 		if err := validResponse.VisitUpdateCategoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreCategory operation middleware
+func (sh *strictHandler) RestoreCategory(w http.ResponseWriter, r *http.Request, id Id) {
+	var request RestoreCategoryRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RestoreCategory(ctx, request.(RestoreCategoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreCategory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreCategoryResponseObject); ok {
+		if err := validResponse.VisitRestoreCategoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

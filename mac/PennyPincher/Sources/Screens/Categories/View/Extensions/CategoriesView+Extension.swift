@@ -47,6 +47,14 @@ extension CategoriesView {
         Binding(get: { viewModel.pendingDelete != nil }, set: { if !$0 { viewModel.pendingDelete = nil } })
     }
 
+    func undoDelete() {
+        Task { await viewModel.undoDelete() }
+    }
+
+    func dismissDeleted() {
+        viewModel.dismissDeleted()
+    }
+
     func openColorPicker(_ id: String) {
         viewModel.openColorPicker(id)
     }

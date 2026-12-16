@@ -80,6 +80,11 @@ export function useCategoryMutations() {
     mutationFn: (id: string) => unwrap(api.DELETE("/v1/categories/{id}", { params: { path: { id } } })),
     onSuccess,
   });
+  /** Undoes a delete within the API's window (`409 restore_expired` after it, `name_taken` if reused). */
+  const restore = useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/v1/categories/{id}/restore", { params: { path: { id } } })),
+    onSuccess,
+  });
   const reorder = useMutation({
     mutationFn: (ids: string[]) => unwrap(api.PUT("/v1/categories/order", { body: { ids } })),
     // Show the new order at once; put the old one back if the server refuses.
@@ -95,7 +100,7 @@ export function useCategoryMutations() {
     onSuccess: (data) => qc.setQueryData(categoriesQueryKey, data.items),
     onSettled: onSuccess,
   });
-  return { create, rename, recolor, remove, reorder };
+  return { create, rename, recolor, remove, restore, reorder };
 }
 
 export function useIncomeSourceMutations() {

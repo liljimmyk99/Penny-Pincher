@@ -83,6 +83,13 @@ struct CategoriesView: View {
                     }
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
+                // Outside the rows, so ⌘Z still works when the list is scrolled.
+                .safeAreaInset(edge: .top) {
+                    if let message = viewModel.deletedMessage {
+                        UndoBanner(message: message, onUndo: undoDelete, onDismiss: dismissDeleted)
+                            .padding([.horizontal, .top], 8)
+                    }
+                }
             }
         }
         .navigationSubtitle(viewModel.eyebrow)

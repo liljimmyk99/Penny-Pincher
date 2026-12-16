@@ -31,6 +31,8 @@ final class CategoriesViewModel {
     /// A brief confirmation, such as what a delete moved to Other.
     private(set) var statusMessage: String?
     private(set) var isSaving = false
+    /// The category just deleted: the banner offers Undo while it is set.
+    private(set) var deleted: DeletedCategory?
     /// The category whose colour palette is open.
     var colorPickerFor: String?
 
@@ -274,8 +276,9 @@ final class CategoriesViewModel {
             case .category:
                 let count = categoryStats[request.item.id]?.entryCount ?? 0
                 try await api.deleteCategory(id: request.item.id)
-                statusMessage = count == 0 ? String(localized: "categories.deleted")
-                    : String(localized: "categories.deleted.moved \(count)")
+                deleted = DeletedCategory(id: request.item.id, name: name(.category, request.item.id) ?? "",
+                                          movedCount: count)
+                statusMessage = nil
             case .source:
                 try await api.deleteIncomeSource(id: request.item.id)
                 statusMessage = String(localized: "sources.deleted")
@@ -285,6 +288,45 @@ final class CategoriesViewModel {
         } catch {
             errorMessage = error.message
         }
+    }
+
+    // MARK: Undo
+
+    var deletedMessage: String? {
+        deleted.map {
+            $0.movedCount == 0 ? String(localized: "categories.deleted")
+                : String(localized: "categories.deleted.moved \($0.movedCount)")
+        }
+    }
+
+    /// The offer stays after a failure that a retry can fix (such as renaming the namesake).
+    func undoDelete() async {
+        guard let target = deleted, !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do throws(APIError) {
+            let restored = try await api.restoreCategory(id: target.id)
+            deleted = nil
+            errorMessage = nil
+            statusMessage = String(localized: "categories.restored \(restored.name)")
+            await load()
+        } catch {
+            statusMessage = nil
+            switch error.code {
+            case "restore_expired":
+                deleted = nil
+                errorMessage = String(localized: "categories.error.restoreExpired \(target.name)")
+            case "name_taken":
+                errorMessage = String(localized: "categories.error.restoreNameTaken \(target.name)")
+            default:
+                if error.code == "not_found" { deleted = nil }
+                errorMessage = String(localized: "categories.error.restore \(target.name) \(error.message)")
+            }
+        }
+    }
+
+    func dismissDeleted() {
+        deleted = nil
     }
 
     // MARK: Reorder
