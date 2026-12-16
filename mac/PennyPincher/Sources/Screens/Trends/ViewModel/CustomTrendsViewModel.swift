@@ -21,6 +21,9 @@ final class CustomTrendsViewModel {
     private(set) var results: [String: CustomTrend] = [:]
     /// Why a trend's months couldn't load, by trend id.
     private(set) var bucketErrors: [String: String] = [:]
+    /// Each trend's months of the current year, by trend id, for the year-to-date
+    /// tile (fetched even when the trend's range starts later in the year).
+    private(set) var yearBuckets: [String: [TrendBucket]] = [:]
 
     var selectedID: String? {
         didSet {
@@ -80,9 +83,20 @@ final class CustomTrendsViewModel {
 
     private func loadBuckets(_ trend: SavedTrend) async {
         let range = Self.range(trend.range, sinceDate: trend.sinceDate, currentMonth: currentMonth)
+        let year = String(currentMonth.prefix(4))
+        let yearStart = "\(year)-01-01"
         do throws(APIError) {
-            let found = try await api.customTrend(trend.query(from: range.from, to: range.to))
+            // Fetched from January too when the range starts later, so year to date is whole.
+            let fetched = try await api.customTrend(trend.query(from: min(range.from, yearStart), to: range.to))
+            var found = fetched
+            if range.from > yearStart {
+                // A since date mid-month can't be cut out of whole months, so that range is fetched on its own.
+                found = range.from.hasSuffix("-01")
+                    ? Self.cut(fetched, fromMonth: CalendarDate.month(of: range.from))
+                    : try await api.customTrend(trend.query(from: range.from, to: range.to))
+            }
             results[trend.id] = trend.range == .all ? Self.trimmed(found) : found
+            yearBuckets[trend.id] = fetched.buckets.filter { $0.period.hasPrefix(year) }
             bucketErrors[trend.id] = nil
         } catch {
             if results[trend.id] == nil { bucketErrors[trend.id] = error.message }
@@ -107,6 +121,21 @@ final class CustomTrendsViewModel {
         case .since: min(max(sinceDate ?? earliest, earliest), to)
         }
         return (from, to)
+    }
+
+    /// Only the months from `month` on, in the total and every category; each
+    /// category's totals are summed over those months.
+    nonisolated static func cut(_ trend: CustomTrend, fromMonth month: String) -> CustomTrend {
+        var result = trend
+        result.buckets = trend.buckets.filter { $0.period >= month }
+        result.series = trend.series.map { series in
+            var kept = series
+            kept.buckets = series.buckets.filter { $0.period >= month }
+            kept.totalCents = kept.buckets.reduce(0) { $0 + $1.totalCents }
+            kept.count = kept.buckets.reduce(0) { $0 + $1.count }
+            return kept
+        }
+        return result
     }
 
     /// "All time" starts with the first month that has a match (the current
@@ -193,8 +222,14 @@ final class CustomTrendsViewModel {
         return bucketErrors[selectedID].map(LoadPhase.failed) ?? .loading
     }
 
+    /// Over the range's months, except year to date, which covers the whole current year.
     var stats: TrendStats? {
-        selectedBuckets.map { TrendStats(buckets: $0, measure: measure, currentMonth: currentMonth) }
+        guard let selectedID, let buckets = selectedBuckets else { return nil }
+        var stats = TrendStats(buckets: buckets, measure: measure, currentMonth: currentMonth)
+        if let year = yearBuckets[selectedID] {
+            stats.yearToDate = year.reduce(0) { $0 + $1.value(measure) }
+        }
+        return stats
     }
 
     /// "Merchant: Corner Market", the range, "Tracking since March 2026" (or

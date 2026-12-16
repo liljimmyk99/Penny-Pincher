@@ -108,6 +108,48 @@ struct CustomTrendsViewModelTests {
         #expect(viewModel.tiles.last?.caption == "Last 17 months")
     }
 
+    @Test("A range starting after January is fetched from January: year to date counts it all, the rest only the range")
+    func yearToDate() async throws {
+        let short = SavedTrend(id: "t3", name: "Short", matchType: .merchant, merchantID: Fixture.store.id,
+                               splitByCategory: true, range: .last3, measure: .amount, sortOrder: 0)
+        let api = Fixture.ledger { state in
+            state.merchants = [Fixture.store]
+            state.savedTrends = [short]
+            state.trendBuckets[Fixture.store.id] = [TrendBucket(period: "2026-01", totalCents: 1_000, count: 1),
+                                                    TrendBucket(period: "2026-04", totalCents: 2_000, count: 1),
+                                                    TrendBucket(period: "2026-06", totalCents: 3_000, count: 2)]
+            state.trendSeries[Fixture.store.id] = [
+                CustomTrend.Series(categoryID: Fixture.food.id, totalCents: 6_000, count: 4,
+                                   buckets: [TrendBucket(period: "2026-01", totalCents: 1_000, count: 1),
+                                             TrendBucket(period: "2026-04", totalCents: 2_000, count: 1),
+                                             TrendBucket(period: "2026-06", totalCents: 3_000, count: 2)]),
+            ]
+        }
+        let viewModel = CustomTrendsViewModel(api: api, today: { "2026-07-15" })
+        await viewModel.load()
+        #expect(api.with { $0.trendQueries.map(\.from) } == ["2026-01-01"])
+        #expect(viewModel.bars.map(\.id) == ["2026-05", "2026-06", "2026-07"])
+        #expect(viewModel.rows[0].values == [0, 3_000, 0])
+        #expect(viewModel.tiles.first?.valueText == "$60.00")
+        #expect(viewModel.tiles.last?.caption == "Last 3 months")
+        #expect(viewModel.pills.contains("Tracking since June 2026"))
+        #expect(viewModel.categoryRows.map(\.totalText) == ["$30.00"])
+        #expect(viewModel.categoryRows[0].values == [0, 3_000, 0])
+        #expect(viewModel.categoryBars.map(\.amountText) == ["$30.00"])
+        viewModel.measure = .count
+        #expect(viewModel.tiles.first?.valueText == "4")
+
+        // A since date mid-month is fetched on its own for the chart.
+        let since = SavedTrend(id: "t4", name: "Since", matchType: .merchant, merchantID: Fixture.store.id,
+                               range: .since, sinceDate: "2026-05-10", measure: .amount, sortOrder: 1)
+        api.with { $0.savedTrends = [since]; $0.trendQueries = [] }
+        await viewModel.load()
+        #expect(api.with { $0.trendQueries.map(\.from) } == ["2026-01-01", "2026-05-10"])
+        viewModel.selectedID = "t4"
+        #expect(viewModel.bars.map(\.id) == ["2026-05", "2026-06", "2026-07"])
+        #expect(viewModel.tiles.first?.valueText == "$60.00")
+    }
+
     @Test("A narrowed trend says its category, sends it, and keeps it in the Transactions link")
     func narrowed() async {
         let narrowed = SavedTrend(id: "t3", name: "Store food", matchType: .merchant, merchantID: Fixture.store.id,
