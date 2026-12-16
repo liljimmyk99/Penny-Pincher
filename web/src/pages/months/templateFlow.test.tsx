@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { ApiProvider, createApiClient, type Schemas } from "../../api";
 import { TransactionsPage } from "../transactions/TransactionsPage";
 import { Toaster } from "../../components/ui/sonner";
+import { UndoApplyHost } from "./UndoApplyHost";
 
 /**
  * The template-copy flow on Transactions (root AGENTS.md §6.9, web/AGENTS.md
@@ -118,7 +119,9 @@ function fakeBackend(setup?: (state: State) => void) {
   const unconfirmedOf = (applyId: string) =>
     state.expenses.filter((e) => e.template_apply_id === applyId && !e.confirmed).length +
     state.income.filter((e) => e.template_apply_id === applyId && !e.confirmed).length;
-  const applyView = (a: Schemas["TemplateApply"]) => ({ ...a, unconfirmed_count: unconfirmedOf(a.id) });
+  // What each replace deleted, for Undo to put back.
+  const snapshots = new Map<string, { expenses: Schemas["Expense"][]; income: Schemas["IncomeEntry"][] }>();
+  const applyView = (a: Schemas["TemplateApply"]) => ({ ...a, unconfirmed_count: unconfirmedOf(a.id), restorable: snapshots.has(a.id) });
   const summary = (t: Schemas["Template"]): Schemas["TemplateSummary"] => ({
     id: t.id,
     name: t.name,
@@ -162,17 +165,23 @@ function fakeBackend(setup?: (state: State) => void) {
     const apply = /^\/v1\/months\/([\d-]+)\/apply-template$/.exec(path);
     if (req.method === "POST" && apply) {
       const month = apply[1];
-      const { template_id, reset_month } = body as { template_id: string; reset_month?: boolean };
+      const { template_id, mode } = body as { template_id: string; mode: "add_missing" | "replace_month" };
       const template = state.templates.find((t) => t.id === template_id)!;
-      const hasData = state.expenses.some((e) => inMonth(e.date, month)) || state.income.some((e) => inMonth(e.date, month));
-      if (hasData && !reset_month) return err(409, "month_not_empty", "This month already has entries.");
-      const removedExpenses = state.expenses.filter((e) => inMonth(e.date, month)).length;
-      const removedIncome = state.income.filter((e) => inMonth(e.date, month)).length;
-      state.expenses = state.expenses.filter((e) => !inMonth(e.date, month));
-      state.income = state.income.filter((e) => !inMonth(e.date, month));
-      state.applies = state.applies.filter((a) => a.month !== month);
+      const gone = {
+        expenses: mode === "replace_month" ? state.expenses.filter((e) => inMonth(e.date, month)) : [],
+        income: mode === "replace_month" ? state.income.filter((e) => inMonth(e.date, month)) : [],
+      };
+      state.expenses = state.expenses.filter((e) => !gone.expenses.includes(e));
+      state.income = state.income.filter((e) => !gone.income.includes(e));
+      const expenseItems = template.expense_items.filter(
+        (i) => !state.expenses.some((e) => inMonth(e.date, month) && e.merchant.id === i.merchant.id && e.category_id === i.category_id),
+      );
+      const incomeItems = template.income_items.filter(
+        (i) => !state.income.some((e) => inMonth(e.date, month) && e.income_source_id === i.income_source_id),
+      );
       const id = `a${nextId++}`;
-      for (const i of template.expense_items)
+      if (gone.expenses.length + gone.income.length > 0) snapshots.set(id, gone);
+      for (const i of expenseItems)
         state.expenses.push(
           expense(`c${nextId++}`, onDay(month, i.day_of_month), i.merchant, i.amount_cents, {
             category_id: i.category_id,
@@ -180,7 +189,7 @@ function fakeBackend(setup?: (state: State) => void) {
             template_apply_id: id,
           }),
         );
-      for (const i of template.income_items)
+      for (const i of incomeItems)
         state.income.push(
           income(`c${nextId++}`, onDay(month, i.day_of_month), i.net_cents, {
             income_source_id: i.income_source_id,
@@ -195,23 +204,37 @@ function fakeBackend(setup?: (state: State) => void) {
         template_name: template.name,
         month,
         applied_at: stamp,
-        created_expense_count: template.expense_items.length,
-        created_income_entry_count: template.income_items.length,
+        created_expense_count: expenseItems.length,
+        created_income_entry_count: incomeItems.length,
         unconfirmed_count: 0,
+        restorable: false,
       };
       state.applies.unshift(a);
       return Response.json(
-        { ...applyView(a), removed_expense_count: removedExpenses, removed_income_entry_count: removedIncome },
+        {
+          ...applyView(a),
+          skipped_count: template.expense_items.length + template.income_items.length - expenseItems.length - incomeItems.length,
+          removed_expense_count: gone.expenses.length,
+          removed_income_entry_count: gone.income.length,
+        },
         { status: 201 },
       );
     }
     const undo = /^\/v1\/template-applies\/(\w+)\/undo$/.exec(path);
     if (req.method === "POST" && undo) {
-      const gone = (e: { template_apply_id: string | null; confirmed: boolean }) => e.template_apply_id === undo[1] && !e.confirmed;
-      const removed = { removed_expense_count: state.expenses.filter(gone).length, removed_income_entry_count: state.income.filter(gone).length };
-      state.expenses = state.expenses.filter((e) => !gone(e));
-      state.income = state.income.filter((e) => !gone(e));
-      return Response.json(removed);
+      const snapshot = snapshots.get(undo[1]);
+      snapshots.delete(undo[1]);
+      const gone = (e: { template_apply_id: string | null; confirmed: boolean }) =>
+        e.template_apply_id === undo[1] && (snapshot !== undefined || !e.confirmed);
+      const counts = {
+        removed_expense_count: state.expenses.filter(gone).length,
+        removed_income_entry_count: state.income.filter(gone).length,
+        restored_expense_count: snapshot?.expenses.length ?? 0,
+        restored_income_entry_count: snapshot?.income.length ?? 0,
+      };
+      state.expenses = [...state.expenses.filter((e) => !gone(e)), ...(snapshot?.expenses ?? [])];
+      state.income = [...state.income.filter((e) => !gone(e)), ...(snapshot?.income ?? [])];
+      return Response.json(counts);
     }
     const confirmAll = /^\/v1\/months\/([\d-]+)\/confirm-all$/.exec(path);
     if (req.method === "POST" && confirmAll) {
@@ -265,6 +288,7 @@ function renderPage(setup?: (state: State) => void, month = MONTH) {
         </Routes>
       </MemoryRouter>
       <Toaster />
+      <UndoApplyHost />
     </ApiProvider>,
   );
   return { backend, user: userEvent.setup() };
@@ -310,7 +334,7 @@ describe("new month: start from a template", () => {
     await copyTemplate(user);
 
     expect(posts(backend, /apply-template$/)).toEqual([
-      { method: "POST", path: `/v1/months/${MONTH}/apply-template`, body: { template_id: "t1", reset_month: false } },
+      { method: "POST", path: `/v1/months/${MONTH}/apply-template`, body: { template_id: "t1", mode: "add_missing" } },
     ]);
     expect(await banner()).toHaveTextContent("3 items copied from “Standard month” · unconfirmed until you check each one.");
     expect(screen.getByText("Copied 3 items into April")).toBeInTheDocument();
@@ -359,7 +383,7 @@ describe("new month: start from a template", () => {
     expect(posts(backend, /\/undo$/)).toEqual([{ method: "POST", path: "/v1/template-applies/a1/undo", body: undefined }]);
     expect(await offer()).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Unconfirmed items" })).not.toBeInTheDocument();
-    expect(screen.getByText("Undone · removed 3 copied items")).toBeInTheDocument();
+    expect(await screen.findByText("Undone · removed 3 copied items")).toBeInTheDocument();
   });
 
   it("starts blank without copying anything", async () => {
@@ -402,34 +426,60 @@ describe("applying to a month that has data", () => {
     await user.click(within(dialog).getByRole("button", { name: "Copy into April" }));
   }
 
-  it("asks to confirm deleting all of the month's entries, then resets and copies", async () => {
+  const choice = () => screen.findByRole("dialog", { name: "April already has entries" });
+  const monthIds = (state: State) => [...state.expenses, ...state.income].filter((e) => e.date.startsWith(MONTH)).map((e) => e.id).sort();
+
+  it("offers to add the missing items by default, then undoes them", async () => {
     const { backend, user } = renderPage(withData);
     await openApply(user);
 
-    const confirm = await screen.findByRole("alertdialog", { name: "Replace everything in April?" });
-    expect(confirm).toHaveTextContent("April 2020 already has 2 expenses and 1 income entry.");
-    expect(confirm).toHaveTextContent("deletes all of them, confirmed or not");
-    expect(confirm).toHaveTextContent("Undo afterwards removes only the new copies. It can’t bring back what was deleted.");
+    const dialog = await choice();
+    expect(dialog).toHaveTextContent("April 2020 has 2 expenses and 1 income entry.");
+    expect(within(dialog).getByRole("radio", { name: /^Add missing items/ })).toBeChecked();
     expect(screen.queryByRole("dialog", { name: "Apply a template to April" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Add missing items" }));
 
-    await user.click(within(confirm).getByRole("button", { name: "Delete all and copy template" }));
-    expect(posts(backend, /apply-template$/).map((c) => c.body)).toEqual([
-      { template_id: "t1", reset_month: false },
-      { template_id: "t1", reset_month: true },
-    ]);
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(await banner()).toHaveTextContent(/^3 items copied/);
-    expect(screen.queryAllByText("Grocer")).toHaveLength(0);
+    expect(posts(backend, /apply-template$/).map((c) => c.body)).toEqual([{ template_id: "t1", mode: "add_missing" }]);
+    // The month's income already has the template's source.
+    expect(await screen.findByText("Copied 2 items into April · 1 already there")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Undone · removed 2 copied items")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(monthIds(backend.state)).toEqual(["x1", "x2", "x3"]);
   });
 
-  it("keeps the month as it is when the reset is cancelled", async () => {
+  it("replaces the month, and Undo stays after Confirm all and asks before restoring", async () => {
     const { backend, user } = renderPage(withData);
     await openApply(user);
 
-    const confirm = await screen.findByRole("alertdialog", { name: "Replace everything in April?" });
-    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
-    expect(posts(backend, /apply-template$/)).toHaveLength(1);
-    expect(backend.state.expenses.filter((e) => e.date.startsWith(MONTH))).toHaveLength(2);
+    const dialog = await choice();
+    await user.click(within(dialog).getByRole("radio", { name: /^Replace the whole month/ }));
+    expect(dialog).toHaveTextContent("Deletes all 2 expenses and 1 income entry, confirmed or not");
+    await user.click(within(dialog).getByRole("button", { name: "Replace April" }));
+    expect(posts(backend, /apply-template$/).map((c) => c.body)).toEqual([{ template_id: "t1", mode: "replace_month" }]);
+    expect(await screen.findByText("Copied 3 items into April · deleted 3 entries")).toBeInTheDocument();
+    expect(screen.queryAllByText("Grocer")).toHaveLength(0);
+
+    await user.click(within(await banner()).getByRole("button", { name: "Confirm all as-is" }));
+    const replaced = await screen.findByRole("region", { name: "Replaced month" });
+    await user.click(within(replaced).getByRole("button", { name: "Undo copying Standard month" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Undo replacing April?" });
+    expect(confirm).toHaveTextContent("including ones edited or confirmed since");
+    expect(posts(backend, /\/undo$/)).toHaveLength(0);
+    await user.click(within(confirm).getByRole("button", { name: "Undo and restore" }));
+
+    expect(await screen.findByText("Undone · removed 3 copied items · restored 3 entries")).toBeInTheDocument();
+    expect(monthIds(backend.state)).toEqual(["x1", "x2", "x3"]);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Replaced month" })).not.toBeInTheDocument());
+  });
+
+  it("keeps the month as it is when the choice is cancelled", async () => {
+    const { backend, user } = renderPage(withData);
+    await openApply(user);
+
+    await user.click(within(await choice()).getByRole("button", { name: "Cancel" }));
+    expect(posts(backend, /apply-template$/)).toHaveLength(0);
+    expect(monthIds(backend.state)).toEqual(["x1", "x2", "x3"]);
   });
 });
 

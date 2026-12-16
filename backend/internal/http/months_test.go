@@ -9,8 +9,10 @@ import (
 )
 
 type undoResult struct {
-	RemovedExpenseCount     int `json:"removed_expense_count"`
-	RemovedIncomeEntryCount int `json:"removed_income_entry_count"`
+	RemovedExpenseCount      int `json:"removed_expense_count"`
+	RemovedIncomeEntryCount  int `json:"removed_income_entry_count"`
+	RestoredExpenseCount     int `json:"restored_expense_count"`
+	RestoredIncomeEntryCount int `json:"restored_income_entry_count"`
 }
 
 func TestApplyTemplateHTTP(t *testing.T) {
@@ -37,26 +39,37 @@ func TestApplyTemplateHTTP(t *testing.T) {
 		t.Fatalf("expenses = %+v", xs)
 	}
 
-	// A month with data needs reset_month.
-	wantError(t, a.call("POST", "/v1/months/2028-02/apply-template", tokMember, body), http.StatusConflict, api.ErrorErrorCodeMonthNotEmpty)
-	r2 := decode[api.TemplateApplyResult](t, a.call("POST", "/v1/months/2028-02/apply-template", tokMember,
-		`{"template_id":"`+tm.Id+`","reset_month":true}`), http.StatusCreated)
-	if r2.RemovedExpenseCount != 1 || r2.RemovedIncomeEntryCount != 1 || *r2.CreatedExpenseCount != 1 {
-		t.Fatalf("reset apply = %+v", r2)
+	// Add missing is the default and skips what is there.
+	again := decode[api.TemplateApplyResult](t, a.call("POST", "/v1/months/2028-02/apply-template", tokMember, body), http.StatusCreated)
+	if again.SkippedCount != 2 || *again.CreatedExpenseCount != 0 || again.RemovedExpenseCount != 0 || again.Restorable {
+		t.Fatalf("add missing = %+v", again)
 	}
+	wantError(t, a.call("POST", "/v1/months/2028-02/apply-template", tokMember, `{"template_id":"`+tm.Id+`","mode":"reset"}`),
+		http.StatusBadRequest, api.ErrorErrorCodeInvalidRequest)
+	wantError(t, a.call("POST", "/v1/months/2028-02/apply-template", tokMember, `{"template_id":"`+tm.Id+`","mode":""}`),
+		http.StatusBadRequest, api.ErrorErrorCodeInvalidRequest)
+	replace := `{"template_id":"` + tm.Id + `","mode":"replace_month"}`
+	r2 := decode[api.TemplateApplyResult](t, a.call("POST", "/v1/months/2028-02/apply-template", tokMember, replace), http.StatusCreated)
+	if r2.RemovedExpenseCount != 1 || r2.RemovedIncomeEntryCount != 1 || *r2.CreatedExpenseCount != 1 || !r2.Restorable {
+		t.Fatalf("replace = %+v", r2)
+	}
+	r3 := decode[api.TemplateApplyResult](t, a.call("POST", "/v1/months/2028-02/apply-template", tokMember, replace), http.StatusCreated)
+	wantError(t, a.call("POST", "/v1/template-applies/"+r2.Id+"/undo", tokMember, ""), http.StatusConflict, api.ErrorErrorCodeApplySuperseded)
 
 	list := decode[struct{ Items []api.TemplateApply }](t, a.call("GET", "/v1/template-applies?month=2028-02", tokMember, ""), http.StatusOK)
-	if len(list.Items) != 1 || list.Items[0].Id != r2.Id {
+	if len(list.Items) != 4 || list.Items[0].Id != r3.Id || !list.Items[0].Restorable || list.Items[1].Restorable {
 		t.Fatalf("applies = %+v", list)
 	}
 
-	// Undo, then undo again (removes nothing).
-	u := decode[undoResult](t, a.call("POST", "/v1/template-applies/"+r2.Id+"/undo", tokMember, ""), http.StatusOK)
-	if u.RemovedExpenseCount != 1 || u.RemovedIncomeEntryCount != 1 {
-		t.Fatalf("undo = %+v", u)
+	// Undo newest first, then again (nothing).
+	for _, id := range []string{r3.Id, r2.Id} {
+		u := decode[undoResult](t, a.call("POST", "/v1/template-applies/"+id+"/undo", tokMember, ""), http.StatusOK)
+		if u != (undoResult{1, 1, 1, 1}) {
+			t.Fatalf("undo = %+v", u)
+		}
 	}
-	u = decode[undoResult](t, a.call("POST", "/v1/template-applies/"+r2.Id+"/undo", tokMember, ""), http.StatusOK)
-	if u.RemovedExpenseCount != 0 || u.RemovedIncomeEntryCount != 0 {
+	u := decode[undoResult](t, a.call("POST", "/v1/template-applies/"+r2.Id+"/undo", tokMember, ""), http.StatusOK)
+	if u != (undoResult{}) {
 		t.Fatalf("second undo = %+v", u)
 	}
 

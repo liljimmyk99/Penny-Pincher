@@ -20,8 +20,8 @@ import {
 
 /**
  * "Apply a template…" for a month that may already have data: pick a
- * template, then copy. A month with entries goes through the full-reset
- * confirmation in `useApplyTemplate`.
+ * template, then copy. A month with entries goes through the mode choice in
+ * `useApplyTemplate`.
  */
 export function ApplyTemplateDialog({
   month,
@@ -32,7 +32,7 @@ export function ApplyTemplateDialog({
   month: string;
   open: boolean;
   onClose: () => void;
-  onApplied: (result: Schemas["TemplateApplyResult"]) => void;
+  onApplied: () => void;
 }) {
   const templates = useTemplates();
   const list = templates.data ?? [];
@@ -44,7 +44,7 @@ export function ApplyTemplateDialog({
 
   return (
     <>
-      <Dialog open={open && !flow.confirmingReset} onOpenChange={(next) => !next && !flow.pending && onClose()}>
+      <Dialog open={open && !flow.choosing} onOpenChange={(next) => !next && !flow.pending && onClose()}>
         <DialogContent className="w-[min(560px,calc(100vw-32px))]">
           <DialogHeader>
             <DialogTitle>Apply a template to {name}</DialogTitle>

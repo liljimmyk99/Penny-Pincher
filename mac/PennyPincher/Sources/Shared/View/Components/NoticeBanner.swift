@@ -5,6 +5,7 @@ import SwiftUI
 struct NoticeBanner: View {
     let message: String
     let isError: Bool
+    var onUndo: (() -> Void)?
     let onDismiss: () -> Void
 
     var body: some View {
@@ -15,6 +16,9 @@ struct NoticeBanner: View {
             Text(message)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let onUndo {
+                Button("common.undo", action: onUndo)
+            }
             Button("common.dismiss", systemImage: "xmark", action: onDismiss)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)

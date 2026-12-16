@@ -18,7 +18,6 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { toast } from "../../lib/toast";
 import { formatMonth, monthName, monthOf, todayISO } from "../../lib/dates";
 import { changeWords } from "../../lib/change";
 import { formatCents } from "../../lib/money";
@@ -84,9 +83,6 @@ export function SummaryPage() {
             key={month}
             month={month}
             onStartBlank={() => setBlank((b) => new Set(b).add(month))}
-            onApplied={(r) =>
-              toast(`Copied ${plural(r.created_expense_count + r.created_income_entry_count, "item", "items")} into ${monthName(month)}`)
-            }
           />
         )}
         <SummaryBody

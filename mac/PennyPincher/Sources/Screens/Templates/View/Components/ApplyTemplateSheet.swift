@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Apply the chosen template to a month. A month with data asks to reset first.
+/// Apply the chosen template to a month. A month with data asks how first.
 struct ApplyTemplateSheet: View {
     let title: String
     let month: MonthSelection

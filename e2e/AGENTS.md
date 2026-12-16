@@ -78,10 +78,10 @@ Each test builds the doc's "Test Month" fixture (6 expense items, 2 paychecks, d
 | AT-13 Edit confirms; total +$6.60 | `templates` · AT-13 |
 | AT-14 Undo removes only unconfirmed copies | `templates` · AT-14 |
 | AT-15 Confirm all; Undo removes nothing | `templates` · AT-15 (also the per-row Confirm) |
-| AT-16 Reset confirmation; Cancel | `templates` · AT-16 |
-| AT-17 Reset replaces the month; others untouched | `templates` · AT-17 |
-| AT-18 Reset unlinks a refund elsewhere | `templates` · AT-18 + AT-19 |
-| AT-19 Undo after reset | `templates` · AT-18 + AT-19 |
+| AT-16 Add or replace choice; Cancel; Add missing | `templates` · AT-16 |
+| AT-17 Replace the whole month; others untouched | `templates` · AT-17 |
+| AT-18 Replace unlinks a refund elsewhere | `templates` · AT-18 + AT-19 |
+| AT-19 Undo after replace restores | `templates` · AT-18 + AT-19 |
 | AT-20 Save as template skips refunds | `templates` · AT-20 + AT-21 |
 | AT-21 Day 31 lands on April 30 | `templates` · AT-20 + AT-21 |
 | AT-22 Second user isolation | `templates` · AT-22 (UI and API, incl. 404 on another user's template) |

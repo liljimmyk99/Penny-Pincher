@@ -1506,26 +1506,6 @@
         }
       }
     },
-    "month.applied %lld %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld items copied into %2$@, unconfirmed until you check each one."
-          }
-        }
-      }
-    },
-    "month.appliedReset %lld %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld items copied. %2$lld existing entries were deleted."
-          }
-        }
-      }
-    },
     "month.current %@": {
       "localizations": {
         "en": {
@@ -1632,36 +1612,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Previous month (%@)"
-          }
-        }
-      }
-    },
-    "month.reset.confirm": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete and replace"
-          }
-        }
-      }
-    },
-    "month.reset.message %lld %lld %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%3$@ already has %1$lld expenses and %2$lld income entries. Applying a template deletes all of them, confirmed or not, and replaces them with the template's copies. Undo afterwards removes only the new copies; it can't bring the deleted entries back."
-          }
-        }
-      }
-    },
-    "month.reset.title %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replace everything in %@?"
           }
         }
       }
@@ -9570,6 +9520,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign out %1$@, signed in %2$@"
+          }
+        }
+      }
+    },
+    "month.applied %@ %lld %lld %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$lld added, %3$lld skipped as already there, %4$lld deleted."
+          }
+        }
+      }
+    },
+    "month.apply.addMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add missing items"
+          }
+        }
+      }
+    },
+    "month.apply.replace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the whole month"
+          }
+        }
+      }
+    },
+    "month.apply.title %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ already has entries"
+          }
+        }
+      }
+    },
+    "month.apply.message %lld %lld %@ %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%3$@ has %1$lld expenses and %2$lld income entries. Adding missing items copies only what isn’t there yet. Replacing the whole month deletes %4$lld entries, confirmed or not, and copies every item; Undo can restore them."
+          }
+        }
+      }
+    },
+    "month.restorable.banner %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ was replaced from a template. Undo restores the deleted entries."
+          }
+        }
+      }
+    },
+    "month.restored %lld %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed %1$lld entries and restored %2$lld."
+          }
+        }
+      }
+    },
+    "month.undo.title %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo the template in %@?"
+          }
+        }
+      }
+    },
+    "month.undo.message %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes every entry the template added to %@, including ones you’ve edited or confirmed, and restores the entries it deleted. Entries you added by hand stay."
+          }
+        }
+      }
+    },
+    "month.undo.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo and restore"
+          }
+        }
+      }
+    },
+    "month.undo.superseded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A later template was applied to this month. Undo that one first."
           }
         }
       }

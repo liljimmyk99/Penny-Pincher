@@ -38,7 +38,7 @@ Read the root `AGENTS.md` first. This folder holds the OpenAPI spec (`openapi.ya
 - `templates` and template items:
   - items have a `day_of_month`
   - actions: start a month from a template (returns an apply id, so it can be undone), undo an apply, save a month as a template (skips refunds)
-  - applying to a month that has data returns `month_not_empty`; the client asks the user to confirm a full reset of the month, then retries with `reset_month: true`
+  - apply takes `mode`: `add_missing` (default) or `replace_month` (the client confirms first); undoing a replace restores the deleted entries, and only on the month's newest apply (`409 apply_superseded`)
   - `is_default` (exactly one per user); `PATCH templates/{id}` renames and/or sets `is_default: true`
   - delete is undone, not confirmed (root §10, #247): `DELETE` hides the template for 10 minutes, `POST templates/{id}/restore` brings it back (`409 restore_expired` after the window, `409 name_taken` if the name was reused)
 - `summaries` (totals by category and by month/year)

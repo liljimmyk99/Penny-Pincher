@@ -29,8 +29,8 @@ function invalidateData(qc: QueryClient) {
 export interface ApplyTemplateInput {
   month: string;
   templateId: string;
-  /** The user confirmed that all of the month's entries are deleted first. */
-  resetMonth?: boolean;
+  /** What happens to what the month already has; `replace_month` needs the user's confirmation first. */
+  mode?: "add_missing" | "replace_month";
 }
 
 export function useMonthMutations() {
@@ -38,13 +38,12 @@ export function useMonthMutations() {
   const qc = useQueryClient();
   const onSuccess = () => invalidateData(qc);
 
-  /** Rejects with `month_not_empty` when the month has data and `resetMonth` isn't set. */
   const applyTemplate = useMutation({
-    mutationFn: ({ month, templateId, resetMonth = false }: ApplyTemplateInput) =>
+    mutationFn: ({ month, templateId, mode = "add_missing" }: ApplyTemplateInput) =>
       unwrap(
         api.POST("/v1/months/{month}/apply-template", {
           params: { path: { month } },
-          body: { template_id: templateId, reset_month: resetMonth },
+          body: { template_id: templateId, mode },
         }),
       ),
     onSuccess,

@@ -18,7 +18,9 @@ struct TemplatesView: View {
                                      isDisabled: viewModel.isWorking, onCreate: createTemplate)
                     VStack(alignment: .leading, spacing: 12) {
                         if let message = viewModel.noticeMessage {
-                            NoticeBanner(message: message, isError: viewModel.noticeIsError, onDismiss: dismissMessages)
+                            NoticeBanner(message: message, isError: viewModel.noticeIsError,
+                                         onUndo: noticeUndo,
+                                         onDismiss: dismissMessages)
                         }
                         if viewModel.selected != nil {
                             TemplateHeader(title: viewModel.title, detail: viewModel.itemCountText,
@@ -62,18 +64,11 @@ struct TemplatesView: View {
                                errorMessage: viewModel.applier.errorMessage, isWorking: viewModel.applier.isWorking,
                                onPrevious: previousApplyMonth, onNext: nextApplyMonth, onApply: apply,
                                onCancel: closeSheets)
-                .confirmationDialog(
-                    viewModel.applier.pendingReset?.title ?? "",
-                    isPresented: resetDialogPresented,
-                    titleVisibility: .visible,
-                    presenting: viewModel.applier.pendingReset
-                ) { _ in
-                    Button("month.reset.confirm", role: .destructive, action: confirmApplyReset)
-                    Button("common.cancel", role: .cancel, action: cancelApplyReset)
-                } message: { request in
-                    Text(request.message)
-                }
+                .modifier(ApplyChoiceDialog(request: viewModel.applier.pendingApply,
+                                            isPresented: applyDialogPresented, onChoose: chooseApplyMode))
         }
+        .modifier(UndoApplyDialog(request: viewModel.applier.pendingUndo, isPresented: undoDialogPresented,
+                                  onConfirm: confirmUndo))
         .alert("templates.rename.title", isPresented: $viewModel.isRenaming) {
             TextField("templates.rename.placeholder", text: $viewModel.renameText)
             Button("common.save", action: commitRename)

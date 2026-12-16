@@ -150,6 +150,7 @@ func (e DateFormat) Valid() bool {
 // Defines values for ErrorErrorCode.
 const (
 	ErrorErrorCodeAdminRequired          ErrorErrorCode = "admin_required"
+	ErrorErrorCodeApplySuperseded        ErrorErrorCode = "apply_superseded"
 	ErrorErrorCodeBackupInProgress       ErrorErrorCode = "backup_in_progress"
 	ErrorErrorCodeBackupNotReady         ErrorErrorCode = "backup_not_ready"
 	ErrorErrorCodeConfirmationRequired   ErrorErrorCode = "confirmation_required"
@@ -164,7 +165,6 @@ const (
 	ErrorErrorCodeInvalidRequest         ErrorErrorCode = "invalid_request"
 	ErrorErrorCodeMerchantInUse          ErrorErrorCode = "merchant_in_use"
 	ErrorErrorCodeMergeNeedsTwo          ErrorErrorCode = "merge_needs_two"
-	ErrorErrorCodeMonthNotEmpty          ErrorErrorCode = "month_not_empty"
 	ErrorErrorCodeNameTaken              ErrorErrorCode = "name_taken"
 	ErrorErrorCodeNotFound               ErrorErrorCode = "not_found"
 	ErrorErrorCodeNotImplemented         ErrorErrorCode = "not_implemented"
@@ -186,6 +186,8 @@ const (
 func (e ErrorErrorCode) Valid() bool {
 	switch e {
 	case ErrorErrorCodeAdminRequired:
+		return true
+	case ErrorErrorCodeApplySuperseded:
 		return true
 	case ErrorErrorCodeBackupInProgress:
 		return true
@@ -214,8 +216,6 @@ func (e ErrorErrorCode) Valid() bool {
 	case ErrorErrorCodeMerchantInUse:
 		return true
 	case ErrorErrorCodeMergeNeedsTwo:
-		return true
-	case ErrorErrorCodeMonthNotEmpty:
 		return true
 	case ErrorErrorCodeNameTaken:
 		return true
@@ -723,6 +723,24 @@ func (e ListMerchantsParamsMatch) Valid() bool {
 	case Contains:
 		return true
 	case Prefix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ApplyTemplateToMonthJSONBodyMode.
+const (
+	AddMissing   ApplyTemplateToMonthJSONBodyMode = "add_missing"
+	ReplaceMonth ApplyTemplateToMonthJSONBodyMode = "replace_month"
+)
+
+// Valid indicates whether the value is a known member of the ApplyTemplateToMonthJSONBodyMode enum.
+func (e ApplyTemplateToMonthJSONBodyMode) Valid() bool {
+	switch e {
+	case AddMissing:
+		return true
+	case ReplaceMonth:
 		return true
 	default:
 		return false
@@ -2234,11 +2252,16 @@ type TemplateApply struct {
 	// Month Examples: 2026-10
 	Month YearMonth `json:"month"`
 
+	// Restorable Undo would bring back entries this apply deleted: it holds a snapshot and no later apply
+	// supersedes it.
+	Restorable bool `json:"restorable"`
+
 	// TemplateId Null if the template was deleted since.
 	TemplateId   nullable.Nullable[string] `json:"template_id"`
 	TemplateName nullable.Nullable[string] `json:"template_name"`
 
-	// UnconfirmedCount Entries from this apply still unconfirmed, i.e. what Undo would remove. Hide Undo at 0.
+	// UnconfirmedCount Entries from this apply still unconfirmed, which Undo would remove. Hide Undo at 0 unless
+	// `restorable`.
 	UnconfirmedCount *int `json:"unconfirmed_count,omitempty"`
 }
 
@@ -2256,17 +2279,25 @@ type TemplateApplyResult struct {
 	// Month Examples: 2026-10
 	Month YearMonth `json:"month"`
 
-	// RemovedExpenseCount Expenses deleted by `reset_month` (0 when the month was empty).
+	// RemovedExpenseCount Expenses deleted by `replace_month` (0 otherwise).
 	RemovedExpenseCount int `json:"removed_expense_count"`
 
-	// RemovedIncomeEntryCount Income entries deleted by `reset_month` (0 when the month was empty).
+	// RemovedIncomeEntryCount Income entries deleted by `replace_month` (0 otherwise).
 	RemovedIncomeEntryCount int `json:"removed_income_entry_count"`
+
+	// Restorable Undo would bring back entries this apply deleted: it holds a snapshot and no later apply
+	// supersedes it.
+	Restorable bool `json:"restorable"`
+
+	// SkippedCount Template items `add_missing` found already in the month (0 for `replace_month`).
+	SkippedCount int `json:"skipped_count"`
 
 	// TemplateId Null if the template was deleted since.
 	TemplateId   nullable.Nullable[string] `json:"template_id"`
 	TemplateName nullable.Nullable[string] `json:"template_name"`
 
-	// UnconfirmedCount Entries from this apply still unconfirmed, i.e. what Undo would remove. Hide Undo at 0.
+	// UnconfirmedCount Entries from this apply still unconfirmed, which Undo would remove. Hide Undo at 0 unless
+	// `restorable`.
 	UnconfirmedCount *int `json:"unconfirmed_count,omitempty"`
 }
 
@@ -2671,14 +2702,16 @@ type SimilarMerchantsParams struct {
 
 // ApplyTemplateToMonthJSONBody defines parameters for ApplyTemplateToMonth.
 type ApplyTemplateToMonthJSONBody struct {
-	// ResetMonth The user confirmed deleting all of this month's existing data first.
-	ResetMonth *bool `json:"reset_month,omitempty"`
+	Mode *ApplyTemplateToMonthJSONBodyMode `json:"mode,omitempty"`
 
 	// TemplateId Opaque identifier.
 	//
 	// Examples: 42
 	TemplateId Id `json:"template_id"`
 }
+
+// ApplyTemplateToMonthJSONBodyMode defines parameters for ApplyTemplateToMonth.
+type ApplyTemplateToMonthJSONBodyMode string
 
 // SaveMonthAsTemplateJSONBody defines parameters for SaveMonthAsTemplate.
 type SaveMonthAsTemplateJSONBody struct {
@@ -11358,20 +11391,6 @@ func (response ApplyTemplateToMonth404JSONResponse) VisitApplyTemplateToMonthRes
 	return err
 }
 
-type ApplyTemplateToMonth409JSONResponse struct{ ConflictJSONResponse }
-
-func (response ApplyTemplateToMonth409JSONResponse) VisitApplyTemplateToMonthResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type ConfirmAllInMonthRequestObject struct {
 	Month MonthPath `json:"month"`
 }
@@ -12322,8 +12341,10 @@ type UndoTemplateApplyResponseObject interface {
 }
 
 type UndoTemplateApply200JSONResponse struct {
-	RemovedExpenseCount     int `json:"removed_expense_count"`
-	RemovedIncomeEntryCount int `json:"removed_income_entry_count"`
+	RemovedExpenseCount      int `json:"removed_expense_count"`
+	RemovedIncomeEntryCount  int `json:"removed_income_entry_count"`
+	RestoredExpenseCount     int `json:"restored_expense_count"`
+	RestoredIncomeEntryCount int `json:"restored_income_entry_count"`
 }
 
 func (response UndoTemplateApply200JSONResponse) VisitUndoTemplateApplyResponse(w http.ResponseWriter) error {
@@ -12376,6 +12397,20 @@ func (response UndoTemplateApply404JSONResponse) VisitUndoTemplateApplyResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoTemplateApply409JSONResponse struct{ ConflictJSONResponse }
+
+func (response UndoTemplateApply409JSONResponse) VisitUndoTemplateApplyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

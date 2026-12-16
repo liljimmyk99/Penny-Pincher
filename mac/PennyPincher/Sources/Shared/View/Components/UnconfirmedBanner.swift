@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Template copies still need a look: the count, Review, Undo (right after
-/// copying) and "Confirm all as-is".
+/// Template copies still need a look: the count, Review, Undo and "Confirm all
+/// as-is". With nothing unconfirmed, only Undo (a replaced month).
 struct UnconfirmedBanner: View {
     let text: String
+    var hasUnconfirmed = true
     let isWorking: Bool
     let isReviewing: Bool
     let canUndo: Bool
@@ -15,21 +16,25 @@ struct UnconfirmedBanner: View {
         HStack(spacing: 10) {
             Image(systemName: "circle.fill")
                 .font(.caption2)
-                .foregroundStyle(Color.brand)
+                .foregroundStyle(hasUnconfirmed ? Color.brand : .secondary)
                 .accessibilityHidden(true)
             Text(text)
-                .foregroundStyle(Color.unconfirmed)
+                .foregroundStyle(hasUnconfirmed ? Color.unconfirmed : .primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(isReviewing ? "transactions.showAll" : "transactions.review", action: onReview)
+            if hasUnconfirmed {
+                Button(isReviewing ? "transactions.showAll" : "transactions.review", action: onReview)
+            }
             if canUndo {
                 Button("transactions.undo", action: onUndo)
                     .disabled(isWorking)
             }
-            Button("transactions.confirmAll", action: onConfirmAll)
-                .disabled(isWorking)
+            if hasUnconfirmed {
+                Button("transactions.confirmAll", action: onConfirmAll)
+                    .disabled(isWorking)
+            }
         }
         .padding(10)
-        .background(Color.unconfirmedBackground, in: .rect(cornerRadius: 8))
+        .background(hasUnconfirmed ? Color.unconfirmedBackground : Color.secondary.opacity(0.12), in: .rect(cornerRadius: 8))
         .accessibilityElement(children: .contain)
     }
 }

@@ -71,13 +71,14 @@ extension APIClient: TemplatesAPI {
         }
     }
 
-    func applyTemplate(month: String, templateID: String, resetMonth: Bool) async throws(APIError) -> TemplateApplyResult {
+    func applyTemplate(month: String, templateID: String, mode: ApplyMode) async throws(APIError) -> TemplateApplyResult {
         try await perform {
             let body = try await client.applyTemplateToMonth(
-                path: .init(month: month), body: .json(.init(templateId: templateID, resetMonth: resetMonth))
+                path: .init(month: month), body: .json(.init(templateId: templateID, mode: .init(rawValue: mode.rawValue)))
             ).created.body.json
             return TemplateApplyResult(
                 apply: TemplateApply(body.value1),
+                skippedCount: body.value2.skippedCount,
                 removedExpenseCount: body.value2.removedExpenseCount,
                 removedIncomeEntryCount: body.value2.removedIncomeEntryCount
             )
@@ -94,7 +95,9 @@ extension APIClient: TemplatesAPI {
         try await perform {
             let body = try await client.undoTemplateApply(path: .init(id: id)).ok.body.json
             return TemplateUndoResult(removedExpenseCount: body.removedExpenseCount,
-                                      removedIncomeEntryCount: body.removedIncomeEntryCount)
+                                      removedIncomeEntryCount: body.removedIncomeEntryCount,
+                                      restoredExpenseCount: body.restoredExpenseCount,
+                                      restoredIncomeEntryCount: body.restoredIncomeEntryCount)
         }
     }
 }
@@ -134,7 +137,8 @@ extension TemplateApply {
     init(_ schema: Components.Schemas.TemplateApply) {
         self.init(id: schema.id, templateID: schema.templateId, templateName: schema.templateName,
                   month: schema.month, createdExpenseCount: schema.createdExpenseCount,
-                  createdIncomeEntryCount: schema.createdIncomeEntryCount, unconfirmedCount: schema.unconfirmedCount)
+                  createdIncomeEntryCount: schema.createdIncomeEntryCount, unconfirmedCount: schema.unconfirmedCount,
+                  restorable: schema.restorable)
     }
 }
 

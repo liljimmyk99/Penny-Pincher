@@ -15,40 +15,35 @@ struct APIClientTemplatesTests {
         return (client, transport)
     }
 
-    private static let applyJSON = #"{"id":"a1","template_id":"t1","template_name":"Typical","month":"2026-11","applied_at":"2026-11-01T10:00:00Z","created_expense_count":4,"created_income_entry_count":1,"unconfirmed_count":5"#
+    private static let applyJSON = #"{"id":"a1","template_id":"t1","template_name":"Typical","month":"2026-11","applied_at":"2026-11-01T10:00:00Z","created_expense_count":4,"created_income_entry_count":1,"unconfirmed_count":5,"restorable":true"#
 
-    @Test("Apply decodes the apply and what the reset removed, and sends reset_month")
+    @Test("Apply decodes the apply and its counts, and sends the mode")
     func apply() async throws {
         let (client, transport) = client([
-            .init(status: 201, json: Self.applyJSON + #","removed_expense_count":3,"removed_income_entry_count":2}"#),
+            .init(status: 201, json: Self.applyJSON + #","skipped_count":1,"removed_expense_count":3,"removed_income_entry_count":2}"#),
         ])
-        let result = try await client.applyTemplate(month: "2026-11", templateID: "t1", resetMonth: true)
+        let result = try await client.applyTemplate(month: "2026-11", templateID: "t1", mode: .replaceMonth)
         #expect(result.apply == TemplateApply(id: "a1", templateID: "t1", templateName: "Typical", month: "2026-11",
-                                              createdExpenseCount: 4, createdIncomeEntryCount: 1, unconfirmedCount: 5))
+                                              createdExpenseCount: 4, createdIncomeEntryCount: 1, unconfirmedCount: 5,
+                                              restorable: true))
+        #expect(result.skippedCount == 1)
         #expect(result.removedExpenseCount == 3 && result.removedIncomeEntryCount == 2)
         #expect(transport.requests[0].path == "/v1/months/2026-11/apply-template")
         #expect(transport.requests[0].method == .post)
-    }
-
-    @Test("A non-empty month answers month_not_empty")
-    func notEmpty() async {
-        let (client, _) = client([.init(status: 409, json: errorJSON("month_not_empty"))])
-        await #expect(throws: APIError.self) {
-            _ = try await client.applyTemplate(month: "2026-11", templateID: "t1", resetMonth: false)
-        }
     }
 
     @Test("Applies and undo")
     func appliesAndUndo() async throws {
         let (client, transport) = client([
             .init(status: 200, json: #"{"items":[\#(Self.applyJSON)}]}"#),
-            .init(status: 200, json: #"{"removed_expense_count":2,"removed_income_entry_count":1}"#),
+            .init(status: 200, json: #"{"removed_expense_count":2,"removed_income_entry_count":1,"restored_expense_count":4,"restored_income_entry_count":0}"#),
         ])
         let applies = try await client.templateApplies(month: "2026-11")
         #expect(applies.map(\.id) == ["a1"])
         #expect(transport.requests[0].path?.contains("month=2026-11") == true)
         let undone = try await client.undoTemplateApply(id: "a1")
-        #expect(undone == TemplateUndoResult(removedExpenseCount: 2, removedIncomeEntryCount: 1))
+        #expect(undone == TemplateUndoResult(removedExpenseCount: 2, removedIncomeEntryCount: 1,
+                                             restoredExpenseCount: 4))
         #expect(transport.requests[1].path == "/v1/template-applies/a1/undo")
     }
 

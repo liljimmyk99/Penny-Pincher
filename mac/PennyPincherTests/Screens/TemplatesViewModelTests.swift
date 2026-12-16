@@ -182,7 +182,7 @@ struct TemplatesViewModelTests {
         #expect(viewModel.incomeRows.isEmpty)
     }
 
-    @Test("Apply goes to the chosen month; a month with data confirms the reset first")
+    @Test("Apply goes to the chosen month; a month with data asks how first")
     func apply() async {
         api.with { $0.expenses = [Fixture.expense("old", "2026-12-03", 500)] }
         let viewModel = await loaded()
@@ -191,12 +191,14 @@ struct TemplatesViewModelTests {
         viewModel.applyMonth.next()
         #expect(viewModel.applyTitle == "Apply to December 2026")
         await viewModel.apply()
-        #expect(viewModel.showsApplySheet, "the sheet stays for the reset confirmation")
-        #expect(viewModel.applier.pendingReset?.message.contains("1 expenses and 0 income entries") == true)
-        await viewModel.confirmApplyReset()
+        #expect(viewModel.showsApplySheet, "the sheet stays for the choice")
+        let request = viewModel.applier.pendingApply
+        #expect(request?.message.contains("1 expenses and 0 income entries") == true)
+        if let request { await viewModel.apply(request, mode: .replaceMonth) }
         #expect(!viewModel.showsApplySheet)
-        #expect(api.with { $0.applyRequests.map(\.month) } == ["2026-12", "2026-12"])
-        #expect(viewModel.noticeMessage?.contains("existing entries were deleted") == true)
+        #expect(api.with { $0.applyRequests.map(\.month) } == ["2026-12"])
+        #expect(viewModel.noticeMessage?.contains("1 deleted") == true)
+        #expect(viewModel.noticeOffersUndo)
     }
 
     @Test("Applying to an empty month closes the sheet")
@@ -205,7 +207,7 @@ struct TemplatesViewModelTests {
         viewModel.beginApply()
         await viewModel.apply()
         #expect(!viewModel.showsApplySheet)
-        #expect(api.with { $0.applyRequests.map(\.reset) } == [false])
+        #expect(api.with { $0.applyRequests.map(\.mode) } == [.addMissing])
     }
 
     @Test("A failed load shows the error and blocks editing")

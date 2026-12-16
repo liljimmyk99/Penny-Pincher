@@ -21,12 +21,12 @@ protocol TemplatesAPI: Sendable {
     func updateIncomeItem(templateID: String, itemID: String, _ draft: TemplateIncomeItemDraft) async throws(APIError) -> TemplateIncomeItem
     func deleteIncomeItem(templateID: String, itemID: String) async throws(APIError)
 
-    /// Copies every item into the month as an unconfirmed entry. A month with
-    /// data answers `month_not_empty` unless `resetMonth` is true, which first
-    /// deletes all of the month's expenses and income entries.
-    func applyTemplate(month: String, templateID: String, resetMonth: Bool) async throws(APIError) -> TemplateApplyResult
+    /// Copies the items into the month as unconfirmed entries: the ones it
+    /// lacks (`addMissing`), or all of them after deleting every entry it has.
+    func applyTemplate(month: String, templateID: String, mode: ApplyMode) async throws(APIError) -> TemplateApplyResult
     /// The month's applies, newest first.
     func templateApplies(month: String) async throws(APIError) -> [TemplateApply]
-    /// Removes only the copies that are still unconfirmed.
+    /// Removes the unconfirmed copies; for a replace that deleted entries, all
+    /// its copies, restoring what it deleted. `apply_superseded` after a later apply.
     func undoTemplateApply(id: String) async throws(APIError) -> TemplateUndoResult
 }

@@ -24,8 +24,9 @@ struct TransactionsView: View {
                                     NoticeBanner(message: message, isError: viewModel.noticeIsError,
                                                  onDismiss: dismissMessages)
                                 }
-                                if viewModel.unconfirmedCount > 0 {
+                                if viewModel.showsBanner {
                                     UnconfirmedBanner(text: viewModel.bannerText,
+                                                      hasUnconfirmed: viewModel.unconfirmedCount > 0,
                                                       isWorking: viewModel.isWorking || viewModel.templates.isWorking,
                                                       isReviewing: viewModel.showUnconfirmedOnly,
                                                       canUndo: viewModel.templates.undoableApply != nil,
@@ -96,17 +97,10 @@ struct TransactionsView: View {
             LinkRefundView(viewModel: linker, onLink: linkSelected, onCancel: closeSheets)
                 .task(loadLinker)
         }
-        .confirmationDialog(
-            viewModel.templates.pendingReset?.title ?? "",
-            isPresented: resetDialogPresented,
-            titleVisibility: .visible,
-            presenting: viewModel.templates.pendingReset
-        ) { _ in
-            Button("month.reset.confirm", role: .destructive, action: confirmReset)
-            Button("common.cancel", role: .cancel, action: cancelReset)
-        } message: { request in
-            Text(request.message)
-        }
+        .modifier(ApplyChoiceDialog(request: viewModel.templates.pendingApply, isPresented: applyDialogPresented,
+                                    onChoose: chooseApplyMode))
+        .modifier(UndoApplyDialog(request: viewModel.templates.pendingUndo, isPresented: undoDialogPresented,
+                                  onConfirm: confirmUndo))
         .confirmationDialog(
             viewModel.pendingDelete?.title ?? "",
             isPresented: deleteDialogPresented,

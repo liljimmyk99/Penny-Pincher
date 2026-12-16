@@ -45,9 +45,6 @@ final class TransactionsViewModel {
         self.api = api
         self.month = month
         templates = MonthTemplatesViewModel(api: api, month: month)
-        templates.counts = { [weak self] in
-            MonthCounts(expenses: self?.expenses.count ?? 0, income: self?.incomeEntries.count ?? 0)
-        }
         templates.onChange = { [weak self] in await self?.reload() }
     }
 
@@ -232,15 +229,9 @@ final class TransactionsViewModel {
         expenses.count { !$0.confirmed } + incomeEntries.count { !$0.confirmed }
     }
 
-    var unconfirmedText: String {
-        String(localized: "transactions.unconfirmed.banner \(unconfirmedCount)")
-    }
+    var showsBanner: Bool { unconfirmedCount > 0 || templates.offersRestore }
 
-    /// The banner's text: what the newest template copy added, else the plain count.
-    var bannerText: String {
-        guard let apply = templates.undoableApply else { return unconfirmedText }
-        return String(localized: "transactions.applied.banner \(apply.createdCount) \(apply.templateName ?? "")")
-    }
+    var bannerText: String { templates.bannerText(unconfirmed: unconfirmedCount) }
 
     /// Review narrows the lists to the unconfirmed entries; the same button shows all again.
     func toggleReview() {

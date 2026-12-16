@@ -122,11 +122,6 @@ export function TransactionsPage() {
   const isEmpty = loaded && expenses.data.length === 0 && income.data.length === 0;
   const { updateExpense, updateIncome } = useEntryMutations();
 
-  const onApplied = (r: Schemas["TemplateApplyResult"]) => {
-    setMonthDialog(null);
-    const n = r.created_expense_count + r.created_income_entry_count;
-    toast(`Copied ${plural(n, "item", "items")} into ${monthName(month)}`);
-  };
 
   /** Per-row Confirm: marks one template copy as checked, as-is. */
   async function confirmOne(target: Target) {
@@ -179,7 +174,6 @@ export function TransactionsPage() {
           key={month}
           month={month}
           onStartBlank={() => setBlank((b) => new Set(b).add(month))}
-          onApplied={onApplied}
         />
       )}
       <Controls month={month} tab={tab} filters={filters} onParam={setParam} />
@@ -226,7 +220,7 @@ export function TransactionsPage() {
         month={month}
         open={monthDialog === "apply"}
         onClose={() => setMonthDialog(null)}
-        onApplied={onApplied}
+        onApplied={() => setMonthDialog(null)}
       />
       {monthDialog === "save" && (
         <SaveAsTemplateDialog
