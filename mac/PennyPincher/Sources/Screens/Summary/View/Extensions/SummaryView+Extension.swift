@@ -70,17 +70,22 @@ extension SummaryView {
         viewModel.templates.startBlank()
     }
 
-    func confirmReset() {
-        Task { await viewModel.templates.confirmReset() }
+    func chooseApplyMode(_ request: ApplyChoiceRequest, _ mode: ApplyMode) {
+        Task { await viewModel.templates.apply(request, mode: mode) }
     }
 
-    func cancelReset() {
-        viewModel.templates.cancelReset()
+    var applyDialogPresented: Binding<Bool> {
+        Binding(get: { viewModel.templates.pendingApply != nil },
+                set: { if !$0 { viewModel.templates.cancelApply() } })
     }
 
-    var resetDialogPresented: Binding<Bool> {
-        Binding(get: { viewModel.templates.pendingReset != nil },
-                set: { if !$0 { viewModel.templates.cancelReset() } })
+    func confirmUndo(_ request: UndoApplyRequest) {
+        Task { await viewModel.templates.undo(request.applyID) }
+    }
+
+    var undoDialogPresented: Binding<Bool> {
+        Binding(get: { viewModel.templates.pendingUndo != nil },
+                set: { if !$0 { viewModel.templates.cancelUndo() } })
     }
 
     func openWelcomeStep(_ kind: WelcomeStep.Kind) {

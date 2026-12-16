@@ -1,57 +1,84 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, errorMessage, useMonthMutations, type Schemas } from "../../api";
-import { ResetMonthDialog } from "./ResetMonthDialog";
+import { errorMessage, monthExpensesQuery, monthIncomeQuery, useApi, useMonthMutations, type ApplyTemplateInput } from "../../api";
+import { monthName } from "../../lib/dates";
+import { toast } from "../../lib/toast";
+import { ApplyModeDialog } from "./ApplyModeDialog";
+import { applyMessage } from "./preview";
+import { requestUndo } from "./UndoApplyHost";
 
-type Result = Schemas["TemplateApplyResult"];
+type Template = { id: string; name: string };
 
 /**
- * Applying a template to a month (root AGENTS.md §6.9). An empty month is
- * copied into at once. A month with data comes back `month_not_empty`; the
- * user must then confirm that **all** of its entries are deleted, and the
- * apply is retried with `reset_month: true`.
+ * Applying a template to a month (root AGENTS.md §6.9). The month is read
+ * first: an empty one is copied into at once; one with entries asks whether to
+ * add the missing items or replace the whole month. The result is a toast with
+ * Undo.
  *
- * Returns `apply(template)`, its state, and the reset confirmation to render
- * (`confirmingReset` is true while it is open, so a caller's own dialog can step aside).
+ * Returns `apply(template)`, its state, and the choice dialog to render
+ * (`choosing` is true while it is open, so a caller's own dialog can step aside).
  */
-export function useApplyTemplate(month: string, onApplied: (result: Result) => void) {
+export function useApplyTemplate(month: string, onApplied?: () => void) {
+  const api = useApi();
+  const qc = useQueryClient();
   const { applyTemplate } = useMonthMutations();
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resetting, setResetting] = useState<{ id: string; name: string } | null>(null);
-  const [resetError, setResetError] = useState<string | null>(null);
+  const [choice, setChoice] = useState<{ template: Template; expenses: number; income: number } | null>(null);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
 
-  async function apply(template: { id: string; name: string }) {
+  async function run(templateId: string, mode: ApplyTemplateInput["mode"]) {
+    const r = await applyTemplate.mutateAsync({ month, templateId, mode });
+    const added = r.created_expense_count + r.created_income_entry_count;
+    toast(applyMessage(r, monthName(month)), {
+      action: added > 0 || r.restorable ? { label: "Undo", onClick: () => requestUndo(r) } : undefined,
+    });
+    onApplied?.();
+  }
+
+  async function apply(template: Template) {
     setError(null);
+    setChecking(true);
     try {
-      onApplied(await applyTemplate.mutateAsync({ month, templateId: template.id }));
+      // Always fresh: a stale cache must not pass for an empty month.
+      const [expenses, income] = await Promise.all([
+        qc.fetchQuery({ ...monthExpensesQuery(api, month), staleTime: 0 }),
+        qc.fetchQuery({ ...monthIncomeQuery(api, month), staleTime: 0 }),
+      ]);
+      if (expenses.length === 0 && income.length === 0) await run(template.id, "add_missing");
+      else {
+        setChoiceError(null);
+        setChoice({ template, expenses: expenses.length, income: income.length });
+      }
     } catch (err) {
-      if (err instanceof ApiError && err.code === "month_not_empty") {
-        setResetError(null);
-        setResetting(template);
-      } else setError(errorMessage(err));
+      setError(errorMessage(err));
+    } finally {
+      setChecking(false);
     }
   }
 
-  async function confirmReset() {
-    if (!resetting) return;
-    setResetError(null);
+  async function confirm(mode: ApplyTemplateInput["mode"]) {
+    if (!choice) return;
+    setChoiceError(null);
     try {
-      const result = await applyTemplate.mutateAsync({ month, templateId: resetting.id, resetMonth: true });
-      setResetting(null);
-      onApplied(result);
+      await run(choice.template.id, mode);
+      setChoice(null);
     } catch (err) {
-      setResetError(errorMessage(err));
+      setChoiceError(errorMessage(err));
     }
   }
 
-  const dialog = (
-    <ResetMonthDialog
+  const dialog = choice && (
+    <ApplyModeDialog
       month={month}
-      template={resetting}
+      template={choice.template.name}
+      expenses={choice.expenses}
+      income={choice.income}
       pending={applyTemplate.isPending}
-      error={resetError}
-      onConfirm={() => void confirmReset()}
-      onCancel={() => setResetting(null)}
+      error={choiceError}
+      onConfirm={(mode) => void confirm(mode)}
+      onCancel={() => setChoice(null)}
     />
   );
-  return { apply, pending: applyTemplate.isPending, error, dialog, confirmingReset: resetting !== null };
+  return { apply, pending: checking || applyTemplate.isPending, error, dialog, choosing: choice !== null };
 }

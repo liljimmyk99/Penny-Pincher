@@ -1,5 +1,5 @@
 import type { Schemas } from "../../api";
-import { defaultTemplate, templatePreview, undoableApply, unconfirmedCount } from "./preview";
+import { defaultTemplate, applyMessage, templatePreview, undoableApply, unconfirmedCount } from "./preview";
 
 const stamp = "2020-01-01T00:00:00Z";
 const category = (id: string, name: string, is_saving = false): Schemas["Category"] => ({
@@ -99,7 +99,8 @@ describe("unconfirmedCount and undoableApply", () => {
   });
 
   it("picks the newest apply that still has copies to remove", () => {
-    const apply = (id: string, unconfirmed: number): Schemas["TemplateApply"] => ({
+    const apply = (id: string, unconfirmed: number, restorable = false): Schemas["TemplateApply"] => ({
+      restorable,
       id,
       template_id: "t1",
       template_name: "Standard month",
@@ -111,6 +112,26 @@ describe("unconfirmedCount and undoableApply", () => {
     });
     expect(undoableApply([apply("new", 0), apply("old", 2)])?.id).toBe("old");
     expect(undoableApply([apply("new", 0)])).toBeNull();
+    // A replace can be undone even with everything confirmed.
+    expect(undoableApply([apply("new", 0), apply("replace", 0, true)])?.id).toBe("replace");
+  });
+});
+
+describe("applyMessage", () => {
+  const result = (created: number, skipped: number, removed: number) =>
+    ({
+      created_expense_count: created,
+      created_income_entry_count: 0,
+      skipped_count: skipped,
+      removed_expense_count: removed,
+      removed_income_entry_count: 0,
+    }) as Schemas["TemplateApplyResult"];
+
+  it("says what was added, skipped and deleted", () => {
+    expect(applyMessage(result(3, 0, 0), "April")).toBe("Copied 3 items into April");
+    expect(applyMessage(result(1, 2, 0), "April")).toBe("Copied 1 item into April · 2 already there");
+    expect(applyMessage(result(0, 3, 0), "April")).toBe("Nothing to add to April · 3 already there");
+    expect(applyMessage(result(3, 0, 2), "April")).toBe("Copied 3 items into April · deleted 2 entries");
   });
 });
 

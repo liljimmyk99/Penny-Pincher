@@ -60,11 +60,6 @@ final class SummaryViewModel {
         welcomeHidden = defaults.bool(forKey: Self.welcomeHiddenKey)
         categoriesChecked = defaults.bool(forKey: Self.categoriesCheckedKey)
         templates = MonthTemplatesViewModel(api: api, month: month)
-        templates.counts = { [weak self] in
-            let categories = self?.summary?.categories ?? []
-            return MonthCounts(expenses: categories.reduce(0) { $0 + $1.expenseCount + $1.refundCount },
-                               income: self?.summary?.combined.entryCount ?? 0)
-        }
         templates.onChange = { [weak self] in await self?.reload() }
     }
 
@@ -264,13 +259,9 @@ final class SummaryViewModel {
 
     var unconfirmedCount: Int { summary?.unconfirmedCount ?? 0 }
 
-    /// The banner's text: what the newest template copy added, else the plain count.
-    var bannerText: String {
-        guard let apply = templates.undoableApply else {
-            return String(localized: "transactions.unconfirmed.banner \(unconfirmedCount)")
-        }
-        return String(localized: "transactions.applied.banner \(apply.createdCount) \(apply.templateName ?? "")")
-    }
+    var showsBanner: Bool { unconfirmedCount > 0 || templates.offersRestore }
+
+    var bannerText: String { templates.bannerText(unconfirmed: unconfirmedCount) }
 
     func reviewUnconfirmed() {
         review()

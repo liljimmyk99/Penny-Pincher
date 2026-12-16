@@ -75,8 +75,10 @@ struct TemplateApply: Identifiable, Equatable, Hashable, Sendable {
     var month: String
     var createdExpenseCount: Int
     var createdIncomeEntryCount: Int
-    /// What Undo would remove; hide Undo at zero.
+    /// What Undo would remove; hide Undo at zero unless `restorable`.
     var unconfirmedCount: Int
+    /// Undo would bring back entries this apply deleted.
+    var restorable = false
 
     var createdCount: Int { createdExpenseCount + createdIncomeEntryCount }
 }
@@ -84,13 +86,23 @@ struct TemplateApply: Identifiable, Equatable, Hashable, Sendable {
 /// The answer to applying a template (`TemplateApplyResult`).
 struct TemplateApplyResult: Equatable, Sendable {
     var apply: TemplateApply
-    /// Deleted by a month reset (zero for an empty month).
+    /// Template items `add_missing` found already in the month.
+    var skippedCount = 0
+    /// Deleted by `replace_month`.
     var removedExpenseCount: Int
     var removedIncomeEntryCount: Int
 }
 
-/// What Undo removed.
+/// What applying does with a month's existing entries.
+enum ApplyMode: String, Sendable {
+    case addMissing = "add_missing"
+    case replaceMonth = "replace_month"
+}
+
+/// What Undo removed and restored.
 struct TemplateUndoResult: Equatable, Sendable {
     var removedExpenseCount: Int
     var removedIncomeEntryCount: Int
+    var restoredExpenseCount = 0
+    var restoredIncomeEntryCount = 0
 }

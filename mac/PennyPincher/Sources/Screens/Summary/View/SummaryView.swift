@@ -17,6 +17,12 @@ struct SummaryView: View {
                     if let message = viewModel.noticeMessage {
                         NoticeBanner(message: message, isError: viewModel.noticeIsError, onDismiss: dismissMessages)
                     }
+                    if viewModel.showsBanner {
+                        // An empty month here has nothing unconfirmed: only a replace left to undo.
+                        UnconfirmedBanner(text: viewModel.bannerText, hasUnconfirmed: false,
+                                          isWorking: viewModel.templates.isWorking, isReviewing: false, canUndo: true,
+                                          onReview: review, onUndo: undoApply, onConfirmAll: confirmAll)
+                    }
                     NewMonthOffer(viewModel: viewModel.templates, onSelect: selectTemplate, onCopy: copyTemplate,
                                   onStartBlank: startBlank)
                 }
@@ -27,8 +33,9 @@ struct SummaryView: View {
                         if let message = viewModel.noticeMessage {
                             NoticeBanner(message: message, isError: viewModel.noticeIsError, onDismiss: dismissMessages)
                         }
-                        if viewModel.unconfirmedCount > 0 {
+                        if viewModel.showsBanner {
                             UnconfirmedBanner(text: viewModel.bannerText,
+                                              hasUnconfirmed: viewModel.unconfirmedCount > 0,
                                               isWorking: viewModel.isWorking || viewModel.templates.isWorking,
                                               isReviewing: false,
                                               canUndo: viewModel.templates.undoableApply != nil,
@@ -65,16 +72,9 @@ struct SummaryView: View {
         .sheet(item: $viewModel.incomeDetail) { detail in
             IncomeDetailSheet(detail: detail, onClose: closeIncome)
         }
-        .confirmationDialog(
-            viewModel.templates.pendingReset?.title ?? "",
-            isPresented: resetDialogPresented,
-            titleVisibility: .visible,
-            presenting: viewModel.templates.pendingReset
-        ) { _ in
-            Button("month.reset.confirm", role: .destructive, action: confirmReset)
-            Button("common.cancel", role: .cancel, action: cancelReset)
-        } message: { request in
-            Text(request.message)
-        }
+        .modifier(ApplyChoiceDialog(request: viewModel.templates.pendingApply, isPresented: applyDialogPresented,
+                                    onChoose: chooseApplyMode))
+        .modifier(UndoApplyDialog(request: viewModel.templates.pendingUndo, isPresented: undoDialogPresented,
+                                  onConfirm: confirmUndo))
     }
 }

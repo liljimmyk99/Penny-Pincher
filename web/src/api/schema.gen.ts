@@ -765,13 +765,19 @@ export interface paths {
          *     the item's `day_of_month`, clamped to the month's last day when that day doesn't exist
          *     (31 in April → April 30; 29–31 in February → Feb 28 or 29). Returns the apply so it can be undone.
          *
-         *     **Months that already have data.** If any expense or income entry is dated in the month, returns
-         *     `409 month_not_empty` unless `reset_month` is true. Clients must then ask the user to confirm that
-         *     **all** of the month's data will be deleted (the monthly summary has the counts to show), and retry
-         *     with `reset_month: true`. That deletes every expense and income entry dated in the month (confirmed
-         *     or not) and the month's earlier applies, then applies the template, all in one transaction. Refunds
-         *     in other months that pointed at deleted expenses are unlinked, not deleted. Undo afterwards removes
-         *     only the new copies; deleted data cannot be recovered through the API.
+         *     **`mode`** says what happens to what the month already has. An empty month gives the same result
+         *     in both. Everything happens in one transaction.
+         *
+         *     - `add_missing` (default): copies only the items the month doesn't have. An expense item is
+         *       already there when the month has an expense with the **same category and merchant** (any day,
+         *       confirmed or not; refunds don't count); an income item when the month has an income entry from
+         *       the **same source**. One existing entry covers one item. Nothing is changed or deleted.
+         *     - `replace_month`: deletes **every** expense and income entry dated in the month (confirmed or
+         *       not) and copies every item. Clients must ask the user to confirm first. The deleted entries
+         *       are stored on the apply so Undo can restore them. Refunds in other months that pointed at
+         *       deleted expenses are unlinked, not deleted (Undo links them again).
+         *
+         *     Earlier applies of the month are kept.
          */
         post: operations["applyTemplateToMonth"];
         delete?: never;
@@ -855,8 +861,24 @@ export interface paths {
         put?: never;
         /**
          * Undo a template apply
-         * @description Deletes only the entries this apply created that are **still unconfirmed**. Entries the user
-         *     has since edited or confirmed stay. Safe to call twice (the second call removes nothing).
+         * @description **An apply that deleted nothing** (`add_missing`, or an empty month): deletes only the entries it
+         *     created that are **still unconfirmed**. Entries the user has since edited or confirmed stay.
+         *
+         *     **A `replace_month` that deleted entries:** deletes **every** entry the apply created, confirmed
+         *     or edited ones too, and restores what it deleted, with the original ids and refund links.
+         *     Entries added by hand since stay. When something has changed in the meantime:
+         *
+         *     - a deleted category or income source is replaced by "Other"
+         *     - a deleted or merged merchant is found or created by its stored name
+         *     - entries of an import since undone, cancelled or failed are not restored
+         *     - an entry whose id has been taken gets a new id
+         *     - a refund whose original no longer exists comes back unlinked
+         *
+         *     It returns `409 apply_superseded` while a later apply to the same month is in effect: one that
+         *     has not been undone and either deleted entries or still has entries of its own. Undo the newest
+         *     first.
+         *
+         *     Safe to call twice (the second call removes and restores nothing).
          */
         post: operations["undoTemplateApply"];
         delete?: never;
@@ -2210,7 +2232,7 @@ export interface components {
                  * @description Stable, machine-readable. Clients branch on this, never on `message`.
                  * @enum {string}
                  */
-                code: "invalid_request" | "invalid_refund_link" | "weak_password" | "merge_needs_two" | "confirmation_required" | "unauthenticated" | "invalid_credentials" | "session_expired" | "password_change_required" | "admin_required" | "not_found" | "protected_resource" | "source_has_entries" | "merchant_in_use" | "name_taken" | "has_linked_refunds" | "month_not_empty" | "backup_in_progress" | "user_exists" | "restore_expired" | "backup_not_ready" | "invalid_import_file" | "file_too_large" | "import_in_progress" | "import_wrong_status" | "not_latest_batch" | "nothing_to_redo" | "request_too_large" | "rate_limited" | "not_implemented" | "internal";
+                code: "invalid_request" | "invalid_refund_link" | "weak_password" | "merge_needs_two" | "confirmation_required" | "unauthenticated" | "invalid_credentials" | "session_expired" | "password_change_required" | "admin_required" | "not_found" | "protected_resource" | "source_has_entries" | "merchant_in_use" | "name_taken" | "has_linked_refunds" | "apply_superseded" | "backup_in_progress" | "user_exists" | "restore_expired" | "backup_not_ready" | "invalid_import_file" | "file_too_large" | "import_in_progress" | "import_wrong_status" | "not_latest_batch" | "nothing_to_redo" | "request_too_large" | "rate_limited" | "not_implemented" | "internal";
                 /** @description Human-readable; safe to show. Never contains internals. */
                 message: string;
                 details?: {
@@ -2669,13 +2691,23 @@ export interface components {
             applied_at: components["schemas"]["Timestamp"];
             readonly created_expense_count: number;
             readonly created_income_entry_count: number;
-            /** @description Entries from this apply still unconfirmed, i.e. what Undo would remove. Hide Undo at 0. */
+            /**
+             * @description Entries from this apply still unconfirmed, which Undo would remove. Hide Undo at 0 unless
+             *     `restorable`.
+             */
             readonly unconfirmed_count: number;
+            /**
+             * @description Undo would bring back entries this apply deleted: it holds a snapshot and no later apply
+             *     supersedes it.
+             */
+            restorable: boolean;
         };
         TemplateApplyResult: components["schemas"]["TemplateApply"] & {
-            /** @description Expenses deleted by `reset_month` (0 when the month was empty). */
+            /** @description Template items `add_missing` found already in the month (0 for `replace_month`). */
+            skipped_count: number;
+            /** @description Expenses deleted by `replace_month` (0 otherwise). */
             removed_expense_count: number;
-            /** @description Income entries deleted by `reset_month` (0 when the month was empty). */
+            /** @description Income entries deleted by `replace_month` (0 otherwise). */
             removed_income_entry_count: number;
         };
         IncomeTotals: {
@@ -3034,7 +3066,7 @@ export interface components {
         };
         /**
          * @description A business rule blocked the request. Codes: `protected_resource`, `source_has_entries`, `merchant_in_use`,
-         *     `name_taken`, `has_linked_refunds`, `month_not_empty`, `backup_in_progress`, `backup_not_ready`,
+         *     `name_taken`, `has_linked_refunds`, `apply_superseded`, `backup_in_progress`, `backup_not_ready`,
          *     `import_in_progress`, `import_wrong_status`, `user_exists`, `restore_expired`,
          *     `not_latest_batch`, `nothing_to_redo`.
          */
@@ -4405,10 +4437,10 @@ export interface operations {
                 "application/json": {
                     template_id: components["schemas"]["Id"];
                     /**
-                     * @description The user confirmed deleting all of this month's existing data first.
-                     * @default false
+                     * @default add_missing
+                     * @enum {string}
                      */
-                    reset_month?: boolean;
+                    mode?: "add_missing" | "replace_month";
                 };
             };
         };
@@ -4426,7 +4458,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
         };
     };
     confirmAllInMonth: {
@@ -4536,12 +4567,15 @@ export interface operations {
                     "application/json": {
                         removed_expense_count: number;
                         removed_income_entry_count: number;
+                        restored_expense_count: number;
+                        restored_income_entry_count: number;
                     };
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listTemplates: {

@@ -1,6 +1,6 @@
 /**
  * M2 acceptance tests (the "Penny-Pincher M2 Acceptance Tests" doc): templates,
- * starting a month from one, confirming, undo, reset and save-as-template.
+ * starting a month from one, confirming, undo, add-missing / replace and save-as-template.
  * One test per AT, named after it. Each test gets its own user and builds the
  * doc's "Test Month" fixture, so the tests don't depend on each other's months.
  */
@@ -52,8 +52,9 @@ const tpl = {
   },
   list: async (api: Api) => (await tpl.json<{ items: { id: string; name: string }[] }>(api, "GET", "/v1/templates")).items,
   get: (api: Api, id: string) => tpl.json<ApiTemplate>(api, "GET", `/v1/templates/${id}`),
-  apply: (api: Api, month: string, templateId: string, reset = false) =>
-    tpl.json<{ id: string }>(api, "POST", `/v1/months/${month}/apply-template`, { template_id: templateId, reset_month: reset }),
+  apply: (api: Api, month: string, templateId: string, mode: "add_missing" | "replace_month" = "add_missing") =>
+    tpl.json<{ id: string; skipped_count: number; removed_expense_count: number; removed_income_entry_count: number; restorable: boolean }>(
+      api, "POST", `/v1/months/${month}/apply-template`, { template_id: templateId, mode }),
   confirmAll: (api: Api, month: string) => tpl.json(api, "POST", `/v1/months/${month}/confirm-all`),
 };
 
@@ -421,7 +422,7 @@ test("AT-15 Confirm all as-is leaves nothing unconfirmed, and Undo then removes 
   expect((await monthEntries(api, "2027-07")).all).toHaveLength(8);
 });
 
-/* ---- D. Applying to a month with data (reset) -------------------------- */
+/* ---- D. Applying to a month with data ------------------------------ */
 
 /** April 2027 with copies (Electric edited and confirmed) and a manual expense; March 2027 applied and confirmed. */
 async function aprilWithData(api: Api, templateId: string) {
@@ -433,31 +434,52 @@ async function aprilWithData(api: Api, templateId: string) {
   await api.createExpense({ date: "2027-04-12", amount_cents: 1200, category: "Food", merchant: "Corner Cafe" });
 }
 
-test("AT-16 applying to a month with data asks for a full reset; Cancel changes nothing", async ({ signedIn: page, api }) => {
+/** Applies "Test Month" from the header to a month with entries; returns the mode choice. */
+async function openChoice(page: Page, monthName: string, template = "Test Month") {
+  await (await openApplyDialog(page, monthName, template)).getByRole("button", { name: `Copy into ${monthName}` }).click();
+  const choice = page.getByRole("dialog", { name: `${monthName} already has entries` });
+  await expect(choice.getByRole("radio", { name: /^Add missing items/ })).toBeChecked();
+  return choice;
+}
+
+async function replaceMonth(page: Page, monthName: string, template = "Test Month") {
+  const choice = await openChoice(page, monthName, template);
+  await choice.getByRole("radio", { name: /^Replace the whole month/ }).click();
+  await choice.getByRole("button", { name: `Replace ${monthName}` }).click();
+  await expect(choice).toBeHidden();
+}
+
+const notification = (page: Page, text: string) => page.getByRole("region", { name: /^Notifications/ }).getByText(text);
+
+test("AT-16 applying to a month with data offers add or replace; Cancel changes nothing, Add missing adds nothing twice", async ({ signedIn: page, api }) => {
   const { templateId } = await buildTestMonth(api);
   await aprilWithData(api, templateId);
   const before = (await monthEntries(api, "2027-04")).all.map((e) => e.id).sort();
 
   await openMonth(page, "2027-04");
-  await (await openApplyDialog(page, "April")).getByRole("button", { name: "Copy into April" }).click();
-  const reset = page.getByRole("alertdialog", { name: "Replace everything in April?" });
-  await expect(reset).toContainText("April 2027 already has 7 expenses and 2 income entries.");
-  await expect(reset).toContainText("confirmed or not");
-  await expect(reset).toContainText("can’t bring back what was deleted");
-  await reset.getByRole("button", { name: "Cancel" }).click();
-  await expect(reset).toBeHidden();
+  const choice = await openChoice(page, "April");
+  await expect(choice).toContainText("April 2027 has 7 expenses and 2 income entries.");
+  await expect(choice).toContainText("confirmed or not");
+  await expect(choice).toContainText("Undo can restore them");
+  await choice.getByRole("button", { name: "Cancel" }).click();
+  await expect(choice).toBeHidden();
+  expect((await monthEntries(api, "2027-04")).all.map((e) => e.id).sort()).toEqual(before);
+
+  // Cancelling goes back to the template picker.
+  await page.getByRole("dialog", { name: "Apply a template to April" }).getByRole("button", { name: "Copy into April" }).click();
+  await choice.getByRole("button", { name: "Add missing items" }).click();
+  await expect(notification(page, "Nothing to add to April · 8 already there")).toBeVisible();
   expect((await monthEntries(api, "2027-04")).all.map((e) => e.id).sort()).toEqual(before);
 });
 
-test("AT-17 confirming the reset replaces all of April with 8 fresh copies; March is untouched", async ({ signedIn: page, api }) => {
+test("AT-17 Replace the whole month puts 8 fresh copies in April; March is untouched", async ({ signedIn: page, api }) => {
   const { templateId } = await buildTestMonth(api);
   await aprilWithData(api, templateId);
   const march = (await monthEntries(api, "2027-03")).all.map((e) => `${e.id}:${e.confirmed}`).sort();
 
   await openMonth(page, "2027-04");
-  await (await openApplyDialog(page, "April")).getByRole("button", { name: "Copy into April" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete all and copy template" }).click();
-  await expect(page.getByRole("region", { name: /^Notifications/ }).getByText("Copied 8 items into April")).toBeVisible();
+  await replaceMonth(page, "April");
+  await expect(notification(page, "Copied 8 items into April · deleted 9 entries")).toBeVisible();
 
   const { expenses, all } = await monthEntries(api, "2027-04");
   expect(all).toHaveLength(8);
@@ -467,7 +489,7 @@ test("AT-17 confirming the reset replaces all of April with 8 fresh copies; Marc
   expect((await monthEntries(api, "2027-03")).all.map((e) => `${e.id}:${e.confirmed}`).sort()).toEqual(march);
 });
 
-test("AT-18 + AT-19 a reset unlinks (keeps) a refund elsewhere; Undo right after leaves May empty", async ({ signedIn: page, api }) => {
+test("AT-18 + AT-19 a replace unlinks (keeps) a refund elsewhere; Undo, even after Confirm all, restores and relinks", async ({ signedIn: page, api }) => {
   await buildTestMonth(api);
   const original = await api.createExpense({ date: "2027-05-10", amount_cents: 10000, category: "Food", merchant: "Test Shop" });
   const refund = await api.createExpense({
@@ -476,24 +498,39 @@ test("AT-18 + AT-19 a reset unlinks (keeps) a refund elsewhere; Undo right after
 
   // AT-18
   await openMonth(page, "2027-05");
-  await (await openApplyDialog(page, "May")).getByRole("button", { name: "Copy into May" }).click();
-  await page.getByRole("alertdialog", { name: "Replace everything in May?" }).getByRole("button", { name: "Delete all and copy template" }).click();
+  await replaceMonth(page, "May");
   await expect(banner(page)).toBeVisible();
   expect((await monthEntries(api, "2027-05")).expenses.map((e) => e.merchant.name)).not.toContain("Test Shop");
   const kept = await api.expense(refund.id);
   expect(kept).toMatchObject({ amount_cents: -4000, refunded_expense_id: null, date: "2027-06-03" });
 
   // AT-19
-  await banner(page).getByRole("button", { name: /^Undo copying/ }).click();
-  await expect(page.getByRole("region", { name: /^Notifications/ }).getByText("Undone · removed 8 copied items")).toBeVisible();
-  expect((await monthEntries(api, "2027-05")).all).toHaveLength(0);
-  expect((await api.raw("GET", `/v1/expenses/${original.id}`)).status()).toBe(404);
+  await banner(page).getByRole("button", { name: "Confirm all as-is" }).click();
+  const replaced = page.getByRole("region", { name: "Replaced month" });
+  await replaced.getByRole("button", { name: /^Undo copying/ }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Undo replacing May?" });
+  await expect(confirm).toContainText("including ones edited or confirmed since");
+  await confirm.getByRole("button", { name: "Undo and restore" }).click();
+  await expect(notification(page, "Undone · removed 8 copied items · restored 1 entry")).toBeVisible();
+  await expect(replaced).toHaveCount(0);
+  expect((await monthEntries(api, "2027-05")).all.map((e) => e.id)).toEqual([original.id]);
+  expect(await api.expense(refund.id)).toMatchObject({ refunded_expense_id: original.id });
+});
 
-  // The refund still counts in June, unlinked.
-  await openMonth(page, "2027-06");
-  const row = expenseRows(page).filter({ has: page.getByRole("button", { name: /^Edit refund Test Shop/ }) });
-  await expect(row.locator("[data-tag]")).toHaveText("Not linked");
-  await expect(page.getByRole("region", { name: "Refunds this month" })).toContainText("−$40.00");
+test("add_missing skips what the month has; replace_month deletes it and Undo restores it (API)", async ({ api }) => {
+  const { templateId } = await buildTestMonth(api);
+  await aprilWithData(api, templateId);
+  const before = (await monthEntries(api, "2027-04")).all.map((e) => `${e.id}:${e.confirmed}`).sort();
+
+  expect(await tpl.apply(api, "2027-04", templateId)).toMatchObject({ skipped_count: 8, removed_expense_count: 0, restorable: false });
+  const replaced = await tpl.apply(api, "2027-04", templateId, "replace_month");
+  expect(replaced).toMatchObject({ skipped_count: 0, removed_expense_count: 7, removed_income_entry_count: 2, restorable: true });
+  expect((await monthEntries(api, "2027-04")).all).toHaveLength(8);
+
+  expect(await tpl.json(api, "POST", `/v1/template-applies/${replaced.id}/undo`)).toEqual({
+    removed_expense_count: 6, removed_income_entry_count: 2, restored_expense_count: 7, restored_income_entry_count: 2,
+  });
+  expect((await monthEntries(api, "2027-04")).all.map((e) => `${e.id}:${e.confirmed}`).sort()).toEqual(before);
 });
 
 /* ---- E. Save month as template ----------------------------------------- */
@@ -522,11 +559,10 @@ test("AT-20 + AT-21 save a month as a template (refund left out); its day-31 ite
   expect(t.expense_items.every((i) => i.amount_cents > 0)).toBe(true);
   expect((await monthEntries(api, "2027-08")).all).toHaveLength(4); // the month itself is unchanged
 
-  // AT-21: April 2027 has data, so this is a reset.
+  // AT-21: April 2027 has data, so this replaces it.
   await tpl.apply(api, "2027-04", templateId);
   await openMonth(page, "2027-04");
-  await (await openApplyDialog(page, "April", "August 2027")).getByRole("button", { name: "Copy into April" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete all and copy template" }).click();
+  await replaceMonth(page, "April", "August 2027");
   await expect(banner(page)).toBeVisible();
   const april = await monthEntries(api, "2027-04");
   expect(april.expenses.find((e) => e.merchant.name === "Month End Market")?.date).toBe("2027-04-30");
@@ -548,7 +584,7 @@ test("AT-22 a second user sees none of your templates, and applying there never 
     expect((await otherApi.raw("POST", "/v1/months/2027-03/apply-template", { template_id: templateId })).status()).toBe(404);
 
     const { templateId: theirs } = await buildTestMonth(otherApi, "Their Month");
-    await tpl.apply(otherApi, "2027-03", theirs, true);
+    await tpl.apply(otherApi, "2027-03", theirs);
     expect((await monthEntries(otherApi, "2027-03")).all).toHaveLength(8);
     expect((await monthEntries(api, "2027-03")).all.map((e) => e.id).sort()).toEqual(mine);
     expect((await tpl.list(api)).map((t) => t.name)).not.toContain("Their Month");

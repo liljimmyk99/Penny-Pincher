@@ -239,10 +239,7 @@ function TemplateDetail({ template, onBack }: { template: Template; onBack: () =
   const { deleteTemplate, pending: deleting } = useDeleteTemplate();
   const [renaming, setRenaming] = useState(false);
   const [month, setMonth] = useState(currentMonth());
-  const flow = useApplyTemplate(month, () => {
-    toast(`Copied “${template.name}” into ${monthName(month)}`);
-    void navigate(`/summary?month=${month}`);
-  });
+  const flow = useApplyTemplate(month, () => void navigate(`/summary?month=${month}`));
   const empty = template.expense_item_count + template.income_item_count === 0;
 
   return (

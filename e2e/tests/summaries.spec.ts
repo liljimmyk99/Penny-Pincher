@@ -485,7 +485,7 @@ test("ED-4 an applied template's unconfirmed items show a banner on Summary unti
   await api.raw("POST", `/v1/templates/${id}/income-items`, {
     income_source_id: source.id, day_of_month: 15, gross_cents: 250000, gross_taxable_cents: 230000, net_cents: 180000, note: "Paycheck",
   });
-  const applied = await api.raw("POST", "/v1/months/2028-01/apply-template", { template_id: id, reset_month: false });
+  const applied = await api.raw("POST", "/v1/months/2028-01/apply-template", { template_id: id });
   expect(applied.ok()).toBe(true);
 
   await openSummary(page, "2028-01");

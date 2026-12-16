@@ -43,17 +43,15 @@ import { useApplyTemplate } from "./useApplyTemplate";
 export function NewMonthOffer({
   month,
   onStartBlank,
-  onApplied,
 }: {
   month: string;
   onStartBlank: () => void;
-  onApplied: (result: Schemas["TemplateApplyResult"]) => void;
 }) {
   const templates = useTemplates();
   const [picked, setPicked] = useState<string | null>(null);
   const list = templates.data ?? [];
   const chosen = list.find((t) => t.id === picked) ?? defaultTemplate(list);
-  const flow = useApplyTemplate(month, onApplied);
+  const flow = useApplyTemplate(month);
   const name = monthName(month);
 
   let body;

@@ -13,7 +13,7 @@ func TestDeleteAllData(t *testing.T) {
 		tm := f.newTemplate(u, "Month")
 		f.expenseItem(u, tm.ID, 1)
 		f.incomeItem(u, tm.ID, 15)
-		f.apply(u, "2026-03", tm.ID, false)
+		f.apply(u, "2026-03", tm.ID, ApplyAddMissing)
 		orig := f.expense(u, "2026-04-01", 500, nil)
 		f.expense(u, "2026-04-02", -100, &orig.ID)
 		if _, err := (SavedTrends{DB: f.db}).Create(ctx, u, NewSavedTrend{

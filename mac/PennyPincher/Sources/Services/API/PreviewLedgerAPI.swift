@@ -246,7 +246,7 @@ struct PreviewLedgerAPI: LedgerAPI {
 
     func deleteIncomeItem(templateID: String, itemID: String) async throws(APIError) {}
 
-    func applyTemplate(month: String, templateID: String, resetMonth: Bool) async throws(APIError) -> TemplateApplyResult {
+    func applyTemplate(month: String, templateID: String, mode: ApplyMode) async throws(APIError) -> TemplateApplyResult {
         TemplateApplyResult(apply: TemplateApply(id: "apply", templateID: templateID, templateName: "Typical month",
                                                  month: month, createdExpenseCount: 4, createdIncomeEntryCount: 1,
                                                  unconfirmedCount: 5),

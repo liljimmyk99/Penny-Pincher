@@ -91,7 +91,7 @@ func TestDeleteAndRestoreTemplate(t *testing.T) {
 		CategoryID: f.byName(f.a, "Housing").ID, MerchantName: "X", DayOfMonth: 1, AmountCents: 1}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("add item to hidden: %v", err)
 	}
-	if _, err := (Months{DB: f.db}).ApplyTemplate(ctx, f.a, "2026-05", month.ID, false); !errors.Is(err, ErrNotFound) {
+	if _, err := (Months{DB: f.db}).ApplyTemplate(ctx, f.a, "2026-05", month.ID, ApplyAddMissing); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("apply hidden: %v", err)
 	}
 	if err := f.tp.Delete(ctx, f.a, month.ID); !errors.Is(err, ErrNotFound) {

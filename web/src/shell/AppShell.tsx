@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Toaster } from "@/components/ui/sonner";
+import { UndoApplyHost } from "../pages/months/UndoApplyHost";
 import { AddEntryProvider } from "../pages/add/dialog/AddEntryContext";
 import { usePreferences } from "../api";
 import { Brand } from "../components/Brand";
@@ -58,6 +59,7 @@ export function AppShell() {
         </main>
       </div>
       <Toaster />
+      <UndoApplyHost />
     </div>
     </TooltipProvider>
     </AddEntryProvider>

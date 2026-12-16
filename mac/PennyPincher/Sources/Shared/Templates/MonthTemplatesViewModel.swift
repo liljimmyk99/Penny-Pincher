@@ -2,8 +2,8 @@ import Foundation
 import Observation
 
 /// Starting a month from a template (web/AGENTS.md, Empty states → New month):
-/// the offer for an empty month, applying with the full-reset confirmation for
-/// a month that has data, and the newest apply's Undo. Shared by Transactions
+/// the offer for an empty month, applying (add missing or replace for a month
+/// that has data), and the newest apply's Undo. Shared by Summary, Transactions
 /// and the Templates screen's Apply sheet.
 @MainActor
 @Observable
@@ -18,14 +18,13 @@ final class MonthTemplatesViewModel {
     var selectedTemplateID = ""
     /// "Start blank" hides the offer for this visit only.
     private(set) var startedBlank = false
-    var pendingReset: ResetRequest?
+    var pendingApply: ApplyChoiceRequest?
+    var pendingUndo: UndoApplyRequest?
     private(set) var isWorking = false
     private(set) var errorMessage: String?
     private(set) var statusMessage: String?
 
     @ObservationIgnored private let api: LedgerAPI
-    /// What the month holds now, for the reset confirmation.
-    @ObservationIgnored var counts: @MainActor () async throws(APIError) -> MonthCounts = { MonthCounts(expenses: 0, income: 0) }
     /// Runs after an apply or undo changed the month's entries.
     @ObservationIgnored var onChange: @MainActor () async -> Void = {}
 
@@ -61,6 +60,8 @@ final class MonthTemplatesViewModel {
     func monthChanged() async {
         startedBlank = false
         statusMessage = nil
+        pendingApply = nil
+        pendingUndo = nil
         await refreshApplies()
     }
 
@@ -114,37 +115,108 @@ final class MonthTemplatesViewModel {
 
     // MARK: Apply and undo
 
+    /// Applies at once to an empty month; a month with entries asks how first.
+    /// The entries are read now, so an unknown month is never taken for empty.
     func apply(_ templateID: String) async {
-        await perform(templateID, reset: false)
-    }
-
-    /// The user confirmed that the month's data is deleted.
-    func confirmReset() async {
-        guard let request = pendingReset else { return }
-        pendingReset = nil
-        await perform(request.templateID, reset: true)
-    }
-
-    func cancelReset() {
-        pendingReset = nil
-    }
-
-    /// The newest apply that still has unconfirmed copies; Undo is hidden without one.
-    var undoableApply: TemplateApply? { applies.first { $0.unconfirmedCount > 0 } }
-
-    func undo() async {
-        guard let apply = undoableApply, !isWorking else { return }
+        guard !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
+        let target = month.month
         do throws(APIError) {
-            let removed = try await api.undoTemplateApply(id: apply.id)
-            applies = try await api.templateApplies(month: month.month)
-            statusMessage = String(localized: "month.undone \(removed.removedExpenseCount + removed.removedIncomeEntryCount)")
+            let expenses = try await api.expenses(ExpenseQuery(month: target)).count
+            let income = try await api.incomeEntries(month: target).count
+            guard target == month.month else { return }
             errorMessage = nil
-            await onChange()
+            if expenses + income == 0 {
+                try await perform(templateID, month: target, mode: .addMissing)
+            } else {
+                let title = CalendarDate.monthTitle(target)
+                pendingApply = ApplyChoiceRequest(
+                    templateID: templateID, month: target,
+                    title: String(localized: "month.apply.title \(title)"),
+                    message: String(localized: "month.apply.message \(expenses) \(income) \(title) \(expenses + income)"))
+            }
         } catch {
             errorMessage = error.message
         }
+    }
+
+    /// Takes the request from the dialog, which may already have cleared `pendingApply`.
+    func apply(_ request: ApplyChoiceRequest, mode: ApplyMode) async {
+        pendingApply = nil
+        guard !isWorking, request.month == month.month else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do throws(APIError) {
+            try await perform(request.templateID, month: request.month, mode: mode)
+        } catch {
+            errorMessage = error.message
+        }
+    }
+
+    func cancelApply() {
+        pendingApply = nil
+    }
+
+    /// The month's newest apply that Undo still does something for.
+    var undoableApply: TemplateApply? {
+        applies.first { $0.month == month.month && ($0.unconfirmedCount > 0 || $0.restorable) }
+    }
+
+    /// Undo stays offered with nothing left unconfirmed when it restores deleted entries.
+    var offersRestore: Bool { undoableApply?.restorable == true }
+
+    /// The unconfirmed banner: what the newest copy added, the plain count, or
+    /// (nothing unconfirmed) that the replaced month can still be restored.
+    func bannerText(unconfirmed: Int) -> String {
+        if unconfirmed == 0 { return String(localized: "month.restorable.banner \(month.title)") }
+        guard let apply = undoableApply, apply.unconfirmedCount > 0 else {
+            return String(localized: "transactions.unconfirmed.banner \(unconfirmed)")
+        }
+        return String(localized: "transactions.applied.banner \(apply.createdCount) \(apply.templateName ?? "")")
+    }
+
+    /// Asks first when the apply deleted entries; otherwise undoes at once.
+    func undo() async {
+        guard let apply = undoableApply else { return }
+        if apply.restorable {
+            pendingUndo = UndoApplyRequest(
+                applyID: apply.id,
+                title: String(localized: "month.undo.title \(month.title)"),
+                message: String(localized: "month.undo.message \(month.title)"))
+        } else {
+            await undo(apply.id)
+        }
+    }
+
+    func undo(_ applyID: String) async {
+        pendingUndo = nil
+        guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do throws(APIError) {
+            let result = try await api.undoTemplateApply(id: applyID)
+            applies = try await api.templateApplies(month: month.month)
+            let removed = result.removedExpenseCount + result.removedIncomeEntryCount
+            let restored = result.restoredExpenseCount + result.restoredIncomeEntryCount
+            statusMessage = restored == 0
+                ? String(localized: "month.undone \(removed)")
+                : String(localized: "month.restored \(removed) \(restored)")
+            errorMessage = nil
+            await onChange()
+        } catch {
+            if error.code == "apply_superseded" {
+                await refreshApplies()
+                await onChange()
+                errorMessage = String(localized: "month.undo.superseded")
+            } else {
+                errorMessage = error.message
+            }
+        }
+    }
+
+    func cancelUndo() {
+        pendingUndo = nil
     }
 
     func dismissMessages() {
@@ -165,41 +237,13 @@ final class MonthTemplatesViewModel {
         preview = found
     }
 
-    private func perform(_ templateID: String, reset: Bool) async {
-        guard !isWorking else { return }
-        isWorking = true
-        defer { isWorking = false }
-        let target = month.month
-        do throws(APIError) {
-            let result = try await api.applyTemplate(month: target, templateID: templateID, resetMonth: reset)
-            applies = try await api.templateApplies(month: target)
-            let removed = result.removedExpenseCount + result.removedIncomeEntryCount
-            statusMessage = removed == 0
-                ? String(localized: "month.applied \(result.apply.createdCount) \(CalendarDate.monthTitle(target))")
-                : String(localized: "month.appliedReset \(result.apply.createdCount) \(removed)")
-            errorMessage = nil
-            startedBlank = false
-            await onChange()
-        } catch {
-            if error.code == "month_not_empty" && !reset {
-                await askToReset(templateID)
-            } else {
-                errorMessage = error.message
-            }
-        }
-    }
-
-    private func askToReset(_ templateID: String) async {
-        let title = CalendarDate.monthTitle(month.month)
-        do throws(APIError) {
-            let counts = try await counts()
-            pendingReset = ResetRequest(
-                templateID: templateID,
-                title: String(localized: "month.reset.title \(title)"),
-                message: String(localized: "month.reset.message \(counts.expenses) \(counts.income) \(title)"))
-            errorMessage = nil
-        } catch {
-            errorMessage = error.message
-        }
+    private func perform(_ templateID: String, month target: String, mode: ApplyMode) async throws(APIError) {
+        let result = try await api.applyTemplate(month: target, templateID: templateID, mode: mode)
+        statusMessage = String(localized: "month.applied \(CalendarDate.monthTitle(target)) \(result.apply.createdCount) \(result.skippedCount) \(result.removedExpenseCount + result.removedIncomeEntryCount)")
+        errorMessage = nil
+        startedBlank = false
+        // The apply is saved, so a failed refresh must not read as a failed apply.
+        await refreshApplies()
+        await onChange()
     }
 }

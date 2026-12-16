@@ -58,8 +58,9 @@ migrations/       numbered SQL migrations
   - Template items have a `day_of_month` (1–31). Expense items have an amount; income items have gross, gross taxable and net.
   - Applying a template to a month dates each copy on its day of month, **clamped to the last day of the month** when the day doesn't exist (for example 31 in April → April 30; 29, 30 or 31 in February → Feb 28 or 29). Use real calendar maths, including leap years.
   - Copies are `confirmed=0`.
-  - Each apply inserts a `template_applies` row, and every entry it creates stores that row's id in `template_apply_id`. "Undo" deletes only that apply's rows that are still unconfirmed.
-  - **Applying to a month that already has data** (any expense or income entry dated in it) is rejected with `month_not_empty` unless the request sets `reset_month: true`. With it, in one transaction: delete every expense and income entry dated in that month (confirmed or not; refunds elsewhere that pointed at deleted expenses are unlinked), delete that month's earlier `template_applies` rows, then apply as normal.
+  - Each apply inserts a `template_applies` row, and every entry it creates stores that row's id in `template_apply_id`. Applies are never deleted (only by delete-all-data).
+  - **Modes** (#360, migration 0009): `add_missing` (default) copies only the items the month lacks, ranked per (category, merchant) or source against the existing non-refund entries. `replace_month` inserts the copies first (so they can't take the old ids), then stores the month's other entries and the outside refund links into them in `template_applies.snapshot` (JSON) and deletes them, all in one transaction.
+  - **Undo** (`apply_snapshot.go`): without a snapshot, deletes that apply's unconfirmed copies. With one, deletes all its copies, restores the snapshot and clears it; `409 apply_superseded` while a later apply is in effect (`applySuperseded`). Undo sets `undone_at`. Ids are reused by SQLite, so restored references match on id and `created_at`.
   - "Save month as template" copies the month's expenses and income entries, with `day_of_month` taken from each date, and **skips refunds**.
   - Provide a "confirm all" action for a month.
   - **Default and undoable delete** (#253, migration 0005): exactly one live template per user has `is_default` (a partial unique index); the seeded template is it, a new one becomes it only when the user has none, and `PATCH` with `is_default: true` moves it. `DELETE` sets `deleted_at` instead of removing the row: every read, apply and item write treats it as gone (`deleted_at IS NULL` in `checkTemplate`/`getTemplate`/`List`, and the applies join), its name is free, and deleting the default promotes the oldest remaining template. `Restore` within `TemplateUndoWindow` (10 minutes) brings it back with its items (and the default flag, kept on the hidden row); after that `409 restore_expired`, and `main`'s `sweepTemplates` purges it for good.
@@ -99,7 +100,7 @@ migrations/       numbered SQL migrations
   - tenancy isolation
   - refund linking and unlinking, including partial refunds and refunds counted in a later month
   - template-to-month copy: day-of-month dating, clamping for 29/30/31 including February in leap and non-leap years, `confirmed=false`, and undo removing only unconfirmed rows from that apply
-  - applying to a non-empty month: rejected without `reset_month`; with it, the month's old entries are gone, other months are untouched, and refunds in other months are unlinked rather than deleted
+  - applying to a non-empty month: `add_missing` copies only missing items; `replace_month` removes the month's old entries only (refunds in other months are unlinked), and Undo restores them with ids and links
   - save month as template skips refunds
   - protected "Other" category and income source: rename, edit and delete are rejected; reassignment on delete
   - income sources: renaming works; deleting a source with entries is rejected; deleting one without entries moves its template items to "Other"

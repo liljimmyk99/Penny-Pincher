@@ -38,11 +38,6 @@ final class TemplatesViewModel {
         self.api = api
         applyMonth = MonthSelection(month: month)
         applier = MonthTemplatesViewModel(api: api, month: applyMonth)
-        applier.counts = { [api, applyMonth] () async throws(APIError) -> MonthCounts in
-            let expenses = try await api.expenses(ExpenseQuery(month: applyMonth.month)).count
-            let income = try await api.incomeEntries(month: applyMonth.month).count
-            return MonthCounts(expenses: expenses, income: income)
-        }
     }
 
     // MARK: Loading
@@ -300,16 +295,16 @@ final class TemplatesViewModel {
 
     var canApply: Bool { (selected?.expenseItems.count ?? 0) + (selected?.incomeItems.count ?? 0) > 0 }
 
-    /// Copies the template into the chosen month. A month with data asks to
-    /// reset first; the sheet closes once the copy has landed.
+    /// Copies the template into the chosen month. A month with data asks how
+    /// first; the sheet closes once the copy has landed.
     func apply() async {
         guard let id = selected?.id else { return }
         await applier.apply(id)
         closeApplySheetIfDone()
     }
 
-    func confirmApplyReset() async {
-        await applier.confirmReset()
+    func apply(_ request: ApplyChoiceRequest, mode: ApplyMode) async {
+        await applier.apply(request, mode: mode)
         closeApplySheetIfDone()
     }
 
@@ -319,13 +314,15 @@ final class TemplatesViewModel {
         applier.dismissMessages()
     }
 
-    var noticeMessage: String? { errorMessage ?? statusMessage ?? applier.statusMessage }
-    var noticeIsError: Bool { errorMessage != nil }
+    var noticeMessage: String? { errorMessage ?? applier.errorMessage ?? statusMessage ?? applier.statusMessage }
+    var noticeIsError: Bool { errorMessage != nil || applier.errorMessage != nil }
+    /// The notice is the apply's, so it carries its Undo.
+    var noticeOffersUndo: Bool { statusMessage == nil && !noticeIsError && applier.statusMessage != nil && applier.undoableApply != nil }
 
     // MARK: Private
 
     private func closeApplySheetIfDone() {
-        if applier.pendingReset == nil && applier.errorMessage == nil { showsApplySheet = false }
+        if applier.pendingApply == nil && applier.errorMessage == nil { showsApplySheet = false }
     }
 
     private func reloadTemplates() async throws(APIError) {

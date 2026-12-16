@@ -101,16 +101,30 @@ extension TemplatesView {
         Task { await viewModel.apply() }
     }
 
-    func confirmApplyReset() {
-        Task { await viewModel.confirmApplyReset() }
+    func chooseApplyMode(_ request: ApplyChoiceRequest, _ mode: ApplyMode) {
+        Task { await viewModel.apply(request, mode: mode) }
     }
 
-    func cancelApplyReset() {
-        viewModel.applier.cancelReset()
+    var applyDialogPresented: Binding<Bool> {
+        Binding(get: { viewModel.applier.pendingApply != nil },
+                set: { if !$0 { viewModel.applier.cancelApply() } })
     }
 
-    var resetDialogPresented: Binding<Bool> {
-        Binding(get: { viewModel.applier.pendingReset != nil },
-                set: { if !$0 { viewModel.applier.cancelReset() } })
+    var noticeUndo: (() -> Void)? {
+        guard viewModel.noticeOffersUndo else { return nil }
+        return { undoApply() }
+    }
+
+    func undoApply() {
+        Task { await viewModel.applier.undo() }
+    }
+
+    func confirmUndo(_ request: UndoApplyRequest) {
+        Task { await viewModel.applier.undo(request.applyID) }
+    }
+
+    var undoDialogPresented: Binding<Bool> {
+        Binding(get: { viewModel.applier.pendingUndo != nil },
+                set: { if !$0 { viewModel.applier.cancelUndo() } })
     }
 }

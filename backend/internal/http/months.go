@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	msgApplyNotFound = "No such template apply."
-	msgMonthNotEmpty = "This month already has entries. Confirm replacing all of them and retry with reset_month."
+	msgApplyNotFound   = "No such template apply."
+	msgApplySuperseded = "A template was applied to this month later. Undo that one first."
 )
 
 // ApplyTemplateToMonth implements POST /v1/months/{month}/apply-template.
@@ -26,12 +26,11 @@ func (s *Server) ApplyTemplateToMonth(ctx context.Context, req api.ApplyTemplate
 	if !ok {
 		return notFound, nil
 	}
-	reset := req.Body.ResetMonth != nil && *req.Body.ResetMonth
-	r, err := s.months.ApplyTemplate(ctx, uid, req.Month, tid, reset)
-	if errors.Is(err, store.ErrMonthNotEmpty) {
-		return api.ApplyTemplateToMonth409JSONResponse{ConflictJSONResponse: api.ConflictJSONResponse(
-			newError(api.ErrorErrorCodeMonthNotEmpty, msgMonthNotEmpty))}, nil
+	mode := store.ApplyAddMissing
+	if req.Body.Mode != nil {
+		mode = string(*req.Body.Mode)
 	}
+	r, err := s.months.ApplyTemplate(ctx, uid, req.Month, tid, mode)
 	if status, e, ok := templateError(err, msgTemplateNotFound); ok {
 		switch status {
 		case http.StatusBadRequest:
@@ -53,6 +52,8 @@ func (s *Server) ApplyTemplateToMonth(ctx context.Context, req api.ApplyTemplate
 		CreatedExpenseCount:     a.CreatedExpenseCount,
 		CreatedIncomeEntryCount: a.CreatedIncomeEntryCount,
 		UnconfirmedCount:        a.UnconfirmedCount,
+		Restorable:              a.Restorable,
+		SkippedCount:            r.SkippedCount,
 		RemovedExpenseCount:     r.RemovedExpenseCount,
 		RemovedIncomeEntryCount: r.RemovedIncomeEntryCount,
 	}, nil
@@ -91,14 +92,23 @@ func (s *Server) UndoTemplateApply(ctx context.Context, req api.UndoTemplateAppl
 	if !ok {
 		return notFound, nil
 	}
-	exp, inc, err := s.months.Undo(ctx, uid, id)
+	r, err := s.months.Undo(ctx, uid, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return notFound, nil
+	}
+	if errors.Is(err, store.ErrApplySuperseded) {
+		return api.UndoTemplateApply409JSONResponse{ConflictJSONResponse: api.ConflictJSONResponse(
+			newError(api.ErrorErrorCodeApplySuperseded, msgApplySuperseded))}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return api.UndoTemplateApply200JSONResponse{RemovedExpenseCount: exp, RemovedIncomeEntryCount: inc}, nil
+	return api.UndoTemplateApply200JSONResponse{
+		RemovedExpenseCount:      r.RemovedExpenseCount,
+		RemovedIncomeEntryCount:  r.RemovedIncomeEntryCount,
+		RestoredExpenseCount:     r.RestoredExpenseCount,
+		RestoredIncomeEntryCount: r.RestoredIncomeEntryCount,
+	}, nil
 }
 
 // ConfirmAllInMonth implements POST /v1/months/{month}/confirm-all.
@@ -154,5 +164,6 @@ func toAPITemplateApply(a store.TemplateApply) api.TemplateApply {
 		CreatedExpenseCount:     &a.ExpenseCount,
 		CreatedIncomeEntryCount: &a.IncomeEntryCount,
 		UnconfirmedCount:        &a.UnconfirmedCount,
+		Restorable:              a.Restorable,
 	}
 }

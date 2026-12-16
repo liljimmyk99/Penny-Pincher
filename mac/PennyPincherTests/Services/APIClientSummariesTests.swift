@@ -26,7 +26,7 @@ struct APIClientSummariesTests {
                      "total_cents":4000,"saving_cents":4000,"previous_month_total_cents":3000},
          "left_over_cents":196000,
          "unconfirmed":{"expense_count":1,"income_entry_count":2},
-         "template_applies":[{"id":"a1","template_id":"t1","template_name":"Typical","month":"2026-10","applied_at":"2026-10-01T10:00:00Z","created_expense_count":1,"created_income_entry_count":2,"unconfirmed_count":3}],
+         "template_applies":[{"id":"a1","template_id":"t1","template_name":"Typical","month":"2026-10","applied_at":"2026-10-01T10:00:00Z","created_expense_count":1,"created_income_entry_count":2,"unconfirmed_count":3,"restorable":false}],
          "is_empty":false}
         """
         let (client, transport) = client([.init(status: 200, json: json)])

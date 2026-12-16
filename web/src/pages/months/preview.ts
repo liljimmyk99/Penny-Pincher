@@ -90,9 +90,9 @@ export function unconfirmedCount(expenses: Expense[], income: IncomeEntry[]): nu
   return expenses.filter((e) => !e.confirmed).length + income.filter((e) => !e.confirmed).length;
 }
 
-/** The newest apply that Undo would still remove something from (applies come newest first). */
+/** The newest apply that Undo would still remove or restore something for (applies come newest first). */
 export function undoableApply(applies: Schemas["TemplateApply"][]): Schemas["TemplateApply"] | null {
-  return applies.find((a) => a.unconfirmed_count > 0) ?? null;
+  return applies.find((a) => a.unconfirmed_count > 0 || a.restorable) ?? null;
 }
 
 /** The template a new month offers first: the default one (#257), else the first with items, else the first. */
@@ -103,6 +103,19 @@ export function defaultTemplate(templates: Schemas["TemplateSummary"][]): Schema
     templates[0] ??
     null
   );
+}
+
+/** The toast after applying: what was added, what was already there, what a replace deleted. */
+export function applyMessage(r: Schemas["TemplateApplyResult"], month: string): string {
+  const added = r.created_expense_count + r.created_income_entry_count;
+  const deleted = r.removed_expense_count + r.removed_income_entry_count;
+  return [
+    added > 0 ? `Copied ${plural(added, "item", "items")} into ${month}` : `Nothing to add to ${month}`,
+    r.skipped_count > 0 && `${formatCount(r.skipped_count)} already there`,
+    deleted > 0 && `deleted ${plural(deleted, "entry", "entries")}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const count = { format: formatCount };

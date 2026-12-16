@@ -71,16 +71,16 @@ struct TransactionsTemplatesTests {
         #expect(viewModel.templates.undoableApply?.unconfirmedCount == 2)
     }
 
-    @Test("Applying to a month with data asks for the reset using the loaded counts")
-    func resetCounts() async {
-        api.with { $0.expenses = [Fixture.expense("a", "2026-11-02", 500), Fixture.expense("b", "2026-11-03", 700)]
-            $0.income = [Fixture.income("pay", "2026-11-05", confirmed: false)] }
+    @Test("A replaced month keeps the banner's Undo after Confirm all")
+    func replacedMonth() async throws {
+        api.with { $0.expenses = [Fixture.expense("a", "2026-11-02", 500)] }
         let viewModel = await loaded()
         await viewModel.templates.apply("t1")
-        #expect(viewModel.templates.pendingReset?.message.contains("2 expenses and 1 income entries") == true)
-        await viewModel.templates.confirmReset()
-        #expect(viewModel.expenses.map(\.id).contains("a") == false)
-        #expect(viewModel.unconfirmedCount == 3)
+        let request = try #require(viewModel.templates.pendingApply)
+        await viewModel.templates.apply(request, mode: .replaceMonth)
+        await viewModel.confirmAll()
+        #expect(viewModel.unconfirmedCount == 0 && viewModel.showsBanner)
+        #expect(viewModel.bannerText == "November 2026 was replaced from a template. Undo restores the deleted entries.")
     }
 
     @Test("Review narrows to unconfirmed entries and resets when none are left")

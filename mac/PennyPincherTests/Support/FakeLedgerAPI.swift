@@ -25,7 +25,9 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var reorders: [[String]] = []
         var templates: [Template] = []
         var applies: [TemplateApply] = []
-        var applyRequests: [(month: String, templateID: String, reset: Bool)] = []
+        var applyRequests: [(month: String, templateID: String, mode: ApplyMode)] = []
+        /// What a `replaceMonth` apply deleted, by apply id.
+        var snapshots: [String: (expenses: [Expense], income: [IncomeEntry])] = [:]
         var templateDrafts: [TemplateExpenseItemDraft] = []
         var templateIncomeDrafts: [TemplateIncomeItemDraft] = []
         var monthly: [String: MonthlySummary] = [:]
@@ -429,47 +431,61 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         }
     }
 
-    /// Like the API: a month with data answers `month_not_empty` unless reset; copies are unconfirmed.
-    func applyTemplate(month: String, templateID: String, resetMonth: Bool) async throws(APIError) -> TemplateApplyResult {
-        try record("applyTemplate:\(month):\(templateID):\(resetMonth)")
+    /// Like the API: `addMissing` skips items the month has, `replaceMonth` keeps a snapshot; copies are unconfirmed.
+    func applyTemplate(month: String, templateID: String, mode: ApplyMode) async throws(APIError) -> TemplateApplyResult {
+        try record("applyTemplate:\(month):\(templateID):\(mode.rawValue)")
         let result: TemplateApplyResult? = with { state in
-            state.applyRequests.append((month, templateID, resetMonth))
+            state.applyRequests.append((month, templateID, mode))
             guard let template = state.templates.first(where: { $0.id == templateID }) else { return nil }
-            let hasData = state.expenses.contains { CalendarDate.month(of: $0.date) == month }
-                || state.income.contains { CalendarDate.month(of: $0.date) == month }
-            if hasData && !resetMonth { return nil }
-            let removedExpenses = state.expenses.count { CalendarDate.month(of: $0.date) == month }
-            let removedIncome = state.income.count { CalendarDate.month(of: $0.date) == month }
-            state.expenses.removeAll { CalendarDate.month(of: $0.date) == month }
-            state.income.removeAll { CalendarDate.month(of: $0.date) == month }
-            state.applies.removeAll { $0.month == month }
             let id = "apply\(state.applyRequests.count)"
+            var expenses = state.expenses.filter { CalendarDate.month(of: $0.date) == month }
+            var income = state.income.filter { CalendarDate.month(of: $0.date) == month }
+            var removed = (expenses: 0, income: 0)
+            if mode == .replaceMonth {
+                removed = (expenses.count, income.count)
+                if removed.expenses + removed.income > 0 { state.snapshots[id] = (expenses, income) }
+                state.expenses.removeAll { CalendarDate.month(of: $0.date) == month }
+                state.income.removeAll { CalendarDate.month(of: $0.date) == month }
+                expenses = []
+                income = []
+            }
             let last = CalendarDate.daysInMonth(year: CalendarDate.year(of: month), month: Int(month.suffix(2)) ?? 1)
             func date(_ day: Int) -> String { "\(month)-\(day < 10 ? "0" : "")\(min(day, last))" }
+            var created = (expenses: 0, income: 0)
             for item in template.expenseItems {
+                if let found = expenses.firstIndex(where: {
+                    $0.categoryID == item.categoryID && $0.merchant.name == item.merchant.name && !$0.isRefund
+                }) {
+                    expenses.remove(at: found)
+                    continue
+                }
+                created.expenses += 1
                 state.expenses.append(Expense(id: "\(id)-e\(item.id)", date: date(item.dayOfMonth), amountCents: item.amountCents,
                                               categoryID: item.categoryID, merchant: item.merchant, note: item.note,
                                               refundedExpenseID: nil, refundedTotalCents: 0, lastRefundDate: nil,
                                               confirmed: false, templateApplyID: id))
             }
             for item in template.incomeItems {
+                if let found = income.firstIndex(where: { $0.incomeSourceID == item.incomeSourceID }) {
+                    income.remove(at: found)
+                    continue
+                }
+                created.income += 1
                 state.income.append(IncomeEntry(id: "\(id)-i\(item.id)", date: date(item.dayOfMonth),
                                                 incomeSourceID: item.incomeSourceID, grossCents: item.grossCents,
                                                 grossTaxableCents: item.grossTaxableCents, netCents: item.netCents,
                                                 note: item.note, confirmed: false, templateApplyID: id))
             }
-            let count = template.expenseItems.count + template.incomeItems.count
+            let count = created.expenses + created.income
             let apply = TemplateApply(id: id, templateID: templateID, templateName: template.name, month: month,
-                                      createdExpenseCount: template.expenseItems.count,
-                                      createdIncomeEntryCount: template.incomeItems.count, unconfirmedCount: count)
+                                      createdExpenseCount: created.expenses, createdIncomeEntryCount: created.income,
+                                      unconfirmedCount: count, restorable: state.snapshots[id] != nil)
             state.applies.insert(apply, at: 0)
-            return TemplateApplyResult(apply: apply, removedExpenseCount: removedExpenses,
-                                       removedIncomeEntryCount: removedIncome)
+            let total = template.expenseItems.count + template.incomeItems.count
+            return TemplateApplyResult(apply: apply, skippedCount: total - count,
+                                       removedExpenseCount: removed.expenses, removedIncomeEntryCount: removed.income)
         }
-        guard let result else {
-            throw APIError.code(with { $0.templates.contains { $0.id == templateID } } ? "month_not_empty" : "not_found",
-                                status: with { $0.templates.contains { $0.id == templateID } } ? 409 : 404)
-        }
+        guard let result else { throw APIError.code("not_found", status: 404) }
         return result
     }
 
@@ -488,11 +504,20 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
     func undoTemplateApply(id: String) async throws(APIError) -> TemplateUndoResult {
         try record("undoTemplateApply:\(id)")
         return with { state in
-            let expenses = state.expenses.count { $0.templateApplyID == id && !$0.confirmed }
-            let income = state.income.count { $0.templateApplyID == id && !$0.confirmed }
-            state.expenses.removeAll { $0.templateApplyID == id && !$0.confirmed }
-            state.income.removeAll { $0.templateApplyID == id && !$0.confirmed }
-            return TemplateUndoResult(removedExpenseCount: expenses, removedIncomeEntryCount: income)
+            let snapshot = state.snapshots.removeValue(forKey: id)
+            func removes(_ applyID: String?, _ confirmed: Bool) -> Bool {
+                applyID == id && (snapshot != nil || !confirmed)
+            }
+            let expenses = state.expenses.count { removes($0.templateApplyID, $0.confirmed) }
+            let income = state.income.count { removes($0.templateApplyID, $0.confirmed) }
+            state.expenses.removeAll { removes($0.templateApplyID, $0.confirmed) }
+            state.income.removeAll { removes($0.templateApplyID, $0.confirmed) }
+            state.expenses += snapshot?.expenses ?? []
+            state.income += snapshot?.income ?? []
+            if let index = state.applies.firstIndex(where: { $0.id == id }) { state.applies[index].restorable = false }
+            return TemplateUndoResult(removedExpenseCount: expenses, removedIncomeEntryCount: income,
+                                      restoredExpenseCount: snapshot?.expenses.count ?? 0,
+                                      restoredIncomeEntryCount: snapshot?.income.count ?? 0)
         }
     }
     // MARK: Summaries

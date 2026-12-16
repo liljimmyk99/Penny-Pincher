@@ -78,9 +78,14 @@ function fakeBackend(templates: Tpl[]) {
       return Response.json(t, { status: 201 });
     }
     if (req.method === "POST" && parts[1] === "months" && parts[3] === "apply-template") {
-      if (!b.reset_month) return Response.json({ error: { code: "month_not_empty", message: "This month already has entries." } }, { status: 409 });
-      return Response.json({ apply_id: "a1", month: parts[2], expense_count: 2, income_count: 1, deleted_expense_count: 3, deleted_income_count: 0, expenses_created: 2, income_created: 1 });
+      return Response.json(
+        { id: "a1", month: parts[2], template_name: "Standard month", restorable: true, created_expense_count: 2, created_income_entry_count: 1, skipped_count: 0, removed_expense_count: 1, removed_income_entry_count: 0 },
+        { status: 201 },
+      );
     }
+    // A month that already has one expense.
+    if (req.method === "GET" && path === "/v1/expenses") return Response.json({ items: [{ id: "x1" }], next_cursor: null });
+    if (req.method === "GET" && path === "/v1/income-entries") return Response.json({ items: [], next_cursor: null });
     const tpl = parts[1] === "templates" ? find(parts[2]) : undefined;
     if (!tpl) return Response.json({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
     if (parts.length === 3) {
@@ -539,18 +544,17 @@ describe("Templates", () => {
     await waitFor(() => expect(lastCall(backend, "PATCH")?.body).toEqual({ note: null }));
   });
 
-  it("applies to a month, asking before it replaces a month that has entries", async () => {
+  it("applies to a month, asking how when it has entries", async () => {
     const { backend, user } = renderPage();
     await loaded();
     fireEvent.change(screen.getByLabelText("Month to apply to"), { target: { value: "2026-03" } });
     await user.click(screen.getByRole("button", { name: "Apply to month" }));
-    const confirm = await screen.findByRole("alertdialog");
-    expect(confirm).toHaveTextContent("Replace everything in March");
-    await user.click(within(confirm).getByRole("button", { name: "Delete all and copy template" }));
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    const dialog = await screen.findByRole("dialog", { name: "March already has entries" });
+    await user.click(within(dialog).getByRole("radio", { name: /^Replace the whole month/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Replace March" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(backend.calls.filter((c) => c.path.endsWith("apply-template")).map((c) => c.body)).toEqual([
-      { template_id: "t1", reset_month: false },
-      { template_id: "t1", reset_month: true },
+      { template_id: "t1", mode: "replace_month" },
     ]);
   });
 });

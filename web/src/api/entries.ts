@@ -103,28 +103,30 @@ export function useAllMerchants() {
   });
 }
 
+export const monthIncomeQuery = (api: ApiClient, month: string) => ({
+  queryKey: monthIncomeQueryKey(month),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    fetchAll<Schemas["IncomeEntry"]>((cursor) =>
+      unwrap(api.GET("/v1/income-entries", { params: { query: { month, limit: PAGE, cursor } }, signal })),
+    ),
+});
+
 /** Every income entry in a month, newest first. */
 export function useMonthIncome(month: string) {
-  const api = useApi();
-  return useQuery<Schemas["IncomeEntry"][]>({
-    queryKey: monthIncomeQueryKey(month),
-    queryFn: ({ signal }) =>
-      fetchAll((cursor) =>
-        unwrap(api.GET("/v1/income-entries", { params: { query: { month, limit: PAGE, cursor } }, signal })),
-      ),
-  });
+  return useQuery(monthIncomeQuery(useApi(), month));
 }
+
+export const monthExpensesQuery = (api: ApiClient, month: string) => ({
+  queryKey: monthExpensesQueryKey(month),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    fetchAll<Schemas["Expense"]>((cursor) =>
+      unwrap(api.GET("/v1/expenses", { params: { query: { month, limit: PAGE, cursor } }, signal })),
+    ),
+});
 
 /** Every expense and refund in a month, newest first. */
 export function useMonthExpenses(month: string) {
-  const api = useApi();
-  return useQuery<Schemas["Expense"][]>({
-    queryKey: monthExpensesQueryKey(month),
-    queryFn: ({ signal }) =>
-      fetchAll((cursor) =>
-        unwrap(api.GET("/v1/expenses", { params: { query: { month, limit: PAGE, cursor } }, signal })),
-      ),
-  });
+  return useQuery(monthExpensesQuery(useApi(), month));
 }
 
 /**
