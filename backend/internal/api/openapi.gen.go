@@ -1905,6 +1905,18 @@ type MerchantMergeResult struct {
 
 	// SavedTrendsChanged Saved trends that now match the kept merchant.
 	SavedTrendsChanged int `json:"saved_trends_changed"`
+
+	// UndoId Identifies this merge for `undoMerchantMerge`, for 10 minutes.
+	UndoId Id `json:"undo_id"`
+}
+
+// MerchantMergeUndoResult defines model for MerchantMergeUndoResult.
+type MerchantMergeUndoResult struct {
+	// EntriesChanged Expenses and refunds moved back.
+	EntriesChanged int `json:"entries_changed"`
+
+	// SavedTrendsChanged Saved trends that match their previous merchant again.
+	SavedTrendsChanged int `json:"saved_trends_changed"`
 }
 
 // MerchantSuggestion defines model for MerchantSuggestion.
@@ -3171,6 +3183,9 @@ type ServerInterface interface {
 	// MergeMerchants Merge two or more merchants into one
 	// (POST /v1/merchants/merge)
 	MergeMerchants(w http.ResponseWriter, r *http.Request)
+	// UndoMerchantMerge Undo a merchant merge
+	// (POST /v1/merchants/merges/{id}/undo)
+	UndoMerchantMerge(w http.ResponseWriter, r *http.Request, id Id)
 	// SimilarMerchants Stored merchants close to a typed name
 	// (GET /v1/merchants/similar)
 	SimilarMerchants(w http.ResponseWriter, r *http.Request, params SimilarMerchantsParams)
@@ -5073,6 +5088,32 @@ func (siw *ServerInterfaceWrapper) MergeMerchants(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// UndoMerchantMerge operation middleware
+func (siw *ServerInterfaceWrapper) UndoMerchantMerge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoMerchantMerge(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SimilarMerchants operation middleware
 func (siw *ServerInterfaceWrapper) SimilarMerchants(w http.ResponseWriter, r *http.Request) {
 
@@ -6350,6 +6391,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/merchants/{id}", wrapper.DeleteMerchant)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/merchants/{id}", wrapper.RenameMerchant)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/merchants/merge", wrapper.MergeMerchants)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/merchants/merges/{id}/undo", wrapper.UndoMerchantMerge)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/expenses", wrapper.ListExpenses)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/expenses", wrapper.CreateExpense)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/expenses/batch", wrapper.CreateExpensesBatch)
@@ -11342,6 +11384,84 @@ func (response MergeMerchants409JSONResponse) VisitMergeMerchantsResponse(w http
 	return err
 }
 
+type UndoMerchantMergeRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type UndoMerchantMergeResponseObject interface {
+	VisitUndoMerchantMergeResponse(w http.ResponseWriter) error
+}
+
+type UndoMerchantMerge200JSONResponse MerchantMergeUndoResult
+
+func (response UndoMerchantMerge200JSONResponse) VisitUndoMerchantMergeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoMerchantMerge401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UndoMerchantMerge401JSONResponse) VisitUndoMerchantMergeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoMerchantMerge403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UndoMerchantMerge403JSONResponse) VisitUndoMerchantMergeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoMerchantMerge404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UndoMerchantMerge404JSONResponse) VisitUndoMerchantMergeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoMerchantMerge409JSONResponse Error
+
+func (response UndoMerchantMerge409JSONResponse) VisitUndoMerchantMergeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SimilarMerchantsRequestObject struct {
 	Params SimilarMerchantsParams
 }
@@ -14047,6 +14167,9 @@ type StrictServerInterface interface {
 	// MergeMerchants Merge two or more merchants into one
 	// (POST /v1/merchants/merge)
 	MergeMerchants(ctx context.Context, request MergeMerchantsRequestObject) (MergeMerchantsResponseObject, error)
+	// UndoMerchantMerge Undo a merchant merge
+	// (POST /v1/merchants/merges/{id}/undo)
+	UndoMerchantMerge(ctx context.Context, request UndoMerchantMergeRequestObject) (UndoMerchantMergeResponseObject, error)
 	// SimilarMerchants Stored merchants close to a typed name
 	// (GET /v1/merchants/similar)
 	SimilarMerchants(ctx context.Context, request SimilarMerchantsRequestObject) (SimilarMerchantsResponseObject, error)
@@ -16025,6 +16148,32 @@ func (sh *strictHandler) MergeMerchants(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MergeMerchantsResponseObject); ok {
 		if err := validResponse.VisitMergeMerchantsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UndoMerchantMerge operation middleware
+func (sh *strictHandler) UndoMerchantMerge(w http.ResponseWriter, r *http.Request, id Id) {
+	var request UndoMerchantMergeRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UndoMerchantMerge(ctx, request.(UndoMerchantMergeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoMerchantMerge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoMerchantMergeResponseObject); ok {
+		if err := validResponse.VisitUndoMerchantMergeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -139,6 +139,39 @@ func (s *Server) MergeMerchants(ctx context.Context, req api.MergeMerchantsReque
 		Merchant:           toAPIMerchant(res.Merchant),
 		EntriesChanged:     int(res.EntriesChanged),
 		SavedTrendsChanged: int(res.SavedTrendsChanged),
+		UndoId:             formatID(res.UndoID),
+	}, nil
+}
+
+// UndoMerchantMerge implements POST /v1/merchants/merges/{id}/undo.
+func (s *Server) UndoMerchantMerge(ctx context.Context, req api.UndoMerchantMergeRequestObject) (api.UndoMerchantMergeResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	notFound := api.UndoMerchantMerge404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+		newError(api.ErrorErrorCodeNotFound, "Nothing to undo."))}
+	id, ok := parseID(req.Id)
+	if !ok {
+		return notFound, nil
+	}
+	res, err := s.merchants.UndoMerge(ctx, uid, id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return notFound, nil
+	case errors.Is(err, store.ErrNotLatestBatch):
+		return api.UndoMerchantMerge409JSONResponse(newError(api.ErrorErrorCodeNotLatestBatch, "Undo the newer merge first.")), nil
+	case errors.Is(err, store.ErrRestoreExpired):
+		return api.UndoMerchantMerge409JSONResponse(newError(api.ErrorErrorCodeRestoreExpired, "This merge can no longer be undone.")), nil
+	case errors.Is(err, store.ErrNameTaken):
+		return api.UndoMerchantMerge409JSONResponse(newError(api.ErrorErrorCodeNameTaken,
+			"A merchant with one of the old names exists now. Rename it and try again.")), nil
+	case err != nil:
+		return nil, err
+	}
+	return api.UndoMerchantMerge200JSONResponse{
+		EntriesChanged:     int(res.EntriesChanged),
+		SavedTrendsChanged: int(res.SavedTrendsChanged),
 	}, nil
 }
 

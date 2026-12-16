@@ -13,6 +13,10 @@ struct MerchantsSectionView: View {
             if let message = viewModel.errorMessage ?? viewModel.statusMessage {
                 NoticeBanner(message: message, isError: viewModel.errorMessage != nil, onDismiss: dismissMessages)
             }
+            if let undo = viewModel.mergeUndo {
+                UndoBanner(message: undo.message, systemImage: "arrow.triangle.merge", onUndo: undoMerge,
+                           onDismiss: dismissMergeUndo)
+            }
             if !viewModel.suggestions.isEmpty && viewModel.phase == .loaded {
                 MerchantSuggestionsCard(suggestions: viewModel.suggestions, isDisabled: viewModel.isWorking,
                                         onMerge: merge, onDismiss: dismissSuggestion)

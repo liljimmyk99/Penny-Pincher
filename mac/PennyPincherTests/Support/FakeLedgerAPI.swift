@@ -892,8 +892,14 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
             state.merchantSummaries[index].name = name
             state.merchantSummaries[index].entryCount += moved
             return MerchantMergeResult(merchant: Merchant(id: ids[0], name: name), entriesChanged: moved,
-                                       savedTrendsChanged: 0)
+                                       savedTrendsChanged: 0, undoID: "u1")
         }
+    }
+
+    /// Records the call only: tests set `failures` for the refusals.
+    func undoMerchantMerge(id: String) async throws(APIError) -> MerchantMergeUndoResult {
+        try record("undoMerchantMerge:\(id)")
+        return MerchantMergeUndoResult(entriesChanged: 4, savedTrendsChanged: 0)
     }
 
     /// Like the API: one in use is `merchant_in_use`; an unknown id is `not_found`.

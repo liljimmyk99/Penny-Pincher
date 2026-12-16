@@ -49,7 +49,14 @@ extension APIClient: MerchantsAPI {
         try await perform {
             let body = try await client.mergeMerchants(body: .json(.init(ids: ids, name: .init(value1: name)))).ok.body.json
             return MerchantMergeResult(merchant: Merchant(body.merchant), entriesChanged: body.entriesChanged,
-                                       savedTrendsChanged: body.savedTrendsChanged)
+                                       savedTrendsChanged: body.savedTrendsChanged, undoID: body.undoId.value1)
+        }
+    }
+
+    func undoMerchantMerge(id: String) async throws(APIError) -> MerchantMergeUndoResult {
+        try await perform {
+            let body = try await client.undoMerchantMerge(path: .init(id: id)).ok.body.json
+            return MerchantMergeUndoResult(entriesChanged: body.entriesChanged, savedTrendsChanged: body.savedTrendsChanged)
         }
     }
 

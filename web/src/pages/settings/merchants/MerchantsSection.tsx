@@ -40,7 +40,7 @@ export function MerchantsSection() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [merging, setMerging] = useState<Merchant[] | null>(null);
   const [deleting, setDeleting] = useState<Merchant | null>(null);
-  const { rename, merge, remove, dismiss } = useMerchantMutations();
+  const { rename, merge, undoMerge, remove, dismiss } = useMerchantMutations();
   const suggestions = useMerchantSuggestions().data ?? [];
 
   function toggle(m: Merchant, on: boolean) {
@@ -66,9 +66,22 @@ export function MerchantsSection() {
       for (const m of merchants) next.delete(m.id);
       return next;
     });
-    toast(
-      `Merged ${merchants.length} merchants into “${result.merchant.name}”. ${entriesLabel(result.entries_changed)} changed.`,
-    );
+    offerUndo(merchants.length, result);
+  }
+
+  function offerUndo(count: number, { merchant, entries_changed, undo_id }: Schemas["MerchantMergeResult"]) {
+    // mutateAsync, not mutate's callbacks: the toast outlives this screen, and those don't run once it unmounts.
+    const undo = async () => {
+      try {
+        const undone = await undoMerge.mutateAsync(undo_id);
+        toast(`Merge undone. ${entriesLabel(undone.entries_changed)} moved back.`);
+      } catch (err) {
+        toast.error(`Couldn’t undo the merge into “${merchant.name}”. ${errorMessage(err)}`);
+      }
+    };
+    toast(`Merged ${count} merchants into “${merchant.name}”. ${entriesLabel(entries_changed)} changed.`, {
+      action: { label: "Undo", onClick: () => void undo() },
+    });
   }
 
   async function onDelete(m: Merchant) {

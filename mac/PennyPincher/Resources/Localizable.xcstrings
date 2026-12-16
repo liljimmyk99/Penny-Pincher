@@ -7792,6 +7792,46 @@
         }
       }
     },
+    "merchants.mergeUndone %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge undone. %@ moved back."
+          }
+        }
+      }
+    },
+    "merchants.error.undoExpired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This merge can no longer be undone."
+          }
+        }
+      }
+    },
+    "merchants.error.undoNameTaken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One of the old names is in use again. Rename that merchant, then try Undo again."
+          }
+        }
+      }
+    },
+    "merchants.error.undo %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t undo the merge. %@"
+          }
+        }
+      }
+    },
     "merchants.search": {
       "localizations": {
         "en": {

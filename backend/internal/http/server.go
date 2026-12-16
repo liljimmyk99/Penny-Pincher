@@ -87,7 +87,7 @@ func NewRouter(d Deps) http.Handler {
 		incomeSources: store.IncomeSources{DB: d.Data},
 		incomeEntries: store.IncomeEntries{DB: d.Data},
 		expenses:      store.Expenses{DB: d.Data},
-		merchants:     store.Merchants{DB: d.Data},
+		merchants:     store.Merchants{DB: d.Data, Now: d.Now},
 		templates:     store.Templates{DB: d.Data, Now: d.Now},
 		months:        store.Months{DB: d.Data},
 		summaries:     store.Summaries{DB: d.Data},

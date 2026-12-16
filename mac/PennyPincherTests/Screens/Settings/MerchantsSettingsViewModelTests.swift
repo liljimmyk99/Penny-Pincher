@@ -108,7 +108,7 @@ struct MerchantsSettingsViewModelTests {
         #expect(merge.name == "Corner Shop")
         #expect(!viewModel.showsMerge && viewModel.selection.isEmpty)
         #expect(viewModel.merchants.map(\.name) == ["Corner Shop"])
-        #expect(viewModel.statusMessage == "Merged 3 merchants into “Corner Shop”. 4 entries changed.")
+        #expect(viewModel.mergeUndo?.message == "Merged 3 merchants into “Corner Shop”. 4 entries changed.")
     }
 
     @Test("A suggested pair opens the merge sheet on the two, or is dismissed; changes reload the suggestions")
@@ -166,6 +166,37 @@ struct MerchantsSettingsViewModelTests {
         await viewModel.confirmMerge()
         #expect(viewModel.showsMerge)
         #expect(viewModel.mergeError?.hasPrefix("Another merchant already has this name.") == true)
+    }
+
+    @Test("A merge offers Undo, which reloads")
+    func undoMerge() async {
+        let viewModel = await loaded()
+        var changes = 0
+        viewModel.onChange = { changes += 1 }
+        viewModel.selection = ["m-store", "m-cafe"]
+        viewModel.beginMerge()
+        await viewModel.confirmMerge()
+        #expect(viewModel.mergeUndo?.id == "u1" && viewModel.statusMessage == nil)
+
+        await viewModel.undoMerge()
+        #expect(api.calls.contains("undoMerchantMerge:u1"))
+        #expect(viewModel.mergeUndo == nil && viewModel.errorMessage == nil)
+        #expect(viewModel.statusMessage == "Merge undone. 4 entries moved back.")
+        #expect(changes == 2)
+    }
+
+    @Test("A refused undo says why; only a fixable one keeps Undo", arguments: [
+        ("restore_expired", false), ("not_found", false), ("not_latest_batch", true), ("name_taken", true),
+    ])
+    func undoRefused(code: String, keepsUndo: Bool) async {
+        let viewModel = await loaded()
+        viewModel.selection = ["m-store", "m-cafe"]
+        viewModel.beginMerge()
+        await viewModel.confirmMerge()
+        api.with { $0.failures["undoMerchantMerge:u1"] = .code(code, status: code == "not_found" ? 404 : 409) }
+        await viewModel.undoMerge()
+        #expect(viewModel.errorMessage != nil)
+        #expect((viewModel.mergeUndo != nil) == keepsUndo)
     }
 
     @Test("Delete is off, with a reason, for a merchant entries or template items use")
