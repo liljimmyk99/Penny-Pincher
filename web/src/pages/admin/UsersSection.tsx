@@ -11,6 +11,7 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { cn } from "@/lib/utils";
 import { toast } from "../../lib/toast";
 import { AddUserDialog } from "./AddUserDialog";
+import { formatDay } from "@/lib/format";
 import { formatDateTime } from "./format";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
 
@@ -70,7 +71,7 @@ export function UsersSection() {
                     {u.role === "admin" ? "Admin" : "Member"}
                   </Badge>
                 </TableCell>
-                <TableCell className="tabular-nums">{formatDateTime(u.created_at)}</TableCell>
+                <TableCell className="tabular-nums">{formatDay(u.created_at)}</TableCell>
                 <TableCell className="tabular-nums">
                   {u.last_active_at ? formatDateTime(u.last_active_at) : "Never"}
                 </TableCell>
