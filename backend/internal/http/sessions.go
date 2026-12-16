@@ -45,6 +45,7 @@ func (s *Server) ListSessions(ctx context.Context, _ api.ListSessionsRequestObje
 			EndsAt:     r.EndsAt,
 			LastUsedAt: r.LastUsedAt,
 			Current:    r.ID == id.SessionID,
+			Client:     api.SessionClient(r.Client),
 		}
 	}
 	return api.ListSessions200JSONResponse{Items: out}, nil

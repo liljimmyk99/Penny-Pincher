@@ -113,7 +113,7 @@ func TestMigrate0003KeepsDataAndSeeding(t *testing.T) {
 	}
 
 	// Sessions cascade with the user, and foreign keys are enforced.
-	tok, _, err := (Sessions{DB: db}).Create(ctx, newID)
+	tok, _, err := (Sessions{DB: db}).Create(ctx, newID, "web")
 	if err != nil {
 		t.Fatal(err)
 	}

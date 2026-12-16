@@ -17,7 +17,8 @@ extension PreviewLedgerAPI {
         return [0, 3, 12].enumerated().map { index, daysAgo in
             let created = now.addingTimeInterval(-Double(daysAgo) * 86_400)
             return UserSession(id: "session-\(index)", createdAt: created, endsAt: created.addingTimeInterval(30 * 86_400),
-                               lastUsedAt: now.addingTimeInterval(-Double(index) * 3_600), isCurrent: index == 0)
+                               lastUsedAt: now.addingTimeInterval(-Double(index) * 3_600), isCurrent: index == 0,
+                               client: [.mac, .web, .unknown][index])
         }
     }
 

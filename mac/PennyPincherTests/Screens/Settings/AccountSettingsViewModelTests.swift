@@ -12,9 +12,10 @@ struct AccountSettingsViewModelTests {
         return (AccountSettingsViewModel(session: session, api: api), session, auth)
     }
 
-    private static func session(_ id: String, current: Bool = false) -> UserSession {
+    private static func session(_ id: String, current: Bool = false,
+                                client: UserSession.Client = .unknown) -> UserSession {
         let date = Date(timeIntervalSince1970: 1_790_000_000)
-        return UserSession(id: id, createdAt: date, endsAt: date.addingTimeInterval(30 * 86_400), lastUsedAt: date, isCurrent: current)
+        return UserSession(id: id, createdAt: date, endsAt: date.addingTimeInterval(30 * 86_400), lastUsedAt: date, isCurrent: current, client: client)
     }
 
     @Test("Starts from the account and sends only the fields that changed")
@@ -52,14 +53,14 @@ struct AccountSettingsViewModelTests {
         #expect(viewModel.profileError == nil)
     }
 
-    @Test("Lists sessions with This device first-named and the others numbered")
+    @Test("Names each session by the client that signed in")
     func sessions() async {
-        api.with { $0.sessions = [Self.session("a", current: true), Self.session("b"), Self.session("c")] }
+        api.with { $0.sessions = [Self.session("a", current: true, client: .mac), Self.session("b", client: .web), Self.session("c")] }
         let (viewModel, _, _) = await make()
         #expect(viewModel.sessionsPhase == .loading)
         await viewModel.loadSessions()
         #expect(viewModel.sessionsPhase == .loaded)
-        #expect(viewModel.sessionRows.map(\.title) == ["This device", "Session 1", "Session 2"])
+        #expect(viewModel.sessionRows.map(\.title) == ["Mac app", "Web", "Session"])
         #expect(viewModel.otherSessionCount == 2)
         #expect(viewModel.signOutOthersMessage == "2 other sessions will be signed out. This Mac stays signed in.")
     }

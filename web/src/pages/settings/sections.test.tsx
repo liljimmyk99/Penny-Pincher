@@ -46,8 +46,9 @@ function renderSection(ui: ReactElement, handler: Handler) {
 }
 
 const stamp = (day: number) => `2026-12-${String(day).padStart(2, "0")}T10:00:00Z`;
-const session = (id: string, current = false): Schemas["Session"] => ({
+const session = (id: string, current = false, client: Schemas["Session"]["client"] = "unknown"): Schemas["Session"] => ({
   id,
+  client,
   created_at: stamp(Number(id)),
   ends_at: "2027-01-30T10:00:00Z",
   last_used_at: stamp(Number(id) + 1),
@@ -90,17 +91,19 @@ describe("Account", () => {
   it("lists sessions and signs out one other session", async () => {
     const { calls, user } = renderSection(
       <AccountSection />,
-      accountBackend([session("1", true), session("2"), session("3")]),
+      accountBackend([session("1", true, "web"), session("2", false, "mac"), session("3")]),
     );
     const table = await screen.findByRole("table", { name: "Active sessions" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
-    expect(within(rows[0]).getByText("Current")).toBeInTheDocument();
+    expect(within(rows[0]).getByRole("rowheader")).toHaveTextContent("Web Current");
+    expect(within(rows[1]).getByRole("rowheader")).toHaveTextContent("Mac app");
+    expect(within(rows[2]).getByRole("rowheader")).toHaveTextContent("Session");
     expect(within(rows[0]).queryByRole("button")).not.toBeInTheDocument();
     expect(within(rows[0]).getByText("Active now")).toBeInTheDocument();
 
-    await user.click(within(rows[1]).getByRole("button", { name: "Sign out Session 2" }));
-    await screen.findByText("Session 2 signed out");
+    await user.click(within(rows[1]).getByRole("button", { name: /^Sign out Mac app, signed in / }));
+    await screen.findByText("Mac app session signed out");
     expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", path: "/v1/sessions/2" }));
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(3));
   });

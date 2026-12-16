@@ -507,6 +507,24 @@ func (e LandingMonth) Valid() bool {
 	}
 }
 
+// Defines values for LoginRequestClient.
+const (
+	LoginRequestClientMac LoginRequestClient = "mac"
+	LoginRequestClientWeb LoginRequestClient = "web"
+)
+
+// Valid indicates whether the value is a known member of the LoginRequestClient enum.
+func (e LoginRequestClient) Valid() bool {
+	switch e {
+	case LoginRequestClientMac:
+		return true
+	case LoginRequestClientWeb:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MeRole.
 const (
 	MeRoleAdmin  MeRole = "admin"
@@ -576,6 +594,27 @@ func (e SearchKind) Valid() bool {
 	case SearchKindExpense:
 		return true
 	case SearchKindIncome:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionClient.
+const (
+	SessionClientMac     SessionClient = "mac"
+	SessionClientUnknown SessionClient = "unknown"
+	SessionClientWeb     SessionClient = "web"
+)
+
+// Valid indicates whether the value is a known member of the SessionClient enum.
+func (e SessionClient) Valid() bool {
+	switch e {
+	case SessionClientMac:
+		return true
+	case SessionClientUnknown:
+		return true
+	case SessionClientWeb:
 		return true
 	default:
 		return false
@@ -1707,9 +1746,16 @@ type LandingMonth string
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
-	Password *string `json:"password,omitempty"`
-	Username string  `json:"username"`
+	// Client Sent by the client at sign-in and shown in the sessions list. Never derived from the
+	// User-Agent. No device name, IP or location is stored.
+	Client   *LoginRequestClient `json:"client,omitempty"`
+	Password *string             `json:"password,omitempty"`
+	Username string              `json:"username"`
 }
+
+// LoginRequestClient Sent by the client at sign-in and shown in the sessions list. Never derived from the
+// User-Agent. No device name, IP or location is stored.
+type LoginRequestClient string
 
 // LoginResult defines model for LoginResult.
 type LoginResult struct {
@@ -2120,6 +2166,10 @@ type SearchResult struct {
 
 // Session defines model for Session.
 type Session struct {
+	// Client The client that signed in, as it said at sign-in; `unknown` when it sent none.
+	// Never derived from the User-Agent. No device name, IP or location is stored.
+	Client SessionClient `json:"client"`
+
 	// CreatedAt When this session signed in.
 	CreatedAt Timestamp `json:"created_at"`
 
@@ -2137,6 +2187,10 @@ type Session struct {
 	// LastUsedAt The last request made with this session.
 	LastUsedAt Timestamp `json:"last_used_at"`
 }
+
+// SessionClient The client that signed in, as it said at sign-in; `unknown` when it sent none.
+// Never derived from the User-Agent. No device name, IP or location is stored.
+type SessionClient string
 
 // Template defines model for Template.
 type Template struct {

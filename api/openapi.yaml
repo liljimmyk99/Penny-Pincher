@@ -3561,9 +3561,15 @@ components:
         imports: { type: integer, minimum: 0 }
     Session:
       type: object
-      required: [id, created_at, ends_at, last_used_at, current]
+      required: [id, created_at, ends_at, last_used_at, current, client]
       properties:
         id: { $ref: '#/components/schemas/Id' }
+        client:
+          type: string
+          enum: [web, mac, unknown]
+          description: |
+            The client that signed in, as it said at sign-in; `unknown` when it sent none.
+            Never derived from the User-Agent. No device name, IP or location is stored.
         created_at:
           allOf: [{ $ref: '#/components/schemas/Timestamp' }]
           description: When this session signed in.
@@ -3582,6 +3588,12 @@ components:
       properties:
         username: { type: string, minLength: 1, maxLength: 64 }
         password: { type: string, minLength: 1, maxLength: 256, format: password, writeOnly: true }
+        client:
+          type: string
+          enum: [web, mac]
+          description: |
+            Sent by the client at sign-in and shown in the sessions list. Never derived from the
+            User-Agent. No device name, IP or location is stored.
     LoginResult:
       type: object
       required: [token, expires_at, user, must_change_password]

@@ -8,6 +8,10 @@ struct UserSession: Identifiable, Equatable, Sendable {
     /// 30 days after `createdAt`.
     var endsAt: Date
     var lastUsedAt: Date
-    /// The session making the request ("This device").
+    /// The session making the request ("This Mac").
     var isCurrent: Bool
+    /// What signed in, as it said at sign-in.
+    var client: Client
+
+    enum Client: String, Sendable { case web, mac, unknown }
 }

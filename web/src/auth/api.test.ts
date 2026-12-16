@@ -43,7 +43,7 @@ describe("createApiAuth", () => {
     expect([...storage.data.values()]).toEqual(["tok-1"]);
     expect(requests[0].url).toBe("http://api.test/v1/auth/login");
     expect(requests[0].headers.get("Authorization")).toBeNull();
-    expect(await requests[0].json()).toEqual({ username: "sam", password: "correct horse battery" });
+    expect(await requests[0].json()).toEqual({ username: "sam", password: "correct horse battery", client: "web" });
   });
 
   it("stores nothing and throws the API error on a wrong password", async () => {

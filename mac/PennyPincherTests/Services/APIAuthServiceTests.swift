@@ -24,6 +24,9 @@ struct APIAuthServiceTests {
         #expect(store.token == "new-token")
         #expect(transport.requests.first?.path == "/v1/auth/login")
         #expect(transport.requests.first?.headerFields[.authorization] == nil)
+        let sent = try #require(transport.bodies[0])
+        let body = try #require(try JSONSerialization.jsonObject(with: sent) as? [String: String])
+        #expect(body["client"] == "mac")
     }
 
     @Test("A wrong password throws invalid_credentials and stores nothing")

@@ -18,11 +18,8 @@ type Session = Schemas["Session"];
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The name a session's row goes by: "Current", else "Session N" in list order. */
-function labels(sessions: Session[]): Map<string, string> {
-  let n = 1;
-  return new Map(sessions.map((s) => [s.id, s.current ? "Current" : `Session ${++n}`]));
-}
+/** What a session's row goes by: the client that signed in (#361). */
+const CLIENT_NAMES: Record<Session["client"], string> = { web: "Web", mac: "Mac app", unknown: "Session" };
 
 /**
  * Settings › Account › Active sessions (#255): what the `sessions` table stores,
@@ -34,11 +31,10 @@ export function SessionsCard() {
   const [confirmOthers, setConfirmOthers] = useState(false);
   const list = sessions.data ?? [];
   const otherCount = list.filter((s) => !s.current).length;
-  const names = labels(list);
 
   function revoke(session: Session) {
     one.mutate(session.id, {
-      onSuccess: () => toast(`${names.get(session.id)} signed out`),
+      onSuccess: () => toast(session.client === "unknown" ? "Session signed out" : `${CLIENT_NAMES[session.client]} session signed out`),
       onError: (err) => toast.error(errorMessage(err)),
     });
   }
@@ -82,7 +78,13 @@ export function SessionsCard() {
               {list.map((s) => (
                 <TableRow key={s.id} data-current={s.current || undefined}>
                   <TableHead scope="row" className="font-semibold text-foreground">
-                    {s.current ? <Badge variant="selected">Current</Badge> : names.get(s.id)}
+                    {CLIENT_NAMES[s.client]}
+                    {s.current && (
+                      <>
+                        {" "}
+                        <Badge variant="selected" className="ml-1.5">Current</Badge>
+                      </>
+                    )}
                   </TableHead>
                   <TableCell>
                     <span className="flex flex-col">
@@ -96,7 +98,7 @@ export function SessionsCard() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        aria-label={`Sign out ${names.get(s.id)}`}
+                        aria-label={`Sign out ${CLIENT_NAMES[s.client]}, signed in ${formatDateTime(s.created_at)}`}
                         disabled={one.isPending && one.variables === s.id}
                         onClick={() => revoke(s)}
                       >
