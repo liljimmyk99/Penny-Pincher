@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
 import { useEffect, useState } from "react";
 import { LoadError } from "@/components/LoadError";
 import { SectionCard } from "@/components/SectionCard";
@@ -31,7 +31,24 @@ import {
   KIND_LABEL,
   STATUS_BADGE,
   statusLabel,
+  VERIFICATION,
 } from "./format";
+
+const VERIFICATION_ICON = {
+  verified: ShieldCheck,
+  failed: ShieldAlert,
+  none: ShieldQuestion,
+};
+
+function Verification({ result }: { result: keyof typeof VERIFICATION }) {
+  const Icon = VERIFICATION_ICON[result];
+  return (
+    <Badge variant={VERIFICATION[result].badge}>
+      <Icon aria-hidden="true" />
+      {VERIFICATION[result].label}
+    </Badge>
+  );
+}
 
 /** Settings › Backups (root §6.12). */
 export function BackupsSection() {
@@ -177,6 +194,9 @@ export function BackupsSection() {
                     <Badge variant={STATUS_BADGE[b.status]}>
                       {statusLabel(b.status)}
                     </Badge>
+                    {(b.status === "succeeded" || b.verification) && (
+                      <Verification result={b.verification ?? "none"} />
+                    )}
                     {b.status === "succeeded" &&
                       (b.host_path ?? b.location) && (
                         <span className="text-xs break-all whitespace-normal text-muted-foreground">

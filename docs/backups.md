@@ -26,6 +26,15 @@ Then swap `restored.db` in for `spend.db` with the API stopped. Full steps are b
 
 The API checks every 15 minutes whether a weekly or monthly snapshot is due and decides from the folder's contents, so a restart never skips or doubles a run. Names look like `weekly/penny-pincher-20261108T030000Z-weekly.sqlite.age`.
 
+## Verification
+
+Every run checks its own snapshot (#354):
+
+1. `PRAGMA integrity_check` on the plaintext copy, before encryption. A failure saves nothing.
+2. The encrypted file's SHA-256 is taken, and the saved file (and the S3 copy, if set) is read back and compared.
+
+Either failure fails the run before anything is pruned. The admin panel shows **Verified**, **Check failed** or **Not checked** (backups made before this check). A file that failed stays on disk for inspection, can't be downloaded from the panel and doesn't count toward retention; an S3-only mismatch fails the run but leaves the folder file Verified. Results are kept in the database, not beside the files, so a restored database shows the newest snapshots as Not checked. Files are not rechecked later.
+
 ## One-time setup
 
 1. Install age (`brew install age`) and, **on your own machine, not the server**, run `age-keygen -o backup-key.txt`. It prints the public key (`age1...`).

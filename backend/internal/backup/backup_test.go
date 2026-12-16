@@ -216,3 +216,86 @@ func TestNextRunTimes(t *testing.T) {
 		}
 	}
 }
+
+// corruptBucket returns different bytes than were stored.
+type corruptBucket struct{ *memBucket }
+
+func (c corruptBucket) Get(context.Context, string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("garbage")), nil
+}
+
+func TestVerification(t *testing.T) {
+	ctx := context.Background()
+	s, b, _, now := newService(t)
+	res, err := s.Run(ctx, Weekly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := s.Runs(ctx)
+	if err != nil || len(runs) != 1 || runs[0].Verification != Verified || runs[0].Status != StatusSucceeded {
+		t.Fatalf("runs %+v, %v", runs, err)
+	}
+
+	// A bad read-back fails the run and shows as failed.
+	s.Bucket = corruptBucket{b}
+	*now = now.AddDate(0, 0, 7)
+	bad, err := s.Run(ctx, Weekly)
+	if err == nil {
+		t.Fatal("checksum mismatch must fail the run")
+	}
+	if r := s.LastRun(ctx); r.Status != StatusFailed || r.Verification != CheckFailed {
+		t.Fatalf("last %+v", r)
+	}
+	runs, _ = s.Runs(ctx)
+	if len(runs) != 2 || runs[0].Status != StatusFailed || runs[0].Verification != CheckFailed {
+		t.Fatalf("runs %+v", runs)
+	}
+
+	// The failed file takes no retention slot: the first one survives until
+	// there are Retention good ones newer than it. Pruning forgets rows.
+	s.Bucket = b
+	for i := 1; i < Retention[Weekly]; i++ {
+		*now = now.AddDate(0, 0, 7)
+		if _, err := s.Run(ctx, Weekly); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b.objs[res.Key] == nil || b.objs[bad.Key] == nil {
+		t.Fatal("a failed snapshot must not push out a good one")
+	}
+	*now = now.AddDate(0, 0, 7)
+	if _, err := s.Run(ctx, Weekly); err != nil {
+		t.Fatal(err)
+	}
+	checks, err := store.BackupVerifications(ctx, s.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(checks) != Retention[Weekly] || len(b.objs) != Retention[Weekly] || checks[res.Key] != "" || checks[bad.Key] != "" {
+		t.Fatalf("objects %d, checks %v", len(b.objs), checks)
+	}
+}
+
+func TestIntegrityFailureSavesNothing(t *testing.T) {
+	ctx := context.Background()
+	s, b, _, _ := newService(t)
+	// A row that breaks a CHECK constraint: VACUUM INTO copies it, and
+	// integrity_check reports it.
+	c, err := s.DB.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`PRAGMA ignore_check_constraints=1`, `UPDATE users SET role='nobody'`, `PRAGMA ignore_check_constraints=0`} {
+		if _, err := c.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Close()
+	b.objs["weekly/penny-pincher-20200101T000000Z-weekly.sqlite.age"] = []byte("old")
+	if _, err := s.Run(ctx, Weekly); err == nil || !strings.Contains(err.Error(), "integrity check") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(b.objs) != 1 {
+		t.Fatalf("nothing may be saved or pruned: %d objects", len(b.objs))
+	}
+}

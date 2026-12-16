@@ -347,14 +347,14 @@ Two tabs at the top: **Custom trends** and **By category**.
 - **Canvas difference:** the canvas's income-source note and delete dialog say deleting a source moves its *income entries* to Other. That contradicts root §5 (a source with entries can never be deleted); this file wins, so the screen says a source with entries can only be renamed, and deleting an unused source moves its template items to Other.
 
 ### Admin panel (admins only)
-A tab in Settings on desktop and an item under More on phones since the redesign (#331, #346); hidden from members. Not in v1 even though the redesign shows them: Restore (#353), a Verified / Check failed column (#354; show `status`), "Users N of M" (no user cap), and a database entry count (#356; show size and last write). **v1 builds app status, backups and a Users tab that adds users and resets their passwords** (root §6.12).
+A tab in Settings on desktop and an item under More on phones since the redesign (#331, #346); hidden from members. Not in v1 even though the redesign shows them: Restore (#353), "Users N of M" (no user cap), and a database entry count (#356; show size and last write). **v1 builds app status, backups and a Users tab that adds users and resets their passwords** (root §6.12).
 
 - **Status tiles (v1):**
   - API server (from `/healthz`: version, uptime)
   - database (size, last write)
   - backups (last and next run)
   - no sign-in tile: there is no external provider to check
-- **Backups (v1):** list of weekly, monthly and manual snapshots with size and Download (encrypted archive), plus "Back up now". Confirm with a toast.
+- **Backups (v1):** list of weekly, monthly and manual snapshots with size and Download (encrypted archive), plus "Back up now". Confirm with a toast. Under its status, a finished backup shows a badge with an icon: **Verified** (cyan), **Check failed** (red) or **Not checked** (grey, older backups) (#354; `Backup.verification`).
 - **Users tab (v1):** tabs "Status & backups" and "Users" under the admin header.
   - Users table columns: Name, Username (monospace), Email, Role chip, **Password** (an orange "Must change at sign-in" pill, or "Set by user"), Added, **Last active** (date and time, "Never" if they haven't signed in; #355), and a **Reset password** button on every row. No counts, no entry data, no password or hash.
   - **Add user** button opens a dialog (`Dialog`): Username (required; 3–32 letters, numbers, dots, dashes, underscores; hint shown), Display name and Email (both optional), Role (Member default / Admin), **Initial password** (monospace text field with a Generate button; at least 12 characters), and a checkbox "Ask them to choose their own password" (on by default). Errors: `user_exists`, `weak_password` and other field errors inline. On success the dialog switches to a **sign-in details** view (username, password, "They choose a new password" when checked) shown once, with "Copy sign-in details" and Done; the list refreshes and a toast says "User added".

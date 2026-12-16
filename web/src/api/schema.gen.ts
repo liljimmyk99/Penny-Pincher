@@ -2930,7 +2930,14 @@ export interface components {
              * @description Total run time, once finished.
              */
             duration_ms: number | null;
+            /** @description What the check of the stored file found. Null when it was never checked (older backups, a running backup, or one that saved nothing). */
+            verification: components["schemas"]["BackupVerification"] | null;
         };
+        /**
+         * @description `verified`: the snapshot passed SQLite's integrity check before encryption and the saved file matched its SHA-256 when read back. A `failed` one also has `status` failed.
+         * @enum {string}
+         */
+        BackupVerification: "verified" | "failed";
         /**
          * @description `upload` happens only when an S3 bucket is configured.
          * @enum {string}

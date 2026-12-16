@@ -108,6 +108,24 @@ func (e BackupPhase) Valid() bool {
 	}
 }
 
+// Defines values for BackupVerification.
+const (
+	BackupVerificationFailed   BackupVerification = "failed"
+	BackupVerificationVerified BackupVerification = "verified"
+)
+
+// Valid indicates whether the value is a known member of the BackupVerification enum.
+func (e BackupVerification) Valid() bool {
+	switch e {
+	case BackupVerificationFailed:
+		return true
+	case BackupVerificationVerified:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CustomTrendGroupBy.
 const (
 	CustomTrendGroupByMonth CustomTrendGroupBy = "month"
@@ -863,6 +881,9 @@ type Backup struct {
 	SizeBytes nullable.Nullable[int64]       `json:"size_bytes"`
 	StartedAt *Timestamp                     `json:"started_at,omitempty"`
 	Status    BackupStatus                   `json:"status"`
+
+	// Verification What the check of the stored file found. Null when it was never checked (older backups, a running backup, or one that saved nothing).
+	Verification nullable.Nullable[BackupVerification] `json:"verification"`
 }
 
 // BackupStatus defines model for Backup.Status.
@@ -873,6 +894,9 @@ type BackupKind string
 
 // BackupPhase `upload` happens only when an S3 bucket is configured.
 type BackupPhase string
+
+// BackupVerification `verified`: the snapshot passed SQLite's integrity check before encryption and the saved file matched its SHA-256 when read back. A `failed` one also has `status` failed.
+type BackupVerification string
 
 // BulkEditBatch defines model for BulkEditBatch.
 type BulkEditBatch struct {

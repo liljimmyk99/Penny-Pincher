@@ -2,14 +2,17 @@
 // (AGENTS.md section 8, decisions of 2026-11-06 and #308).
 //
 // A snapshot is made with VACUUM INTO (a consistent copy of a live WAL
-// database), encrypted to an age public key, and saved to a folder on the
-// encrypted volume (LocalDir), an S3-compatible bucket, or both. The server never holds the private key and never
+// database), integrity-checked, encrypted to an age public key, saved to a
+// folder on the encrypted volume (LocalDir), an S3-compatible bucket, or both,
+// and read back to compare SHA-256. The server never holds the private key and never
 // decrypts. Nothing here logs data from the database.
 package backup
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +26,8 @@ import (
 
 	"filippo.io/age"
 	_ "modernc.org/sqlite"
+
+	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
 )
 
 // Kind says why a snapshot was taken; it is also its bucket prefix.
@@ -37,6 +42,12 @@ const (
 // Retention is how many snapshots to keep per kind. Manual snapshots are never
 // pruned automatically.
 var Retention = map[Kind]int{Weekly: 8, Monthly: 12}
+
+// Verification results (#354).
+const (
+	Verified    = "verified"
+	CheckFailed = "failed"
+)
 
 // ErrBusy is returned when a backup is already running.
 var ErrBusy = errors.New("a backup is already running")
@@ -331,6 +342,10 @@ func (s *Service) run(ctx context.Context, j *job) (string, error) {
 		return "", scrub(err)
 	}
 	j.setDone(pst.Size())
+	// Checked before encrypting: the server can't open the snapshot afterwards.
+	if err := VerifyFile(ctx, plain); err != nil {
+		return "", fmt.Errorf("verify snapshot: %w", err)
+	}
 
 	j.setPhase(PhaseEncrypt, pst.Size())
 	enc := filepath.Join(dir, "snapshot.sqlite.age")
@@ -338,6 +353,11 @@ func (s *Service) run(ctx context.Context, j *job) (string, error) {
 		return "", scrub(err)
 	}
 	os.Remove(plain) // plaintext leaves disk as soon as it is encrypted
+
+	sum, err := hashFile(enc)
+	if err != nil {
+		return "", scrub(err)
+	}
 
 	key := keyFor(j.kind, j.at)
 	_, local := s.Bucket.(*LocalDir)
@@ -348,9 +368,24 @@ func (s *Service) run(ctx context.Context, j *job) (string, error) {
 	if err := s.put(ctx, j, first, s.Bucket, key, enc); err != nil {
 		return "", fmt.Errorf("store snapshot: %w", err)
 	}
+	result := Verified
+	checkErr := readBack(ctx, s.Bucket, key, sum)
+	if checkErr != nil {
+		result = CheckFailed
+	}
+	if err := store.SaveBackupVerification(ctx, s.DB, key, sum, result); err != nil {
+		return key, fmt.Errorf("record verification: %w", err)
+	}
+	if checkErr != nil {
+		return key, fmt.Errorf("verify stored snapshot: %w", checkErr)
+	}
 	if s.Mirror != nil {
 		if err := s.put(ctx, j, PhaseUpload, s.Mirror, key, enc); err != nil {
 			return key, fmt.Errorf("upload snapshot: %w", err)
+		}
+		// The recorded result stays that of the listed (folder) file.
+		if err := readBack(ctx, s.Mirror, key, sum); err != nil {
+			return key, fmt.Errorf("verify uploaded snapshot: %w", err)
 		}
 	}
 	j.setPhase(PhasePrune, -1)
@@ -376,6 +411,42 @@ func (s *Service) put(ctx context.Context, j *job, phase Phase, b Bucket, key, f
 		return err
 	}
 	j.setDone(st.Size())
+	return nil
+}
+
+func hashFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	return hashReader(f)
+}
+
+func hashReader(r io.Reader) (string, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// readBack reads the stored snapshot again and compares its SHA-256 with want.
+// shortcut: a folder read may come from the page cache, so this catches bad
+// writes and truncation, not a disk that fails later.
+func readBack(ctx context.Context, b Bucket, key, want string) error {
+	r, err := b.Get(ctx, key)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	got, err := hashReader(r)
+	if err != nil {
+		return scrub(err)
+	}
+	if got != want {
+		return errors.New("checksum mismatch")
+	}
 	return nil
 }
 
@@ -419,8 +490,15 @@ func (s *Service) Prune(ctx context.Context, kind Kind) error {
 	if err != nil {
 		return err
 	}
-	for _, o := range objs[min(keep, len(objs)):] { // newest first
+	checks, err := store.BackupVerifications(ctx, s.DB)
+	if err != nil {
+		return err
+	}
+	for _, o := range excess(objs, keep, checks) {
 		if err := s.Bucket.Delete(ctx, o.Key); err != nil {
+			return err
+		}
+		if err := store.DeleteBackupVerification(ctx, s.DB, o.Key); err != nil {
 			return err
 		}
 	}
@@ -431,9 +509,24 @@ func (s *Service) Prune(ctx context.Context, kind Kind) error {
 	if err != nil {
 		return err
 	}
-	for _, o := range mobjs[min(keep, len(mobjs)):] {
+	for _, o := range excess(mobjs, keep, checks) {
 		if err := s.Mirror.Delete(ctx, o.Key); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// excess is what falls outside retention: everything older than the keep-th
+// good snapshot. One that failed its check never takes a good one's place.
+func excess(newestFirst []Object, keep int, checks map[string]string) []Object {
+	good := 0
+	for i, o := range newestFirst {
+		if good == keep {
+			return newestFirst[i:]
+		}
+		if checks[o.Key] != CheckFailed {
+			good++
 		}
 	}
 	return nil
@@ -492,10 +585,11 @@ func RestoreFile(ctx context.Context, src, dst string, identities ...age.Identit
 	return out.Close()
 }
 
-// VerifyFile opens the database at path read-only and runs PRAGMA
-// integrity_check.
+// VerifyFile runs PRAGMA integrity_check on the database at path, without
+// changing its data. It isn't opened with mode=ro: SQLite then skips CHECK
+// constraints.
 func VerifyFile(ctx context.Context, path string) error {
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=rw&_pragma=query_only(1)")
 	if err != nil {
 		return err
 	}

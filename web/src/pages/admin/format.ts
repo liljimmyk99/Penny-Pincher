@@ -53,3 +53,10 @@ export const STATUS_BADGE = {
 export function statusLabel(status: Schemas["Backup"]["status"]): string {
   return status === "succeeded" ? "Succeeded" : status === "failed" ? "Failed" : "Running";
 }
+
+/** The check of a stored backup file (#354); "none" is one that was never checked. */
+export const VERIFICATION = {
+  verified: { label: "Verified", badge: "status" },
+  failed: { label: "Check failed", badge: "destructive" },
+  none: { label: "Not checked", badge: "secondary" },
+} as const;
