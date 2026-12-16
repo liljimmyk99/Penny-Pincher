@@ -34,10 +34,12 @@ import {
   describeMatch,
   fetchRange,
   lastPurchase,
+  needsExactFetch,
   matchesTrend,
   rangeLabel,
   toRange,
   transactionsLink,
+  trendRange,
   trendStats,
   valueOf,
   type Measure,
@@ -138,11 +140,23 @@ function CustomTrends() {
   );
 }
 
-/** A trend fetched from January 1 at the latest (for Year to date), and cut back to its range. */
+/**
+ * A trend fetched from January 1 at the latest (for Year to date), and cut back to its range.
+ * Only a mid-month since date this year needs a second, exact request; otherwise both ranges are
+ * the same query.
+ */
 function useTrendData(trend: Trend, currentMonth: string) {
-  const data = useCustomTrend(trend, fetchRange(trend, currentMonth));
-  const trimmed = data.data && { ...data.data, ...toRange(data.data, trend, currentMonth) };
-  return { ...data, trimmed };
+  const wide = useCustomTrend(trend, fetchRange(trend, currentMonth));
+  const main = useCustomTrend(trend, needsExactFetch(trend, currentMonth) ? trendRange(trend, currentMonth) : fetchRange(trend, currentMonth));
+  const trimmed = main.data && { ...main.data, ...toRange(main.data, trend, currentMonth) };
+  return {
+    trimmed,
+    ytdBuckets: wide.data?.buckets,
+    isPending: main.isPending || wide.isPending,
+    isError: main.isError || wide.isError,
+    error: main.error ?? wide.error,
+    refetch: () => Promise.all([main.refetch(), wide.refetch()]),
+  };
 }
 
 function TrendItem({ trend, selected, onSelect }: { trend: Trend; selected: boolean; onSelect: () => void }) {
@@ -205,7 +219,7 @@ function TrendDetail({ trend }: { trend: Trend }) {
   const last = lastPurchase(last_date, today);
   const span = rangeLabel(trend);
   // Year to date reads everything fetched (from January 1); the rest only the range.
-  const stats = { ...trendStats(buckets, measure, currentMonth), ytd: trendStats(data.data.buckets, measure, currentMonth).ytd };
+  const stats = { ...trendStats(buckets, measure, currentMonth), ytd: trendStats(data.ytdBuckets!, measure, currentMonth).ytd };
   const fmt = (v: number) => formatValue(v, measure);
   const bars = buckets.map((b) => {
     const v = valueOf(b, measure);

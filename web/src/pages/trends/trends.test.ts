@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_TIME_FROM, describeMatch, fetchRange, lastPurchase, toRange, leadingEmpty, matchesTrend, rangeLabel, transactionsLink, trendRange, trendStats } from "./trends";
+import { ALL_TIME_FROM, describeMatch, fetchRange, lastPurchase, needsExactFetch, toRange, leadingEmpty, matchesTrend, rangeLabel, transactionsLink, trendRange, trendStats } from "./trends";
 
 const bucket = (period: string, total_cents: number, count: number) => ({ period, total_cents, count });
 const trend = { id: "t", name: "T", match_type: "merchant", merchant_id: "m1", category_id: null, match_text: null, split_by_category: false, range: "last_12", since_date: null, measure: "amount", sort_order: 0, created_at: "", updated_at: "" } as const;
@@ -45,6 +45,12 @@ describe("fetchRange and toRange", () => {
     expect(fetchRange(last3, "2026-07")).toEqual({ from: "2026-01-01", to: "2026-07-31" });
     expect(fetchRange({ range: "last_12", since_date: null }, "2026-07")).toEqual({ from: "2025-08-01", to: "2026-07-31" });
     expect(fetchRange({ range: "since", since_date: "2026-05-10" }, "2026-07")).toEqual({ from: "2026-01-01", to: "2026-07-31" });
+  });
+  it("fetches exactly only for a mid-month since date this year", () => {
+    expect(needsExactFetch({ range: "since", since_date: "2026-05-10" }, "2026-07")).toBe(true);
+    expect(needsExactFetch({ range: "since", since_date: "2026-05-01" }, "2026-07")).toBe(false);
+    expect(needsExactFetch({ range: "since", since_date: "2025-05-10" }, "2026-07")).toBe(false);
+    expect(needsExactFetch(last3, "2026-07")).toBe(false);
   });
   it("charts the range only, while Year to date covers January to now", () => {
     const view = toRange(data, last3, "2026-07");

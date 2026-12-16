@@ -202,4 +202,20 @@ describe("TrendsPage custom trends", () => {
     expect(screen.queryByText(/Last purchase/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: /by category/ })).not.toBeInTheDocument();
   });
+
+  it("fetches a mid-month since date this year exactly, and from January 1 for Year to date", async () => {
+    const year = month.slice(0, 4);
+    const { customUrls } = renderPage([{ ...saved, range: "since", since_date: `${year}-01-15` }]);
+    await screen.findByRole("group", { name: "Trend totals" });
+    await vi.waitFor(() => {
+      const froms = new Set(customUrls.map((u) => u.searchParams.get("from")));
+      expect(froms).toEqual(new Set([`${year}-01-15`, `${year}-01-01`]));
+    });
+  });
+
+  it("makes one request for other ranges", async () => {
+    const { customUrls } = renderPage([saved]);
+    await screen.findByRole("group", { name: "Trend totals" });
+    expect(new Set(customUrls.map((u) => u.searchParams.get("from"))).size).toBe(1);
+  });
 });

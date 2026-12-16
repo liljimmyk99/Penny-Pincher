@@ -39,6 +39,15 @@ export function fetchRange(t: Pick<Trend, "range" | "since_date">, currentMonth:
 }
 
 /**
+ * A since date this year that isn't the 1st: widening to January 1 and cutting by whole months
+ * would count the days before it, so the range is fetched exactly and the wide fetch only feeds
+ * Year to date (as on the Mac).
+ */
+export function needsExactFetch(t: Pick<Trend, "range" | "since_date">, currentMonth: string): boolean {
+  return t.range === "since" && !!t.since_date && t.since_date.startsWith(currentMonth.slice(0, 4)) && !t.since_date.endsWith("-01");
+}
+
+/**
  * The fetched trend cut back to the trend's range (and, for "All time", from the first match):
  * what is charted, listed per category and used for every stat but Year to date.
  */
