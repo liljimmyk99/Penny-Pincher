@@ -62,6 +62,10 @@ test("search, edit one entry, bulk edit with a preview and undo it", async ({ si
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("cell", { name: "Food" })).toHaveCount(2);
 
+  // The undo toast covers result rows at phone width, which fails axe's target-size rule.
+  // Hovering a toast pauses its timer.
+  await page.mouse.move(0, 0);
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(page.getByRole("list", { name: "Results" })).toBeVisible();
   await expectAccessible(page, testInfo, "search phone");
