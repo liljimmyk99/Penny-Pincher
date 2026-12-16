@@ -291,11 +291,12 @@ Two tabs at the top: **Custom trends** and **By category**.
 - **Custom trends**
   - Saved trends list on the left. Each shows its name, what it matches, the measure and a mini bar sparkline.
   - Selected trend:
-    - definition pills (match, category, tracking since)
+    - definition pills (match with its narrowing category, range, split, tracking since, last purchase)
     - an **Amount / Count** toggle
     - tiles: year-to-date total, monthly average with change vs. last month, peak month, average per visit
     - **vertical bars per month**: clicking a bar lists that month's matching entries, with "Open in Transactions"
   - **New trend dialog:** name, match by Merchant / Category / Note contains (merchant field offers frequent merchants), measure Amount / Count.
+  - **#403:** for Merchant or Note, a **Category** select ("Any category" or one category, which narrows the trend) and a **Split by category** switch; each is disabled with its reason while the other is set. A **Time range** select: Last 3, 6, 12 (default) or 24 months, All time, or Since a date (a required date, not in the future). `trendRange(trend, month)` turns it into `from`/`to`; All time asks from 1970 and drops the empty leading months (`leadingEmpty`). The detail shows the range as a pill ("Last 12 months", "Since March 2025", "All time"), "Split by category" for a split trend, and **"Last purchase N days ago"** (today / yesterday; from `last_date`, hidden when null), which the list row shows too. A narrowed trend reads "Merchant: Name · Category" and its Transactions link sets `category`. A split trend adds, below the period bars, `RankedBars` per category over the range (category colours, Saving keeps its own) and a row per category with its total and a `Sparkline`. Saved trends are not editable in the web app.
 - **By category**
   - A **Category** picker (a `Select`, including "All spending") and an **Amount | Count** toggle (#339). Count has no single API call (`/v1/trends/custom` needs a filter), so `useCategoryCounts` reads one call per category and All spending is their sum.
   - Tiles for the selected month: the month's figure (with change vs. the same month last year), average per month this year, last year's average per month with the change, and the highest month so far.

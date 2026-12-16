@@ -7,15 +7,19 @@ import { todayISO } from "../../lib/dates";
 import { TrendsPage } from "./TrendsPage";
 
 const month = todayISO().slice(0, 7);
-const saved = { id: "s1", name: "Coffee", match_type: "merchant", merchant_id: "m1", category_id: null, match_text: null, measure: "amount", sort_order: 0, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" };
+const saved = { id: "s1", name: "Coffee", match_type: "merchant", merchant_id: "m1", category_id: null, match_text: null, split_by_category: false, range: "last_12", since_date: null, measure: "amount", sort_order: 0, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" };
 
 function Where() {
   const l = useLocation();
   return <p data-testid="where">{l.pathname + l.search}</p>;
 }
 
-function renderPage(list = [saved]) {
+const monthBuckets = (cents: number, n: number) =>
+  Array.from({ length: 12 }, (_, i) => ({ period: i === 11 ? month : `1999-${String(i + 1).padStart(2, "0")}`, total_cents: i === 11 ? cents : 0, count: i === 11 ? n : 0 }));
+
+function renderPage(list: unknown[] = [saved], lastDate: string | null = null) {
   const posted: unknown[] = [];
+  const customUrls: URL[] = [];
   const fetchMock = vi.fn(async (req: Request) => {
     const url = new URL(req.url);
     const path = url.pathname;
@@ -26,11 +30,17 @@ function renderPage(list = [saved]) {
     }
     if (path === "/v1/saved-trends") return Response.json({ items: list });
     if (path === "/v1/trends/custom") {
-      const buckets = Array.from({ length: 12 }, (_, i) => ({ period: i === 11 ? month : `1999-${String(i + 1).padStart(2, "0")}`, total_cents: i === 11 ? 1500 : 0, count: i === 11 ? 2 : 0 }));
-      return Response.json({ group_by: "month", buckets });
+      customUrls.push(url);
+      const series = url.searchParams.get("split_by") === "category"
+        ? [
+            { category_id: "c1", total_cents: 1000, count: 1, buckets: monthBuckets(1000, 1) },
+            { category_id: "c2", total_cents: 500, count: 1, buckets: monthBuckets(500, 1) },
+          ]
+        : undefined;
+      return Response.json({ group_by: "month", buckets: monthBuckets(1500, 2), last_date: lastDate, series });
     }
     if (path === "/v1/merchants") return Response.json({ items: [{ id: "m1", name: "Beans" }], next_cursor: null });
-    if (path === "/v1/categories") return Response.json({ items: [{ id: "c1", name: "Food" }], next_cursor: null });
+    if (path === "/v1/categories") return Response.json({ items: [{ id: "c1", name: "Food", color: "#FF8800", is_saving: false }, { id: "c2", name: "Saving", color: null, is_saving: true }], next_cursor: null });
     if (path === "/v1/expenses")
       return Response.json({
         items: [
@@ -53,7 +63,15 @@ function renderPage(list = [saved]) {
       </MemoryRouter>
     </ApiProvider>,
   );
-  return { posted };
+  return { posted, customUrls };
+}
+
+async function openDialog(name: string) {
+  await userEvent.click(await screen.findByRole("button", { name: "New trend" }));
+  await userEvent.type(screen.getByLabelText("Name"), name);
+  await userEvent.click(screen.getByRole("combobox", { name: "Match by" }));
+  await userEvent.click(await screen.findByRole("option", { name: "Note contains" }));
+  await userEvent.type(screen.getByLabelText("Note contains"), "gas");
 }
 
 describe("TrendsPage tabs", () => {
@@ -111,7 +129,7 @@ describe("TrendsPage custom trends", () => {
     const dialog = screen.getByRole("dialog", { name: "New trend" });
     await userEvent.click(within(dialog).getByRole("radio", { name: "Count" }));
     await userEvent.click(screen.getByRole("button", { name: "Save trend" }));
-    await vi.waitFor(() => expect(posted).toEqual([{ name: "Gym", match_type: "note", match_text: "membership", measure: "count" }]));
+    await vi.waitFor(() => expect(posted).toEqual([{ name: "Gym", match_type: "note", match_text: "membership", measure: "count", range: "last_12" }]));
   });
 
   it("asks for a value before saving", async () => {
@@ -121,5 +139,67 @@ describe("TrendsPage custom trends", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save trend" }));
     expect(await screen.findByText("Choose a merchant.")).toBeInTheDocument();
     expect(posted).toEqual([]);
+  });
+
+  it("narrows a note trend to a category", async () => {
+    const { posted } = renderPage([]);
+    await openDialog("Fuel");
+    await userEvent.click(screen.getByRole("combobox", { name: "Category" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Food" }));
+    expect(screen.getByRole("switch", { name: "Split by category" })).toBeDisabled();
+    expect(screen.getByText("Choose Any category to split by category.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save trend" }));
+    await vi.waitFor(() =>
+      expect(posted).toEqual([{ name: "Fuel", match_type: "note", match_text: "gas", measure: "amount", range: "last_12", category_id: "c1" }]),
+    );
+  });
+
+  it("splits a note trend by category, which disables the category", async () => {
+    const { posted } = renderPage([]);
+    await openDialog("Fuel");
+    await userEvent.click(screen.getByRole("switch", { name: "Split by category" }));
+    expect(screen.getByRole("combobox", { name: "Category" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save trend" }));
+    await vi.waitFor(() =>
+      expect(posted).toEqual([{ name: "Fuel", match_type: "note", match_text: "gas", measure: "amount", range: "last_12", split_by_category: true }]),
+    );
+  });
+
+  it("needs a date for Since a date", async () => {
+    const { posted } = renderPage([]);
+    await openDialog("Fuel");
+    await userEvent.click(screen.getByRole("combobox", { name: "Time range" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Since a date" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save trend" }));
+    expect(await screen.findByText("Choose the date to start from.")).toBeInTheDocument();
+    expect(posted).toEqual([]);
+    await userEvent.type(screen.getByLabelText("Since"), "2025-03-14");
+    await userEvent.click(screen.getByRole("button", { name: "Save trend" }));
+    await vi.waitFor(() =>
+      expect(posted).toEqual([{ name: "Fuel", match_type: "note", match_text: "gas", measure: "amount", range: "since", since_date: "2025-03-14" }]),
+    );
+  });
+
+  it("shows a split trend's breakdown by category, its range and the last purchase", async () => {
+    const split = { ...saved, split_by_category: true, range: "since", since_date: "2025-03-14" };
+    const { customUrls } = renderPage([split], todayISO());
+    const bars = await screen.findByRole("list", { name: "Coffee by category, amount" });
+    const rows = within(bars).getAllByRole("button");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveAccessibleName(/Food/);
+    expect(screen.getByRole("list", { name: "Coffee per category, per month" })).toHaveTextContent(/Saving/);
+    const definition = screen.getByRole("list", { name: "Definition" });
+    expect(within(definition).getByText("Since March 2025")).toBeInTheDocument();
+    expect(within(definition).getByText("Split by category")).toBeInTheDocument();
+    expect(within(definition).getByText("Last purchase today")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: /Coffee/ })).getByText("Last purchase today")).toBeInTheDocument();
+    expect(customUrls.some((u) => u.searchParams.get("split_by") === "category" && u.searchParams.get("from") === "2025-03-14")).toBe(true);
+  });
+
+  it("shows no last purchase or breakdown for a plain trend that never matched", async () => {
+    renderPage([saved], null);
+    await screen.findByRole("group", { name: "Trend totals" });
+    expect(screen.queryByText(/Last purchase/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: /by category/ })).not.toBeInTheDocument();
   });
 });
