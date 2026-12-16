@@ -60,7 +60,7 @@ The schema is defined in `backend/migrations/0001_init.sql` (SQLite). That file 
 - **TemplateIncomeItem**: template, income source, **day of month** (1–31), gross, gross taxable, net, optional note, sort order
 - **TemplateApply**: user, template, month (`YYYY-MM`), applied at. One row per "start month from template"; the entries it creates point at it so it can be undone.
 - **Import**: user, file name, status (`review` | `running` | `completed` | `cancelled` | `failed` | `undone` | `expired`), counts, timestamps. One row per uploaded Excel file. Its checked rows and their problems are kept with it; the entries it creates point at it (`import_id`) so it can be undone as a batch.
-- **SavedTrend**: user, name, match type (`merchant` | `category` | `note`), the matched merchant, category or note text, measure (`amount` | `count`)
+- **SavedTrend**: user, name, match type (`merchant` | `category` | `note`), the matched merchant, category or note text, an optional narrowing category (merchant and note trends), split by category (flag), time range (`last_3` | `last_6` | `last_12` | `last_24` | `all` | `since`, default `last_12`) with a since date (only for `since`), measure (`amount` | `count`) (#403)
 
 Rules:
 - Months are derived from dates; there is no month table. (TemplateApply is a log of applies, not a month table.)
@@ -70,7 +70,7 @@ Rules:
 - **Refunds count in the month they are logged**, even when the original purchase was in an earlier month. They lower that month's spending in the refund's own category.
 - An expense may have several linked refunds (partial refunds). Clients may show the original's net (amount minus linked refunds) for display only; never store it.
 - Merchants are stored per user and matched case-insensitively. Entering a new merchant name creates the merchant; autocomplete suggests existing ones, so spellings stay consistent for trends.
-- **"Other" is a protected category:** it is seeded for every user and **can never be renamed or deleted**, and its flags (`is_saving`, `is_protected`) never change. It **may be recolored and reordered**. Deleting any other category reassigns all of its expenses, and any template items in it, to "Other" in the same transaction. Nothing is orphaned and no expense is deleted. Saved trends that match the deleted category are removed. The delete can be **undone for 10 minutes** (#350): the category comes back, what is still in "Other" moves back, and its saved trends return unless their name has been taken.
+- **"Other" is a protected category:** it is seeded for every user and **can never be renamed or deleted**, and its flags (`is_saving`, `is_protected`) never change. It **may be recolored and reordered**. Deleting any other category reassigns all of its expenses, and any template items in it, to "Other" in the same transaction. Nothing is orphaned and no expense is deleted. Saved trends that match the deleted category or are narrowed by it are removed. The delete can be **undone for 10 minutes** (#350): the category comes back, what is still in "Other" moves back, and those saved trends return unless their name has been taken or their merchant has been deleted since.
 - **Income sources:**
   - The **"Other" income source** is protected: it can never be renamed or deleted.
   - Any other source can be renamed at any time.
@@ -111,7 +111,11 @@ Rules:
     - **Yearly:** all three of (a) a month-by-month table (income, spent, left over per month), (b) category totals for the year, and (c) monthly averages. Averages divide by the number of months in that year that have any entries, so a year in progress isn't pulled down. **Tapping a month's row** opens that month's summary, read-only. There is no separate column or button for this.
     - **Saving** is counted as an expense in totals but is **presented differently** from ordinary spending (its own visual treatment and its own line), because the user uses it to see where post-paycheck savings and investments go. A savings rate is not required in v1.
 11. Trends, in two views:
-    - **Custom trends:** the user picks a filter (category, merchant, text, date range) **and the measure** (total amount or number of transactions) and sees it charted per month or year (for example, one merchant each month). Trends can be saved (SavedTrend) and reopened.
+    - **Custom trends:** the user picks a filter (category, merchant, text, date range) **and the measure** (total amount or number of transactions) and sees it charted per month or year (for example, one merchant each month). Trends can be saved (SavedTrend) and reopened. Since #403:
+      - A merchant or note trend can be **narrowed to one category** (for example *Wawa · Transportation*).
+      - Or it can be **split by category** instead (not with a narrowing category): the period bars stay the total, with a ranked horizontal bars breakdown by category for the range and a per-category row with a sparkline below. No stacked bars.
+      - **Time range** per saved trend: last 3, 6, 12 (default) or 24 months, all time, or since a date.
+      - **"Last purchase N days ago"**: the latest matching expense (refunds excluded), at any time.
     - **By category:** for any category, or all spending, show:
       - how spend changed **month over month** (January compares with the previous December)
       - how it changed **year over year** (same month last year, and year to date vs. last year)
@@ -227,6 +231,12 @@ Rules:
 ## 10. Decisions and open decisions
 
 ### Decided
+
+- **Trends by merchant and category, split by category, and a time range** (decided 2026-12-16, #403; picked up after v1, so §6.11 and §5 record it)
+  - **Saved trends** gain an optional narrowing `category_id` on merchant and note trends, `split_by_category`, `range` and `since_date` (API). Migration 0016 rebuilds `saved_trends`; the column is `range_kind` because RANGE is an SQLite keyword.
+  - **Split** uses approved charts only (period bars as the total, ranked horizontal bars and sparklines per category) and is refused with a narrowing category or on a category trend (`400 invalid`).
+  - **`GET /v1/trends/custom`** gains `split_by=category` (`series`, same zero-filled buckets per category, largest first) and always returns `last_date` (latest matching expense, refunds excluded, not bounded by `from`/`to`).
+  - **Category delete** removes trends narrowed by the category too, and its Undo (#350) restores them with every field.
 
 - **Redesign v2: where the canvas differs from this file** (decided 2026-12-15, #331; docs #332; milestone M13 · Redesign v2, tracking #349)
   - **Reference:** the **Penny Pincher redesign v2** canvas (https://claude.ai/artifact/HwP8aqmir4iTWKp9xPwtKi), dark only, is the visual reference; this file and `web/AGENTS.md` win on behavior. The redesign is UI only except the three backend changes below.
