@@ -8,7 +8,7 @@ private struct AuthCalls: Sendable {
 
     func login(username: String, password: String) async throws(APIError) -> Components.Schemas.LoginResult {
         try await APIClient.perform {
-            try await client.login(body: .json(.init(username: username, password: password))).ok.body.json
+            try await client.login(body: .json(.init(username: username, password: password, client: .mac))).ok.body.json
         }
     }
 

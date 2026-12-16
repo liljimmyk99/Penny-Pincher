@@ -26,7 +26,7 @@ struct SessionRowView: View {
             Spacer()
             Button("settings.sessions.signOut", action: revoke)
                 .disabled(isBusy)
-                .accessibilityLabel(Text("settings.sessions.signOut.accessibility \(row.title)"))
+                .accessibilityLabel(Text("settings.sessions.signOut.accessibility \(row.title) \(row.signedIn)"))
         }
         .accessibilityElement(children: .combine)
     }

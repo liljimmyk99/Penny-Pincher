@@ -21,6 +21,8 @@ type Identity struct {
 	MustChangePassword bool
 	// SessionID is the sessions row the request's token belongs to.
 	SessionID int64
+	// SessionClient is what that session signed in from: web, mac or unknown.
+	SessionClient string
 }
 
 type ctxKey struct{}

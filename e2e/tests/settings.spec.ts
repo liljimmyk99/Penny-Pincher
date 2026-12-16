@@ -31,14 +31,14 @@ test("signing out all other sessions ends them", async ({ signedIn: page, api })
 });
 
 test("signing out one session ends only that one", async ({ signedIn: page, api, account }) => {
-  // Signed in last, so it is the newest other session: "Session 2" (the list is newest first).
+  // Signed in last, so it is the first "Session" row (API sign-ins send no client; the list is newest first).
   const extra = await Api.as(account);
   try {
     await page.goto("/settings/account");
     const sessions = page.getByRole("table", { name: "Active sessions" });
     await expect(sessions.locator("tbody tr")).toHaveCount(3);
-    await sessions.getByRole("button", { name: "Sign out Session 2" }).click();
-    await expect(page.getByText("Session 2 signed out")).toBeVisible();
+    await sessions.getByRole("button", { name: /^Sign out Session,/ }).first().click();
+    await expect(page.getByText("Session signed out")).toBeVisible();
     await expect(sessions.locator("tbody tr")).toHaveCount(2);
 
     expect((await extra.raw("GET", "/v1/me")).status()).toBe(401);

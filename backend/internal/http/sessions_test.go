@@ -143,3 +143,48 @@ func TestRevokeOtherSessionsKeepsCurrent(t *testing.T) {
 		t.Fatalf("account_action lines = %v", ev)
 	}
 }
+
+func TestSessionClient(t *testing.T) {
+	a := newTestAPI(t)
+	signIn := func(extra string) string {
+		rec := a.call("POST", "/v1/auth/login", "", `{"username":"member","password":"`+testPassword+`"`+extra+`}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("login: %d %s", rec.Code, rec.Body)
+		}
+		var res api.LoginResult
+		if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+			t.Fatal(err)
+		}
+		return res.Token
+	}
+	current := func(tok string) api.SessionClient {
+		for _, s := range listSessions(t, a, tok) {
+			if s.Current {
+				return s.Client
+			}
+		}
+		t.Fatal("no current session")
+		return ""
+	}
+	if got := current(signIn("")); got != "unknown" {
+		t.Fatalf("no client = %q", got)
+	}
+	if got := current(signIn(`,"client":"web"`)); got != "web" {
+		t.Fatalf("web = %q", got)
+	}
+	for _, bad := range []string{"unknown", "ios", ""} {
+		wantError(t, a.call("POST", "/v1/auth/login", "", `{"username":"member","password":"`+testPassword+`","client":"`+bad+`"}`),
+			http.StatusBadRequest, api.ErrorErrorCodeInvalidRequest)
+	}
+
+	// The session a password change returns keeps the caller's client.
+	rec := a.call("POST", "/v1/auth/password", signIn(`,"client":"mac"`),
+		`{"current_password":"`+testPassword+`","new_password":"another long password"}`)
+	var res api.LoginResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("change password: %d %s", rec.Code, rec.Body)
+	}
+	if got := current(res.Token); got != "mac" {
+		t.Fatalf("after password change = %q", got)
+	}
+}

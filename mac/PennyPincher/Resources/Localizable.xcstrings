@@ -6636,26 +6636,6 @@
         }
       }
     },
-    "settings.sessions.thisDevice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This device"
-          }
-        }
-      }
-    },
-    "settings.sessions.numbered %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session %lld"
-          }
-        }
-      }
-    },
     "settings.sessions.signOutOthers.message %lld": {
       "localizations": {
         "en": {
@@ -6754,16 +6734,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign out"
-          }
-        }
-      }
-    },
-    "settings.sessions.signOut.accessibility %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign out %@"
           }
         }
       }
@@ -9538,6 +9508,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Map to…"
+          }
+        }
+      }
+    },
+    "settings.sessions.client.web": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web"
+          }
+        }
+      }
+    },
+    "settings.sessions.client.mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac app"
+          }
+        }
+      }
+    },
+    "settings.sessions.client.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        }
+      }
+    },
+    "settings.sessions.signOut.accessibility %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out %1$@, signed in %2$@"
           }
         }
       }

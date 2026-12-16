@@ -44,7 +44,8 @@ extension APIClient: SettingsAPI {
 extension UserSession {
     init(_ session: Components.Schemas.Session) {
         self.init(id: session.id, createdAt: session.createdAt.value1, endsAt: session.endsAt.value1,
-                  lastUsedAt: session.lastUsedAt.value1, isCurrent: session.current)
+                  lastUsedAt: session.lastUsedAt.value1, isCurrent: session.current,
+                  client: Client(rawValue: session.client.rawValue) ?? .unknown)
     }
 }
 

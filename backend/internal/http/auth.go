@@ -43,8 +43,8 @@ func logAuthFailure(ctx context.Context, reason string, status int, attrs ...any
 	}
 }
 
-func (s *Server) loginResult(ctx context.Context, u store.UserAuth) (api.LoginResult, error) {
-	token, expires, err := s.sessions.Create(ctx, u.ID)
+func (s *Server) loginResult(ctx context.Context, u store.UserAuth, client string) (api.LoginResult, error) {
+	token, expires, err := s.sessions.Create(ctx, u.ID, client)
 	if err != nil {
 		return api.LoginResult{}, err
 	}
@@ -67,6 +67,14 @@ func (s *Server) Login(ctx context.Context, req api.LoginRequestObject) (api.Log
 	if username == "" || len(username) > maxLoginUsername || password == "" || len(password) > auth.MaxPasswordLength {
 		return api.Login400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(
 			validationError(&store.ValidationError{Field: "username", Issue: "and password are required"}))}, nil
+	}
+	client := "unknown"
+	if c := req.Body.Client; c != nil {
+		if !c.Valid() {
+			return api.Login400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(
+				validationError(&store.ValidationError{Field: "client", Issue: "must be web or mac"}))}, nil
+		}
+		client = string(*c)
 	}
 	key := strings.ToLower(username)
 	if s.lim != nil {
@@ -108,7 +116,7 @@ func (s *Server) Login(ctx context.Context, req api.LoginRequestObject) (api.Log
 	if s.lim != nil {
 		s.lim.lockout.Reset(key)
 	}
-	res, err := s.loginResult(ctx, u)
+	res, err := s.loginResult(ctx, u, client)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +176,7 @@ func (s *Server) ChangePassword(ctx context.Context, req api.ChangePasswordReque
 		return nil, err
 	}
 	u.MustChangePassword = false
-	res, err := s.loginResult(ctx, u)
+	res, err := s.loginResult(ctx, u, id.SessionClient)
 	if err != nil {
 		return nil, err
 	}

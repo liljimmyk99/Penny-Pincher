@@ -37,16 +37,16 @@ func (s Sessions) now() time.Time {
 }
 
 // Create starts a session for the user and returns its token (256 random bits,
-// shown once) and its expiry.
-func (s Sessions) Create(ctx context.Context, userID int64) (token string, expires time.Time, err error) {
-	return createSession(ctx, s.DB, userID, s.now())
+// shown once) and its expiry. client is "web", "mac" or "unknown".
+func (s Sessions) Create(ctx context.Context, userID int64, client string) (token string, expires time.Time, err error) {
+	return createSession(ctx, s.DB, userID, client, s.now())
 }
 
 type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-func createSession(ctx context.Context, db execer, userID int64, now time.Time) (string, time.Time, error) {
+func createSession(ctx context.Context, db execer, userID int64, client string, now time.Time) (string, time.Time, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}, err
@@ -54,8 +54,8 @@ func createSession(ctx context.Context, db execer, userID int64, now time.Time) 
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	ts := formatTS(now)
 	if _, err := db.ExecContext(ctx,
-		`INSERT INTO sessions (user_id, token_hash, created_at, last_used_at) VALUES (?, ?, ?, ?)`,
-		userID, hashToken(token), ts, ts); err != nil {
+		`INSERT INTO sessions (user_id, token_hash, created_at, last_used_at, client) VALUES (?, ?, ?, ?, ?)`,
+		userID, hashToken(token), ts, ts, client); err != nil {
 		return "", time.Time{}, err
 	}
 	return token, now.Add(auth.MaxSessionAge), nil
@@ -71,12 +71,13 @@ func (s Sessions) Lookup(ctx context.Context, token string) (auth.Identity, erro
 		email, name sql.NullString
 		role        string
 		must        int
+		client      string
 	)
 	err := s.DB.QueryRowContext(ctx,
-		`SELECT s.id, s.created_at, u.id, u.username, u.email, u.display_name, u.role, u.must_change_password
+		`SELECT s.id, s.created_at, s.client, u.id, u.username, u.email, u.display_name, u.role, u.must_change_password
 		   FROM sessions s JOIN users u ON u.id = s.user_id
 		  WHERE s.token_hash = ?`, hashToken(token)).
-		Scan(&sid, &created, &uid, &username, &email, &name, &role, &must)
+		Scan(&sid, &created, &client, &uid, &username, &email, &name, &role, &must)
 	if errors.Is(err, sql.ErrNoRows) {
 		return auth.Identity{}, auth.ErrUnknownSession
 	}
@@ -92,7 +93,7 @@ func (s Sessions) Lookup(ctx context.Context, token string) (auth.Identity, erro
 	}
 	id := auth.Identity{
 		ID: strconv.FormatInt(uid, 10), Username: username, Role: auth.Role(role),
-		MustChangePassword: must == 1, SessionID: sid,
+		MustChangePassword: must == 1, SessionID: sid, SessionClient: client,
 	}
 	if email.Valid {
 		id.Email = &email.String
@@ -131,12 +132,13 @@ type SessionRow struct {
 	CreatedAt  time.Time
 	EndsAt     time.Time
 	LastUsedAt time.Time
+	Client     string
 }
 
 // List returns the user's sessions that have not expired, newest first.
 func (s Sessions) List(ctx context.Context, userID int64) ([]SessionRow, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT id, created_at, last_used_at FROM sessions
+		`SELECT id, created_at, last_used_at, client FROM sessions
 		  WHERE user_id = ? AND created_at >= ?
 		  ORDER BY created_at DESC, id DESC`,
 		userID, formatTS(s.now().Add(-auth.MaxSessionAge)))
@@ -150,7 +152,7 @@ func (s Sessions) List(ctx context.Context, userID int64) ([]SessionRow, error) 
 			r             SessionRow
 			created, used string
 		)
-		if err := rows.Scan(&r.ID, &created, &used); err != nil {
+		if err := rows.Scan(&r.ID, &created, &used, &r.Client); err != nil {
 			return nil, err
 		}
 		if r.CreatedAt, err = time.Parse(tsLayout, created); err != nil {

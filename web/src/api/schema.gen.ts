@@ -2336,6 +2336,12 @@ export interface components {
         };
         Session: {
             id: components["schemas"]["Id"];
+            /**
+             * @description The client that signed in, as it said at sign-in; `unknown` when it sent none.
+             *     Never derived from the User-Agent. No device name, IP or location is stored.
+             * @enum {string}
+             */
+            client: "web" | "mac" | "unknown";
             /** @description When this session signed in. */
             created_at: components["schemas"]["Timestamp"];
             /** @description 30 days after `created_at`, when the session expires. */
@@ -2349,6 +2355,12 @@ export interface components {
             username: string;
             /** Format: password */
             password: string;
+            /**
+             * @description Sent by the client at sign-in and shown in the sessions list. Never derived from the
+             *     User-Agent. No device name, IP or location is stored.
+             * @enum {string}
+             */
+            client?: "web" | "mac";
         };
         LoginResult: {
             /** @description Opaque session token. Send it as the bearer token. Never parse it. */

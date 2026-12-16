@@ -83,13 +83,14 @@ struct APIClientSettingsTests {
     @Test("Sessions: list, revoke one, revoke the others")
     func sessions() async throws {
         let (client, transport) = client([
-            .init(status: 200, json: #"{"items":[{"id":"s1","created_at":"2026-11-01T10:00:00Z","ends_at":"2026-12-01T10:00:00Z","last_used_at":"2026-11-20T08:00:00Z","current":true}]}"#),
+            .init(status: 200, json: #"{"items":[{"id":"s1","created_at":"2026-11-01T10:00:00Z","ends_at":"2026-12-01T10:00:00Z","last_used_at":"2026-11-20T08:00:00Z","current":true,"client":"web"}]}"#),
             .init(status: 204, json: nil),
             .init(status: 200, json: #"{"revoked":3}"#),
         ])
         let sessions = try await client.sessions()
         #expect(sessions.map(\.id) == ["s1"])
         #expect(sessions[0].isCurrent)
+        #expect(sessions[0].client == .web)
         try await client.revokeSession(id: "s9")
         #expect(transport.requests[1].path == "/v1/sessions/s9")
         #expect(transport.requests[1].method == .delete)

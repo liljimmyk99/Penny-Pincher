@@ -64,7 +64,7 @@ export function createApiAuth(opts: ApiAuthOptions = {}): AuthService {
     getToken: read,
     async signIn(username, password) {
       const result: LoginResult = await call(() =>
-        client.POST("/v1/auth/login", { body: { username, password } }),
+        client.POST("/v1/auth/login", { body: { username, password, client: "web" } }),
       );
       write(result.token);
       return result;

@@ -101,14 +101,11 @@ final class AccountSettingsViewModel {
     }
 
     var sessionRows: [SessionRow] {
-        var number = 0
-        return sessions.map { item in
-            let title: String
-            if item.isCurrent {
-                title = String(localized: "settings.sessions.thisDevice")
-            } else {
-                number += 1
-                title = String(localized: "settings.sessions.numbered \(number)")
+        sessions.map { item in
+            let title = switch item.client {
+            case .web: String(localized: "settings.sessions.client.web")
+            case .mac: String(localized: "settings.sessions.client.mac")
+            case .unknown: String(localized: "settings.sessions.client.unknown")
             }
             return SessionRow(id: item.id, title: title, signedIn: Self.format(item.createdAt),
                               ends: Self.format(item.endsAt), lastUsed: Self.format(item.lastUsedAt),
