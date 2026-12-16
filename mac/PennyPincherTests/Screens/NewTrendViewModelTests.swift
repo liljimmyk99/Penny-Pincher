@@ -9,7 +9,7 @@ struct NewTrendViewModelTests {
         let api = Fixture.ledger(change)
         let created = CreatedLog()
         let viewModel = NewTrendViewModel(categories: Fixture.categories, merchants: [Fixture.cafe, Fixture.store],
-                                          api: api, onCreated: { created.trends.append($0) })
+                                          api: api, today: "2026-03-15", onCreated: { created.trends.append($0) })
         return (viewModel, api, created)
     }
 
@@ -51,6 +51,64 @@ struct NewTrendViewModelTests {
         viewModel.text = " lunch "
         #expect(viewModel.draft() == SavedTrendDraft(name: "Cafe visits", matchType: .note, matchText: "lunch",
                                                       measure: .count))
+    }
+
+    @Test("A merchant or note trend can be narrowed to a category or split by category, not both")
+    func categoryOptions() {
+        let (viewModel, _, _) = make()
+        viewModel.name = "Cafe"
+        viewModel.merchant = "Cafe"
+        #expect(viewModel.showsCategoryOptions && viewModel.canSplit && viewModel.canPickFilterCategory)
+
+        viewModel.filterCategoryID = Fixture.food.id
+        #expect(!viewModel.canSplit)
+        #expect(viewModel.draft() == SavedTrendDraft(name: "Cafe", matchType: .merchant, merchantID: "m-cafe",
+                                                      categoryID: "c-food", measure: .amount))
+
+        viewModel.splitByCategory = true
+        #expect(viewModel.draft() == nil)
+        #expect(viewModel.error(.filter) == "Pick a category or split by category, not both.")
+
+        viewModel.filterCategoryID = ""
+        #expect(viewModel.error(.filter) == nil && !viewModel.canPickFilterCategory)
+        #expect(viewModel.draft() == SavedTrendDraft(name: "Cafe", matchType: .merchant, merchantID: "m-cafe",
+                                                      splitByCategory: true, measure: .amount))
+
+        // A category trend has neither; leftovers from another match type are not sent.
+        viewModel.matchType = .category
+        viewModel.categoryID = Fixture.fun.id
+        viewModel.filterCategoryID = Fixture.food.id
+        #expect(!viewModel.showsCategoryOptions)
+        #expect(viewModel.draft() == SavedTrendDraft(name: "Cafe", matchType: .category, categoryID: "c-fun",
+                                                      measure: .amount))
+    }
+
+    @Test("The time range defaults to the last twelve months; since a date needs a date from 100 years ago to today")
+    func timeRange() {
+        let (viewModel, _, _) = make()
+        viewModel.name = "Notes"
+        viewModel.matchType = .note
+        viewModel.text = "shop"
+        #expect(viewModel.range == .last12 && !viewModel.showsSinceDate)
+        #expect(viewModel.sinceDate == "2025-04-01")
+
+        viewModel.range = .last24
+        #expect(viewModel.draft()?.range == .last24 && viewModel.draft()?.sinceDate == nil)
+
+        viewModel.range = .since
+        #expect(viewModel.showsSinceDate)
+        viewModel.sinceDate = "2026-03-16"
+        #expect(viewModel.draft() == nil)
+        #expect(viewModel.error(.since) == "Choose a date on or before today.")
+        viewModel.sinceDate = "1926-03-31"
+        #expect(viewModel.draft() == nil)
+        #expect(viewModel.error(.since) == "Choose a date on or after \(Formats.current.date("1926-04-01")).")
+        viewModel.sinceDate = "2026-03-15"
+        #expect(viewModel.draft() == SavedTrendDraft(name: "Notes", matchType: .note, matchText: "shop", range: .since,
+                                                      sinceDate: "2026-03-15", measure: .amount))
+        viewModel.range = .all
+        #expect(viewModel.error(.since) == nil)
+        #expect(viewModel.draft()?.sinceDate == nil)
     }
 
     @Test("Saving creates the trend and hands it back")

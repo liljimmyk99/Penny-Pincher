@@ -27,6 +27,10 @@ extension TrendsView {
         viewModel.custom.openInTransactions()
     }
 
+    func highlightCategory(_ id: String) {
+        viewModel.custom.highlightCategory(id)
+    }
+
     func newTrend() {
         viewModel.custom.startNewTrend()
     }

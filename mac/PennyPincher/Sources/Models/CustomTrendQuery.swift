@@ -8,4 +8,6 @@ struct CustomTrendQuery: Equatable, Hashable, Sendable {
     /// `YYYY-MM-DD`, inclusive.
     var from: String
     var to: String
+    /// `split_by=category`: each category's months as well.
+    var splitByCategory = false
 }

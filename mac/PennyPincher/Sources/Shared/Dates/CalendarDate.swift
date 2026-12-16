@@ -80,6 +80,16 @@ enum CalendarDate {
         return string(from: shifted, calendar: utc)
     }
 
+    /// Whole days from one date to another: `"2026-03-01"` to `"2026-03-04"` is 3.
+    static func days(from start: String, to end: String) -> Int {
+        func day(_ date: String) -> Date? {
+            let (year, month, day) = parts(date)
+            return utc.date(from: DateComponents(year: year, month: month, day: day))
+        }
+        guard let first = day(start), let last = day(end) else { return 0 }
+        return utc.dateComponents([.day], from: first, to: last).day ?? 0
+    }
+
     // MARK: Display
 
     /// `"2026-10"` → `"October 2026"`.
