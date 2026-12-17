@@ -6,7 +6,10 @@ import { FormField } from "@/components/FormField";
 import { Segmented } from "@/components/Segmented";
 import { Input, inputVariants } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { todayISO } from "../../lib/dates";
 import { EditDialog } from "../transactions/EditDialog";
+import { RANGES, type Range } from "./trends";
 
 type MatchType = Schemas["TrendMatchType"];
 type Measure = Schemas["TrendMeasure"];
@@ -22,7 +25,13 @@ const MATCHES: { value: MatchType; label: string }[] = [
   { value: "note", label: "Note contains" },
 ];
 
-/** "New trend": name, what to match (merchant / category / note text) and the measure. */
+/** Radix Select can't hold an empty value, so "Any category" is this. */
+const ANY = "any";
+
+/**
+ * "New trend": name, what to match (merchant / category / note text), for a merchant or note an
+ * optional narrowing category or a split by category (never both), the time range and the measure.
+ */
 export function NewTrendDialog({
   open,
   onClose,
@@ -42,8 +51,12 @@ export function NewTrendDialog({
   const [merchantId, setMerchantId] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState("");
   const [text, setText] = useState("");
+  const [narrowId, setNarrowId] = useState(ANY);
+  const [split, setSplit] = useState(false);
+  const [range, setRange] = useState<Range>("last_12");
+  const [since, setSince] = useState("");
   const [measure, setMeasure] = useState<Measure>("amount");
-  const [errors, setErrors] = useState<{ name?: string; value?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; value?: string; since?: string }>({});
   const [alert, setAlert] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
 
@@ -73,8 +86,16 @@ export function NewTrendDialog({
       else body = { name: trimmed, match_type: "category", category_id: categoryId, measure };
     } else if (!text.trim()) next.value = "Enter the text to look for.";
     else body = { name: trimmed, match_type: "note", match_text: text.trim(), measure };
+    if (range === "since" && !since) next.since = "Choose the date to start from.";
+    else if (range === "since" && since > todayISO()) next.since = "Choose a date that isn’t in the future.";
     setErrors(next);
-    if (!body || next.name) return;
+    if (!body || next.name || next.since) return;
+    body.range = range;
+    if (range === "since") body.since_date = since;
+    if (match !== "category") {
+      if (narrowId !== ANY) body.category_id = narrowId;
+      else if (split) body.split_by_category = true;
+    }
     try {
       onCreated(await create.mutateAsync(body));
       setName("");
@@ -82,6 +103,10 @@ export function NewTrendDialog({
       setMerchantId(null);
       setCategoryId("");
       setText("");
+      setNarrowId(ANY);
+      setSplit(false);
+      setRange("last_12");
+      setSince("");
     } catch (err) {
       if (err instanceof ApiError && err.details.some((d) => d.field === "name")) setErrors({ name: errorMessage(err) });
       else setAlert(errorMessage(err));
@@ -158,6 +183,59 @@ export function NewTrendDialog({
           )
         }
       </FormField>
+      {match !== "category" && (
+        <>
+          <FormField label="Category" description={split ? "Turn off Split by category to pick one category." : undefined}>
+            {(control) => (
+              <Select value={narrowId} onValueChange={setNarrowId} disabled={split}>
+                <SelectTrigger {...control} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Any category</SelectItem>
+                  {(categories.data ?? []).map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </FormField>
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm font-semibold">Split by category</span>
+              <span className="text-[13px] text-muted-foreground">
+                {narrowId !== ANY ? "Choose Any category to split by category." : "Also chart the trend per category."}
+              </span>
+            </span>
+            <Switch aria-label="Split by category" checked={split} disabled={narrowId !== ANY} onCheckedChange={setSplit} />
+          </label>
+        </>
+      )}
+      <FormField label="Time range">
+        {(control) => (
+          <Select
+            value={range}
+            onValueChange={(v) => {
+              setRange(v as Range);
+              setErrors((x) => ({ ...x, since: undefined }));
+            }}
+          >
+            <SelectTrigger {...control} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {RANGES.map((r) => (
+                <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </FormField>
+      {range === "since" && (
+        <FormField label="Since" error={errors.since}>
+          {(control) => <Input {...control} type="date" value={since} max={todayISO()} onChange={(e) => setSince(e.target.value)} />}
+        </FormField>
+      )}
       <div className="flex flex-col gap-1.5">
         {/* The visible label; the radiogroup carries the same name. */}
         <span className="text-[13px] font-medium" aria-hidden="true">Measure</span>

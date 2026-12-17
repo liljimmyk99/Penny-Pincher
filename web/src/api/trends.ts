@@ -13,13 +13,15 @@ export interface TrendRange {
   to: string;
 }
 
-type Definition = Pick<Schemas["SavedTrend"], "match_type" | "merchant_id" | "category_id" | "match_text">;
+type Definition = Pick<Schemas["SavedTrend"], "match_type" | "merchant_id" | "category_id" | "match_text" | "split_by_category">;
 
-/** The filter the API wants for a saved trend's one matching field. */
+/** The filter the API wants for a saved trend: its matching field, its narrowing category and the split. */
 function filterOf(t: Definition) {
-  if (t.match_type === "merchant" && t.merchant_id) return { merchant_id: t.merchant_id };
+  const narrow = t.category_id ? { category_id: t.category_id } : {};
+  const split = t.split_by_category ? { split_by: "category" as const } : {};
+  if (t.match_type === "merchant" && t.merchant_id) return { merchant_id: t.merchant_id, ...narrow, ...split };
   if (t.match_type === "category" && t.category_id) return { category_id: t.category_id };
-  if (t.match_type === "note" && t.match_text) return { text: t.match_text };
+  if (t.match_type === "note" && t.match_text) return { text: t.match_text, ...narrow, ...split };
   return null;
 }
 
@@ -34,7 +36,7 @@ export function useSavedTrends() {
   });
 }
 
-/** Both measures per month over `range`, zero-filled. */
+/** Both measures per month over `range`, zero-filled (and per category for a split trend). */
 export function useCustomTrend(trend: Definition, range: TrendRange) {
   const api = useApi();
   const filter = filterOf(trend);

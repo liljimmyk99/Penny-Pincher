@@ -1,39 +1,118 @@
 import type { Schemas } from "../../api";
-import { monthBounds, shiftMonth } from "../../lib/dates";
+import { formatMonth, monthBounds, shiftMonth } from "../../lib/dates";
+import { formatDate } from "../../lib/format";
 
 type Trend = Schemas["SavedTrend"];
 type Bucket = Schemas["CustomTrend"]["buckets"][number];
 export type Measure = Schemas["TrendMeasure"];
 
-/** How many months a trend is charted over, ending with the current month. */
-export const TREND_MONTHS = 12;
+export type Range = Schemas["TrendRange"];
 
-/** The last twelve months, current month included. */
-export function trendRange(currentMonth: string) {
-  return { from: monthBounds(shiftMonth(currentMonth, 1 - TREND_MONTHS)).first, to: monthBounds(currentMonth).last };
+/** The time range choices, in the order the New trend dialog lists them. */
+export const RANGES: { value: Range; label: string }[] = [
+  { value: "last_3", label: "Last 3 months" },
+  { value: "last_6", label: "Last 6 months" },
+  { value: "last_12", label: "Last 12 months" },
+  { value: "last_24", label: "Last 24 months" },
+  { value: "all", label: "All time" },
+  { value: "since", label: "Since a date" },
+];
+
+const RANGE_MONTHS: Partial<Record<Range, number>> = { last_3: 3, last_6: 6, last_12: 12, last_24: 24 };
+
+/** Where "All time" asks from (the API returns at most 1200 monthly buckets); leading empty months are trimmed. */
+export const ALL_TIME_FROM = "1970-01-01";
+
+/** A saved trend's charted period, ending with the current month. */
+export function trendRange(t: Pick<Trend, "range" | "since_date">, currentMonth: string) {
+  const to = monthBounds(currentMonth).last;
+  const months = RANGE_MONTHS[t.range];
+  if (months) return { from: monthBounds(shiftMonth(currentMonth, 1 - months)).first, to };
+  return { from: (t.range === "since" && t.since_date) || ALL_TIME_FROM, to };
+}
+
+/** What to fetch: the range, widened back to January 1 so Year to date is whole (last 3 months in July, say). */
+export function fetchRange(t: Pick<Trend, "range" | "since_date">, currentMonth: string) {
+  const range = trendRange(t, currentMonth);
+  const jan1 = `${currentMonth.slice(0, 4)}-01-01`;
+  return { from: range.from < jan1 ? range.from : jan1, to: range.to };
+}
+
+/**
+ * A since date this year that isn't the 1st: widening to January 1 and cutting by whole months
+ * would count the days before it, so the range is fetched exactly and the wide fetch only feeds
+ * Year to date (as on the Mac).
+ */
+export function needsExactFetch(t: Pick<Trend, "range" | "since_date">, currentMonth: string): boolean {
+  return t.range === "since" && !!t.since_date && t.since_date.startsWith(currentMonth.slice(0, 4)) && !t.since_date.endsWith("-01");
+}
+
+/**
+ * The fetched trend cut back to the trend's range (and, for "All time", from the first match):
+ * what is charted, listed per category and used for every stat but Year to date.
+ */
+export function toRange(data: Schemas["CustomTrend"], t: Pick<Trend, "range" | "since_date">, currentMonth: string) {
+  const first = trendRange(t, currentMonth).from.slice(0, 7);
+  const inRange = (bs: Bucket[]) => bs.filter((b) => b.period >= first);
+  const buckets = inRange(data.buckets);
+  const skip = leadingEmpty(t, buckets);
+  const sum = (bs: Bucket[], k: "total_cents" | "count") => bs.reduce((a, b) => a + b[k], 0);
+  const series = data.series
+    ?.map((s) => {
+      const bs = inRange(s.buckets).slice(skip);
+      return { ...s, buckets: bs, total_cents: sum(bs, "total_cents"), count: sum(bs, "count") };
+    })
+    .filter((s) => s.buckets.some((b) => b.total_cents !== 0 || b.count !== 0));
+  return { buckets: buckets.slice(skip), series };
+}
+
+/** "Last 12 months", "All time" or "Since March 2025". */
+export function rangeLabel(t: Pick<Trend, "range" | "since_date">): string {
+  if (t.range === "since" && t.since_date) return `Since ${formatMonth(t.since_date.slice(0, 7))}`;
+  return RANGES.find((r) => r.value === t.range)?.label ?? "";
+}
+
+/** How many leading buckets to drop: the empty months before the first match, for "All time" only. */
+export function leadingEmpty(t: Pick<Trend, "range">, buckets: Bucket[]): number {
+  if (t.range !== "all") return 0;
+  const i = buckets.findIndex((b) => b.total_cents !== 0 || b.count !== 0);
+  return i < 0 ? Math.max(0, buckets.length - 1) : i;
+}
+
+/**
+ * "Last purchase today", "… yesterday", "… 5 days ago", or "… on <date>" when it is dated after
+ * today (a template copy later this month); null when nothing ever matched.
+ */
+export function lastPurchase(lastDate: string | null, today: string): string | null {
+  if (!lastDate) return null;
+  if (lastDate > today) return `Last purchase on ${formatDate(lastDate)}`;
+  const day = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
+  const n = Math.round((day(today) - day(lastDate)) / 86_400_000);
+  return `Last purchase ${n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`}`;
 }
 
 /** The value a bucket charts for a measure (cents, or a count of expenses). */
 export const valueOf = (b: Bucket, measure: Measure) => (measure === "count" ? b.count : b.total_cents);
 
-/** "Merchant: Name", "Category: Name" or "Note contains “text”". */
+/** "Merchant: Name", "Category: Name" or "Note contains “text”", plus " · Category" when narrowed. */
 export function describeMatch(t: Trend, merchantName: string | null, categoryName: string | null): string {
-  if (t.match_type === "merchant") return `Merchant: ${merchantName ?? "—"}`;
   if (t.match_type === "category") return `Category: ${categoryName ?? "—"}`;
-  return `Note contains “${t.match_text ?? ""}”`;
+  const match = t.match_type === "merchant" ? `Merchant: ${merchantName ?? "—"}` : `Note contains “${t.match_text ?? ""}”`;
+  return t.category_id ? `${match} · ${categoryName ?? "—"}` : match;
 }
 
 /** Does this expense or refund belong to the trend? (Mirrors the API's filter.) */
 export function matchesTrend(e: Schemas["Expense"], t: Pick<Trend, "match_type" | "merchant_id" | "category_id" | "match_text">): boolean {
+  if (t.category_id && e.category_id !== t.category_id) return false;
   if (t.match_type === "merchant") return e.merchant.id === t.merchant_id;
-  if (t.match_type === "category") return e.category_id === t.category_id;
+  if (t.match_type === "category") return true;
   return (e.note ?? "").toLocaleLowerCase().includes((t.match_text ?? "").toLocaleLowerCase());
 }
 
 /** Address of the Transactions screen narrowed to a trend's matches in a month. */
 export function transactionsLink(t: Trend, month: string, merchantName: string | null): string {
   const p = new URLSearchParams({ month });
-  if (t.match_type === "category" && t.category_id) p.set("category", t.category_id);
+  if (t.category_id) p.set("category", t.category_id);
   if (t.match_type === "merchant" && merchantName) p.set("q", merchantName);
   if (t.match_type === "note" && t.match_text) p.set("q", t.match_text);
   return `/transactions?${p.toString()}`;
