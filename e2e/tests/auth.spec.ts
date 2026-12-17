@@ -165,6 +165,9 @@ test("changing your password from the account menu signs out your other sessions
 
 test("a session older than 30 days is refused and the app asks to sign in again", async ({ signedIn: page }) => {
   const token = await pageToken(page);
+  // Leave the app first: a Summary request still in flight would hit the 401,
+  // sign out with the notice, and reopening the app would drop that notice.
+  await page.goto("about:blank");
   ageSession(token, 31);
 
   const api = await Api.withToken(token);
@@ -176,7 +179,7 @@ test("a session older than 30 days is refused and the app asks to sign in again"
     await api.dispose();
   }
 
-  await page.reload();
+  await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveText("Your session has expired. Please sign in again.");
   expect(await page.evaluate((key) => localStorage.getItem(key), TOKEN_KEY)).toBeNull(); // the stale token is dropped
