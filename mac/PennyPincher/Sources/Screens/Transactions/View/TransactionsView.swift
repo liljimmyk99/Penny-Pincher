@@ -35,6 +35,7 @@ struct TransactionsView: View {
                                 if !viewModel.showsNewMonthOffer {
                                     if !viewModel.incomeRows.isEmpty {
                                         IncomeTable(rows: viewModel.incomeRows, selection: $viewModel.incomeSelection,
+                                                    sortOrder: $viewModel.incomeSortOrder,
                                                     onEdit: editIncome, onConfirm: confirmIncome, onDelete: deleteIncome,
                                                     onPrimary: editIncomeSelection)
                                             .frame(height: incomeTableHeight)
@@ -45,7 +46,7 @@ struct TransactionsView: View {
                                     }
                                     TransactionFilters(chips: viewModel.categoryChips,
                                                        isAllSelected: viewModel.categoryFilter == nil,
-                                                       refundFilter: $viewModel.refundFilter, onAll: showAllCategories,
+                                                       onAll: showAllCategories,
                                                        onToggle: toggleCategory)
                                 }
                             }
@@ -63,8 +64,9 @@ struct TransactionsView: View {
                                     .frame(height: remainingHeight(of: page.size.height))
                                     .overlay {
                                         if viewModel.rows.isEmpty {
-                                            ContentUnavailableView(String(localized: viewModel.emptyMessage),
-                                                                   systemImage: "list.bullet")
+                                            NoMatchView(message: viewModel.emptyMessage,
+                                                        searchText: viewModel.searchAllMonthsText,
+                                                        onSearchAll: searchAllMonths)
                                         }
                                     }
                             }
@@ -79,6 +81,11 @@ struct TransactionsView: View {
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 MonthSwitcher(month: viewModel.month, onPrevious: previousMonth, onNext: nextMonth)
+            }
+            if viewModel.hasRefunds {
+                ToolbarItem {
+                    RefundFilterPicker(refundFilter: $viewModel.refundFilter)
+                }
             }
             ToolbarItem {
                 ApplyTemplateMenu(templates: viewModel.templates.templates, isDisabled: !viewModel.canEdit,

@@ -5,6 +5,12 @@ import { meQueryKey } from "./me";
 import type { Schemas } from "./types";
 
 export type SearchFilter = Schemas["SearchFilter"];
+export type SearchSort = Schemas["SearchSort"];
+/** The results' order; it is not part of the filter, so bulk edits never send it. */
+export interface SearchOrder {
+  sort: SearchSort;
+  order: Schemas["SortOrder"];
+}
 export type SearchEntry = Schemas["SearchEntry"];
 export type SearchResult = Schemas["SearchResult"];
 export type BulkEditChanges = Schemas["BulkEditChanges"];
@@ -14,14 +20,15 @@ export type BulkEditHistory = Schemas["BulkEditHistory"];
 export type BulkEditUndoResult = Schemas["BulkEditUndoResult"];
 
 export const SEARCH_PAGE_SIZE = 50;
-export const searchQueryKey = (filter: SearchFilter) => ["/v1/search", filter] as const;
+export const searchQueryKey = (filter: SearchFilter, order?: SearchOrder) => ["/v1/search", filter, order] as const;
 export const bulkEditsQueryKey = ["/v1/bulk-edits"] as const;
 
 /** The search, a page at a time (cursor). The list keeps showing the last result while a new filter loads. */
-export function useSearch(filter: SearchFilter, refundsOnly = filter.refunds_only === true) {
+export function useSearch(filter: SearchFilter, order?: SearchOrder) {
   const api = useApi();
+  const refundsOnly = filter.refunds_only === true;
   return useInfiniteQuery({
-    queryKey: searchQueryKey({ ...filter, refunds_only: refundsOnly || undefined }),
+    queryKey: searchQueryKey({ ...filter, refunds_only: refundsOnly || undefined }, order),
     initialPageParam: undefined as string | undefined,
     placeholderData: keepPreviousData,
     getNextPageParam: (last: SearchResult) => last.next_cursor ?? undefined,
@@ -32,6 +39,7 @@ export function useSearch(filter: SearchFilter, refundsOnly = filter.refunds_onl
             query: {
               ...filter,
               refunds_only: refundsOnly || undefined,
+              ...order,
               limit: SEARCH_PAGE_SIZE,
               cursor: pageParam,
             },

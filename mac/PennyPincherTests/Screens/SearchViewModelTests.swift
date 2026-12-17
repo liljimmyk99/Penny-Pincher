@@ -35,6 +35,24 @@ struct SearchViewModelTests {
         #expect(api.with { $0.searchRequests.last?.cursor } == "50")
     }
 
+    @Test("Switching tab drops the filters that tab doesn't offer; chips remove one filter; Clear keeps text and tab")
+    func tabsAndChips() async {
+        let (viewModel, _) = make()
+        await viewModel.load()
+        var filter = SearchFilter(query: "coffee", kind: .expense, year: 2026, month: 3, categoryID: "c1", refundsOnly: true)
+        filter.minAmountCents = 500
+        await viewModel.setFilter(filter)
+        #expect(viewModel.periodLabel.contains("2026"))
+        #expect(viewModel.activeFilters.map(\.id) == ["category", "refunds", "amount"])
+        #expect(viewModel.activeFilters.first?.label == "Food")
+        await viewModel.setFilter(viewModel.activeFilters[0].cleared)
+        #expect(viewModel.filter.categoryID == nil && viewModel.filter.refundsOnly)
+        #expect(viewModel.filter.withKind(.income) == SearchFilter(query: "coffee", kind: .income, year: 2026, month: 3, minAmountCents: 500))
+        await viewModel.clearFilters()
+        #expect(viewModel.filter == SearchFilter(query: "coffee", kind: .expense))
+        #expect(!viewModel.filter.hasFilters)
+    }
+
     @Test("The text and filters are sent, and a new filter clears the selection")
     func filters() async {
         let (viewModel, api) = make()
@@ -49,6 +67,25 @@ struct SearchViewModelTests {
         #expect(api.with { $0.searchRequests.last?.filter } == filter)
         await viewModel.setQuery("shop")
         #expect(api.with { $0.searchRequests.last?.filter.query } == "shop")
+    }
+
+    @Test("A column sort is sent to the server, flips on a second click, and keeps the selection")
+    func sorting() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        #expect(api.with { $0.searchSorts.last } == SearchSort(.date, order: .reverse))
+        viewModel.setSelected(viewModel.entries[0], true)
+
+        await viewModel.setSort([SearchSort(.amount)])
+        #expect(api.with { $0.searchSorts.last } == SearchSort(.amount, order: .reverse))
+        #expect(viewModel.selectedCount == 1)
+        await viewModel.setSort([SearchSort(.amount, order: .forward)])
+        #expect(viewModel.sort == SearchSort(.amount, order: .forward))
+        #expect(SearchSort(.note).order == .forward)
+
+        let requests = api.with { $0.searchSorts.count }
+        await viewModel.setSort([viewModel.sort])
+        #expect(api.with { $0.searchSorts.count } == requests)
     }
 
     @Test("Selecting the loaded entries offers all matching, which selects the count over every page")

@@ -73,6 +73,38 @@ struct TransactionsViewModelTests {
         #expect(viewModel.rows.last?.id == "save")
     }
 
+    @Test("Empty notes sort last in either order, ties newest first")
+    func notesLast() async {
+        let viewModel = await loaded()
+        let expected = ["groceries", "loose", "late", "full", "save"]
+        viewModel.sortOrder = [KeyPathComparator(\.note)]
+        #expect(viewModel.rows.map(\.id) == expected)
+        viewModel.sortOrder = [KeyPathComparator(\.note, order: .reverse)]
+        #expect(viewModel.rows.map(\.id) == expected)
+    }
+
+    @Test("A text filter that matches nothing this month offers Search across every month")
+    func searchAllMonths() async {
+        let viewModel = await loaded()
+        #expect(viewModel.hasRefunds)
+        var opened: String?
+        viewModel.openSearch = { opened = $0 }
+        viewModel.search = "weekly"
+        #expect(viewModel.searchAllMonthsText == nil)
+        viewModel.search = "  lamp  "
+        #expect(viewModel.searchAllMonthsText == "lamp")
+        viewModel.searchAllMonths()
+        #expect(opened == "lamp")
+    }
+
+    @Test("Income sorts by its columns")
+    func incomeSort() async {
+        let viewModel = await loaded()
+        viewModel.incomeSortOrder = [KeyPathComparator(\.netCents, order: .reverse)]
+        #expect(viewModel.incomeRows.map(\.id) == ["pay"])
+        #expect(viewModel.incomeRows.first?.netCents == 1_532)
+    }
+
     @Test("Category chips: counts, totals after refunds and share; Saving flagged")
     func chips() async throws {
         let viewModel = await loaded()

@@ -1,5 +1,5 @@
 import type { Schemas } from "../../api";
-import { asSort, categoryTotals, incomeTotals, matchesSearch, sortEntries } from "./totals";
+import { categoryTotals, incomeTotals, matchesSearch } from "./totals";
 
 const stamp = "2020-01-01T00:00:00Z";
 
@@ -64,26 +64,5 @@ describe("matchesSearch", () => {
     expect(matchesSearch(e, "  ")).toBe(true);
     expect(matchesSearch(e, "fuel")).toBe(false);
     expect(matchesSearch(expense("b", "1", 100), "groc")).toBe(false);
-  });
-});
-
-describe("sortEntries", () => {
-  const items = [
-    { id: "a", date: "2020-03-02", cents: 500 },
-    { id: "b", date: "2020-03-09", cents: -200 },
-    { id: "c", date: "2020-03-05", cents: 900 },
-  ];
-  const ids = (sort: "newest" | "oldest" | "amount") => sortEntries(items, sort, (i) => i.cents).map((i) => i.id);
-
-  it("sorts newest first, oldest first and largest amount first without changing the input", () => {
-    expect(ids("newest")).toEqual(["b", "c", "a"]);
-    expect(ids("oldest")).toEqual(["a", "c", "b"]);
-    expect(ids("amount")).toEqual(["c", "a", "b"]);
-    expect(items.map((i) => i.id)).toEqual(["a", "b", "c"]);
-  });
-
-  it("reads an unknown sort as newest first", () => {
-    expect(asSort("nonsense")).toBe("newest");
-    expect(asSort("oldest")).toBe("oldest");
   });
 });

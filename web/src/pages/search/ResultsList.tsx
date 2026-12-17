@@ -4,8 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { edgeColumns } from "@/components/tableStyles";
+import { SortableHead, SortMenu } from "@/components/SortableHead";
 import { cn } from "@/lib/utils";
-import { useCategories, usePreferences, type SearchEntry } from "../../api";
+import { useCategories, usePreferences, type SearchEntry, type SearchSort } from "../../api";
+import type { SortState } from "../../lib/sort";
+import { SEARCH_COLUMNS } from "./filters";
 import { formatShortDate } from "../../lib/dates";
 import { formatCents } from "../../lib/money";
 import { Highlight } from "./Highlight";
@@ -16,7 +19,7 @@ import { isSelected, type Selection } from "./selection";
 function GrossLine({ e }: { e: SearchEntry }) {
   if (e.type !== "income") return null;
   return (
-    <span className="block text-xs font-normal text-muted-foreground">
+    <span className="block text-xs font-normal whitespace-nowrap text-muted-foreground">
       Gross {formatCents(e.gross_cents ?? 0)} · Taxable {formatCents(e.gross_taxable_cents ?? 0)}
     </span>
   );
@@ -39,6 +42,8 @@ export function ResultsList({
   entries,
   q,
   mobile,
+  sort,
+  onSort,
   selection,
   onToggle,
   onTogglePage,
@@ -47,6 +52,8 @@ export function ResultsList({
   entries: readonly SearchEntry[];
   q: string;
   mobile: boolean;
+  sort: SortState<SearchSort>;
+  onSort: (next: SortState<SearchSort>) => void;
   selection: Selection;
   onToggle: (e: SearchEntry) => void;
   onTogglePage: () => void;
@@ -54,7 +61,8 @@ export function ResultsList({
 }) {
   const categories = useCategories();
   const flag = usePreferences().data?.show_unconfirmed !== false;
-  const categoryName = (id?: string) => (categories.data ?? []).find((c) => c.id === id)?.name ?? "—";
+  const categoryOf = (id?: string) => (categories.data ?? []).find((c) => c.id === id);
+  const categoryName = (id?: string) => categoryOf(id)?.name ?? "—";
   const selectedOnPage = entries.filter((e) => isSelected(selection, e)).length;
   const all = entries.length > 0 && selectedOnPage === entries.length;
   const filterMode = selection.kind === "filter";
@@ -74,6 +82,7 @@ export function ResultsList({
           <label htmlFor="search-select-page" className="text-sm text-muted-foreground">
             Select this page
           </label>
+          <SortMenu columns={SEARCH_COLUMNS} sort={sort} onSort={onSort} className="ml-auto w-auto" />
         </li>
         {entries.map((e) => (
           <li
@@ -129,13 +138,10 @@ export function ResultsList({
               onCheckedChange={onTogglePage}
             />
           </TableHead>
-          <TableHead scope="col">Date</TableHead>
-          <TableHead scope="col">Merchant or source</TableHead>
-          <TableHead scope="col">Category</TableHead>
-          <TableHead scope="col">Note</TableHead>
-          <TableHead scope="col" numeric>Amount</TableHead>
-          <TableHead scope="col">Status</TableHead>
-          <TableHead scope="col">
+          {SEARCH_COLUMNS.map((column) => (
+            <SortableHead key={column.key} column={column} sort={sort} onSort={onSort} numeric={column.kind === "amount"} />
+          ))}
+          <TableHead scope="col" className="w-12">
             <span className="sr-only">Actions</span>
           </TableHead>
         </TableRow>
@@ -155,25 +161,33 @@ export function ResultsList({
                 onCheckedChange={() => onToggle(e)}
               />
             </TableCell>
-            <TableCell className="tabular-nums">{formatShortDate(e.date)}</TableCell>
-            <TableCell className="max-w-[200px] truncate">
-              <Highlight text={e.type === "income" ? (e.income_source_name ?? "") : (e.merchant?.name ?? "")} q={q} />
+            <TableCell className="text-muted-foreground tabular-nums">{formatShortDate(e.date)}</TableCell>
+            {/* The badges ride with the name, as on Transactions: there is no Status column. */}
+            <TableCell className="max-w-[280px] whitespace-normal">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="truncate font-medium">
+                  <Highlight text={e.type === "income" ? (e.income_source_name ?? "") : (e.merchant?.name ?? "")} q={q} />
+                </span>
+                <Badges e={e} flag={flag} />
+              </span>
             </TableCell>
-            <TableCell>{e.type === "expense" ? categoryName(e.category_id) : "—"}</TableCell>
-            <TableCell className="max-w-[220px] truncate" title={e.note}>
-              {e.note ? <Highlight text={e.note} q={q} /> : ""}
+            <TableCell>
+              {e.type === "expense" ? (
+                <Badge variant={categoryOf(e.category_id)?.is_saving ? "saving" : "secondary"}>{categoryName(e.category_id)}</Badge>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
             </TableCell>
-            <TableCell numeric className={cn(isRefund(e) && "text-refund-text", e.type === "income" && "text-income")}>
+            <TableCell className="max-w-[220px] truncate text-muted-foreground" title={e.note}>
+              {e.note ? <Highlight text={e.note} q={q} /> : "—"}
+            </TableCell>
+            <TableCell numeric className={cn("font-medium", isRefund(e) && "text-refund-text", e.type === "income" && "text-income")}>
               {formatCents(amount(e))}
               <GrossLine e={e} />
             </TableCell>
-            <TableCell>
-              <Badges e={e} flag={flag} />
-            </TableCell>
-            <TableCell>
-              <Button type="button" size="sm" variant="ghost" aria-label={`Edit ${entryLabel(e)}`} onClick={() => onEdit(e)}>
+            <TableCell className="text-right">
+              <Button type="button" size="icon-sm" variant="ghost" aria-label={`Edit ${entryLabel(e)}`} onClick={() => onEdit(e)}>
                 <Pencil aria-hidden="true" />
-                Edit
               </Button>
             </TableCell>
           </TableRow>

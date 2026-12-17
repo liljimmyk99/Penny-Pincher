@@ -27,6 +27,41 @@ type SearchFilter struct {
 	MinAmount   *int64
 	MaxAmount   *int64
 	RefundsOnly bool
+	Sort        string // "" (date), "date", "name", "category", "note" or "amount"
+	Order       string // "", "asc" or "desc"; "" is desc for date and amount, asc otherwise
+}
+
+// searchSortKeys maps each sort to its column in the union. Only these strings
+// ever reach the ORDER BY.
+var searchSortKeys = map[string]string{
+	"date": "d", "name": "name COLLATE NOCASE", "category": "cat COLLATE NOCASE",
+	"note": "note COLLATE NOCASE", "amount": "CASE k WHEN 'income' THEN net ELSE amount END",
+}
+
+// orderBy is the ORDER BY clause for the filter's sort. Empty notes and missing
+// categories come last in either order; ties fall back to the default order.
+func (f SearchFilter) orderBy() string {
+	const tie = "d DESC, k ASC, id DESC"
+	sort := f.Sort
+	if sort == "" || sort == "date" && f.Order != "asc" {
+		return tie
+	}
+	order := f.Order
+	if order == "" {
+		order = "asc"
+		if sort == "date" || sort == "amount" {
+			order = "desc"
+		}
+	}
+	key := searchSortKeys[sort]
+	empty := ""
+	switch sort {
+	case "note":
+		empty = "(note IS NULL OR note = ''), "
+	case "category":
+		empty = "(cat IS NULL), "
+	}
+	return empty + key + " " + strings.ToUpper(order) + ", " + tie
 }
 
 // SearchEntry is one result row. Expense fields (CategoryID, Merchant, Amount)
@@ -87,6 +122,12 @@ func (f SearchFilter) Validate() error {
 	}
 	if f.Month != 0 && (f.Month < 1 || f.Month > 12) {
 		return invalid("month", "must be 1 to 12")
+	}
+	if _, ok := searchSortKeys[f.Sort]; f.Sort != "" && !ok {
+		return invalid("sort", "must be date, name, category, note or amount")
+	}
+	if f.Order != "" && f.Order != "asc" && f.Order != "desc" {
+		return invalid("order", "must be asc or desc")
 	}
 	if len([]rune(f.Q)) > 200 {
 		return invalid("q", "is too long")
@@ -203,15 +244,8 @@ func twoDigits(n int) string {
 	return strconv.Itoa(n)
 }
 
-// searchKey is the sort key of the last row of a page (date desc, expenses
-// before income, id desc).
-type searchKey struct {
-	date, kind string
-	id         int64
-}
-
-// searchRows returns up to limit rows after the key, in result order.
-func searchRows(ctx context.Context, q querier, userID int64, f SearchFilter, after *searchKey, limit int) ([]SearchEntry, error) {
+// searchRows returns up to limit rows after skipping offset, in the filter's order.
+func searchRows(ctx context.Context, q querier, userID int64, f SearchFilter, offset, limit int) ([]SearchEntry, error) {
 	var (
 		parts []string
 		args  []any
@@ -220,15 +254,15 @@ func searchRows(ctx context.Context, q querier, userID int64, f SearchFilter, af
 		w, a := f.where(expenseBranch, userID, true)
 		parts = append(parts, `SELECT 'expense' AS k, e.id AS id, e.occurred_on AS d, e.category_id AS ref_id,
 			m.name AS name, m.id AS merchant_id, e.amount_cents AS amount, 0 AS gross, 0 AS taxable, 0 AS net,
-			e.note AS note, e.confirmed AS confirmed,
-			e.refunded_expense_id AS refunded FROM `+expenseBranch.from+` WHERE `+w)
+			e.note AS note, e.confirmed AS confirmed, e.refunded_expense_id AS refunded,
+			(SELECT c.name FROM categories c WHERE c.id = e.category_id AND c.user_id = e.user_id) AS cat FROM `+expenseBranch.from+` WHERE `+w)
 		args = append(args, a...)
 	}
 	if f.includes(KindIncome, false) {
 		w, a := f.where(incomeBranch, userID, true)
 		parts = append(parts, `SELECT 'income' AS k, i.id AS id, i.received_on AS d, i.income_source_id AS ref_id, s.name AS name,
 			0 AS merchant_id, 0 AS amount, i.gross_cents AS gross, i.gross_taxable_cents AS taxable,
-			i.net_cents AS net, i.note AS note, i.confirmed AS confirmed, NULL AS refunded FROM `+incomeBranch.from+` WHERE `+w)
+			i.net_cents AS net, i.note AS note, i.confirmed AS confirmed, NULL AS refunded, NULL AS cat FROM `+incomeBranch.from+` WHERE `+w)
 		args = append(args, a...)
 	}
 	if len(parts) == 0 {
@@ -236,12 +270,8 @@ func searchRows(ctx context.Context, q querier, userID int64, f SearchFilter, af
 	}
 	query := `SELECT k, id, d, ref_id, name, merchant_id, amount, gross, taxable, net, note, confirmed, refunded FROM (` +
 		strings.Join(parts, " UNION ALL ") + `)`
-	if after != nil {
-		query += ` WHERE d < ? OR (d = ? AND k > ?) OR (d = ? AND k = ? AND id < ?)`
-		args = append(args, after.date, after.date, after.kind, after.date, after.kind, after.id)
-	}
-	query += ` ORDER BY d DESC, k ASC, id DESC LIMIT ?`
-	args = append(args, limit)
+	query += ` ORDER BY ` + f.orderBy() + ` LIMIT ? OFFSET ?`
+	args = append(args, limit, offset)
 
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -283,28 +313,26 @@ func (s Search) Run(ctx context.Context, userID int64, f SearchFilter, page Page
 	if err != nil {
 		return SearchResult{}, err
 	}
-	var after *searchKey
+	// shortcut: offset paging can skip or repeat a row if entries change between pages; switch to keyset paging per sort if that matters.
+	offset := 0
 	if page.Cursor != "" {
-		parts, err := decodeCursor(page.Cursor, 3)
+		parts, err := decodeCursor(page.Cursor, 1)
 		if err != nil {
 			return SearchResult{}, err
 		}
-		id, perr := strconv.ParseInt(parts[2], 10, 64)
-		if perr != nil {
+		if offset, err = strconv.Atoi(parts[0]); err != nil || offset < 0 {
 			return SearchResult{}, invalid("cursor", "is not valid")
 		}
-		after = &searchKey{date: parts[0], kind: parts[1], id: id}
 	}
 
-	rows, err := searchRows(ctx, s.DB, userID, f, after, limit+1)
+	rows, err := searchRows(ctx, s.DB, userID, f, offset, limit+1)
 	if err != nil {
 		return SearchResult{}, err
 	}
 	res := SearchResult{Items: rows}
 	if len(rows) > limit {
 		res.Items = rows[:limit]
-		last := res.Items[limit-1]
-		res.NextCursor = encodeCursor(last.Date, last.Kind, strconv.FormatInt(last.ID, 10))
+		res.NextCursor = encodeCursor(strconv.Itoa(offset + limit))
 	}
 	if res.Items == nil {
 		res.Items = []SearchEntry{}

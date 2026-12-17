@@ -77,6 +77,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var similarMerchants: [String] = []
         var searchMerchants: [SearchMerchant] = []
         var searchRequests: [(filter: SearchFilter, cursor: String?, limit: Int)] = []
+        var searchSorts: [SearchSort] = []
         var bulkRequests: [(target: BulkEditTarget, changes: BulkEditChanges, dryRun: Bool)] = []
         var deleteRequests: [(target: BulkEditTarget, dryRun: Bool)] = []
         var bulkPreview: BulkEditResult?
@@ -995,10 +996,11 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
 
     // MARK: Search and bulk edit
 
-    func searchEntries(_ filter: SearchFilter, cursor: String?, limit: Int) async throws(APIError) -> SearchPage {
+    func searchEntries(_ filter: SearchFilter, sort: SearchSort, cursor: String?, limit: Int) async throws(APIError) -> SearchPage {
         try record("searchEntries")
         return with { state in
             state.searchRequests.append((filter, cursor, limit))
+            state.searchSorts.append(sort)
             let needle = filter.query.lowercased()
             let matching = state.searchEntries.filter { entry in
                 (filter.kind == nil || filter.kind == entry.kind)

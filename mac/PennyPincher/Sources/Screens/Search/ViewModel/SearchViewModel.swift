@@ -34,6 +34,8 @@ final class SearchViewModel {
     private(set) var history = BulkEditHistory.empty
 
     private(set) var filter = SearchFilter()
+    /// The results' order; the server sorts every match, so it holds across Load more.
+    private(set) var sort = SearchSort.newestFirst
     private(set) var selection = SearchSelection.empty
 
     private(set) var categories: [ExpenseCategory] = []
@@ -93,11 +95,11 @@ final class SearchViewModel {
         isLoading = true
         defer { if generation == searchGeneration { isLoading = false } }
         do {
-            var page = try await api.searchEntries(filter, cursor: nil, limit: Self.pageSize)
+            var page = try await api.searchEntries(filter, sort: sort, cursor: nil, limit: Self.pageSize)
             var items = page.items
             // After an edit, reload as many pages as were showing so scroll position and context stay.
             while items.count < keep, let cursor = page.nextCursor {
-                page = try await api.searchEntries(filter, cursor: cursor, limit: Self.pageSize)
+                page = try await api.searchEntries(filter, sort: sort, cursor: cursor, limit: Self.pageSize)
                 items += page.items
             }
             guard generation == searchGeneration else { return }
@@ -122,7 +124,7 @@ final class SearchViewModel {
         isLoading = true
         defer { if generation == searchGeneration { isLoading = false } }
         do {
-            let page = try await api.searchEntries(filter, cursor: cursor, limit: Self.pageSize)
+            let page = try await api.searchEntries(filter, sort: sort, cursor: cursor, limit: Self.pageSize)
             guard generation == searchGeneration else { return }
             let known = Set(entries.map(\.ref))
             entries += page.items.filter { !known.contains($0.ref) }
@@ -143,13 +145,65 @@ final class SearchViewModel {
         await runSearch()
     }
 
+    /// A column heading's click. Sorting keeps the selection.
+    func setSort(_ order: [SearchSort]) async {
+        guard let new = order.first, new != sort else { return }
+        sort = new
+        await runSearch()
+    }
+
     func setQuery(_ text: String) async {
         var next = filter
         next.query = text
         await setFilter(next)
     }
 
-    func clearFilters() async { await setFilter(SearchFilter()) }
+    /// Clears the filters, keeping the text and the type tab.
+    func clearFilters() async { await setFilter(SearchFilter(query: filter.query, kind: filter.kind)) }
+
+    /// "Any time", "2026", "March 2026" or "March, any year".
+    var periodLabel: String {
+        switch (filter.year, filter.month) {
+        case let (year?, month?): String(localized: "search.period.monthYear \(Self.monthName(month)) \(String(year))")
+        case let (year?, nil): String(year)
+        case let (nil, month?): String(localized: "search.period.monthAnyYear \(Self.monthName(month))")
+        case (nil, nil): String(localized: "search.period.any")
+        }
+    }
+
+    /// Category, source, refunds only and the amount range, each with the search it leaves without it.
+    var activeFilters: [ActiveSearchFilter] {
+        var chips: [ActiveSearchFilter] = []
+        func add(_ id: String, _ label: String, _ clear: (inout SearchFilter) -> Void) {
+            var next = filter
+            clear(&next)
+            chips.append(ActiveSearchFilter(id: id, label: label, cleared: next))
+        }
+        if let id = filter.categoryID {
+            add("category", categories.first { $0.id == id }?.name ?? String(localized: "search.filter.category")) { $0.categoryID = nil }
+        }
+        if let id = filter.sourceID {
+            add("source", sources.first { $0.id == id }?.name ?? String(localized: "search.filter.source")) { $0.sourceID = nil }
+        }
+        if filter.refundsOnly { add("refunds", String(localized: "search.filter.refunds")) { $0.refundsOnly = false } }
+        let low = filter.minAmountCents, high = filter.maxAmountCents
+        if low != nil || high != nil {
+            let label = switch (low, high) {
+            case let (low?, high?): "\(Money.format(low))–\(Money.format(high))"
+            case let (low?, nil): String(localized: "search.amount.atLeast \(Money.format(low))")
+            default: String(localized: "search.amount.upTo \(Money.format(high ?? 0))")
+            }
+            add("amount", label) {
+                $0.minAmountCents = nil
+                $0.maxAmountCents = nil
+            }
+        }
+        return chips
+    }
+
+    static func monthName(_ month: Int) -> String {
+        Formats.current.calendar().standaloneMonthSymbols[month - 1]
+    }
 
     /// Entries the filter matches, over every page: the type tab narrows it.
     var matchingCount: Int {

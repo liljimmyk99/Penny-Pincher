@@ -8,6 +8,7 @@ import { StatusLine } from "@/components/StatusLine";
 import { LoadError } from "@/components/LoadError";
 import { formatCents } from "../../lib/money";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { readSort, sortParams, type SortState } from "../../lib/sort";
 import {
   errorMessage,
   useBulkEditActions,
@@ -15,6 +16,7 @@ import {
   type BulkEditResult,
   type SearchEntry,
   type SearchFilter,
+  type SearchSort,
 } from "../../api";
 import { toast } from "../../lib/toast";
 import { Page } from "../Page";
@@ -23,7 +25,7 @@ import { EditIncomeDialog } from "../transactions/EditIncomeDialog";
 import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { BulkEditDialog } from "./BulkEditDialog";
 import { EditHistory } from "./EditHistory";
-import { filterFromParams, paramsFromFilter } from "./filters";
+import { filterFromParams, paramsFromFilter, SEARCH_COLUMNS, withType } from "./filters";
 import { undoRedoMessage } from "./labels";
 import { MerchantsStrip } from "./MerchantsStrip";
 import { ResultsList } from "./ResultsList";
@@ -53,7 +55,9 @@ export function SearchPage() {
   const mobile = useIsMobile();
   const navigate = useNavigate();
   const filter = useMemo(() => filterFromParams(params), [params]);
-  const filterKey = params.toString();
+  // Sorting keeps the selection; only the filter starts a fresh one.
+  const filterKey = paramsFromFilter(filter).toString();
+  const sort = readSort(SEARCH_COLUMNS, params.get("sort"), params.get("order"));
   const { undo } = useBulkEditActions();
 
   const [text, setText] = useState(filter.q ?? "");
@@ -61,13 +65,35 @@ export function SearchPage() {
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
   const [bulkEditing, setBulkEditing] = useState<{ focus?: EditFocus } | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [softView, setSoftView] = useState<"all" | "merchants" | "notes">("all");
   const [editing, setEditing] = useState<SearchEntry | null>(null);
 
   const update = useCallback(
-    (next: SearchFilter, replace = true) => setParams(paramsFromFilter(next), { replace }),
+    (next: SearchFilter, replace = true) =>
+      setParams(
+        (current) => {
+          const p = paramsFromFilter(next);
+          for (const key of ["sort", "order"]) {
+            const v = current.get(key);
+            if (v) p.set(key, v);
+          }
+          return p;
+        },
+        { replace },
+      ),
     [setParams],
   );
+  const setSort = (next: SortState<SearchSort>) =>
+    setParams(
+      (current) => {
+        const values = sortParams(SEARCH_COLUMNS, next);
+        for (const [key, v] of Object.entries(values)) {
+          if (v) current.set(key, v);
+          else current.delete(key);
+        }
+        return current;
+      },
+      { replace: true },
+    );
 
   // Typing waits a moment before it changes the URL (and runs the search).
   useEffect(() => {
@@ -98,17 +124,14 @@ export function SearchPage() {
     setSelection(EMPTY_SELECTION);
   }, [filterKey]);
 
-  const search = useSearch(filter);
+  const search = useSearch(filter, { sort: sort.key, order: sort.order });
   const pages = search.data?.pages ?? [];
   const first = pages[0];
-  const view: SearchView = filter.type === "income" ? "income" : softView;
-  const loaded = pages.flatMap((p) => p.items);
-  const withNote = loaded.filter((e) => e.note && e.note.toLowerCase().includes((filter.q ?? "").toLowerCase()));
-  // Notes is a view of the loaded results (the API has no note-only search).
-  const entries = view === "notes" ? withNote : loaded;
+  const view: SearchView = filter.type ?? "all";
+  const entries = pages.flatMap((p) => p.items);
   const expenseTotal = entries.reduce((sum, e) => sum + (e.type === "expense" ? (e.amount_cents ?? 0) : 0), 0);
   const counts = first?.counts;
-  const matching = view === "notes" ? entries.length : counts ? (filter.type === "expense" ? counts.expenses : filter.type === "income" ? counts.income : counts.total) : 0;
+  const matching = counts ? (filter.type === "expense" ? counts.expenses : filter.type === "income" ? counts.income : counts.total) : 0;
   const kinds = filter.type
     ? [filter.type]
     : counts
@@ -116,7 +139,7 @@ export function SearchPage() {
       : [];
 
   const pageSelected = entries.length > 0 && selection.kind === "rows" && entries.every((e) => selection.rows.has(`${e.type}:${e.id}`));
-  const canSelectAll = view !== "notes" && pageSelected && matching > selectionCount(selection) && matching <= MAX_MATCHING;
+  const canSelectAll = pageSelected && matching > selectionCount(selection) && matching <= MAX_MATCHING;
   const count = selectionCount(selection);
   const spansMonths =
     selection.kind === "filter"
@@ -149,8 +172,6 @@ export function SearchPage() {
   if (search.isPending && search.fetchStatus !== "idle") body = <StatusLine>Searching…</StatusLine>;
   else if (search.isError)
     body = <LoadError message={`Couldn’t search. ${errorMessage(search.error)}`} onRetry={() => void search.refetch()} />;
-  else if (view === "merchants")
-    body = first && first.merchants.length > 0 ? null : <StatusLine>No merchants match this search.</StatusLine>;
   else if (entries.length === 0)
     body = <StatusLine>{hasQuery ? "No entries match this search." : "No entries yet."}</StatusLine>;
   else
@@ -186,6 +207,8 @@ export function SearchPage() {
           entries={entries}
           q={filter.q ?? ""}
           mobile={mobile}
+          sort={sort}
+          onSort={setSort}
           selection={selection}
           onToggle={(e) => setSelection((s) => toggleEntry(s, e))}
           onTogglePage={() => setSelection((s) => togglePage(s, entries))}
@@ -227,24 +250,23 @@ export function SearchPage() {
             onChange={(e) => setText(e.target.value)}
           />
         </div>
-        <SearchTabs
-          value={view}
-          counts={{
-            all: counts?.total,
-            merchants: first?.merchants.length,
-            notes: counts ? withNote.length : undefined,
-            income: counts?.income,
-          }}
-          onChange={(v) => {
-            setSoftView(v === "income" ? "all" : v);
-            const type = v === "income" ? "income" : undefined;
-            if (type !== filter.type) update({ ...filter, type });
-          }}
-        />
-        <SearchFilters filter={filter} onChange={(f) => update({ ...f, q: filter.q })} />
+        {/* One toolbar row: the result type, then the filters. */}
+        <div className="flex flex-wrap items-center gap-3">
+          <SearchTabs
+            value={view}
+            counts={{ all: counts?.total, expense: counts?.expenses, income: counts?.income }}
+            onChange={(v) => {
+              const type = v === "all" ? undefined : v;
+              if (type !== filter.type) update(withType(filter, type));
+            }}
+          />
+          <div className="min-w-0 flex-[1_1_240px]">
+            <SearchFilters filter={filter} onChange={(f) => update({ ...f, q: filter.q })} />
+          </div>
+        </div>
       </form>
       {filter.q && <SimilarMerchant q={filter.q} onUse={(name) => { setText(name); update({ ...filter, q: name }); }} />}
-      {first && view !== "notes" && view !== "income" && (
+      {first && view !== "income" && (
         <MerchantsStrip
           merchants={first.merchants}
           active={filter.q ?? ""}
@@ -263,24 +285,27 @@ export function SearchPage() {
           onClear={() => setSelection(EMPTY_SELECTION)}
         />
       )}
-      {(body !== null || view !== "merchants") && (
-        <SectionCard title="Results" flush>
+      {body !== null && (
+        // The count and total head the table they describe.
+        <SectionCard
+          flush
+          title={
+            <span role="status" aria-live="polite" className="tabular-nums">
+              {counts ? `${matching} ${matching === 1 ? "result" : "results"}` : "Results"}
+            </span>
+          }
+          description={
+            counts && (
+              <span className="tabular-nums">
+                Expense total {formatCents(expenseTotal)}
+                {search.hasNextPage ? " so far" : ""}
+              </span>
+            )
+          }
+        >
           <div className="flex flex-col gap-3 px-5 pb-1">{body}</div>
         </SectionCard>
       )}
-      <p role="status" aria-live="polite" className="m-0 flex flex-wrap gap-x-4 text-sm text-muted-foreground tabular-nums">
-        {counts && (
-          <>
-            <span>
-              {counts.total} {counts.total === 1 ? "result" : "results"}
-            </span>
-            <span>
-              Expense total {formatCents(expenseTotal)}
-              {search.hasNextPage ? " so far" : ""}
-            </span>
-          </>
-        )}
-      </p>
       {bulkEditing !== null && (
         <BulkEditDialog
           selection={selection}

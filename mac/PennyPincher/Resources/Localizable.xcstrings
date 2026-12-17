@@ -2356,32 +2356,12 @@
         }
       }
     },
-    "search.filter.amount": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Amount"
-          }
-        }
-      }
-    },
     "search.filter.anyCategory": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "All categories"
-          }
-        }
-      }
-    },
-    "search.filter.anyMonth": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Any month"
           }
         }
       }
@@ -2561,7 +2541,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Expenses (%lld)"
+            "value": "Transactions (%lld)"
           }
         }
       }
@@ -2571,7 +2551,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Income (%lld)"
+            "value": "Incomes (%lld)"
           }
         }
       }
@@ -10240,6 +10220,126 @@
           "stringUnit": {
             "state": "translated",
             "value": "A later template was applied to this month. Undo that one first."
+          }
+        }
+      }
+    },
+    "search.amount.atLeast %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ or more"
+          }
+        }
+      }
+    },
+    "search.amount.upTo %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %@"
+          }
+        }
+      }
+    },
+    "search.filter.filters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters"
+          }
+        }
+      }
+    },
+    "search.filter.filters.count %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters (%lld)"
+          }
+        }
+      }
+    },
+    "search.filter.period %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period: %@"
+          }
+        }
+      }
+    },
+    "search.filter.pickTab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick Transactions to filter by category, or Incomes by source."
+          }
+        }
+      }
+    },
+    "search.filter.remove %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove filter %@"
+          }
+        }
+      }
+    },
+    "search.period.allMonths": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All months"
+          }
+        }
+      }
+    },
+    "search.period.any": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any time"
+          }
+        }
+      }
+    },
+    "search.period.monthAnyYear %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, any year"
+          }
+        }
+      }
+    },
+    "search.period.monthYear %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "transactions.empty.searchAll %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search all months for “%@”"
           }
         }
       }

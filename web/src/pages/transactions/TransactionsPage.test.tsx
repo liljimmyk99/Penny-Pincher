@@ -267,10 +267,9 @@ describe("TransactionsPage: tabs", () => {
     expect(incomeCount()).toHaveTextContent("Showing 1 of 2 entries · $500.00 net");
     await user.clear(screen.getByRole("searchbox"));
 
-    await user.click(screen.getByRole("combobox", { name: "Sort" }));
-    await user.click(await screen.findByRole("option", { name: "Oldest first" }));
+    await user.click(within(incomeTable()).getByRole("button", { name: "Date" }));
     expect(within(incomeTable()).getAllByRole("row")[1]).toHaveTextContent("Side job");
-    expect(screen.getByTestId("location")).toHaveTextContent("sort=oldest");
+    expect(screen.getByTestId("location")).toHaveTextContent("sort=date&order=asc");
 
     await user.click(within(incomeTable()).getByText("Mar 15"));
     expect(await screen.findByRole("dialog", { name: "Edit income entry" })).toBeInTheDocument();
@@ -344,15 +343,27 @@ describe("TransactionsPage: spending", () => {
     await ready();
     expect(merchantsShown()[0]).toBe("Corner Coffee"); // newest first: Mar 20
 
-    await user.click(screen.getByRole("combobox", { name: "Sort" }));
-    await user.click(await screen.findByRole("option", { name: "Oldest first" }));
-    expect(merchantsShown()[0]).toBe("BrokerageUnconfirmed"); // Mar 1
-    expect(screen.getByTestId("location")).toHaveTextContent("sort=oldest");
+    expect(screen.queryByRole("combobox", { name: "Sort" })).not.toBeInTheDocument(); // desktop sorts from the headings
+    const heading = (name: string) => within(screen.getByRole("table", { name: "Expenses" })).getByRole("button", { name });
 
-    await user.click(screen.getByRole("combobox", { name: "Sort" }));
-    await user.click(await screen.findByRole("option", { name: "Largest amount" }));
+    await user.click(heading("Date"));
+    expect(merchantsShown()[0]).toBe("BrokerageUnconfirmed"); // Mar 1
+    expect(screen.getByTestId("location")).toHaveTextContent("sort=date&order=asc");
+    expect(heading("Date").closest("th")).toHaveAttribute("aria-sort", "ascending");
+
+    await user.click(heading("Amount"));
     expect(merchantsShown()[0]).toBe("BrokerageUnconfirmed"); // $300.00
     expect(merchantsShown().at(-1)).toContain("Partial refund"); // −$20.00 last
+    expect(screen.getByTestId("location")).toHaveTextContent("sort=amount");
+    expect(screen.getByTestId("location")).not.toHaveTextContent("order=");
+
+    await user.click(heading("Amount"));
+    expect(merchantsShown()[0]).toContain("Partial refund"); // smallest first
+    expect(screen.getByTestId("location")).toHaveTextContent("sort=amount&order=asc");
+
+    await user.click(heading("Merchant"));
+    const names = merchantsShown();
+    expect(names).toEqual([...names].sort((a, b) => a!.localeCompare(b!)));
   });
 
   it("opens the editor from a row click, but not from its Delete button", async () => {
@@ -383,6 +394,14 @@ describe("TransactionsPage: spending", () => {
       expect(day.getByText("Household")).toBeInTheDocument();
       await user.click(screen.getByText("Corner Coffee"));
       expect(await screen.findByRole("dialog", { name: "Edit expense" })).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      // Any sort but date drops the day headings.
+      await user.click(screen.getByRole("combobox", { name: "Sort" }));
+      await user.click(await screen.findByRole("option", { name: "Amount: largest first" }));
+      expect(screen.getByTestId("location")).toHaveTextContent("sort=amount");
+      expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
     } finally {
       window.matchMedia = matchMedia;
     }
@@ -398,7 +417,9 @@ describe("TransactionsPage: spending", () => {
     await user.type(screen.getByRole("searchbox"), "COFFEE");
     expect(merchantsShown()).toEqual(["Corner Coffee"]);
     await user.type(screen.getByRole("searchbox"), "zzz");
-    expect(screen.getByText("No expenses match. Try another filter or search.")).toBeInTheDocument();
+    expect(screen.getByText(/No expenses match this month/)).toBeInTheDocument();
+    // The text filter carries on in Search, across every month.
+    expect(screen.getByRole("link", { name: "Search all months for “COFFEEzzz”" })).toHaveAttribute("href", "/search?q=COFFEEzzz&type=expense");
   });
 });
 

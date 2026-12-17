@@ -11,6 +11,8 @@ import {
   type Schemas,
 } from "../../api";
 import { PeriodBars, Sparkline } from "../../charts/PeriodBars";
+import { RankedBars, type RankedBar } from "../../charts/RankedBars";
+import { categoryColor } from "../summary/summary";
 import { Plus } from "lucide-react";
 import { ChangeText } from "@/components/ChangeBadge";
 import { LoadingSection } from "@/components/LoadingSection";
@@ -30,7 +32,12 @@ import { CategoryTrends } from "./CategoryTrends";
 import { NewTrendDialog } from "./NewTrendDialog";
 import {
   describeMatch,
+  fetchRange,
+  lastPurchase,
+  needsExactFetch,
   matchesTrend,
+  rangeLabel,
+  toRange,
   transactionsLink,
   trendRange,
   trendStats,
@@ -133,12 +140,32 @@ function CustomTrends() {
   );
 }
 
+/**
+ * A trend fetched from January 1 at the latest (for Year to date), and cut back to its range.
+ * Only a mid-month since date this year needs a second, exact request; otherwise both ranges are
+ * the same query.
+ */
+function useTrendData(trend: Trend, currentMonth: string) {
+  const wide = useCustomTrend(trend, fetchRange(trend, currentMonth));
+  const main = useCustomTrend(trend, needsExactFetch(trend, currentMonth) ? trendRange(trend, currentMonth) : fetchRange(trend, currentMonth));
+  const trimmed = main.data && { ...main.data, ...toRange(main.data, trend, currentMonth) };
+  return {
+    trimmed,
+    ytdBuckets: wide.data?.buckets,
+    isPending: main.isPending || wide.isPending,
+    isError: main.isError || wide.isError,
+    error: main.error ?? wide.error,
+    refetch: () => Promise.all([main.refetch(), wide.refetch()]),
+  };
+}
+
 function TrendItem({ trend, selected, onSelect }: { trend: Trend; selected: boolean; onSelect: () => void }) {
-  const range = trendRange(todayISO().slice(0, 7));
-  const data = useCustomTrend(trend, range);
+  const today = todayISO();
+  const data = useTrendData(trend, today.slice(0, 7));
   const names = useMatchNames(trend);
   const match = describeMatch(trend, names.merchant, names.category);
-  const values = (data.data?.buckets ?? []).map((b) => valueOf(b, trend.measure));
+  const values = (data.trimmed?.buckets ?? []).map((b) => valueOf(b, trend.measure));
+  const last = lastPurchase(data.trimmed?.last_date ?? null, today);
   return (
     <li>
       <button
@@ -153,6 +180,7 @@ function TrendItem({ trend, selected, onSelect }: { trend: Trend; selected: bool
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="font-semibold">{trend.name}</span>
           <span className="text-[13px] text-muted-foreground">{match} · {measureLabel(trend.measure)}</span>
+          {last && <span className="text-[13px] text-muted-foreground">{last}</span>}
         </span>
         {values.length > 0 && <Sparkline values={values} />}
         {values.length > 0 && (
@@ -167,9 +195,9 @@ function TrendItem({ trend, selected, onSelect }: { trend: Trend; selected: bool
 }
 
 function TrendDetail({ trend }: { trend: Trend }) {
-  const currentMonth = todayISO().slice(0, 7);
-  const range = trendRange(currentMonth);
-  const data = useCustomTrend(trend, range);
+  const today = todayISO();
+  const currentMonth = today.slice(0, 7);
+  const data = useTrendData(trend, currentMonth);
   const names = useMatchNames(trend);
   const [measure, setMeasure] = useState<Measure>(trend.measure);
   const [month, setMonth] = useState<string | null>(null);
@@ -187,8 +215,11 @@ function TrendDetail({ trend }: { trend: Trend }) {
       </SectionCard>
     );
 
-  const buckets = data.data.buckets;
-  const stats = trendStats(buckets, measure, currentMonth);
+  const { buckets, series, last_date } = data.trimmed!;
+  const last = lastPurchase(last_date, today);
+  const span = rangeLabel(trend);
+  // Year to date reads everything fetched (from January 1); the rest only the range.
+  const stats = { ...trendStats(buckets, measure, currentMonth), ytd: trendStats(data.ytdBuckets!, measure, currentMonth).ytd };
   const fmt = (v: number) => formatValue(v, measure);
   const bars = buckets.map((b) => {
     const v = valueOf(b, measure);
@@ -211,8 +242,21 @@ function TrendDetail({ trend }: { trend: Trend }) {
           <Badge variant="secondary">{describeMatch(trend, mName, names.category)}</Badge>
         </li>
         <li>
+          <Badge variant="secondary">{span}</Badge>
+        </li>
+        {trend.split_by_category && (
+          <li>
+            <Badge variant="secondary">Split by category</Badge>
+          </li>
+        )}
+        <li>
           <Badge variant="secondary">{stats.since ? `Tracking since ${formatMonth(stats.since)}` : "No matches yet"}</Badge>
         </li>
+        {last && (
+          <li>
+            <Badge variant="secondary">{last}</Badge>
+          </li>
+        )}
       </ul>
 
       {/* Two or four to a row, never one alone (#320). */}
@@ -245,7 +289,7 @@ function TrendDetail({ trend }: { trend: Trend }) {
           <StatTile
             label="Average per visit"
             value={stats.perVisitCents === null ? "—" : formatCents(stats.perVisitCents)}
-            sub={`Last ${buckets.length} months`}
+            sub={span}
           />
         </TileRow>
       </div>
@@ -257,13 +301,79 @@ function TrendDetail({ trend }: { trend: Trend }) {
           selectedId={month}
           onSelect={(id) => setMonth((m) => (m === id ? null : id))}
           label={`${trend.name}, ${measureLabel(measure).toLowerCase()} per month`}
-          summary={`${trend.name}, ${measureLabel(measure).toLowerCase()} per month over the last ${buckets.length} months. ${
+          summary={`${trend.name}, ${measureLabel(measure).toLowerCase()} per month, ${span.toLowerCase()}. ${
             stats.peak ? `Peak ${formatMonth(stats.peak.period)}: ${fmt(stats.peak.value)}.` : "No matches yet."
           } Select a month to list its entries.`}
         />
       </div>
+      {trend.split_by_category && series && <CategoryBreakdown trend={trend} series={series} measure={measure} span={span} />}
       {month && <MonthEntries key={month} trend={trend} month={month} merchantName={mName} />}
     </SectionCard>
+  );
+}
+
+/** A split trend's categories over the range: ranked bars, then a row per category with its sparkline. */
+function CategoryBreakdown({
+  trend,
+  series,
+  measure,
+  span,
+}: {
+  trend: Trend;
+  series: Schemas["CustomTrendSeries"][];
+  measure: Measure;
+  span: string;
+}) {
+  const categories = useCategories();
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const fmt = (v: number) => formatValue(v, measure);
+  const rows: (RankedBar & { values: number[] })[] = series
+    .map((s) => {
+      const c = categories.data?.find((x) => x.id === s.category_id);
+      const value = measure === "count" ? s.count : s.total_cents;
+      return {
+        id: s.category_id,
+        label: c?.name ?? "—",
+        cents: value,
+        amount: fmt(value),
+        color: categoryColor({ category_id: s.category_id, is_saving: c?.is_saving ?? false, color: c?.color ?? null }),
+        saving: c?.is_saving,
+        values: s.buckets.map((b) => valueOf(b, measure)),
+      };
+    })
+    .sort((a, b) => b.cents - a.cents);
+  return (
+    <div className="flex flex-col gap-3">
+      <h3 className="m-0 text-sm font-semibold">By category · {span}</h3>
+      {rows.length === 0 ? (
+        <p className="m-0 text-muted-foreground">No matches in this range.</p>
+      ) : (
+        <>
+          <RankedBars
+            rows={rows}
+            highlightedId={highlighted}
+            onToggle={(id) => setHighlighted((h) => (h === id ? null : id))}
+            label={`${trend.name} by category, ${measureLabel(measure).toLowerCase()}`}
+          />
+          <ul className="m-0 flex list-none flex-col p-0" aria-label={`${trend.name} per category, per month`}>
+            {rows.map((r) => (
+              <li
+                key={r.id}
+                className="flex items-center gap-3 border-b border-solid border-x-0 border-t-0 border-border px-2 py-2 tabular-nums"
+              >
+                <span className="size-2.5 shrink-0 rounded-full" style={{ background: r.color }} aria-hidden="true" />
+                <span className="min-w-0 flex-1 font-semibold">{r.label}</span>
+                <Sparkline values={r.values} />
+                <span className="font-semibold">{r.amount}</span>
+                <span className="sr-only">
+                  Per month: {r.values.map(fmt).join(", ")}.
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 

@@ -15,7 +15,7 @@ struct ExpenseTable: View {
 
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("add.column.date", value: \.date) { row in
+            TableColumn("add.column.date", sortUsing: KeyPathComparator(\TransactionRow.date, order: .reverse)) { row in
                 Text(row.dateText).monospacedDigit()
             }
             .width(min: 56, ideal: 64, max: 80)
@@ -31,7 +31,7 @@ struct ExpenseTable: View {
                 Text(row.note).foregroundStyle(.secondary)
             }
             .width(min: 80, ideal: 160)
-            TableColumn("add.column.amount", value: \.amountCents) { row in
+            TableColumn("add.column.amount", sortUsing: KeyPathComparator(\TransactionRow.amountCents, order: .reverse)) { row in
                 AmountCell(row: row)
             }
             .width(min: 80, ideal: 100)
