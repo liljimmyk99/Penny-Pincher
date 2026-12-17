@@ -602,7 +602,13 @@ describe("Accounts", () => {
       within(details).getByRole("button", { name: "Copy sign-in details" }),
     );
     expect(writeText).toHaveBeenCalledWith(
-      expect.stringContaining("Password: a-long-initial-password"),
+      [
+        "Your Penny Pincher sign-in",
+        `Sign in at: ${window.location.origin}`,
+        "Username: newbie",
+        "Temporary password: a-long-initial-password",
+        "You'll choose your own password when you first sign in.",
+      ].join("\n"),
     );
     const toast = await screen.findByText("Sign-in details copied");
     expect(toast).not.toHaveTextContent("a-long-initial-password");

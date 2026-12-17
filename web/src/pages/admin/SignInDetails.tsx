@@ -13,12 +13,31 @@ interface Props {
   onDone: () => void;
 }
 
+/** The address the person signs in at: this page's origin and sub-path (no trailing slash). */
+function signInAddress(): string {
+  return window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, "");
+}
+
+/**
+ * The text the admin pastes to the person, so it is written to them ("you"), not to the admin,
+ * and says where to sign in.
+ */
+function signInMessage(username: string, password: string, mustChange: boolean): string {
+  return [
+    "Your Penny Pincher sign-in",
+    `Sign in at: ${signInAddress()}`,
+    `Username: ${username}`,
+    `${mustChange ? "Temporary password" : "Password"}: ${password}`,
+    ...(mustChange ? ["You'll choose your own password when you first sign in."] : []),
+  ].join("\n");
+}
+
 /** Shown once after adding a user or resetting a password; the password is never fetched again. */
 export function SignInDetails({ title, message, username, password, mustChange, onDone }: Props) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
-    const text = `Username: ${username}\nPassword: ${password}${mustChange ? "\nThey choose a new password at first sign-in." : ""}`;
+    const text = signInMessage(username, password, mustChange);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
