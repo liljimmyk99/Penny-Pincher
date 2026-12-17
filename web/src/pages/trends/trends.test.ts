@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { matchesTrend, transactionsLink, trendRange, trendStats } from "./trends";
 
 const bucket = (period: string, total_cents: number, count: number) => ({ period, total_cents, count });
-const trend = { id: "t", name: "T", match_type: "merchant", merchant_id: "m1", category_id: null, match_text: null, measure: "amount", sort_order: 0, created_at: "", updated_at: "" } as const;
+const trend = { id: "t", name: "T", match_type: "merchant", merchant_id: "m1", category_id: null, match_text: null, split_by_category: false, range: "last_12", since_date: null, measure: "amount", sort_order: 0, created_at: "", updated_at: "" } as const;
 
 describe("trendRange", () => {
   it("covers twelve months ending with the current one", () => {

@@ -28,7 +28,10 @@ func TestUndoMergeMerchants(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := SavedTrends{DB: f.db}
-	trend, err := st.Create(ctx, f.a, NewSavedTrend{Name: "Coffee", MatchType: "merchant", MerchantID: &dup.ID, Measure: "amount"})
+	// Narrowed to a category (#403): merge and undo move only the merchant.
+	food := f.byName(f.a, "Food").ID
+	trend, err := st.Create(ctx, f.a, NewSavedTrend{Name: "Coffee", MatchType: "merchant", MerchantID: &dup.ID,
+		CategoryID: &food, Measure: "amount"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +62,9 @@ func TestUndoMergeMerchants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if tr, _ := st.Get(ctx, f.a, trend.ID); *tr.MerchantID != keep.ID || tr.CategoryID == nil || *tr.CategoryID != food {
+		t.Fatalf("merged trend = %+v", tr)
+	}
 	if _, err := f.m.UndoMerge(ctx, f.b, res.UndoID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("B undoing A's merge: %v", err)
 	}
@@ -79,7 +85,8 @@ func TestUndoMergeMerchants(t *testing.T) {
 	if merchantOf(moved.ID) != dup.ID || merchantOf(edited.ID) != other.Merchant.ID || merchantOf(added.ID) != keep.ID {
 		t.Fatalf("expenses on %d, %d, %d", merchantOf(moved.ID), merchantOf(edited.ID), merchantOf(added.ID))
 	}
-	if tr, _ := st.Get(ctx, f.a, trend.ID); tr.MerchantID == nil || *tr.MerchantID != dup.ID {
+	if tr, _ := st.Get(ctx, f.a, trend.ID); tr.MerchantID == nil || *tr.MerchantID != dup.ID ||
+		tr.CategoryID == nil || *tr.CategoryID != food {
 		t.Fatalf("saved trend = %+v", tr)
 	}
 	if tp, _ := tmpls.Get(ctx, f.a, tmpl.ID); tp.ExpenseItems[0].Merchant.ID != cnr.ID {

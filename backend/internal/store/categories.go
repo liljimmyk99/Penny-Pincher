@@ -77,12 +77,21 @@ type deletedMove struct {
 	MerchantID int64  `json:"merchant_id,omitempty"`
 }
 
+// deletedTrend is a saved trend that matched or was narrowed by the category.
+// Records written before #403 have only category trends: an empty MatchType
+// means category and an empty Range the default.
 type deletedTrend struct {
-	Name      string `json:"name"`
-	Measure   string `json:"measure"`
-	SortOrder int    `json:"sort_order"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	Name            string  `json:"name"`
+	MatchType       string  `json:"match_type,omitempty"`
+	MerchantID      *int64  `json:"merchant_id,omitempty"`
+	MatchText       *string `json:"match_text,omitempty"`
+	SplitByCategory bool    `json:"split_by_category,omitempty"`
+	Range           string  `json:"range,omitempty"`
+	SinceDate       *string `json:"since_date,omitempty"`
+	Measure         string  `json:"measure"`
+	SortOrder       int     `json:"sort_order"`
+	CreatedAt       string  `json:"created_at"`
+	UpdatedAt       string  `json:"updated_at"`
 }
 
 const categoryCols = `id, name, color, is_saving, is_protected, sort_order, created_at, updated_at`
@@ -234,7 +243,7 @@ func (c Categories) Reorder(ctx context.Context, userID int64, ids []int64) ([]C
 }
 
 // Delete removes a category in one transaction: its expenses and template
-// items move to "Other", saved trends matching it are removed, then the row
+// items move to "Other", saved trends matching or narrowed by it are removed, then the row
 // is deleted. What changed is recorded so Restore can undo it for UndoWindow.
 // Deleting "Other" returns ErrProtected.
 func (c Categories) Delete(ctx context.Context, userID, id int64) error {
@@ -282,11 +291,13 @@ func (c Categories) Delete(ctx context.Context, userID, id int64) error {
 	}
 	if err := scanAll(ctx, tx, func(rows *sql.Rows) error {
 		var t deletedTrend
-		err := rows.Scan(&t.Name, &t.Measure, &t.SortOrder, &t.CreatedAt, &t.UpdatedAt)
+		err := rows.Scan(&t.Name, &t.MatchType, &t.MerchantID, &t.MatchText, &t.SplitByCategory, &t.Range,
+			&t.SinceDate, &t.Measure, &t.SortOrder, &t.CreatedAt, &t.UpdatedAt)
 		rec.Trends = append(rec.Trends, t)
 		return err
-	}, `SELECT name, measure, sort_order, created_at, updated_at FROM saved_trends
-		WHERE user_id = ? AND match_type = 'category' AND category_id = ?`, userID, id); err != nil {
+	}, `SELECT name, match_type, merchant_id, match_text, split_by_category, range_kind, since_date,
+		       measure, sort_order, created_at, updated_at FROM saved_trends
+		WHERE user_id = ? AND category_id = ?`, userID, id); err != nil {
 		return err
 	}
 	if err := saveUndo(ctx, tx, userID, undoCategoryDelete, id, rec, c.now()); err != nil {
@@ -304,7 +315,7 @@ func (c Categories) Delete(ctx context.Context, userID, id int64) error {
 		}
 	}
 	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM saved_trends WHERE user_id = ? AND match_type = 'category' AND category_id = ?`,
+		`DELETE FROM saved_trends WHERE user_id = ? AND category_id = ?`,
 		userID, id); err != nil {
 		return err
 	}
@@ -317,8 +328,9 @@ func (c Categories) Delete(ctx context.Context, userID, id int64) error {
 
 // Restore undoes Delete within UndoWindow, in one transaction: the category
 // comes back (with its old id unless that has been reused), expenses and
-// template items still in "Other" move back, and its saved trends return
-// unless their name has been taken. Nothing is removed. ErrNotFound if there is
+// template items still in "Other" move back, and its saved trends (matched or
+// narrowed by it) return unless their name has been taken or their merchant
+// has been deleted. Nothing is removed. ErrNotFound if there is
 // nothing to restore, ErrRestoreExpired after the window, ErrNameTaken if
 // another category has the name.
 func (c Categories) Restore(ctx context.Context, userID, id int64) (Category, error) {
@@ -366,10 +378,22 @@ func (c Categories) Restore(ctx context.Context, userID, id int64) (Category, er
 		}
 	}
 	for _, t := range rec.Trends {
+		if t.MatchType == "" {
+			t.MatchType = MatchCategory
+		}
+		if t.Range == "" {
+			t.Range = DefaultRange
+		}
+		// A merchant trend whose merchant has been deleted since is skipped.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO saved_trends
-			(user_id, name, match_type, category_id, measure, sort_order, created_at, updated_at)
-			VALUES (?, ?, 'category', ?, ?, ?, ?, ?) ON CONFLICT (user_id, name) DO NOTHING`,
-			userID, t.Name, newID, t.Measure, t.SortOrder, t.CreatedAt, t.UpdatedAt); err != nil {
+			(user_id, name, match_type, merchant_id, category_id, match_text, split_by_category, range_kind,
+			 since_date, measure, sort_order, created_at, updated_at)
+			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+			 WHERE ? IS NULL OR EXISTS (SELECT 1 FROM merchants WHERE id = ? AND user_id = ?)
+			ON CONFLICT (user_id, name) DO NOTHING`,
+			userID, t.Name, t.MatchType, t.MerchantID, newID, t.MatchText, t.SplitByCategory, t.Range,
+			t.SinceDate, t.Measure, t.SortOrder, t.CreatedAt, t.UpdatedAt,
+			t.MerchantID, t.MerchantID, userID); err != nil {
 			return Category{}, mapConstraint(err)
 		}
 	}

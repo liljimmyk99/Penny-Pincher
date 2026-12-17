@@ -780,6 +780,36 @@ func (e TrendMeasure) Valid() bool {
 	}
 }
 
+// Defines values for TrendRange.
+const (
+	All    TrendRange = "all"
+	Last12 TrendRange = "last_12"
+	Last24 TrendRange = "last_24"
+	Last3  TrendRange = "last_3"
+	Last6  TrendRange = "last_6"
+	Since  TrendRange = "since"
+)
+
+// Valid indicates whether the value is a known member of the TrendRange enum.
+func (e TrendRange) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Last12:
+		return true
+	case Last24:
+		return true
+	case Last3:
+		return true
+	case Last6:
+		return true
+	case Since:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WeekStart.
 const (
 	Monday WeekStart = "monday"
@@ -879,6 +909,21 @@ func (e GetCustomTrendParamsGroupBy) Valid() bool {
 	case GetCustomTrendParamsGroupByMonth:
 		return true
 	case GetCustomTrendParamsGroupByYear:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetCustomTrendParamsSplitBy.
+const (
+	GetCustomTrendParamsSplitByCategory GetCustomTrendParamsSplitBy = "category"
+)
+
+// Valid indicates whether the value is a known member of the GetCustomTrendParamsSplitBy enum.
+func (e GetCustomTrendParamsSplitBy) Valid() bool {
+	switch e {
+	case GetCustomTrendParamsSplitByCategory:
 		return true
 	default:
 		return false
@@ -1283,22 +1328,48 @@ type CurrencySymbol = string
 // CustomTrend defines model for CustomTrend.
 type CustomTrend struct {
 	// Buckets Every period in the range, oldest first, zero-filled.
-	Buckets []struct {
-		Count int `json:"count"`
+	Buckets []CustomTrendBucket `json:"buckets"`
+	GroupBy CustomTrendGroupBy  `json:"group_by"`
 
-		// Period `YYYY-MM` when grouped by month, `YYYY` when grouped by year.
-		//
-		// Examples: 2026-03, 2026
-		Period string `json:"period"`
+	// LastDate Date of the latest matching expense (refunds excluded), at any time (not bounded by
+	// `from` and `to`). Null when nothing ever matched.
+	LastDate nullable.Nullable[openapi_types.Date] `json:"last_date"`
 
-		// TotalCents Integer cents. `$12.34` is `1234`.
-		TotalCents Cents `json:"total_cents"`
-	} `json:"buckets"`
-	GroupBy CustomTrendGroupBy `json:"group_by"`
+	// Series Only with `split_by=category`: one entry per category with matching expenses or refunds
+	// in the range, ordered by `total_cents` (largest first), then category `sort_order`.
+	Series *[]CustomTrendSeries `json:"series,omitempty"`
 }
 
 // CustomTrendGroupBy defines model for CustomTrend.GroupBy.
 type CustomTrendGroupBy string
+
+// CustomTrendBucket defines model for CustomTrendBucket.
+type CustomTrendBucket struct {
+	Count int `json:"count"`
+
+	// Period `YYYY-MM` when grouped by month, `YYYY` when grouped by year.
+	//
+	// Examples: 2026-03, 2026
+	Period string `json:"period"`
+
+	// TotalCents Integer cents. `$12.34` is `1234`.
+	TotalCents Cents `json:"total_cents"`
+}
+
+// CustomTrendSeries defines model for CustomTrendSeries.
+type CustomTrendSeries struct {
+	// Buckets Every period in the range, oldest first, zero-filled (same periods as the top level).
+	Buckets []CustomTrendBucket `json:"buckets"`
+
+	// CategoryId Opaque identifier.
+	//
+	// Examples: 42
+	CategoryId Id  `json:"category_id"`
+	Count      int `json:"count"`
+
+	// TotalCents The category's total over the range, net of refunds.
+	TotalCents Cents `json:"total_cents"`
+}
 
 // Date Calendar date, `YYYY-MM-DD`, no time zone.
 //
@@ -2240,8 +2311,12 @@ type ResetPasswordRequest struct {
 	Password           *string `json:"password,omitempty"`
 }
 
-// SavedTrend Exactly one of `merchant_id`, `category_id`, `match_text` is set, matching `match_type`.
-// Deleting the matched merchant or category deletes the saved trend.
+// SavedTrend `match_type` says what the trend matches: `merchant_id` (merchant), `category_id`
+// (category) or `match_text` (note). A merchant or note trend may also set `category_id`,
+// which narrows it to that category. `split_by_category` (merchant or note trends without a
+// narrowing category only) charts the trend per category as well. `since_date` is set only
+// when `range` is `since`.
+// Deleting the matched merchant or category, or the narrowing category, deletes the saved trend.
 type SavedTrend struct {
 	CategoryId nullable.Nullable[string] `json:"category_id"`
 	CreatedAt  *Timestamp                `json:"created_at,omitempty"`
@@ -2256,12 +2331,22 @@ type SavedTrend struct {
 	MerchantId nullable.Nullable[string] `json:"merchant_id"`
 
 	// Name Trimmed; unique per user, case-insensitively, within its kind.
-	Name      Name       `json:"name"`
-	SortOrder int        `json:"sort_order"`
-	UpdatedAt *Timestamp `json:"updated_at,omitempty"`
+	Name Name `json:"name"`
+
+	// Range The saved trend's time range: the last 3, 6, 12 or 24 months (ending with the current
+	// month), all time, or since `since_date`.
+	Range           TrendRange                            `json:"range"`
+	SinceDate       nullable.Nullable[openapi_types.Date] `json:"since_date"`
+	SortOrder       int                                   `json:"sort_order"`
+	SplitByCategory bool                                  `json:"split_by_category"`
+	UpdatedAt       *Timestamp                            `json:"updated_at,omitempty"`
 }
 
-// SavedTrendCreate Send only the field that matches `match_type` (`merchant_id`, `category_id` or `match_text`).
+// SavedTrendCreate Send the field that matches `match_type` (`merchant_id`, `category_id` or `match_text`). A
+// merchant or note trend may also send `category_id` to narrow it to one category.
+// `split_by_category` is only allowed on a merchant or note trend without `category_id`.
+// `since_date` is required when `range` is `since` and not allowed otherwise. Anything else
+// is `400 invalid`.
 type SavedTrendCreate struct {
 	// CategoryId Opaque identifier.
 	//
@@ -2277,11 +2362,26 @@ type SavedTrendCreate struct {
 	MerchantId *Id `json:"merchant_id,omitempty"`
 
 	// Name Trimmed; unique per user, case-insensitively, within its kind.
-	Name      Name `json:"name"`
-	SortOrder *int `json:"sort_order,omitempty"`
+	Name Name `json:"name"`
+
+	// Range The saved trend's time range: the last 3, 6, 12 or 24 months (ending with the current
+	// month), all time, or since `since_date`.
+	Range *TrendRange `json:"range,omitempty"`
+
+	// SinceDate Calendar date, `YYYY-MM-DD`, no time zone.
+	//
+	// Examples: 2026-10-30
+	SinceDate *Date `json:"since_date,omitempty"`
+	SortOrder *int  `json:"sort_order,omitempty"`
+
+	// SplitByCategory Default false.
+	SplitByCategory *bool `json:"split_by_category,omitempty"`
 }
 
-// SavedTrendUpdate defines model for SavedTrendUpdate.
+// SavedTrendUpdate Partial update; the rules of `SavedTrendCreate` apply to the result. Changing `match_type`
+// needs the field for the new type and clears the other match fields (send `category_id`
+// too to keep a narrowing category). Changing `range` away from `since` clears `since_date`;
+// `since_date` alone is accepted only while the stored range is `since`.
 type SavedTrendUpdate struct {
 	CategoryId nullable.Nullable[string] `json:"category_id,omitempty"`
 	MatchText  nullable.Nullable[string] `json:"match_text,omitempty"`
@@ -2290,8 +2390,14 @@ type SavedTrendUpdate struct {
 	MerchantId nullable.Nullable[string] `json:"merchant_id,omitempty"`
 
 	// Name Trimmed; unique per user, case-insensitively, within its kind.
-	Name      *Name `json:"name,omitempty"`
-	SortOrder *int  `json:"sort_order,omitempty"`
+	Name *Name `json:"name,omitempty"`
+
+	// Range The saved trend's time range: the last 3, 6, 12 or 24 months (ending with the current
+	// month), all time, or since `since_date`.
+	Range           *TrendRange                           `json:"range,omitempty"`
+	SinceDate       nullable.Nullable[openapi_types.Date] `json:"since_date,omitempty"`
+	SortOrder       *int                                  `json:"sort_order,omitempty"`
+	SplitByCategory *bool                                 `json:"split_by_category,omitempty"`
 }
 
 // SearchCounts defines model for SearchCounts.
@@ -2655,6 +2761,10 @@ type TrendMatchType string
 // TrendMeasure defines model for TrendMeasure.
 type TrendMeasure string
 
+// TrendRange The saved trend's time range: the last 3, 6, 12 or 24 months (ending with the current
+// month), all time, or since `since_date`.
+type TrendRange string
+
 // WeekStart defines model for WeekStart.
 type WeekStart string
 
@@ -2981,10 +3091,16 @@ type GetCustomTrendParams struct {
 	From    Date                         `form:"from" json:"from"`
 	To      Date                         `form:"to" json:"to"`
 	GroupBy *GetCustomTrendParamsGroupBy `form:"group_by,omitempty" json:"group_by,omitempty"`
+
+	// SplitBy `category` adds `series`, one per category with matching expenses or refunds in the range.
+	SplitBy *GetCustomTrendParamsSplitBy `form:"split_by,omitempty" json:"split_by,omitempty"`
 }
 
 // GetCustomTrendParamsGroupBy defines parameters for GetCustomTrend.
 type GetCustomTrendParamsGroupBy string
+
+// GetCustomTrendParamsSplitBy defines parameters for GetCustomTrend.
+type GetCustomTrendParamsSplitBy string
 
 // AddUserJSONRequestBody defines body for AddUser for application/json ContentType.
 type AddUserJSONRequestBody = NewAdminUser
@@ -6364,6 +6480,19 @@ func (siw *ServerInterfaceWrapper) GetCustomTrend(w http.ResponseWriter, r *http
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group_by"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group_by", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "split_by" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "split_by", r.URL.Query(), &params.SplitBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "split_by"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "split_by", Err: err})
 		}
 		return
 	}

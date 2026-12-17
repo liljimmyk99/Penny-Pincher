@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,16 @@ const (
 
 	MeasureAmount = "amount"
 	MeasureCount  = "count"
+
+	RangeSince = "since"
+	// DefaultRange is a saved trend's range when none is given.
+	DefaultRange = "last_12"
 )
+
+// trendRanges are the saved-trend time ranges (column range_kind).
+var trendRanges = map[string]bool{
+	"last_3": true, "last_6": true, DefaultRange: true, "last_24": true, "all": true, RangeSince: true,
+}
 
 // maxTrendBuckets bounds how many periods one query may return.
 const maxTrendBuckets = 1200
@@ -36,6 +46,8 @@ type TrendFilter struct {
 	Text       string // case-insensitive substring of the note
 	From, To   string // inclusive YYYY-MM-DD
 	GroupBy    string // "month" (default) or "year"
+	// SplitByCategory adds one zero-filled series per category to the result.
+	SplitByCategory bool
 }
 
 // TrendBucket is one period of a custom trend.
@@ -49,6 +61,20 @@ type TrendBucket struct {
 type Trend struct {
 	GroupBy string
 	Buckets []TrendBucket
+	// LastDate is the latest matching expense's date (refunds excluded) at any
+	// time, ignoring From and To. Nil when nothing ever matched.
+	LastDate *string
+	// Series is set only with SplitByCategory: largest total first, then
+	// category sort order.
+	Series []TrendSeries
+}
+
+// TrendSeries is one category's part of a split custom trend.
+type TrendSeries struct {
+	CategoryID int64
+	TotalCents int64
+	Count      int
+	Buckets    []TrendBucket
 }
 
 // Trends computes custom trends in SQL. Every method is scoped to the user.
@@ -88,49 +114,107 @@ func (t Trends) Custom(ctx context.Context, userID int64, f TrendFilter) (Trend,
 	if f.GroupBy == GroupByYear {
 		width = 4
 	}
-	q := `SELECT substr(occurred_on, 1, ?) AS period,
-	             SUM(amount_cents),
-	             SUM(CASE WHEN amount_cents > 0 THEN 1 ELSE 0 END)
-	        FROM expenses
-	       WHERE user_id = ? AND occurred_on BETWEEN ? AND ?`
-	args := []any{width, userID, f.From, f.To}
+	// The match filters, shared by the buckets and last_date queries.
+	var match string
+	var matchArgs []any
 	if f.CategoryID != nil {
-		q += ` AND category_id = ?`
-		args = append(args, *f.CategoryID)
+		match += ` AND e.category_id = ?`
+		matchArgs = append(matchArgs, *f.CategoryID)
 	}
 	if f.MerchantID != nil {
-		q += ` AND merchant_id = ?`
-		args = append(args, *f.MerchantID)
+		match += ` AND e.merchant_id = ?`
+		matchArgs = append(matchArgs, *f.MerchantID)
 	}
 	if f.Text != "" {
-		q += ` AND instr(lower(COALESCE(note, '')), lower(?)) > 0`
-		args = append(args, f.Text)
+		match += ` AND instr(lower(COALESCE(e.note, '')), lower(?)) > 0`
+		matchArgs = append(matchArgs, f.Text)
 	}
-	q += ` GROUP BY period`
+
+	// Without a split every row has category 0 and sort order 0.
+	catCols, catGroup := `0, 0`, ``
+	if f.SplitByCategory {
+		catCols = `e.category_id, (SELECT c.sort_order FROM categories c WHERE c.id = e.category_id AND c.user_id = e.user_id)`
+		catGroup = `, e.category_id`
+	}
+	q := `SELECT substr(e.occurred_on, 1, ?) AS period, ` + catCols + `,
+	             SUM(e.amount_cents),
+	             SUM(CASE WHEN e.amount_cents > 0 THEN 1 ELSE 0 END)
+	        FROM expenses e
+	       WHERE e.user_id = ? AND e.occurred_on BETWEEN ? AND ?` + match + `
+	       GROUP BY period` + catGroup
+	args := append([]any{width, userID, f.From, f.To}, matchArgs...)
 
 	rows, err := t.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return Trend{}, err
 	}
 	defer rows.Close()
-	found := map[string]TrendBucket{}
+	index := make(map[string]int, len(periods))
+	for i, p := range periods {
+		index[p] = i
+	}
+	zero := func() []TrendBucket {
+		b := make([]TrendBucket, len(periods))
+		for i, p := range periods {
+			b[i].Period = p
+		}
+		return b
+	}
+	out := Trend{GroupBy: f.GroupBy, Buckets: zero()}
+	series := map[int64]*TrendSeries{}
+	sortOrder := map[int64]int{}
 	for rows.Next() {
-		var b TrendBucket
-		if err := rows.Scan(&b.Period, &b.TotalCents, &b.Count); err != nil {
+		var period string
+		var catID int64
+		var order, count int
+		var total int64
+		if err := rows.Scan(&period, &catID, &order, &total, &count); err != nil {
 			return Trend{}, err
 		}
-		found[b.Period] = b
+		i := index[period]
+		out.Buckets[i].TotalCents += total
+		out.Buckets[i].Count += count
+		if !f.SplitByCategory {
+			continue
+		}
+		s, ok := series[catID]
+		if !ok {
+			s = &TrendSeries{CategoryID: catID, Buckets: zero()}
+			series[catID] = s
+			sortOrder[catID] = order
+		}
+		s.Buckets[i].TotalCents, s.Buckets[i].Count = total, count
+		s.TotalCents += total
+		s.Count += count
 	}
 	if err := rows.Err(); err != nil {
 		return Trend{}, err
 	}
-
-	out := Trend{GroupBy: f.GroupBy, Buckets: make([]TrendBucket, len(periods))}
-	for i, p := range periods {
-		out.Buckets[i] = TrendBucket{Period: p}
-		if b, ok := found[p]; ok {
-			out.Buckets[i] = b
+	if f.SplitByCategory {
+		out.Series = make([]TrendSeries, 0, len(series))
+		for _, s := range series {
+			out.Series = append(out.Series, *s)
 		}
+		sort.Slice(out.Series, func(i, j int) bool {
+			a, b := out.Series[i], out.Series[j]
+			if a.TotalCents != b.TotalCents {
+				return a.TotalCents > b.TotalCents
+			}
+			if sortOrder[a.CategoryID] != sortOrder[b.CategoryID] {
+				return sortOrder[a.CategoryID] < sortOrder[b.CategoryID]
+			}
+			return a.CategoryID < b.CategoryID
+		})
+	}
+
+	var last sql.NullString
+	if err := t.DB.QueryRowContext(ctx,
+		`SELECT MAX(e.occurred_on) FROM expenses e WHERE e.user_id = ? AND e.amount_cents > 0`+match,
+		append([]any{userID}, matchArgs...)...).Scan(&last); err != nil {
+		return Trend{}, err
+	}
+	if last.Valid {
+		out.LastDate = &last.String
 	}
 	return out, nil
 }
@@ -157,40 +241,50 @@ func trendPeriods(from, to, groupBy string) []string {
 	return out
 }
 
-// SavedTrend is a saved custom-trend definition. Exactly one of MerchantID,
-// CategoryID and MatchText is set, matching MatchType.
+// SavedTrend is a saved custom-trend definition. The field matching MatchType
+// is set; a merchant or note trend may also set CategoryID, which narrows it.
 type SavedTrend struct {
-	ID         int64
-	Name       string
-	MatchType  string
-	MerchantID *int64
-	CategoryID *int64
-	MatchText  *string
-	Measure    string
-	SortOrder  int
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID              int64
+	Name            string
+	MatchType       string
+	MerchantID      *int64
+	CategoryID      *int64
+	MatchText       *string
+	SplitByCategory bool
+	Range           string  // last_3 | last_6 | last_12 | last_24 | all | since
+	SinceDate       *string // set exactly when Range is since
+	Measure         string
+	SortOrder       int
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // NewSavedTrend is the input for Create.
 type NewSavedTrend struct {
-	Name       string
-	MatchType  string
-	MerchantID *int64
-	CategoryID *int64
-	MatchText  *string
-	Measure    string
-	SortOrder  *int // nil appends to the end
+	Name            string
+	MatchType       string
+	MerchantID      *int64
+	CategoryID      *int64
+	MatchText       *string
+	SplitByCategory bool
+	Range           string // "" means DefaultRange
+	SinceDate       *string
+	Measure         string
+	SortOrder       *int // nil appends to the end
 }
 
 // SavedTrendPatch is a partial update. Nil fields are unchanged; the Set*
-// flags mark match fields that were sent (a nil value then clears them).
+// flags mark nullable fields that were sent (a nil value then clears them).
 type SavedTrendPatch struct {
 	Name                              *string
 	MatchType                         *string
 	SetMerchant, SetCategory, SetText bool
 	MerchantID, CategoryID            *int64
 	MatchText                         *string
+	SplitByCategory                   *bool
+	Range                             *string // away from since clears SinceDate
+	SetSince                          bool
+	SinceDate                         *string
 	Measure                           *string
 	SortOrder                         *int
 }
@@ -198,7 +292,7 @@ type SavedTrendPatch struct {
 // SavedTrends reads and writes the saved_trends table, scoped to the user.
 type SavedTrends struct{ DB *sql.DB }
 
-const savedTrendCols = `id, name, match_type, merchant_id, category_id, match_text, measure, sort_order, created_at, updated_at`
+const savedTrendCols = `id, name, match_type, merchant_id, category_id, match_text, split_by_category, range_kind, since_date, measure, sort_order, created_at, updated_at`
 
 // List returns the user's saved trends in sort order.
 func (s SavedTrends) List(ctx context.Context, userID int64) ([]SavedTrend, error) {
@@ -232,7 +326,11 @@ func (s SavedTrends) Create(ctx context.Context, userID int64, in NewSavedTrend)
 	}
 	st := SavedTrend{
 		Name: name, MatchType: in.MatchType, MerchantID: in.MerchantID,
-		CategoryID: in.CategoryID, MatchText: in.MatchText, Measure: in.Measure,
+		CategoryID: in.CategoryID, MatchText: in.MatchText, SplitByCategory: in.SplitByCategory,
+		Range: in.Range, SinceDate: in.SinceDate, Measure: in.Measure,
+	}
+	if st.Range == "" {
+		st.Range = DefaultRange
 	}
 	if err := normalizeSavedTrend(&st); err != nil {
 		return SavedTrend{}, err
@@ -258,9 +356,11 @@ func (s SavedTrends) Create(ctx context.Context, userID int64, in NewSavedTrend)
 		return SavedTrend{}, err
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO saved_trends (user_id, name, match_type, merchant_id, category_id, match_text, measure, sort_order)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		userID, st.Name, st.MatchType, st.MerchantID, st.CategoryID, st.MatchText, st.Measure, st.SortOrder)
+		`INSERT INTO saved_trends (user_id, name, match_type, merchant_id, category_id, match_text,
+		        split_by_category, range_kind, since_date, measure, sort_order)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, st.Name, st.MatchType, st.MerchantID, st.CategoryID, st.MatchText,
+		st.SplitByCategory, st.Range, st.SinceDate, st.Measure, st.SortOrder)
 	if err != nil {
 		return SavedTrend{}, mapConstraint(err)
 	}
@@ -276,10 +376,12 @@ func (s SavedTrends) Create(ctx context.Context, userID int64, in NewSavedTrend)
 }
 
 // Update applies a partial update. Changing the match type requires the
-// matching field for the new type; the other match fields are cleared.
+// matching field for the new type; the other match fields are cleared (send
+// CategoryID again to keep a narrowing category). Changing Range away from
+// since clears SinceDate.
 func (s SavedTrends) Update(ctx context.Context, userID, id int64, p SavedTrendPatch) (SavedTrend, error) {
 	if p.Name == nil && p.MatchType == nil && !p.SetMerchant && !p.SetCategory && !p.SetText &&
-		p.Measure == nil && p.SortOrder == nil {
+		p.SplitByCategory == nil && p.Range == nil && !p.SetSince && p.Measure == nil && p.SortOrder == nil {
 		return SavedTrend{}, invalid("body", "must set at least one field")
 	}
 
@@ -321,6 +423,18 @@ func (s SavedTrends) Update(ctx context.Context, userID, id int64, p SavedTrendP
 	if p.SetText {
 		st.MatchText = p.MatchText
 	}
+	if p.SplitByCategory != nil {
+		st.SplitByCategory = *p.SplitByCategory
+	}
+	if p.Range != nil {
+		st.Range = *p.Range
+		if st.Range != RangeSince {
+			st.SinceDate = nil
+		}
+	}
+	if p.SetSince {
+		st.SinceDate = p.SinceDate
+	}
 	if err := normalizeSavedTrend(&st); err != nil {
 		return SavedTrend{}, err
 	}
@@ -334,9 +448,10 @@ func (s SavedTrends) Update(ctx context.Context, userID, id int64, p SavedTrendP
 	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE saved_trends SET name = ?, match_type = ?, merchant_id = ?, category_id = ?, match_text = ?,
-		        measure = ?, sort_order = ?, updated_at = `+nowSQL+`
+		        split_by_category = ?, range_kind = ?, since_date = ?, measure = ?, sort_order = ?, updated_at = `+nowSQL+`
 		  WHERE id = ? AND user_id = ?`,
-		st.Name, st.MatchType, st.MerchantID, st.CategoryID, st.MatchText, st.Measure, st.SortOrder,
+		st.Name, st.MatchType, st.MerchantID, st.CategoryID, st.MatchText,
+		st.SplitByCategory, st.Range, st.SinceDate, st.Measure, st.SortOrder,
 		id, userID); err != nil {
 		return SavedTrend{}, mapConstraint(err)
 	}
@@ -361,8 +476,9 @@ func (s SavedTrends) Delete(ctx context.Context, userID, id int64) error {
 	return nil
 }
 
-// normalizeSavedTrend validates the vocabularies and requires exactly the
-// match field that goes with MatchType.
+// normalizeSavedTrend validates the vocabularies, requires the match field
+// that goes with MatchType (CategoryID may also narrow a merchant or note
+// trend), and the split and range rules.
 func normalizeSavedTrend(st *SavedTrend) error {
 	if st.Measure != MeasureAmount && st.Measure != MeasureCount {
 		return invalid("measure", "must be amount or count")
@@ -390,16 +506,30 @@ func normalizeSavedTrend(st *SavedTrend) error {
 		return invalid(field, "is required for this match_type")
 	}
 	if (st.MatchType != MatchMerchant && st.MerchantID != nil) ||
-		(st.MatchType != MatchCategory && st.CategoryID != nil) ||
 		(st.MatchType != MatchNote && st.MatchText != nil) {
-		return invalid("match_type", "send only the field that matches it")
+		return invalid("match_type", "send only the field that matches it, plus an optional category_id")
+	}
+	if st.SplitByCategory && (st.MatchType == MatchCategory || st.CategoryID != nil) {
+		return invalid("split_by_category", "only for a merchant or note trend without a category_id")
+	}
+	if !trendRanges[st.Range] {
+		return invalid("range", "must be last_3, last_6, last_12, last_24, all or since")
+	}
+	if st.Range == RangeSince {
+		if st.SinceDate == nil {
+			return invalid("since_date", "is required when range is since")
+		}
+		if err := checkDate(*st.SinceDate, "since_date"); err != nil {
+			return err
+		}
+	} else if st.SinceDate != nil {
+		return invalid("since_date", "is only allowed when range is since")
 	}
 	return nil
 }
 
 func checkSavedTrendRefs(ctx context.Context, q querier, userID int64, st SavedTrend) error {
-	switch {
-	case st.MerchantID != nil:
+	if st.MerchantID != nil {
 		var ok bool
 		if err := q.QueryRowContext(ctx,
 			`SELECT EXISTS (SELECT 1 FROM merchants WHERE id = ? AND user_id = ?)`, *st.MerchantID, userID).Scan(&ok); err != nil {
@@ -408,7 +538,8 @@ func checkSavedTrendRefs(ctx context.Context, q querier, userID int64, st SavedT
 		if !ok {
 			return invalid("merchant_id", "must be one of your merchants")
 		}
-	case st.CategoryID != nil:
+	}
+	if st.CategoryID != nil {
 		return checkCategory(ctx, q, userID, *st.CategoryID)
 	}
 	return nil
@@ -427,7 +558,7 @@ func scanSavedTrend(r interface{ Scan(...any) error }) (SavedTrend, error) {
 	var st SavedTrend
 	var created, updated string
 	if err := r.Scan(&st.ID, &st.Name, &st.MatchType, &st.MerchantID, &st.CategoryID, &st.MatchText,
-		&st.Measure, &st.SortOrder, &created, &updated); err != nil {
+		&st.SplitByCategory, &st.Range, &st.SinceDate, &st.Measure, &st.SortOrder, &created, &updated); err != nil {
 		return SavedTrend{}, err
 	}
 	var err error

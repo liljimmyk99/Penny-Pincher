@@ -7,6 +7,7 @@ import (
 
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 const (
@@ -36,6 +37,13 @@ func (s *Server) GetCustomTrend(ctx context.Context, req api.GetCustomTrendReque
 	if p.GroupBy != nil {
 		f.GroupBy = string(*p.GroupBy)
 	}
+	if p.SplitBy != nil {
+		if *p.SplitBy != api.GetCustomTrendParamsSplitByCategory {
+			return api.GetCustomTrend400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(
+				validationError(&store.ValidationError{Field: "split_by", Issue: "must be category"}))}, nil
+		}
+		f.SplitByCategory = true
+	}
 	tr, err := s.trends.Custom(ctx, uid, f)
 	if status, e, ok := trendError(err); ok && status == http.StatusBadRequest {
 		return api.GetCustomTrend400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(e)}, nil
@@ -43,15 +51,35 @@ func (s *Server) GetCustomTrend(ctx context.Context, req api.GetCustomTrendReque
 	if err != nil {
 		return nil, err
 	}
-	var out api.CustomTrend
-	out.GroupBy = api.CustomTrendGroupBy(tr.GroupBy)
-	out.Buckets = sized(out.Buckets, len(tr.Buckets))
-	for i, b := range tr.Buckets {
-		out.Buckets[i].Period = b.Period
-		out.Buckets[i].TotalCents = b.TotalCents
-		out.Buckets[i].Count = b.Count
+	out := api.CustomTrend{GroupBy: api.CustomTrendGroupBy(tr.GroupBy), Buckets: toAPITrendBuckets(tr.Buckets)}
+	out.LastDate = nullableOf(apiDate(tr.LastDate))
+	if f.SplitByCategory {
+		series := make([]api.CustomTrendSeries, len(tr.Series))
+		for i, s := range tr.Series {
+			series[i] = api.CustomTrendSeries{
+				CategoryId: formatID(s.CategoryID), TotalCents: s.TotalCents, Count: s.Count,
+				Buckets: toAPITrendBuckets(s.Buckets),
+			}
+		}
+		out.Series = &series
 	}
 	return api.GetCustomTrend200JSONResponse(out), nil
+}
+
+func toAPITrendBuckets(in []store.TrendBucket) []api.CustomTrendBucket {
+	out := make([]api.CustomTrendBucket, len(in))
+	for i, b := range in {
+		out[i] = api.CustomTrendBucket{Period: b.Period, TotalCents: b.TotalCents, Count: b.Count}
+	}
+	return out
+}
+
+// apiDate converts an optional YYYY-MM-DD date for a response.
+func apiDate(d *string) *openapi_types.Date {
+	if d == nil {
+		return nil
+	}
+	return &openapi_types.Date{Time: mustDate(*d)}
 }
 
 // ListSavedTrends implements GET /v1/saved-trends.
@@ -81,6 +109,16 @@ func (s *Server) CreateSavedTrend(ctx context.Context, req api.CreateSavedTrendR
 	in := store.NewSavedTrend{
 		Name: b.Name, MatchType: string(b.MatchType), MatchText: b.MatchText,
 		Measure: string(b.Measure), SortOrder: b.SortOrder,
+	}
+	if b.SplitByCategory != nil {
+		in.SplitByCategory = *b.SplitByCategory
+	}
+	if b.Range != nil {
+		in.Range = string(*b.Range)
+	}
+	if b.SinceDate != nil {
+		d := dateString(*b.SinceDate)
+		in.SinceDate = &d
 	}
 	if b.MerchantId != nil {
 		id := idOrZero(*b.MerchantId)
@@ -131,7 +169,18 @@ func (s *Server) UpdateSavedTrend(ctx context.Context, req api.UpdateSavedTrendR
 	}
 	id, _ := parseID(req.Id)
 	b := req.Body
-	p := store.SavedTrendPatch{Name: b.Name, SortOrder: b.SortOrder}
+	p := store.SavedTrendPatch{Name: b.Name, SortOrder: b.SortOrder, SplitByCategory: b.SplitByCategory}
+	if b.Range != nil {
+		r := string(*b.Range)
+		p.Range = &r
+	}
+	if b.SinceDate.IsSpecified() {
+		p.SetSince = true
+		if v := ptrOf(b.SinceDate); v != nil {
+			d := dateString(*v)
+			p.SinceDate = &d
+		}
+	}
 	if b.MatchType != nil {
 		t := string(*b.MatchType)
 		p.MatchType = &t
@@ -214,6 +263,8 @@ func toAPISavedTrend(st store.SavedTrend) api.SavedTrend {
 	out := api.SavedTrend{
 		Id: formatID(st.ID), Name: st.Name, MatchType: api.TrendMatchType(st.MatchType),
 		MatchText: nullableOf(st.MatchText), Measure: api.TrendMeasure(st.Measure),
+		SplitByCategory: st.SplitByCategory, Range: api.TrendRange(st.Range),
+		SinceDate: nullableOf(apiDate(st.SinceDate)),
 		SortOrder: st.SortOrder, CreatedAt: &st.CreatedAt, UpdatedAt: &st.UpdatedAt,
 	}
 	var m, c *string

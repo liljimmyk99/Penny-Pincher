@@ -1890,6 +1890,10 @@ paths:
         charts whichever the user picked.
 
         `total_cents` is net of refunds. `count` counts expenses only (refunds are not transactions).
+
+        `last_date` is the date of the latest matching expense (refunds excluded), at any time: it is
+        not bounded by `from` and `to`. With `split_by=category`, `series` adds the same buckets per
+        category; the top-level `buckets` stay the total.
       parameters:
         - name: category_id
           in: query
@@ -1915,6 +1919,12 @@ paths:
             type: string
             enum: [month, year]
             default: month
+        - name: split_by
+          in: query
+          description: '`category` adds `series`, one per category with matching expenses or refunds in the range.'
+          schema:
+            type: string
+            enum: [category]
       responses:
         '200':
           description: OK
@@ -4573,7 +4583,7 @@ components:
     # ---- Trends -------------------------------------------------------------
     CustomTrend:
       type: object
-      required: [group_by, buckets]
+      required: [group_by, buckets, last_date]
       properties:
         group_by:
           type: string
@@ -4581,16 +4591,42 @@ components:
         buckets:
           type: array
           description: Every period in the range, oldest first, zero-filled.
-          items:
-            type: object
-            required: [period, total_cents, count]
-            properties:
-              period:
-                type: string
-                description: '`YYYY-MM` when grouped by month, `YYYY` when grouped by year.'
-                examples: ['2026-03', '2026']
-              total_cents: { $ref: '#/components/schemas/Cents' }
-              count: { type: integer, minimum: 0 }
+          items: { $ref: '#/components/schemas/CustomTrendBucket' }
+        last_date:
+          type: [string, 'null']
+          format: date
+          description: |
+            Date of the latest matching expense (refunds excluded), at any time (not bounded by
+            `from` and `to`). Null when nothing ever matched.
+        series:
+          type: array
+          description: |
+            Only with `split_by=category`: one entry per category with matching expenses or refunds
+            in the range, ordered by `total_cents` (largest first), then category `sort_order`.
+          items: { $ref: '#/components/schemas/CustomTrendSeries' }
+    CustomTrendBucket:
+      type: object
+      required: [period, total_cents, count]
+      properties:
+        period:
+          type: string
+          description: '`YYYY-MM` when grouped by month, `YYYY` when grouped by year.'
+          examples: ['2026-03', '2026']
+        total_cents: { $ref: '#/components/schemas/Cents' }
+        count: { type: integer, minimum: 0 }
+    CustomTrendSeries:
+      type: object
+      required: [category_id, total_cents, count, buckets]
+      properties:
+        category_id: { $ref: '#/components/schemas/Id' }
+        total_cents:
+          allOf: [{ $ref: '#/components/schemas/Cents' }]
+          description: The category's total over the range, net of refunds.
+        count: { type: integer, minimum: 0 }
+        buckets:
+          type: array
+          description: Every period in the range, oldest first, zero-filled (same periods as the top level).
+          items: { $ref: '#/components/schemas/CustomTrendBucket' }
     CategoryTrendSeries:
       type: object
       required: [category_id, name, color, is_saving, this_year_cents, last_year_cents]
@@ -4635,12 +4671,23 @@ components:
     TrendMeasure:
       type: string
       enum: [amount, count]
+    TrendRange:
+      type: string
+      description: |
+        The saved trend's time range: the last 3, 6, 12 or 24 months (ending with the current
+        month), all time, or since `since_date`.
+      enum: [last_3, last_6, last_12, last_24, all, since]
+      default: last_12
     SavedTrend:
       type: object
       description: |
-        Exactly one of `merchant_id`, `category_id`, `match_text` is set, matching `match_type`.
-        Deleting the matched merchant or category deletes the saved trend.
-      required: [id, name, match_type, merchant_id, category_id, match_text, measure, sort_order, created_at, updated_at]
+        `match_type` says what the trend matches: `merchant_id` (merchant), `category_id`
+        (category) or `match_text` (note). A merchant or note trend may also set `category_id`,
+        which narrows it to that category. `split_by_category` (merchant or note trends without a
+        narrowing category only) charts the trend per category as well. `since_date` is set only
+        when `range` is `since`.
+        Deleting the matched merchant or category, or the narrowing category, deletes the saved trend.
+      required: [id, name, match_type, merchant_id, category_id, match_text, split_by_category, range, since_date, measure, sort_order, created_at, updated_at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { $ref: '#/components/schemas/Name' }
@@ -4648,13 +4695,21 @@ components:
         merchant_id: { type: [string, 'null'] }
         category_id: { type: [string, 'null'] }
         match_text: { type: [string, 'null'] }
+        split_by_category: { type: boolean }
+        range: { $ref: '#/components/schemas/TrendRange' }
+        since_date: { type: [string, 'null'], format: date }
         measure: { $ref: '#/components/schemas/TrendMeasure' }
         sort_order: { type: integer }
         created_at: { $ref: '#/components/schemas/Timestamp' }
         updated_at: { $ref: '#/components/schemas/Timestamp' }
     SavedTrendCreate:
       type: object
-      description: Send only the field that matches `match_type` (`merchant_id`, `category_id` or `match_text`).
+      description: |
+        Send the field that matches `match_type` (`merchant_id`, `category_id` or `match_text`). A
+        merchant or note trend may also send `category_id` to narrow it to one category.
+        `split_by_category` is only allowed on a merchant or note trend without `category_id`.
+        `since_date` is required when `range` is `since` and not allowed otherwise. Anything else
+        is `400 invalid`.
       required: [name, match_type, measure]
       properties:
         name: { $ref: '#/components/schemas/Name' }
@@ -4662,10 +4717,18 @@ components:
         merchant_id: { $ref: '#/components/schemas/Id' }
         category_id: { $ref: '#/components/schemas/Id' }
         match_text: { type: string, minLength: 1, maxLength: 200 }
+        split_by_category: { type: boolean, description: 'Default false.' }
+        range: { $ref: '#/components/schemas/TrendRange' }
+        since_date: { $ref: '#/components/schemas/Date' }
         measure: { $ref: '#/components/schemas/TrendMeasure' }
         sort_order: { type: integer }
     SavedTrendUpdate:
       type: object
+      description: |
+        Partial update; the rules of `SavedTrendCreate` apply to the result. Changing `match_type`
+        needs the field for the new type and clears the other match fields (send `category_id`
+        too to keep a narrowing category). Changing `range` away from `since` clears `since_date`;
+        `since_date` alone is accepted only while the stored range is `since`.
       minProperties: 1
       properties:
         name: { $ref: '#/components/schemas/Name' }
@@ -4673,6 +4736,9 @@ components:
         merchant_id: { type: [string, 'null'] }
         category_id: { type: [string, 'null'] }
         match_text: { type: [string, 'null'], minLength: 1, maxLength: 200 }
+        split_by_category: { type: boolean }
+        range: { $ref: '#/components/schemas/TrendRange' }
+        since_date: { type: [string, 'null'], format: date }
         measure: { $ref: '#/components/schemas/TrendMeasure' }
         sort_order: { type: integer }
 
