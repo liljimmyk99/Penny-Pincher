@@ -2,7 +2,9 @@ import Foundation
 import Observation
 
 /// The New Trend sheet: a name, what to match (a merchant, a category or note
-/// text) and the measure. The merchant must be one the person has used.
+/// text), the measure and the time range. A merchant or note trend may be
+/// narrowed to one category or split by category, not both. The merchant must
+/// be one the person has used.
 @MainActor
 @Observable
 final class NewTrendViewModel: Identifiable {
@@ -18,20 +20,49 @@ final class NewTrendViewModel: Identifiable {
     var merchant = ""
     var categoryID = ""
     var text = ""
+    /// The narrowing category of a merchant or note trend; empty means any category.
+    var filterCategoryID = "" {
+        didSet { errors[.filter] = nil }
+    }
+    var splitByCategory = false {
+        didSet { errors[.filter] = nil }
+    }
+    var range: TrendRange = .last12 {
+        didSet { errors[.since] = nil }
+    }
+    /// `YYYY-MM-DD`, used when `range` is `.since`.
+    var sinceDate: String
     var measure: TrendMeasure = .amount
     private(set) var errors: [NewTrendField: String] = [:]
     private(set) var errorMessage: String?
     private(set) var isSaving = false
 
     @ObservationIgnored private let api: TrendsAPI
+    @ObservationIgnored private let today: String
     @ObservationIgnored private let onCreated: @MainActor (SavedTrend) async -> Void
 
-    init(categories: [ExpenseCategory], merchants: [Merchant], api: TrendsAPI,
+    init(categories: [ExpenseCategory], merchants: [Merchant], api: TrendsAPI, today: String = CalendarDate.today(),
          onCreated: @escaping @MainActor (SavedTrend) async -> Void) {
         self.categories = categories
         self.merchants = merchants
         self.api = api
+        self.today = today
+        sinceDate = CalendarDate.bounds(of: CalendarDate.shiftMonth(CalendarDate.month(of: today), by: -11)).first
         self.onCreated = onCreated
+    }
+
+    /// The category filter and "Split by category" apply to merchant and note trends only.
+    var showsCategoryOptions: Bool { matchType != .category }
+    /// A narrowing category and a split by category exclude each other.
+    var canPickFilterCategory: Bool { !splitByCategory }
+    var canSplit: Bool { filterCategoryID.isEmpty }
+    var showsSinceDate: Bool { range == .since }
+
+    /// The earliest "since" date the chart can show (the API charts at most
+    /// `CustomTrendsViewModel.maxMonths` months).
+    var earliestSinceDate: String {
+        CalendarDate.bounds(of: CalendarDate.shiftMonth(CalendarDate.month(of: today),
+                                                        by: 1 - CustomTrendsViewModel.maxMonths)).first
     }
 
     var valueTitle: LocalizedStringResource {
@@ -75,6 +106,28 @@ final class NewTrendViewModel: Identifiable {
         case .note:
             let typed = text.trimmed
             if typed.isEmpty { found[.value] = String(localized: "trends.new.error.note") } else { draft.matchText = typed }
+        }
+        if matchType != .category {
+            if !filterCategoryID.isEmpty {
+                if splitByCategory {
+                    found[.filter] = String(localized: "trends.new.error.splitWithCategory")
+                } else if categories.contains(where: { $0.id == filterCategoryID }) {
+                    draft.categoryID = filterCategoryID
+                } else {
+                    found[.filter] = String(localized: "trends.new.error.chooseCategory")
+                }
+            }
+            draft.splitByCategory = splitByCategory && filterCategoryID.isEmpty
+        }
+        draft.range = range
+        if range == .since {
+            if !CalendarDate.isValid(sinceDate) || sinceDate > today {
+                found[.since] = String(localized: "trends.new.error.sinceFuture")
+            } else if sinceDate < earliestSinceDate {
+                found[.since] = String(localized: "trends.new.error.sinceTooEarly \(Formats.current.date(earliestSinceDate))")
+            } else {
+                draft.sinceDate = sinceDate
+            }
         }
         errors = found
         return found.isEmpty ? draft : nil

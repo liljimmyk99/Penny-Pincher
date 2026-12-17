@@ -332,7 +332,13 @@ struct PreviewLedgerAPI: LedgerAPI {
          SavedTrend(id: "tr1", name: "Eating out", matchType: .category, merchantID: nil, categoryID: "c3",
                     matchText: nil, measure: .count, sortOrder: 1),
          SavedTrend(id: "tr2", name: "Weekly shops", matchType: .note, merchantID: nil, categoryID: nil,
-                    matchText: "weekly", measure: .amount, sortOrder: 2)]
+                    matchText: "weekly", measure: .amount, sortOrder: 2),
+         SavedTrend(id: "tr3", name: "Corner Market by category", matchType: .merchant,
+                    merchantID: "m-Corner Market", splitByCategory: true, measure: .amount, sortOrder: 3),
+         SavedTrend(id: "tr4", name: "Corner Market fuel", matchType: .merchant, merchantID: "m-Corner Market",
+                    categoryID: "c4", range: .last6, measure: .amount, sortOrder: 4),
+         SavedTrend(id: "tr5", name: "Weekly since spring", matchType: .note, matchText: "weekly", range: .since,
+                    sinceDate: "2026-03-01", measure: .count, sortOrder: 5)]
     }
 
     func savedTrends() async throws(APIError) -> [SavedTrend] {
@@ -342,18 +348,33 @@ struct PreviewLedgerAPI: LedgerAPI {
 
     func createSavedTrend(_ draft: SavedTrendDraft) async throws(APIError) -> SavedTrend {
         SavedTrend(id: "new", name: draft.name, matchType: draft.matchType, merchantID: draft.merchantID,
-                   categoryID: draft.categoryID, matchText: draft.matchText, measure: draft.measure, sortOrder: 99)
+                   categoryID: draft.categoryID, matchText: draft.matchText, splitByCategory: draft.splitByCategory,
+                   range: draft.range, sinceDate: draft.sinceDate, measure: draft.measure, sortOrder: 99)
     }
 
-    func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> [TrendBucket] {
+    func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> CustomTrend {
         if failing { throw failure }
         let first = CalendarDate.month(of: query.from)
         let seed = (query.merchantID ?? query.categoryID ?? query.text ?? "").count
-        return (0..<12).map { offset in
+        var buckets: [TrendBucket] = []
+        var period = first
+        while period <= CalendarDate.month(of: query.to) {
+            let offset = buckets.count
             let count = offset < 2 ? 0 : (offset * 3 + seed) % 7 + 1
-            return TrendBucket(period: CalendarDate.shiftMonth(first, by: offset), totalCents: count * (2_150 + seed * 40),
-                               count: count)
+            buckets.append(TrendBucket(period: period, totalCents: count * (2_150 + seed * 40), count: count))
+            period = CalendarDate.shiftMonth(period, by: 1)
         }
+        let lastDate = "\(month)-12"
+        guard query.splitByCategory else { return CustomTrend(buckets: buckets, lastDate: lastDate) }
+        // Food gets about two thirds of each month, Transportation the rest, Saving a little.
+        let shares: [(String, Int)] = [("c3", 60), ("c4", 30), ("c0", 10)]
+        let series = shares.map { category, percent in
+            let split = buckets.map { TrendBucket(period: $0.period, totalCents: $0.totalCents * percent / 100,
+                                                  count: $0.count * percent / 100) }
+            return CustomTrend.Series(categoryID: category, totalCents: split.reduce(0) { $0 + $1.totalCents },
+                                      count: split.reduce(0) { $0 + $1.count }, buckets: split)
+        }
+        return CustomTrend(buckets: buckets, series: series, lastDate: lastDate)
     }
 
     func categoryTrends(year: Int) async throws(APIError) -> CategoryTrends {

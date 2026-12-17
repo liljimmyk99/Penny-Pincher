@@ -144,9 +144,66 @@ struct TrendsLogicTests {
         #expect(query == CustomTrendQuery(categoryID: nil, merchantID: nil, text: "weekly", from: "2025-04-01", to: "2026-03-31"))
     }
 
-    @Test("Trends chart the last twelve months, the current one included")
-    func range() {
-        let range = CustomTrendsViewModel.range(currentMonth: "2026-03")
-        #expect(range.from == "2025-04-01" && range.to == "2026-03-31")
+    @Test("A narrowing category limits a merchant or note trend's matches and is sent with the filter")
+    func narrowing() {
+        let food = Fixture.expense("e1", "2026-03-02", 1_000, category: Fixture.food.id, merchant: Fixture.store)
+        let fun = Fixture.expense("e2", "2026-03-03", 1_000, category: Fixture.fun.id, merchant: Fixture.store)
+        let narrowed = SavedTrend(id: "t", name: "T", matchType: .merchant, merchantID: Fixture.store.id,
+                                  categoryID: Fixture.food.id, measure: .amount, sortOrder: 0)
+        #expect(narrowed.narrowingCategoryID == Fixture.food.id)
+        #expect(narrowed.matches(food) && !narrowed.matches(fun))
+        #expect(narrowed.query(from: "2026-01-01", to: "2026-03-31")
+            == CustomTrendQuery(categoryID: Fixture.food.id, merchantID: Fixture.store.id, from: "2026-01-01", to: "2026-03-31"))
+
+        let category = SavedTrend(id: "t", name: "T", matchType: .category, categoryID: Fixture.food.id,
+                                  measure: .amount, sortOrder: 0)
+        #expect(category.narrowingCategoryID == nil)
+
+        let split = SavedTrend(id: "t", name: "T", matchType: .note, matchText: "shop", splitByCategory: true,
+                               measure: .amount, sortOrder: 0)
+        #expect(split.query(from: "2026-01-01", to: "2026-03-31")
+            == CustomTrendQuery(text: "shop", from: "2026-01-01", to: "2026-03-31", splitByCategory: true))
+    }
+
+    @Test("Each range ends with the current month", arguments: [
+        (TrendRange.last3, nil, "2026-01-01"),
+        (.last6, nil, "2025-10-01"),
+        (.last12, nil, "2025-04-01"),
+        (.last24, nil, "2024-04-01"),
+        (.all, nil, "1926-04-01"),
+        (.since, "2025-07-15", "2025-07-15"),
+        (.since, "1900-01-01", "1926-04-01"),
+        (.since, "2026-05-01", "2026-03-31"),
+    ] as [(TrendRange, String?, String)])
+    func range(range: TrendRange, since: String?, from: String) {
+        let dates = CustomTrendsViewModel.range(range, sinceDate: since, currentMonth: "2026-03")
+        #expect(dates.from == from && dates.to == "2026-03-31")
+    }
+
+    @Test("All time drops the months before the first match, in the total and every category")
+    func trimmed() {
+        let series = CustomTrend.Series(categoryID: "c", totalCents: 5_000, count: 1, buckets: Self.buckets)
+        let trend = CustomTrend(buckets: Self.buckets, series: [series], lastDate: "2026-03-02")
+        let trimmed = CustomTrendsViewModel.trimmed(trend)
+        #expect(trimmed.buckets.map(\.period) == ["2025-12", "2026-01", "2026-02", "2026-03"])
+        #expect(trimmed.series[0].buckets.map(\.period) == ["2025-12", "2026-01", "2026-02", "2026-03"])
+        #expect(trimmed.lastDate == "2026-03-02")
+
+        let empty = CustomTrend(buckets: [Self.bucket("2026-02", 0, 0), Self.bucket("2026-03", 0, 0)])
+        #expect(CustomTrendsViewModel.trimmed(empty).buckets.map(\.period) == ["2026-03"])
+    }
+
+    @Test("Last purchase reads today, yesterday, days ago, or the date when it is after today", arguments: [
+        (String?.none, String?.none),
+        ("2026-03-15", "Last purchase today"),
+        ("2026-03-14", "Last purchase yesterday"),
+        ("2026-03-01", "Last purchase 14 days ago"),
+        ("2025-03-15", "Last purchase 365 days ago"),
+        ("2026-03-20", "Last purchase on 03/20/2026"),
+    ])
+    func lastPurchase(lastDate: String?, text: String?) {
+        Formats.$override.withValue(Formats()) {
+            #expect(CustomTrendsViewModel.lastPurchaseText(lastDate, today: "2026-03-15") == text)
+        }
     }
 }

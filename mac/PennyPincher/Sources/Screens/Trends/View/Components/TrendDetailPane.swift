@@ -8,6 +8,7 @@ struct TrendDetailPane: View {
     let onSelectMonth: (String) -> Void
     let onClearMonth: () -> Void
     let onOpenTransactions: () -> Void
+    let onHighlightCategory: (String) -> Void
 
     var body: some View {
         if let trend = viewModel.selectedTrend {
@@ -41,6 +42,12 @@ struct TrendDetailPane: View {
                         Text("trends.chart.hint")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        if viewModel.isSplit {
+                            TrendSplitSection(title: viewModel.splitTitle, bars: viewModel.categoryBars,
+                                              rows: viewModel.categoryRows,
+                                              highlightedID: viewModel.highlightedCategoryID,
+                                              onSelect: onHighlightCategory)
+                        }
                         if let title = viewModel.entriesTitle {
                             TrendMonthEntries(title: title, phase: viewModel.entriesPhase, rows: viewModel.entryRows,
                                               emptyText: viewModel.entriesEmptyText,

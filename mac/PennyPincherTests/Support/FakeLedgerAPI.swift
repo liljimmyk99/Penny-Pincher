@@ -37,6 +37,10 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var trendQueries: [CustomTrendQuery] = []
         /// Buckets by the trend's filter (merchant, category or note text).
         var trendBuckets: [String: [TrendBucket]] = [:]
+        /// Split-by-category series by the trend's filter, answered only to `splitByCategory` queries.
+        var trendSeries: [String: [CustomTrend.Series]] = [:]
+        /// The latest matching expense by the trend's filter.
+        var trendLastDates: [String: String] = [:]
         var categoryTrends: [Int: CategoryTrends] = [:]
         var exportFile = ExportFile(data: Data([0x50, 0x4B]), fileName: "export.xlsx")
         var exportFormats: [ExportFormat] = []
@@ -601,6 +605,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
             guard !state.savedTrends.contains(where: { $0.name.lowercased() == draft.name.lowercased() }) else { return nil }
             let trend = SavedTrend(id: "trend-\(draft.name)", name: draft.name, matchType: draft.matchType,
                                    merchantID: draft.merchantID, categoryID: draft.categoryID, matchText: draft.matchText,
+                                   splitByCategory: draft.splitByCategory, range: draft.range, sinceDate: draft.sinceDate,
                                    measure: draft.measure, sortOrder: state.savedTrends.count)
             state.savedTrends.append(trend)
             return trend
@@ -613,20 +618,29 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         return created
     }
 
-    /// Zero-filled months from `from` through `to`, with any scripted buckets laid over them.
-    func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> [TrendBucket] {
+    /// Zero-filled months from `from` through `to`, with any scripted buckets laid over them
+    /// (and over each scripted series when split).
+    func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> CustomTrend {
         let key = query.merchantID ?? query.categoryID ?? query.text ?? ""
         try record("customTrend:\(key)")
         return with { state in
             state.trendQueries.append(query)
-            let scripted = state.trendBuckets[key] ?? []
-            var month = CalendarDate.month(of: query.from)
-            var buckets: [TrendBucket] = []
-            while month <= CalendarDate.month(of: query.to) {
-                buckets.append(scripted.first { $0.period == month } ?? TrendBucket(period: month, totalCents: 0, count: 0))
-                month = CalendarDate.shiftMonth(month, by: 1)
+            func filled(_ scripted: [TrendBucket]) -> [TrendBucket] {
+                var month = CalendarDate.month(of: query.from)
+                var buckets: [TrendBucket] = []
+                while month <= CalendarDate.month(of: query.to) {
+                    buckets.append(scripted.first { $0.period == month } ?? TrendBucket(period: month, totalCents: 0, count: 0))
+                    month = CalendarDate.shiftMonth(month, by: 1)
+                }
+                return buckets
             }
-            return buckets
+            let series: [CustomTrend.Series] = query.splitByCategory ? (state.trendSeries[key] ?? []).map { series in
+                var series = series
+                series.buckets = filled(series.buckets)
+                return series
+            } : []
+            return CustomTrend(buckets: filled(state.trendBuckets[key] ?? []), series: series,
+                               lastDate: state.trendLastDates[key])
         }
     }
 

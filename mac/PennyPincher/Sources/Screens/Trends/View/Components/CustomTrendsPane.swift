@@ -8,6 +8,7 @@ struct CustomTrendsPane: View {
     let onSelectMonth: (String) -> Void
     let onClearMonth: () -> Void
     let onOpenTransactions: () -> Void
+    let onHighlightCategory: (String) -> Void
     let onNewTrend: () -> Void
     let onSaveNewTrend: () -> Void
     let onCancelNewTrend: () -> Void
@@ -27,7 +28,8 @@ struct CustomTrendsPane: View {
                         .frame(width: 280)
                     Divider()
                     TrendDetailPane(viewModel: viewModel, onRetry: onRetryTrend, onSelectMonth: onSelectMonth,
-                                    onClearMonth: onClearMonth, onOpenTransactions: onOpenTransactions)
+                                    onClearMonth: onClearMonth, onOpenTransactions: onOpenTransactions,
+                                    onHighlightCategory: onHighlightCategory)
                 }
             }
         }

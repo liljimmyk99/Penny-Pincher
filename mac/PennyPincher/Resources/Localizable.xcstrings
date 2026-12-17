@@ -5098,6 +5098,256 @@
         }
       }
     },
+    "trends.range.last3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 3 months"
+          }
+        }
+      }
+    },
+    "trends.range.last6": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 6 months"
+          }
+        }
+      }
+    },
+    "trends.range.last12": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 12 months"
+          }
+        }
+      }
+    },
+    "trends.range.last24": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 24 months"
+          }
+        }
+      }
+    },
+    "trends.range.all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All time"
+          }
+        }
+      }
+    },
+    "trends.range.since": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since a date"
+          }
+        }
+      }
+    },
+    "trends.range.sinceDate %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since %@"
+          }
+        }
+      }
+    },
+    "trends.lastPurchase.today": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last purchase today"
+          }
+        }
+      }
+    },
+    "trends.lastPurchase.yesterday": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last purchase yesterday"
+          }
+        }
+      }
+    },
+    "trends.lastPurchase.daysAgo %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last purchase %@ days ago"
+          }
+        }
+      }
+    },
+    "trends.lastPurchase.on %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last purchase on %@"
+          }
+        }
+      }
+    },
+    "trends.split.pill": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split by category"
+          }
+        }
+      }
+    },
+    "trends.split.title %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By category · %@"
+          }
+        }
+      }
+    },
+    "trends.split.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches in this range."
+          }
+        }
+      }
+    },
+    "trends.split.bar.accessibility %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "trends.split.row.accessibility %@ %@ %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ in total. Last %3$@ months: %4$@."
+          }
+        }
+      }
+    },
+    "trends.new.filterCategory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Category"
+          }
+        }
+      }
+    },
+    "trends.new.anyCategory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any category"
+          }
+        }
+      }
+    },
+    "trends.new.split": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split by category"
+          }
+        }
+      }
+    },
+    "trends.new.split.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chart each category separately as well. Not available with a category picked."
+          }
+        }
+      }
+    },
+    "trends.new.range": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time range"
+          }
+        }
+      }
+    },
+    "trends.new.sinceDate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since"
+          }
+        }
+      }
+    },
+    "trends.new.error.splitWithCategory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a category or split by category, not both."
+          }
+        }
+      }
+    },
+    "trends.new.error.sinceFuture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a date on or before today."
+          }
+        }
+      }
+    },
+    "trends.new.error.sinceTooEarly %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a date on or after %@."
+          }
+        }
+      }
+    },
     "yearly.average.accessibility %@ %@": {
       "localizations": {
         "en": {

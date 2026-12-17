@@ -9,17 +9,16 @@ extension APIClient: TrendsAPI {
         }
     }
 
-    func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> [TrendBucket] {
+    func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> CustomTrend {
         try await perform {
-            try await client.getCustomTrend(query: .init(
+            CustomTrend(try await client.getCustomTrend(query: .init(
                 categoryId: query.categoryID,
                 merchantId: query.merchantID,
                 text: query.text,
                 from: query.from,
-                to: query.to
-            )).ok.body.json.buckets.map { bucket in
-                TrendBucket(period: bucket.period, totalCents: Int(bucket.totalCents), count: bucket.count)
-            }
+                to: query.to,
+                splitBy: query.splitByCategory ? .category : nil
+            )).ok.body.json)
         }
     }
 
@@ -36,6 +35,47 @@ extension TrendMeasure {
     }
 
     var schema: Components.Schemas.TrendMeasure { self == .count ? .count : .amount }
+}
+
+extension TrendRange {
+    init(_ schema: Components.Schemas.TrendRange) {
+        switch schema {
+        case .last3: self = .last3
+        case .last6: self = .last6
+        case .last12: self = .last12
+        case .last24: self = .last24
+        case .all: self = .all
+        case .since: self = .since
+        }
+    }
+
+    var schema: Components.Schemas.TrendRange {
+        switch self {
+        case .last3: .last3
+        case .last6: .last6
+        case .last12: .last12
+        case .last24: .last24
+        case .all: .all
+        case .since: .since
+        }
+    }
+}
+
+extension TrendBucket {
+    init(_ schema: Components.Schemas.CustomTrendBucket) {
+        self.init(period: schema.period, totalCents: Int(schema.totalCents), count: schema.count)
+    }
+}
+
+extension CustomTrend {
+    init(_ schema: Components.Schemas.CustomTrend) {
+        self.init(buckets: schema.buckets.map(TrendBucket.init),
+                  series: (schema.series ?? []).map { series in
+                      Series(categoryID: series.categoryId, totalCents: Int(series.totalCents.value1),
+                             count: series.count, buckets: series.buckets.map(TrendBucket.init))
+                  },
+                  lastDate: schema.lastDate)
+    }
 }
 
 extension SavedTrend.MatchType {
@@ -60,6 +100,7 @@ extension SavedTrend {
     init(_ schema: Components.Schemas.SavedTrend) {
         self.init(id: schema.id, name: schema.name, matchType: MatchType(schema.matchType),
                   merchantID: schema.merchantId, categoryID: schema.categoryId, matchText: schema.matchText,
+                  splitByCategory: schema.splitByCategory, range: TrendRange(schema.range), sinceDate: schema.sinceDate,
                   measure: TrendMeasure(schema.measure), sortOrder: schema.sortOrder)
     }
 }
@@ -68,8 +109,11 @@ extension SavedTrendDraft {
     var schema: Components.Schemas.SavedTrendCreate {
         .init(name: name, matchType: matchType.schema,
               merchantId: matchType == .merchant ? merchantID : nil,
-              categoryId: matchType == .category ? categoryID : nil,
+              categoryId: categoryID,
               matchText: matchType == .note ? matchText : nil,
+              splitByCategory: splitByCategory ? true : nil,
+              range: range.schema,
+              sinceDate: range == .since ? sinceDate : nil,
               measure: measure.schema)
     }
 }

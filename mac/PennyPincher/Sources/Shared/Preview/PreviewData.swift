@@ -76,16 +76,25 @@ enum PreviewData {
         YearlyViewModel(api: PreviewLedgerAPI(failing: failing), today: "2026-10-15")
     }
 
-    static func trends(_ mode: TrendsMode = .custom, failing: Bool = false, empty: Bool = false) -> TrendsViewModel {
+    /// `selecting` opens on that saved trend (`PreviewLedgerAPI`'s tr0…tr5).
+    static func trends(_ mode: TrendsMode = .custom, failing: Bool = false, empty: Bool = false,
+                       selecting trendID: String? = nil) -> TrendsViewModel {
         let viewModel = TrendsViewModel(api: PreviewLedgerAPI(failing: failing, emptyTrends: empty), defaults: defaults,
                                         today: { "2026-10-15" })
         viewModel.mode = mode
+        viewModel.custom.selectedID = trendID
         return viewModel
     }
 
-    static func newTrend() -> NewTrendViewModel {
-        NewTrendViewModel(categories: [], merchants: [Merchant(id: "m1", name: "Corner Market")],
-                          api: PreviewLedgerAPI(), onCreated: { _ in })
+    static func newTrend(_ change: (NewTrendViewModel) -> Void = { _ in }) -> NewTrendViewModel {
+        let categories = ["Food", "Transportation", "Other"].enumerated().map { index, name in
+            ExpenseCategory(id: "c\(index)", name: name, color: nil, isSaving: false, isProtected: name == "Other",
+                            sortOrder: index)
+        }
+        let viewModel = NewTrendViewModel(categories: categories, merchants: [Merchant(id: "m1", name: "Corner Market")],
+                                          api: PreviewLedgerAPI(), today: "2026-10-15", onCreated: { _ in })
+        change(viewModel)
+        return viewModel
     }
 
     static func search(failing: Bool = false) -> SearchViewModel {

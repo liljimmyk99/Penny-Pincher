@@ -20,7 +20,8 @@ struct TrendsView: View {
             case .custom:
                 CustomTrendsPane(viewModel: viewModel.custom, onRetry: load, onRetryTrend: retryTrend,
                                  onSelectMonth: selectMonth, onClearMonth: clearMonth,
-                                 onOpenTransactions: openInTransactions, onNewTrend: newTrend,
+                                 onOpenTransactions: openInTransactions, onHighlightCategory: highlightCategory,
+                                 onNewTrend: newTrend,
                                  onSaveNewTrend: saveNewTrend, onCancelNewTrend: cancelNewTrend)
             case .byCategory:
                 CategoryTrendsPane(viewModel: viewModel.byCategory, onRetry: load, onPreviousYear: previousYear,

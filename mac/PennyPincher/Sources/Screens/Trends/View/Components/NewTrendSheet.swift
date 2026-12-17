@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// New Trend: name, match by merchant / category / note text, and the measure.
+/// New Trend: name, match by merchant / category / note text (a merchant or
+/// note trend narrowed to a category or split by category), the time range and
+/// the measure.
 struct NewTrendSheet: View {
     @Bindable var viewModel: NewTrendViewModel
     let onSave: () -> Void
@@ -24,6 +26,10 @@ struct NewTrendSheet: View {
                 }
                 NewTrendValueField(viewModel: viewModel)
                 FieldError(message: viewModel.error(.value))
+                if viewModel.showsCategoryOptions {
+                    NewTrendCategoryOptions(viewModel: viewModel)
+                }
+                NewTrendRangeField(viewModel: viewModel)
                 Picker("trends.measure", selection: $viewModel.measure) {
                     ForEach(TrendMeasure.allCases) { measure in
                         Text(measure.title).tag(measure)
