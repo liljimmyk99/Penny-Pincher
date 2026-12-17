@@ -660,6 +660,33 @@ func (e SearchKind) Valid() bool {
 	}
 }
 
+// Defines values for SearchSort.
+const (
+	SearchSortAmount   SearchSort = "amount"
+	SearchSortCategory SearchSort = "category"
+	SearchSortDate     SearchSort = "date"
+	SearchSortName     SearchSort = "name"
+	SearchSortNote     SearchSort = "note"
+)
+
+// Valid indicates whether the value is a known member of the SearchSort enum.
+func (e SearchSort) Valid() bool {
+	switch e {
+	case SearchSortAmount:
+		return true
+	case SearchSortCategory:
+		return true
+	case SearchSortDate:
+		return true
+	case SearchSortName:
+		return true
+	case SearchSortNote:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionClient.
 const (
 	SessionClientMac     SessionClient = "mac"
@@ -675,6 +702,24 @@ func (e SessionClient) Valid() bool {
 	case SessionClientUnknown:
 		return true
 	case SessionClientWeb:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SortOrder.
+const (
+	Asc  SortOrder = "asc"
+	Desc SortOrder = "desc"
+)
+
+// Valid indicates whether the value is a known member of the SortOrder enum.
+func (e SortOrder) Valid() bool {
+	switch e {
+	case Asc:
+		return true
+	case Desc:
 		return true
 	default:
 		return false
@@ -719,16 +764,16 @@ func (e TrendMatchType) Valid() bool {
 
 // Defines values for TrendMeasure.
 const (
-	Amount TrendMeasure = "amount"
-	Count  TrendMeasure = "count"
+	TrendMeasureAmount TrendMeasure = "amount"
+	TrendMeasureCount  TrendMeasure = "count"
 )
 
 // Valid indicates whether the value is a known member of the TrendMeasure enum.
 func (e TrendMeasure) Valid() bool {
 	switch e {
-	case Amount:
+	case TrendMeasureAmount:
 		return true
-	case Count:
+	case TrendMeasureCount:
 		return true
 	default:
 		return false
@@ -2342,6 +2387,9 @@ type SearchResult struct {
 	NextCursor nullable.Nullable[NextCursor] `json:"next_cursor"`
 }
 
+// SearchSort defines model for SearchSort.
+type SearchSort string
+
 // Session defines model for Session.
 type Session struct {
 	// Client The client that signed in, as it said at sign-in; `unknown` when it sent none.
@@ -2369,6 +2417,9 @@ type Session struct {
 // SessionClient The client that signed in, as it said at sign-in; `unknown` when it sent none.
 // Never derived from the User-Agent. No device name, IP or location is stored.
 type SessionClient string
+
+// SortOrder defines model for SortOrder.
+type SortOrder string
 
 // Template defines model for Template.
 type Template struct {
@@ -2881,13 +2932,15 @@ type SearchEntriesParams struct {
 	Year *Year       `form:"year,omitempty" json:"year,omitempty"`
 
 	// Month Month of the year, 1 to 12.
-	Month          *int   `form:"month,omitempty" json:"month,omitempty"`
-	CategoryId     *Id    `form:"category_id,omitempty" json:"category_id,omitempty"`
-	SourceId       *Id    `form:"source_id,omitempty" json:"source_id,omitempty"`
-	MinAmountCents *int64 `form:"min_amount_cents,omitempty" json:"min_amount_cents,omitempty"`
-	MaxAmountCents *int64 `form:"max_amount_cents,omitempty" json:"max_amount_cents,omitempty"`
-	RefundsOnly    *bool  `form:"refunds_only,omitempty" json:"refunds_only,omitempty"`
-	Limit          *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	Month          *int        `form:"month,omitempty" json:"month,omitempty"`
+	CategoryId     *Id         `form:"category_id,omitempty" json:"category_id,omitempty"`
+	SourceId       *Id         `form:"source_id,omitempty" json:"source_id,omitempty"`
+	MinAmountCents *int64      `form:"min_amount_cents,omitempty" json:"min_amount_cents,omitempty"`
+	MaxAmountCents *int64      `form:"max_amount_cents,omitempty" json:"max_amount_cents,omitempty"`
+	RefundsOnly    *bool       `form:"refunds_only,omitempty" json:"refunds_only,omitempty"`
+	Sort           *SearchSort `form:"sort,omitempty" json:"sort,omitempty"`
+	Order          *SortOrder  `form:"order,omitempty" json:"order,omitempty"`
+	Limit          *Limit      `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Cursor The `next_cursor` from the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -5594,6 +5647,32 @@ func (siw *ServerInterfaceWrapper) SearchEntries(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "refunds_only"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "refunds_only", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "order"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
 		}
 		return
 	}

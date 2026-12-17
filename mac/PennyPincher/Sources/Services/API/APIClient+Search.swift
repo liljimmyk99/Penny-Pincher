@@ -2,7 +2,7 @@ import Foundation
 import OpenAPIRuntime
 
 extension APIClient: SearchAPI {
-    func searchEntries(_ filter: SearchFilter, cursor: String?, limit: Int) async throws(APIError) -> SearchPage {
+    func searchEntries(_ filter: SearchFilter, sort: SearchSort, cursor: String?, limit: Int) async throws(APIError) -> SearchPage {
         try await perform {
             let query = Operations.SearchEntries.Input.Query(
                 q: filter.query.isEmpty ? nil : filter.query,
@@ -14,6 +14,8 @@ extension APIClient: SearchAPI {
                 minAmountCents: filter.minAmountCents.map(Int64.init),
                 maxAmountCents: filter.maxAmountCents.map(Int64.init),
                 refundsOnly: filter.refundsOnly ? true : nil,
+                sort: .init(rawValue: sort.key.rawValue),
+                order: sort.order == .forward ? .asc : .desc,
                 limit: limit,
                 cursor: cursor
             )

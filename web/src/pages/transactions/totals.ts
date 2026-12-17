@@ -53,19 +53,6 @@ export function matchesSearch(expense: Schemas["Expense"], query: string): boole
   );
 }
 
-export type Sort = "newest" | "oldest" | "amount";
-export const asSort = (v: string | null): Sort => (v === "oldest" || v === "amount" ? v : "newest");
-
-/** A sorted copy. "amount" is largest first (refunds, being negative, last); ties keep the API's order. */
-export function sortEntries<T extends { date: string }>(items: T[], sort: Sort, cents: (item: T) => number): T[] {
-  const by = {
-    newest: (a: T, b: T) => b.date.localeCompare(a.date),
-    oldest: (a: T, b: T) => a.date.localeCompare(b.date),
-    amount: (a: T, b: T) => cents(b) - cents(a),
-  }[sort];
-  return [...items].sort(by);
-}
-
 /** Case-insensitive match on the source name or the note. An empty query matches everything. */
 export function matchesIncomeSearch(entry: Schemas["IncomeEntry"], sourceName: string, query: string): boolean {
   const q = query.trim().toLocaleLowerCase();

@@ -1,4 +1,5 @@
-import type { SearchFilter } from "../../api";
+import type { SearchFilter, SearchSort } from "../../api";
+import type { SortColumn } from "../../lib/sort";
 
 /** The search and its filters live in the URL, so reloads, back and shared links keep them. */
 export function filterFromParams(p: URLSearchParams): SearchFilter {
@@ -26,7 +27,20 @@ export function filterFromParams(p: URLSearchParams): SearchFilter {
   const max = int("max", 0, Number.MAX_SAFE_INTEGER);
   if (max !== undefined) filter.max_amount_cents = max;
   if (p.get("refunds") === "1") filter.refunds_only = true;
-  return filter;
+  // Category and refunds only belong to Transactions, a source to Incomes: an old link with them picks the tab.
+  return withType(filter, filter.type ?? (filter.category_id || filter.refunds_only ? "expense" : filter.source_id ? "income" : undefined));
+}
+
+/** The filter on another tab, without the filters that tab doesn't offer. */
+export function withType(f: SearchFilter, type: SearchFilter["type"]): SearchFilter {
+  const next = { ...f, type };
+  if (type !== "expense") {
+    delete next.category_id;
+    delete next.refunds_only;
+  }
+  if (type !== "income") delete next.source_id;
+  if (!type) delete next.type;
+  return next;
 }
 
 export function paramsFromFilter(f: SearchFilter): URLSearchParams {
@@ -43,7 +57,16 @@ export function paramsFromFilter(f: SearchFilter): URLSearchParams {
   return p;
 }
 
-/** True when anything narrows the search beyond the text. */
+/** True when anything narrows the search beyond the text and the tab. */
 export function hasFilters(f: SearchFilter): boolean {
-  return Object.keys(f).some((k) => k !== "q");
+  return Object.keys(f).some((k) => k !== "q" && k !== "type");
 }
+
+/** The server sorts every match (root §6.16), so the order holds across "Load more". */
+export const SEARCH_COLUMNS: SortColumn<SearchSort>[] = [
+  { key: "date", label: "Date", kind: "date" },
+  { key: "name", label: "Merchant or source", kind: "text" },
+  { key: "category", label: "Category", kind: "text" },
+  { key: "note", label: "Note", kind: "text" },
+  { key: "amount", label: "Amount", kind: "amount" },
+];

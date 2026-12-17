@@ -82,9 +82,29 @@ describe("SearchPage", () => {
     expect(await screen.findByText(/4 results/)).toBeInTheDocument();
     expect(screen.getByText("Refund")).toBeInTheDocument();
     expect(screen.getByText("Not confirmed")).toBeInTheDocument();
-    expect(screen.getAllByText("Income").length).toBeGreaterThan(1);
+    expect(screen.getByText("Income")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /Select expense Corner Coffee/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Filter by Corner Coffee" })).toBeInTheDocument();
+  });
+
+  it("sorts every match on the server from the column headings, keeping the filters", async () => {
+    const { user, calls } = setup([expense("1", "Corner Coffee"), income]);
+    await screen.findByText(/2 results/);
+    const searched = () => calls.filter((c) => c.path === "/v1/search").at(-1)!.search;
+    expect(searched()).toContain("sort=date&order=desc");
+
+    await user.click(screen.getByRole("button", { name: "Amount" }));
+    await waitFor(() => expect(searched()).toContain("sort=amount&order=desc"));
+    expect(screen.getByRole("button", { name: "Amount" }).closest("th")).toHaveAttribute("aria-sort", "descending");
+
+    await user.click(screen.getByRole("button", { name: "Amount" }));
+    await waitFor(() => expect(searched()).toContain("sort=amount&order=asc"));
+
+    await user.click(screen.getByRole("button", { name: "Merchant or source" }));
+    await waitFor(() => expect(searched()).toContain("sort=name&order=asc"));
+    await user.click(screen.getByRole("tab", { name: /^Incomes/ }));
+    await waitFor(() => expect(searched()).toContain("type=income"));
+    expect(searched()).toContain("sort=name&order=asc");
   });
 
   it("selects the page, then all matching, and limits a mixed edit to date and note", async () => {
@@ -125,15 +145,35 @@ describe("SearchPage", () => {
     await waitFor(() => expect(calls.some((c) => c.path === "/v1/bulk-edits/b1/undo")).toBe(true));
   });
 
+  it("offers category only on Transactions, shows active filters as chips, and picks a period", async () => {
+    const { user, calls } = setup([expense("1", "Corner Coffee")]);
+    await screen.findByText(/1 result/);
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    expect(screen.queryByRole("combobox", { name: "Category" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Income source" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("tab", { name: /^Transactions/ }));
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    await user.click(screen.getByRole("checkbox", { name: "Refunds only" }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/v1/search" && c.search.includes("refunds_only=true"))).toBe(true));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Remove filter Refunds only" }));
+    expect(screen.queryByRole("button", { name: "Remove filter Refunds only" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Period: Any time" }));
+    await user.click(screen.getByRole("button", { name: "March" }));
+    expect(await screen.findByRole("button", { name: "Period: March, any year" })).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((c) => c.path === "/v1/search" && c.search.includes("month=3"))).toBe(true));
+  });
+
   it("has type tabs with counts, a footer total and a Use suggestion", async () => {
     const { user, calls } = setup([expense("1", "Corner Coffee", { note: "beans" }), expense("2", "Other"), income], 3, (c) =>
       c.path === "/v1/merchants/similar" ? Response.json({ kind: "similar", similar: ["Corner Coffee"] }) : undefined,
     );
     expect(await screen.findByRole("tab", { name: /^All\s*3/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /^Income\s*1/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /^Notes\s*1/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Transactions\s*2/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Incomes\s*1/ })).toBeInTheDocument();
     expect(screen.getByText("Expense total $25.00")).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: /^Income/ }));
+    await user.click(screen.getByRole("tab", { name: /^Incomes/ }));
     await waitFor(() => expect(calls.some((c) => c.path === "/v1/search" && c.search.includes("type=income"))).toBe(true));
     await user.type(screen.getByRole("searchbox", { name: "Search entries" }), "corner cofe");
     await user.click(await screen.findByRole("button", { name: "Use Corner Coffee" }));

@@ -71,6 +71,7 @@ export {
   type BulkEditUndoResult,
   type SearchEntry,
   type SearchFilter,
+  type SearchSort,
   type SearchResult,
 } from "./search";
 export { useMe, meQueryKey } from "./me";

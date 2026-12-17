@@ -1,29 +1,16 @@
 import SwiftUI
 
-/// "All categories" plus a chip per category with entries, and the refund
-/// filter (All, Refunds, Not linked).
+/// "All categories" plus a chip per category with entries. The refund filter is in the toolbar.
 struct TransactionFilters: View {
     let chips: [CategoryChip]
     let isAllSelected: Bool
-    @Binding var refundFilter: RefundFilter?
     let onAll: () -> Void
     let onToggle: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("transactions.spendingByCategory")
-                    .font(.headline)
-                Spacer()
-                Picker("transactions.filter.refundsLabel", selection: $refundFilter) {
-                    Text("transactions.filter.all").tag(RefundFilter?.none)
-                    ForEach(RefundFilter.allCases, id: \.self) { filter in
-                        Text(filter.title).tag(Optional(filter))
-                    }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-            }
+            Text("transactions.spendingByCategory")
+                .font(.headline)
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     Button("transactions.filter.allCategories", action: onAll)

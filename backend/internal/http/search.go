@@ -60,6 +60,12 @@ func (s *Server) SearchEntries(ctx context.Context, req api.SearchEntriesRequest
 		Q: p.Q, Type: p.Type, Year: p.Year, Month: p.Month, CategoryId: p.CategoryId, SourceId: p.SourceId,
 		MinAmountCents: p.MinAmountCents, MaxAmountCents: p.MaxAmountCents, RefundsOnly: p.RefundsOnly,
 	})
+	if p.Sort != nil {
+		f.Sort = string(*p.Sort)
+	}
+	if p.Order != nil {
+		f.Order = string(*p.Order)
+	}
 	res, err := s.search.Run(ctx, uid, f, pageOf(p.Limit, p.Cursor))
 	var ve *store.ValidationError
 	if errors.As(err, &ve) {

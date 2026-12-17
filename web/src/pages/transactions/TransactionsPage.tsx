@@ -50,7 +50,9 @@ import {
   type RefundFilter,
 } from "./refunds";
 
-import { asSort, categoryTotals, matchesIncomeSearch, matchesSearch, sortEntries, sumCents, type Sort } from "./totals";
+import { categoryTotals, matchesIncomeSearch, matchesSearch, sumCents } from "./totals";
+import { SortableHead, SortMenu } from "../../components/SortableHead";
+import { readSort, sortParams, sortRows, type SortColumn, type SortState } from "../../lib/sort";
 type Target = { kind: "expense"; item: Schemas["Expense"] } | { kind: "income"; item: Schemas["IncomeEntry"] };
 
 type Tab = "expenses" | "income";
@@ -65,11 +67,33 @@ const REFUND_FILTERS: { value: RefundFilter | null; label: string }[] = [
 ];
 const asRefundFilter = (v: string | null): RefundFilter | null => (v === "refunds" || v === "unlinked" ? v : null);
 
-const SORTS: { value: Sort; label: string }[] = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
-  { value: "amount", label: "Largest amount" },
+type ExpenseKey = "date" | "merchant" | "category" | "note" | "amount";
+type IncomeKey = "date" | "source" | "note" | "gross" | "net";
+const EXPENSE_COLUMNS: SortColumn<ExpenseKey>[] = [
+  { key: "date", label: "Date", kind: "date" },
+  { key: "merchant", label: "Merchant", kind: "text" },
+  { key: "category", label: "Category", kind: "text" },
+  { key: "note", label: "Note", kind: "text" },
+  { key: "amount", label: "Amount", kind: "amount" },
 ];
+const INCOME_COLUMNS: SortColumn<IncomeKey>[] = [
+  { key: "date", label: "Date", kind: "date" },
+  { key: "source", label: "Source", kind: "text" },
+  { key: "note", label: "Note", kind: "text" },
+  { key: "gross", label: "Gross", kind: "amount" },
+  { key: "net", label: "Net", kind: "amount" },
+];
+const col = <K extends string>(columns: SortColumn<K>[], key: K) => columns.find((c) => c.key === key)!;
+
+/** A tab's sort from the address; `?sort=oldest|amount` are links from before column sorting. */
+function tabSort<K extends string>(columns: SortColumn<K>[], filters: Filters): SortState<K> {
+  if (filters.sort === "oldest") return { key: columns[0].key, order: "asc" };
+  // Old `?sort=amount` (no order) was largest first on the last column: Amount, or Net on income.
+  if (filters.sort === "amount" && !filters.order) return { key: columns[columns.length - 1].key, order: "desc" };
+  return readSort(columns, filters.sort, filters.order);
+}
+
+type OnSort = <K extends string>(columns: SortColumn<K>[], next: SortState<K>) => void;
 
 /** Each refund tag's badge (web/AGENTS.md "Refunds"). */
 const TAG_VARIANT = {
@@ -85,7 +109,9 @@ const expenseAnchor = (id: string) => `expense-${id}`;
 /** Filters shared by both tabs and the list under them. */
 interface Filters {
   search: string;
-  sort: Sort;
+  /** Raw `?sort=` and `?order=`; each tab reads them against its own columns (`tabSort`). */
+  sort: string | null;
+  order: string | null;
   categoryFilter: string | null;
   refundFilter: RefundFilter | null;
 }
@@ -95,7 +121,7 @@ interface Filters {
  * The address holds the month (`?month=`, shared with Summary and Add
  * entries), the tab (`?tab=income`), the category filter (`?category=`), the
  * refund filter (`?show=refunds|unlinked`), the search (`?q=`) and the sort
- * (`?sort=oldest|amount`). Totals are summed here from the month's entries,
+ * (`?sort=merchant&order=desc`, any column). Totals are summed here from the month's entries,
  * so an edit or delete refreshes them with the lists.
  */
 export function TransactionsPage() {
@@ -104,7 +130,8 @@ export function TransactionsPage() {
   const tab: Tab = params.get("tab") === "income" ? "income" : "expenses";
   const filters: Filters = {
     search: params.get("q") ?? "",
-    sort: asSort(params.get("sort")),
+    sort: params.get("sort"),
+    order: params.get("order"),
     categoryFilter: params.get("category"),
     refundFilter: asRefundFilter(params.get("show")),
   };
@@ -146,6 +173,20 @@ export function TransactionsPage() {
     );
   }
 
+  const setSort: OnSort = (columns, next) => {
+    const { sort, order } = sortParams(columns, next);
+    setParams(
+      (p) => {
+        for (const [key, value] of [["sort", sort], ["order", order]] as const) {
+          if (value) p.set(key, value);
+          else p.delete(key);
+        }
+        return p;
+      },
+      { replace: true },
+    );
+  };
+
   return (
     <Page
       title="Transactions"
@@ -177,11 +218,12 @@ export function TransactionsPage() {
           onStartBlank={() => setBlank((b) => new Set(b).add(month))}
         />
       )}
-      <Controls month={month} tab={tab} filters={filters} onParam={setParam} />
+      <Controls month={month} tab={tab} filters={filters} onParam={setParam} onSort={setSort} />
       {tab === "income" ? (
         <IncomeSection
           month={month}
           filters={filters}
+          onSort={setSort}
           onConfirm={(item) => void confirmOne({ kind: "income", item })}
           onEdit={(item) => setEditing({ kind: "income", item })}
           onDelete={(item) => setDeleting({ kind: "income", item })}
@@ -190,7 +232,7 @@ export function TransactionsPage() {
         <SpendingSections
           month={month}
           filters={filters}
-          onRefundFilter={(f) => setParam("show", f)}
+          onSort={setSort}
           onEdit={(item) => setEditing({ kind: "expense", item })}
           onDelete={(item) => setDeleting({ kind: "expense", item })}
           onLink={setLinking}
@@ -254,16 +296,22 @@ function Controls({
   tab,
   filters,
   onParam,
+  onSort,
 }: {
   month: string;
   tab: Tab;
   filters: Filters;
   onParam: (key: string, value: string | null) => void;
+  onSort: OnSort;
 }) {
+  const isMobile = useIsMobile();
   const expenses = useMonthExpenses(month);
   const categories = useCategories();
   const totals = categoryTotals(expenses.data ?? [], categories.data ?? []);
   const selected = activeCategory(totals, filters.categoryFilter);
+  const all = expenses.data ?? [];
+  const refunds = all.filter((e) => matchesRefundFilter(e, "refunds")).length;
+  const refundCount = (v: RefundFilter | null) => (v === null ? all.length : all.filter((e) => matchesRefundFilter(e, v)).length);
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Segmented
@@ -295,23 +343,49 @@ function Controls({
           </SelectContent>
         </Select>
       )}
-      <Select value={filters.sort} onValueChange={(v) => onParam("sort", v === "newest" ? null : v)}>
-        <SelectTrigger aria-label="Sort" className="w-full md:w-[170px]">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {SORTS.map((s) => (
-            <SelectItem key={s.value} value={s.value}>
-              {s.label}
-            </SelectItem>
+      {/* The refund filter sits with the other filters, and only in months that have refunds. */}
+      {tab === "expenses" && refunds > 0 && (
+        <div role="group" aria-label="Filter by refund" className="flex flex-wrap gap-2">
+          {REFUND_FILTERS.map(({ value, label }) => (
+            <Toggle
+              key={label}
+              variant="outline"
+              className="rounded-full px-3.5"
+              pressed={value === filters.refundFilter}
+              onPressedChange={() => onParam("show", value)}
+            >
+              {label} <span className="font-medium opacity-80 tabular-nums">{count.format(refundCount(value))}</span>
+            </Toggle>
           ))}
-        </SelectContent>
-      </Select>
+        </div>
+      )}
+      {/* Desktop sorts from the table headings; phones have none. */}
+      {isMobile &&
+        (tab === "income" ? (
+          <SortMenu columns={INCOME_COLUMNS} sort={tabSort(INCOME_COLUMNS, filters)} onSort={(n) => onSort(INCOME_COLUMNS, n)} className="w-full" />
+        ) : (
+          <SortMenu columns={EXPENSE_COLUMNS} sort={tabSort(EXPENSE_COLUMNS, filters)} onSort={(n) => onSort(EXPENSE_COLUMNS, n)} className="w-full" />
+        ))}
     </div>
   );
 }
 
 /* ---- Shared row pieces -------------------------------------------------- */
+
+/** Nothing in this month matches; a text filter can carry on in Search across every month. */
+function NoMatch({ noun, search, type }: { noun: string; search: string; type: "expense" | "income" }) {
+  const q = search.trim();
+  return (
+    <p className={statusLine}>
+      No {noun} {noun === "income" ? "matches" : "match"} this month.{" "}
+      {q ? (
+        <Link to={`/search?${new URLSearchParams({ q, type })}`}>Search all months for “{q}”</Link>
+      ) : (
+        "Try another filter."
+      )}
+    </p>
+  );
+}
 
 /** Confirm, Link… and Delete; they sit beside the row, so a click on them never opens the editor. */
 function RowActions({
@@ -335,7 +409,8 @@ function RowActions({
         </Button>
       )}
       {onLink && (
-        <Button variant="outline" size="sm" aria-label={`Link ${name}`} onClick={onLink}>
+        <Button variant="ghost" size="sm" aria-label={`Link ${name}`} onClick={onLink}>
+          <LinkIcon aria-hidden="true" />
           Link…
         </Button>
       )}
@@ -360,10 +435,13 @@ const openButton = "min-h-6 cursor-pointer bg-transparent p-0 text-left font-inh
 function DayGroups<T extends { id: string; date: string }>({
   label,
   items,
+  flat = false,
   children,
 }: {
   label: string;
   items: T[];
+  /** One list with no day headings: for any sort but date. */
+  flat?: boolean;
   children: (item: T) => ReactNode;
 }) {
   const groups: { date: string; items: T[] }[] = [];
@@ -372,6 +450,16 @@ function DayGroups<T extends { id: string; date: string }>({
     if (last?.date === item.date) last.items.push(item);
     else groups.push({ date: item.date, items: [item] });
   }
+  if (flat)
+    return (
+      <ul aria-label={label} className="m-0 flex list-none flex-col p-0">
+        {items.map((item) => (
+          <li key={item.id} className="[border-top:1px_solid_var(--border)] first:border-t-0">
+            {children(item)}
+          </li>
+        ))}
+      </ul>
+    );
   return (
     <div aria-label={label} role="group" className="flex flex-col">
       {groups.map((g) => (
@@ -406,12 +494,14 @@ function CountLine({ shown, total, cents, noun }: { shown: number; total: number
 function IncomeSection({
   month,
   filters,
+  onSort,
   onConfirm,
   onEdit,
   onDelete,
 }: {
   month: string;
   filters: Filters;
+  onSort: OnSort;
   onConfirm: (entry: Schemas["IncomeEntry"]) => void;
   onEdit: (entry: Schemas["IncomeEntry"]) => void;
   onDelete: (entry: Schemas["IncomeEntry"]) => void;
@@ -422,10 +512,21 @@ function IncomeSection({
   const flag = useUnconfirmedFlag();
   const sourceName = (id: string) => sources.data?.find((s) => s.id === id)?.name ?? "—";
   const all = income.data ?? [];
-  const shown = sortEntries(
+  const sort = tabSort(INCOME_COLUMNS, filters);
+  const incomeValue = {
+    date: (e: Schemas["IncomeEntry"]) => e.date,
+    source: (e: Schemas["IncomeEntry"]) => sourceName(e.income_source_id),
+    note: (e: Schemas["IncomeEntry"]) => e.note,
+    gross: (e: Schemas["IncomeEntry"]) => e.gross_cents,
+    net: (e: Schemas["IncomeEntry"]) => e.net_cents,
+  }[sort.key];
+  const shown = sortRows(
     all.filter((e) => matchesIncomeSearch(e, sourceName(e.income_source_id), filters.search)),
-    filters.sort,
-    (e) => e.net_cents,
+    sort,
+    incomeValue,
+  );
+  const head = (key: IncomeKey, props?: { numeric?: boolean; className?: string }) => (
+    <SortableHead column={col(INCOME_COLUMNS, key)} sort={sort} onSort={(n) => onSort(INCOME_COLUMNS, n)} {...props} />
   );
   const nameOf = (e: Schemas["IncomeEntry"]) => `income ${sourceName(e.income_source_id)}${e.note ? ` ${e.note}` : ""}, ${formatShortDate(e.date)}`;
 
@@ -439,10 +540,10 @@ function IncomeSection({
         No income logged in {monthName(month)}. <Link to={`/add?month=${month}`}>Add income</Link>
       </p>
     );
-  else if (shown.length === 0) body = <p className={statusLine}>No income matches. Try another filter.</p>;
+  else if (shown.length === 0) body = <NoMatch noun="income" search={filters.search} type="income" />;
   else if (isMobile)
     body = (
-      <DayGroups label="Income entries" items={shown}>
+      <DayGroups label="Income entries" items={shown} flat={sort.key !== "date"}>
         {(e) => (
           <div data-variant={flag(e) ? "unconfirmed" : "default"} className={cn("px-5 py-2", flag(e) && "bg-unconfirmed-tint")}>
             <button type="button" className={cn(openButton, "flex w-full items-start justify-between gap-3 min-h-11")} aria-label={`Edit ${nameOf(e)}`} onClick={() => onEdit(e)}>
@@ -468,11 +569,11 @@ function IncomeSection({
       <Table aria-label="Income entries" className="min-w-[640px]">
         <TableHeader>
           <TableRow>
-            <TableHead scope="col" className="pl-6">Date</TableHead>
-            <TableHead scope="col">Source</TableHead>
-            <TableHead scope="col">Note</TableHead>
-            <TableHead scope="col" numeric>Gross</TableHead>
-            <TableHead scope="col" numeric>Net</TableHead>
+            {head("date", { className: "pl-6" })}
+            {head("source")}
+            {head("note")}
+            {head("gross", { numeric: true })}
+            {head("net", { numeric: true })}
             <TableHead scope="col" className="w-[104px] pr-6">
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -528,7 +629,7 @@ function useUnconfirmedFlag() {
 interface SpendingProps {
   month: string;
   filters: Filters;
-  onRefundFilter: (filter: RefundFilter | null) => void;
+  onSort: OnSort;
   onEdit: (expense: Schemas["Expense"]) => void;
   onDelete: (expense: Schemas["Expense"]) => void;
   onLink: (refund: Schemas["Expense"]) => void;
@@ -591,7 +692,7 @@ function ExpenseSection({
   categories,
   selected,
   filters,
-  onRefundFilter,
+  onSort,
   onEdit,
   onDelete,
   onLink,
@@ -605,13 +706,24 @@ function ExpenseSection({
   const { hash } = useLocation();
   const isMobile = useIsMobile();
   const flag = useUnconfirmedFlag();
-  const { refundFilter, search, sort } = filters;
-  const shown = sortEntries(
+  const { refundFilter, search } = filters;
+  const sort = tabSort(EXPENSE_COLUMNS, filters);
+  const expenseValue = {
+    date: (e: Schemas["Expense"]) => e.date,
+    merchant: (e: Schemas["Expense"]) => e.merchant.name,
+    category: (e: Schemas["Expense"]) => categories.get(e.category_id)?.name,
+    note: (e: Schemas["Expense"]) => e.note,
+    amount: (e: Schemas["Expense"]) => e.amount_cents,
+  }[sort.key];
+  const shown = sortRows(
     expenses.filter(
       (e) => (!selected || e.category_id === selected) && matchesRefundFilter(e, refundFilter) && matchesSearch(e, search),
     ),
     sort,
-    (e) => e.amount_cents,
+    expenseValue,
+  );
+  const head = (key: ExpenseKey, props?: { numeric?: boolean; className?: string }) => (
+    <SortableHead column={col(EXPENSE_COLUMNS, key)} sort={sort} onSort={(n) => onSort(EXPENSE_COLUMNS, n)} {...props} />
   );
 
   // Originals in this month are in the list; earlier ones are looked up by id.
@@ -718,10 +830,10 @@ function ExpenseSection({
         No expenses logged in {monthName(month)}. <Link to={`/add?month=${month}`}>Add expenses</Link>
       </p>
     );
-  else if (shown.length === 0) body = <p className={statusLine}>No expenses match. Try another filter or search.</p>;
+  else if (shown.length === 0) body = <NoMatch noun="expenses" search={filters.search} type="expense" />;
   else if (isMobile)
     body = (
-      <DayGroups label="Expenses" items={shown}>
+      <DayGroups label="Expenses" items={shown} flat={sort.key !== "date"}>
         {(e) => {
           const refund = isRefund(e);
           const status = originalStatus(e);
@@ -764,11 +876,11 @@ function ExpenseSection({
       <Table aria-label="Expenses" className="min-w-[760px]">
         <TableHeader>
           <TableRow>
-            <TableHead scope="col" className="pl-6">Date</TableHead>
-            <TableHead scope="col">Merchant</TableHead>
-            <TableHead scope="col">Category</TableHead>
-            <TableHead scope="col">Note</TableHead>
-            <TableHead scope="col" numeric>Amount</TableHead>
+            {head("date", { className: "pl-6" })}
+            {head("merchant")}
+            {head("category")}
+            {head("note")}
+            {head("amount", { numeric: true })}
             <TableHead scope="col" className="w-[104px] pr-6">
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -820,25 +932,10 @@ function ExpenseSection({
       className={cn(refundCounts.refunds === 0 && HEADER_FOR_READERS)}
       description={
         refundCounts.refunds > 0
-          ? "Refunds are negative amounts. They lower spending in their category for the month they’re logged, even when the purchase was in an earlier month."
+          ? "Refunds lower spending in their own category, in the month they’re logged."
           : undefined
       }
     >
-      {refundCounts.refunds > 0 && (
-        <div role="group" aria-label="Filter by refund" className="flex flex-wrap gap-2 px-6">
-          {REFUND_FILTERS.map(({ value, label }) => (
-            <Toggle
-              key={label}
-              variant="outline"
-              className="rounded-full px-3.5"
-              pressed={value === refundFilter}
-              onPressedChange={() => onRefundFilter(value)}
-            >
-              {label} <span className="font-medium opacity-80 tabular-nums">{count.format(value === null ? expenses.length : refundCounts[value])}</span>
-            </Toggle>
-          ))}
-        </div>
-      )}
       {expenses.length > 0 && (
         <CountLine shown={shown.length} total={expenses.length} cents={sumCents(shown.map((e) => e.amount_cents))} />
       )}

@@ -4,6 +4,7 @@ extension SearchView {
     @Sendable func load() async { await viewModel.load() }
     func retry() { Task { await viewModel.runSearch() } }
     func loadMore() { Task { await viewModel.loadMore() } }
+    func sort(_ order: [SearchSort]) { Task { await viewModel.setSort(order) } }
     func setFilter(_ filter: SearchFilter) { Task { await viewModel.setFilter(filter) } }
     func clearFilters() { Task { await viewModel.clearFilters() } }
     func select(_ entry: SearchEntry, _ on: Bool) { viewModel.setSelected(entry, on) }

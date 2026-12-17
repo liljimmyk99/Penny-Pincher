@@ -21,6 +21,7 @@ final class TransactionsViewModel {
     var refundFilter: RefundFilter?
     var search = ""
     var sortOrder: [KeyPathComparator<TransactionRow>] = [KeyPathComparator(\.date, order: .reverse)]
+    var incomeSortOrder: [KeyPathComparator<IncomeRow>] = [KeyPathComparator(\.date, order: .reverse)]
     var selection: Set<String> = []
     var incomeSelection: Set<String> = []
 
@@ -30,6 +31,8 @@ final class TransactionsViewModel {
     var pendingDelete: TransactionDelete?
     /// "Review": only the entries that still need a look.
     var showUnconfirmedOnly = false
+    /// Carries a text filter on to Search, across every month (set by the window).
+    @ObservationIgnored var openSearch: @MainActor (String) -> Void = { _ in }
     /// The month's template actions: the new-month offer, apply, reset and Undo.
     @ObservationIgnored let templates: MonthTemplatesViewModel
 
@@ -92,7 +95,7 @@ final class TransactionsViewModel {
     // MARK: Expense rows
 
     var rows: [TransactionRow] {
-        expenses
+        let rows = expenses
             .filter { expense in
                 (categoryFilter.map { expense.categoryID == $0 } ?? true)
                     && (!showUnconfirmedOnly || !expense.confirmed)
@@ -100,10 +103,32 @@ final class TransactionsViewModel {
                     && Self.matches(expense, search: search)
             }
             .map(row)
-            .sorted(using: sortOrder)
+        return Self.sorted(rows, by: sortOrder, date: \.date, note: \.note)
+    }
+
+    /// Sorted by the table's column (§6.5): ties newest first, and empty notes always last, in either order.
+    static func sorted<Row>(_ rows: [Row], by order: [KeyPathComparator<Row>], date: any KeyPath<Row, String> & Sendable,
+                            note: any KeyPath<Row, String> & Sendable) -> [Row] {
+        let sorted = rows.sorted(using: order + [KeyPathComparator(date, order: .reverse)])
+        guard order.first?.keyPath == note as AnyKeyPath else { return sorted }
+        return sorted.filter { !$0[keyPath: note].isEmpty } + sorted.filter { $0[keyPath: note].isEmpty }
     }
 
     var isFiltered: Bool { categoryFilter != nil || refundFilter != nil || showUnconfirmedOnly || !search.trimmed.isEmpty }
+
+    /// The text to offer to Search when nothing in this month matches it.
+    var searchAllMonthsText: String? {
+        let query = search.trimmed
+        return expenses.isEmpty || query.isEmpty || !rows.isEmpty ? nil : query
+    }
+
+    func searchAllMonths() {
+        guard let query = searchAllMonthsText else { return }
+        openSearch(query)
+    }
+
+    /// True in a month with refunds: only then is the refund filter offered.
+    var hasRefunds: Bool { expenses.contains(where: \.isRefund) }
 
     var emptyMessage: LocalizedStringResource {
         expenses.isEmpty ? "transactions.empty.month" : "transactions.empty.filtered"
@@ -195,7 +220,7 @@ final class TransactionsViewModel {
     // MARK: Income
 
     var incomeRows: [IncomeRow] {
-        incomeEntries.filter { !showUnconfirmedOnly || !$0.confirmed }.map { entry in
+        let rows = incomeEntries.filter { !showUnconfirmedOnly || !$0.confirmed }.map { entry in
             IncomeRow(
                 id: entry.id,
                 date: entry.date,
@@ -205,10 +230,13 @@ final class TransactionsViewModel {
                 grossText: Money.format(entry.grossCents),
                 taxableText: Money.format(entry.grossTaxableCents),
                 netText: Money.format(entry.netCents),
+                grossCents: entry.grossCents,
+                netCents: entry.netCents,
                 taxRateText: TaxRate.format(grossTaxableCents: entry.grossTaxableCents, netCents: entry.netCents),
                 isUnconfirmed: !entry.confirmed
             )
         }
+        return Self.sorted(rows, by: incomeSortOrder, date: \.date, note: \.label)
     }
 
     /// The income table's total row.

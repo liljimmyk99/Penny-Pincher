@@ -17,6 +17,7 @@ struct SearchView: View {
                                   onUndo: undoApplied, onDismiss: dismissResult)
             }
             SearchFilterBar(filter: viewModel.filter, counts: viewModel.counts, years: viewModel.years(),
+                            periodLabel: viewModel.periodLabel, chips: viewModel.activeFilters,
                             categories: viewModel.categories, sources: viewModel.sources,
                             onChange: setFilter, onClear: clearFilters)
             if !viewModel.merchants.isEmpty {
@@ -41,6 +42,7 @@ struct SearchView: View {
                     Text("search.total \(viewModel.matchingCount)").foregroundStyle(.secondary)
                 }
                 SearchResultsTable(entries: viewModel.entries, query: viewModel.filter.query,
+                                   sort: viewModel.sort, onSort: sort,
                                    categoryName: viewModel.categoryName, isSelected: viewModel.isSelected,
                                    onSelect: select, onEdit: edit)
                 if viewModel.nextCursor != nil {

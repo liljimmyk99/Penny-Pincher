@@ -248,7 +248,7 @@ func (t BulkTarget) validate() error {
 func (t BulkTarget) resolve(ctx context.Context, tx *sql.Tx, userID int64) ([]bulkEntry, error) {
 	var out []bulkEntry
 	if t.Filter != nil {
-		rows, err := searchRows(ctx, tx, userID, *t.Filter, nil, MaxBulkEntries+1)
+		rows, err := searchRows(ctx, tx, userID, *t.Filter, 0, MaxBulkEntries+1)
 		if err != nil {
 			return nil, err
 		}

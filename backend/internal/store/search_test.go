@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -184,5 +185,57 @@ func TestSearchTenancyAndValidation(t *testing.T) {
 	}
 	if _, err := (Search{DB: f.db}).Run(context.Background(), f.a, SearchFilter{}, Page{Cursor: "x!"}); err == nil {
 		t.Fatal("bad cursor accepted")
+	}
+}
+
+func TestSearchSort(t *testing.T) {
+	f := newSearchFixture(t)
+	key := func(e SearchEntry) string {
+		for name, id := range map[string]int64{"e1": f.e1.ID, "e2": f.e2.ID, "e3": f.e3.ID, "e4": f.e4.ID, "e6": f.e6.ID} {
+			if e.Kind == KindExpense && e.ID == id {
+				return name
+			}
+		}
+		if e.ID == f.i1.ID {
+			return "i1"
+		}
+		return "i2"
+	}
+	cases := []struct {
+		sort, order string
+		want        []string
+	}{
+		{"amount", "", []string{"i2", "i1", "e4", "e1", "e2", "e6", "e3"}},
+		{"amount", "asc", []string{"e3", "e6", "e2", "e1", "e4", "i2", "i1"}},
+		{"note", "", []string{"e2", "i1", "e1", "e4", "e6", "i2", "e3"}},
+		{"note", "desc", []string{"e1", "i1", "e2", "e4", "e6", "i2", "e3"}},
+		{"category", "", []string{"e4", "e6", "e3", "e1", "e2", "i2", "i1"}},
+		{"category", "desc", []string{"e2", "e4", "e6", "e3", "e1", "i2", "i1"}},
+		{"name", "", []string{"e4", "e6", "e2", "i2", "i1", "e3", "e1"}},
+		{"name", "desc", []string{"e3", "e1", "i2", "i1", "e2", "e4", "e6"}},
+		{"date", "asc", []string{"e1", "e2", "i1", "e3", "e6", "i2", "e4"}},
+		{"date", "", []string{"e4", "e6", "i2", "e3", "i1", "e2", "e1"}},
+	}
+	for _, c := range cases {
+		var got []string
+		cursor := ""
+		for pages := 0; pages < 10; pages++ { // pages of 2, so paging keeps the order
+			res := f.run(f.a, SearchFilter{Sort: c.sort, Order: c.order}, Page{Limit: 2, Cursor: cursor})
+			for _, e := range res.Items {
+				got = append(got, key(e))
+			}
+			if cursor = res.NextCursor; cursor == "" {
+				break
+			}
+		}
+		if strings.Join(got, ",") != strings.Join(c.want, ",") {
+			t.Errorf("sort %s %s = %v, want %v", c.sort, c.order, got, c.want)
+		}
+	}
+	for _, c := range []SearchFilter{{Sort: "merchant"}, {Order: "up"}} {
+		var ve *ValidationError
+		if _, err := (Search{DB: f.db}).Run(context.Background(), f.a, c, Page{}); !errors.As(err, &ve) {
+			t.Fatalf("filter %+v: err = %v", c, err)
+		}
 	}
 }

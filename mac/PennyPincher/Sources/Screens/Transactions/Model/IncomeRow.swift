@@ -8,6 +8,9 @@ struct IncomeRow: Identifiable, Equatable {
     var grossText: String
     var taxableText: String
     var netText: String
+    /// For sorting the Transactions table; Summary rows leave them out.
+    var grossCents = 0
+    var netCents = 0
     var taxRateText: String
     var isUnconfirmed: Bool
 }
