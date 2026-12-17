@@ -224,6 +224,10 @@ The stack backs up to the `backups` volume only (no S3), with a throwaway age pu
 
 `/` focuses the box; income shows gross and taxable; one row opens the month view's editor; a two-month selection starts on Day of month, gets a merchant suggestion, previews the category change, applies and undoes; axe on the results, dialog, preview and phone width.
 
+### Trends (`trends.spec.ts`, #403)
+
+A merchant trend narrowed to one category, since a date: the definition shows the category, "Since <Month Year>" and "Last purchase today"; the chart starts at that month; only the narrowed category's expense counts. A second trend split by category lists each category with its total over the last 12 months.
+
 ### Where the automation differs from the manual checklist
 
 - **Sign-in is the real thing**, with test-generated passwords. What stays manual: signing in on the deployed tailnet host (its `ts.net` certificate and HSTS, `docs/tailscale.md`), the Mac app's sign-in and Keychain, and the copy button in the sign-in details (the browser's clipboard permission).
