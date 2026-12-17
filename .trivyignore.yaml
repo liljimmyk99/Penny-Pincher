@@ -61,3 +61,10 @@ vulnerabilities:
       - usr/bin/caddy
     expired_at: 2027-01-16
     statement: Caddy is configured with no outbound HTTP(S) proxy.
+  # encoding/json builds many error values from hostile input (CPU/memory). Caddy
+  # decodes only its own adapted config; the admin API is off (web) or loopback-only (proxy).
+  - id: CVE-2026-97050
+    paths:
+      - usr/bin/caddy
+    expired_at: 2027-01-16
+    statement: Caddy decodes no client-supplied JSON in our config.
