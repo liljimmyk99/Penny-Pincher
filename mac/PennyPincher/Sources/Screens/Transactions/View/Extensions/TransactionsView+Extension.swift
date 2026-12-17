@@ -20,6 +20,10 @@ extension TransactionsView {
         await viewModel.load()
     }
 
+    func searchAllMonths() {
+        viewModel.searchAllMonths()
+    }
+
     func retry() {
         Task { await viewModel.load() }
     }

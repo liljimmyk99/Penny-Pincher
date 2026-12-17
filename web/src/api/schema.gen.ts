@@ -744,8 +744,14 @@ export interface paths {
          * Search expenses, income entries and merchants
          * @description Case-insensitive substring match (`q`) over an expense's merchant name and note, an income
          *     entry's source name and note, and the stored merchants. SQLite's `LIKE` folds case for
-         *     ASCII only. `q` may be empty to browse by filters alone. Results are sorted by date
-         *     descending, then expenses before income, then newest first.
+         *     ASCII only. `q` may be empty to browse by filters alone.
+         *
+         *     `sort` picks the order of the items over every page: `date`, `name` (merchant or source),
+         *     `category` (category name), `note` or `amount` (the expense amount, refunds negative, or an
+         *     income entry's `net_cents`). `order` defaults to `desc` for `date` and `amount` and to `asc`
+         *     otherwise. Text compares ignoring case. Empty notes, and income entries when sorting by
+         *     category, always come last in either order. Ties are sorted by date descending, then
+         *     expenses before income, then newest first (which is also the default order).
          *
          *     Filters combine with AND. `category_id` only matches expenses and `source_id` only income
          *     entries; give both to get either. `refunds_only` returns only refunds. `type` limits the
@@ -2231,6 +2237,10 @@ export interface components {
         };
         /** @enum {string} */
         SearchKind: "expense" | "income";
+        /** @enum {string} */
+        SearchSort: "date" | "name" | "category" | "note" | "amount";
+        /** @enum {string} */
+        SortOrder: "asc" | "desc";
         /** @description The same filters as `GET /v1/search`, as a body. */
         SearchFilter: {
             q?: string;
@@ -4669,6 +4679,8 @@ export interface operations {
                 min_amount_cents?: number;
                 max_amount_cents?: number;
                 refunds_only?: boolean;
+                sort?: components["schemas"]["SearchSort"];
+                order?: components["schemas"]["SortOrder"];
                 limit?: components["parameters"]["Limit"];
                 /** @description The `next_cursor` from the previous page. */
                 cursor?: components["parameters"]["Cursor"];

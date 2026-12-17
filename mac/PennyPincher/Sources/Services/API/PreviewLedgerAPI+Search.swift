@@ -2,7 +2,7 @@
 import Foundation
 
 extension PreviewLedgerAPI {
-    func searchEntries(_ filter: SearchFilter, cursor: String?, limit: Int) async throws(APIError) -> SearchPage {
+    func searchEntries(_ filter: SearchFilter, sort: SearchSort, cursor: String?, limit: Int) async throws(APIError) -> SearchPage {
         if failing { throw failure }
         return PreviewSearch.page
     }

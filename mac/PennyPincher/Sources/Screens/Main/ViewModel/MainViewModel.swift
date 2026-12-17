@@ -157,6 +157,11 @@ final class MainViewModel {
             workspace?.month.month = month
             self?.selection = .summary
         }
+        workspace.transactions.openSearch = { [weak self, weak workspace] query in
+            guard let workspace else { return }
+            self?.selection = .search
+            Task { await workspace.search.setFilter(SearchFilter(query: query, kind: .expense)) }
+        }
         workspace.trends.custom.openTransactions = { [weak self, weak workspace] link in
             guard let workspace else { return }
             workspace.transactions.showUnconfirmedOnly = false

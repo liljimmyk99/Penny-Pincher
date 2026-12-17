@@ -19,6 +19,22 @@ struct SearchFilter: Equatable, Sendable {
 
     var isEmpty: Bool { self == SearchFilter() }
 
+    /// True when anything narrows the search beyond the text and the type tab.
+    var hasFilters: Bool { self != SearchFilter(query: query, kind: kind) }
+
+    /// The filter on another tab, without what that tab doesn't offer: a category and refunds only
+    /// belong to Transactions, a source to Incomes.
+    func withKind(_ kind: SearchKind?) -> SearchFilter {
+        var next = self
+        next.kind = kind
+        if kind != .expense {
+            next.categoryID = nil
+            next.refundsOnly = false
+        }
+        if kind != .income { next.sourceID = nil }
+        return next
+    }
+
     /// The kinds of entry this filter can match: a category or refunds limit it to expenses, a source to income.
     var matchableKinds: [SearchKind] {
         if let kind { return [kind] }
