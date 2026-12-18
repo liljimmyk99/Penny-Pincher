@@ -226,7 +226,7 @@ The stack backs up to the `backups` volume only (no S3), with a throwaway age pu
 
 ### Trends (`trends.spec.ts`, #403)
 
-A merchant trend narrowed to one category, since a date: the definition shows the category, "Since <Month Year>" and "Last purchase today"; the chart starts at that month; only the narrowed category's expense counts. A second trend split by category lists each category with its total over the last 12 months.
+A merchant trend narrowed to one category, since a date: the definition shows the category, "Since <Month Year>" and "Last purchase today"; the chart starts at that month; only the narrowed category's expense counts. A second trend split by category lists each category with its total over the last 12 months. Editing that trend (rename, split off) updates its definition and chart; deleting it after the confirm leaves the other trend selected.
 
 ### Where the automation differs from the manual checklist
 

@@ -19,6 +19,8 @@ const monthBuckets = (cents: number, n: number) =>
 
 function renderPage(list: unknown[] = [saved], lastDate: string | null = null) {
   const posted: unknown[] = [];
+  const patched: unknown[] = [];
+  const deleted: string[] = [];
   const customUrls: URL[] = [];
   const fetchMock = vi.fn(async (req: Request) => {
     const url = new URL(req.url);
@@ -27,6 +29,18 @@ function renderPage(list: unknown[] = [saved], lastDate: string | null = null) {
       const body = await req.json();
       posted.push(body);
       return Response.json({ ...saved, id: "s2", ...body }, { status: 201 });
+    }
+    if (path.startsWith("/v1/saved-trends/") && req.method === "PATCH") {
+      const body = await req.json();
+      patched.push(body);
+      list = list.map((t) => ((t as typeof saved).id === path.split("/").pop() ? { ...(t as typeof saved), ...body } : t));
+      return Response.json({ ...saved, ...body });
+    }
+    if (path.startsWith("/v1/saved-trends/") && req.method === "DELETE") {
+      const id = path.split("/").pop()!;
+      deleted.push(id);
+      list = list.filter((t) => (t as typeof saved).id !== id);
+      return new Response(null, { status: 204 });
     }
     if (path === "/v1/saved-trends") return Response.json({ items: list });
     if (path === "/v1/trends/custom") {
@@ -63,7 +77,7 @@ function renderPage(list: unknown[] = [saved], lastDate: string | null = null) {
       </MemoryRouter>
     </ApiProvider>,
   );
-  return { posted, customUrls };
+  return { posted, patched, deleted, customUrls };
 }
 
 async function openDialog(name: string) {
@@ -217,5 +231,52 @@ describe("TrendsPage custom trends", () => {
     const { customUrls } = renderPage([saved]);
     await screen.findByRole("group", { name: "Trend totals" });
     expect(new Set(customUrls.map((u) => u.searchParams.get("from"))).size).toBe(1);
+  });
+});
+
+/** Radix menus open from the keyboard in jsdom. */
+async function openTrendMenu() {
+  await screen.findByRole("group", { name: "Trend totals" });
+  (await screen.findByRole("button", { name: "Trend actions" })).focus();
+  await userEvent.keyboard("{Enter}");
+}
+
+describe("TrendsPage edit and delete", () => {
+  it("edits a trend with a full patch that clears what was cleared", async () => {
+    const { patched } = renderPage([{ ...saved, category_id: "c1" }]);
+    await openTrendMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit trend" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit trend" });
+    const name = within(dialog).getByLabelText("Name");
+    expect(name).toHaveValue("Coffee");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Beans coffee");
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Category" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Any category" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(patched).toHaveLength(1));
+    expect(patched[0]).toMatchObject({
+      name: "Beans coffee",
+      match_type: "merchant",
+      merchant_id: "m1",
+      category_id: null,
+      split_by_category: false,
+      since_date: null,
+      range: "last_12",
+      measure: "amount",
+    });
+    expect(await screen.findByRole("button", { name: /Beans coffee/ })).toBeInTheDocument();
+  });
+
+  it("deletes a trend after confirming and shows the next one", async () => {
+    const { deleted } = renderPage([saved, { ...saved, id: "s2", name: "Gas" }]);
+    await openTrendMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete trend" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete “Coffee”?" });
+    expect(within(dialog).getByText(/Your expenses aren’t changed/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete trend" }));
+    await vi.waitFor(() => expect(deleted).toEqual(["s1"]));
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: /^Coffee/ })).not.toBeInTheDocument());
+    expect(await screen.findByRole("heading", { name: "Gas" })).toBeInTheDocument();
   });
 });

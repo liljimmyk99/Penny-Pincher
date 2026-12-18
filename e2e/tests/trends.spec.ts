@@ -1,4 +1,4 @@
-/** #403 · Custom trends: a narrowing category, a time range, last purchase, and a split by category. */
+/** #403 · Custom trends: a narrowing category, a time range, last purchase, and a split by category; then edit and delete. */
 import { expect, test } from "../support/fixtures";
 import { formatMonth, monthOf, shiftMonth, todayIn } from "../support/dates";
 import { pickOption } from "../support/select";
@@ -59,4 +59,28 @@ test("a narrowed trend since a date, then a trend split by category", async ({ s
   await expect(rows.nth(0)).toContainText("$65.00");
   await expect(rows.nth(1)).toContainText("Food");
   await expect(rows.nth(1)).toContainText("$6.50");
+
+  // 3. Edit the split trend: rename it and stop splitting.
+  await page.getByRole("button", { name: "Trend actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit trend" }).click();
+  dialog = page.getByRole("dialog", { name: "Edit trend" });
+  await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Fuel by category");
+  await dialog.getByRole("textbox", { name: "Name" }).fill("All fuel");
+  await dialog.getByRole("switch", { name: "Split by category" }).click();
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "All fuel" })).toBeVisible();
+  await expect(definition).not.toContainText("Split by category");
+  await expect(page.getByRole("list", { name: "All fuel, amount per month" }).getByRole("button").last()).toHaveAccessibleName(
+    `${formatMonth(month)}: $46.50. Show entries`,
+  );
+
+  // 4. Delete it after confirming; the other trend stays, and so do the expenses.
+  await page.getByRole("button", { name: "Trend actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete trend" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Delete “All fuel”?" });
+  await confirm.getByRole("button", { name: "Delete trend" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByRole("button", { name: /^All fuel/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Fuel", exact: true })).toBeVisible();
 });

@@ -60,7 +60,16 @@ export function useSavedTrendMutations() {
     mutationFn: (body: Schemas["SavedTrendCreate"]) => unwrap(api.POST("/v1/saved-trends", { body })),
     onSuccess: () => qc.invalidateQueries({ queryKey: savedTrendsQueryKey }),
   });
-  return { create };
+  const update = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Schemas["SavedTrendUpdate"] }) =>
+      unwrap(api.PATCH("/v1/saved-trends/{id}", { params: { path: { id } }, body })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: savedTrendsQueryKey }),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => unwrap(api.DELETE("/v1/saved-trends/{id}", { params: { path: { id } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: savedTrendsQueryKey }),
+  });
+  return { create, update, remove };
 }
 
 export const categoryTrendsQueryKey = (year: number) => ["trends", "by-category", year] as const;
