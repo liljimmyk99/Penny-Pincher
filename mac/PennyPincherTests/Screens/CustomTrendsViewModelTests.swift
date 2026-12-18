@@ -263,4 +263,45 @@ struct CustomTrendsViewModelTests {
         #expect(viewModel.selectedID == "trend-Store again")
         #expect(viewModel.selectedBuckets?.count == 12)
     }
+
+    @Test("Editing a trend updates it in place, keeps it selected and charts it again")
+    func edit() async throws {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        viewModel.selectedID = "t2"
+        viewModel.edit("t2")
+        let editor = try #require(viewModel.newTrend)
+        #expect(editor.isEditing && editor.text == "weekly")
+        editor.name = "Weekly shop"
+        editor.text = "shop"
+        #expect(await editor.save())
+        #expect(api.calls.contains("updateSavedTrend:t2") && !api.calls.contains { $0.hasPrefix("createSavedTrend") })
+        #expect(viewModel.trends.map(\.name) == ["Store runs", "Weekly shop"])
+        #expect(viewModel.selectedID == "t2")
+        #expect(api.calls.last == "customTrend:shop")
+    }
+
+    @Test("Deleting the selected trend asks first, removes it and selects the next one")
+    func delete() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        viewModel.requestDelete("t1")
+        #expect(viewModel.confirmsDelete && viewModel.deleteTitle == "Delete “Store runs”?")
+        await viewModel.delete()
+        #expect(api.calls.contains("deleteSavedTrend:t1"))
+        #expect(!viewModel.confirmsDelete)
+        #expect(viewModel.trends.map(\.id) == ["t2"])
+        #expect(viewModel.selectedID == "t2")
+    }
+
+    @Test("A failed delete keeps the trend and shows why")
+    func deleteFails() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        api.with { $0.failures["deleteSavedTrend:t1"] = APIError.network() }
+        viewModel.requestDelete("t1")
+        await viewModel.delete()
+        #expect(viewModel.trends.count == 2 && viewModel.selectedID == "t1")
+        #expect(viewModel.showsActionError)
+    }
 }

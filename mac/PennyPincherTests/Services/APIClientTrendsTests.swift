@@ -66,6 +66,24 @@ struct APIClientTrendsTests {
         #expect(split["range"] as? String == "all" && split["since_date"] == nil)
     }
 
+    @Test("Editing a trend sends the whole definition, with null for every field it no longer uses")
+    func update() async throws {
+        let reply = #"{"id":"t9","name":"Notes","match_type":"note","merchant_id":null,"category_id":null,"match_text":"lunch","split_by_category":false,"range":"last_12","since_date":null,"measure":"count","sort_order":3,"created_at":"2026-10-01T10:00:00Z","updated_at":"2026-10-01T10:00:00Z"}"#
+        let (client, transport) = client([.init(status: 200, json: reply), .init(status: 204, json: "")])
+        let trend = try await client.updateSavedTrend(
+            id: "t9", SavedTrendDraft(name: "Notes", matchType: .note, matchText: "lunch", measure: .count))
+        #expect(transport.requests[0].method == .patch && transport.requests[0].path == "/v1/saved-trends/t9")
+        #expect(trend.matchText == "lunch")
+        let body = try sentJSON(transport, 0)
+        #expect(body["name"] as? String == "Notes" && body["match_type"] as? String == "note")
+        #expect(body["match_text"] as? String == "lunch" && body["measure"] as? String == "count")
+        #expect(body["merchant_id"] is NSNull && body["category_id"] is NSNull && body["since_date"] is NSNull)
+        #expect(body["split_by_category"] as? Bool == false && body["range"] as? String == "last_12")
+
+        try await client.deleteSavedTrend(id: "t9")
+        #expect(transport.requests[1].method == .delete && transport.requests[1].path == "/v1/saved-trends/t9")
+    }
+
     @Test("A custom trend sends its filter and range and decodes the months")
     func custom() async throws {
         let json = #"{"group_by":"month","buckets":[{"period":"2026-09","total_cents":0,"count":0},{"period":"2026-10","total_cents":-1250,"count":2}],"last_date":null}"#

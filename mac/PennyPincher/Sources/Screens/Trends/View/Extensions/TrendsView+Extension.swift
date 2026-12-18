@@ -44,6 +44,22 @@ extension TrendsView {
         viewModel.custom.newTrend = nil
     }
 
+    func editTrend(_ id: String) {
+        viewModel.custom.edit(id)
+    }
+
+    func requestDeleteTrend(_ id: String) {
+        viewModel.custom.requestDelete(id)
+    }
+
+    func confirmDeleteTrend() {
+        Task { await viewModel.custom.delete() }
+    }
+
+    func cancelDeleteTrend() {
+        viewModel.custom.confirmsDelete = false
+    }
+
     // MARK: By category
 
     func previousYear() {

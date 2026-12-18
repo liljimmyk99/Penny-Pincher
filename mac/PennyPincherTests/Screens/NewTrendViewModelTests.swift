@@ -9,7 +9,7 @@ struct NewTrendViewModelTests {
         let api = Fixture.ledger(change)
         let created = CreatedLog()
         let viewModel = NewTrendViewModel(categories: Fixture.categories, merchants: [Fixture.cafe, Fixture.store],
-                                          api: api, today: "2026-03-15", onCreated: { created.trends.append($0) })
+                                          api: api, today: "2026-03-15", onSaved: { created.trends.append($0) })
         return (viewModel, api, created)
     }
 
@@ -119,6 +119,45 @@ struct NewTrendViewModelTests {
         #expect(await viewModel.save())
         #expect(api.calls == ["createSavedTrend:Cafe"])
         #expect(created.trends.map(\.name) == ["Cafe"])
+    }
+
+    @Test("Editing pre-fills the trend and saves an update, not a create, with cleared fields")
+    func edit() async {
+        let trend = SavedTrend(id: "t", name: "Cafe food", matchType: .merchant, merchantID: Fixture.cafe.id,
+                               categoryID: Fixture.food.id, range: .since, sinceDate: "2026-01-01",
+                               measure: .count, sortOrder: 0)
+        let (_, api, _) = make { $0.savedTrends = [trend] }
+        let saved = CreatedLog()
+        let viewModel = NewTrendViewModel(categories: Fixture.categories, merchants: [Fixture.cafe, Fixture.store],
+                                          api: api, today: "2026-03-15", editing: trend,
+                                          onSaved: { saved.trends.append($0) })
+        #expect(viewModel.isEditing)
+        #expect(viewModel.name == "Cafe food" && viewModel.merchant == "Cafe" && viewModel.matchType == .merchant)
+        #expect(viewModel.filterCategoryID == Fixture.food.id && viewModel.range == .since)
+        #expect(viewModel.sinceDate == "2026-01-01" && viewModel.measure == .count)
+
+        viewModel.filterCategoryID = ""
+        viewModel.range = .last6
+        #expect(await viewModel.save())
+        #expect(api.calls == ["updateSavedTrend:t"])
+        #expect(api.with { $0.trendUpdates.first?.draft }
+            == SavedTrendDraft(name: "Cafe food", matchType: .merchant, merchantID: Fixture.cafe.id, range: .last6,
+                               measure: .count))
+        #expect(saved.trends.map(\.id) == ["t"])
+    }
+
+    @Test("Editing to a name another trend uses shows on the name field")
+    func editNameTaken() async {
+        let first = SavedTrend(id: "a", name: "Cafe", matchType: .note, merchantID: nil, categoryID: nil,
+                               matchText: "x", measure: .amount, sortOrder: 0)
+        let second = SavedTrend(id: "b", name: "Notes", matchType: .note, merchantID: nil, categoryID: nil,
+                                matchText: "y", measure: .amount, sortOrder: 1)
+        let (_, api, _) = make { $0.savedTrends = [first, second] }
+        let viewModel = NewTrendViewModel(categories: Fixture.categories, merchants: [], api: api,
+                                          today: "2026-03-15", editing: second, onSaved: { _ in })
+        viewModel.name = "cafe"
+        #expect(await !viewModel.save())
+        #expect(viewModel.error(.name) == "A trend with this name already exists.")
     }
 
     @Test("A name already in use shows on the name field")

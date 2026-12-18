@@ -4318,6 +4318,16 @@
         }
       }
     },
+    "trends.actions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trend Actions"
+          }
+        }
+      }
+    },
     "trends.bar.accessibility %@ %@": {
       "localizations": {
         "en": {
@@ -4434,6 +4444,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Per month · %@"
+          }
+        }
+      }
+    },
+    "trends.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete…"
+          }
+        }
+      }
+    },
+    "trends.delete.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Trend"
+          }
+        }
+      }
+    },
+    "trends.delete.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Delete the Trend"
+          }
+        }
+      }
+    },
+    "trends.delete.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the saved trend. Your expenses aren’t changed."
+          }
+        }
+      }
+    },
+    "trends.delete.title %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        }
+      }
+    },
+    "trends.edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit…"
+          }
+        }
+      }
+    },
+    "trends.edit.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Changes"
+          }
+        }
+      }
+    },
+    "trends.edit.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Trend"
           }
         }
       }

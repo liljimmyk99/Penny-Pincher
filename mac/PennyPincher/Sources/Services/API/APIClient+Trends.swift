@@ -9,6 +9,16 @@ extension APIClient: TrendsAPI {
         }
     }
 
+    func updateSavedTrend(id: String, _ draft: SavedTrendDraft) async throws(APIError) -> SavedTrend {
+        try await perform {
+            SavedTrend(try await client.updateSavedTrend(path: .init(id: id), body: .json(draft.updateSchema)).ok.body.json)
+        }
+    }
+
+    func deleteSavedTrend(id: String) async throws(APIError) {
+        try await perform { _ = try await client.deleteSavedTrend(path: .init(id: id)).noContent }
+    }
+
     func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> CustomTrend {
         try await perform {
             CustomTrend(try await client.getCustomTrend(query: .init(
@@ -115,6 +125,21 @@ extension SavedTrendDraft {
               range: range.schema,
               sinceDate: range == .since ? sinceDate : nil,
               measure: measure.schema)
+    }
+
+    /// The whole definition, with an explicit `null` (JSONNullMiddleware) for
+    /// every field the trend doesn't use, so a cleared narrowing category or
+    /// since date is cleared on the server too.
+    var updateSchema: Components.Schemas.SavedTrendUpdate {
+        let null = JSONNullMiddleware.marker
+        return .init(name: name, matchType: matchType.schema,
+                     merchantId: matchType == .merchant ? merchantID ?? null : null,
+                     categoryId: categoryID ?? null,
+                     matchText: matchType == .note ? matchText ?? null : null,
+                     splitByCategory: splitByCategory,
+                     range: range.schema,
+                     sinceDate: range == .since ? sinceDate ?? null : null,
+                     measure: measure.schema)
     }
 }
 

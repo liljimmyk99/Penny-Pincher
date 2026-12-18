@@ -352,6 +352,18 @@ struct PreviewLedgerAPI: LedgerAPI {
                    range: draft.range, sinceDate: draft.sinceDate, measure: draft.measure, sortOrder: 99)
     }
 
+    func updateSavedTrend(id: String, _ draft: SavedTrendDraft) async throws(APIError) -> SavedTrend {
+        if failing { throw failure }
+        return SavedTrend(id: id, name: draft.name, matchType: draft.matchType, merchantID: draft.merchantID,
+                          categoryID: draft.categoryID, matchText: draft.matchText, splitByCategory: draft.splitByCategory,
+                          range: draft.range, sinceDate: draft.sinceDate, measure: draft.measure,
+                          sortOrder: trendList.first { $0.id == id }?.sortOrder ?? 99)
+    }
+
+    func deleteSavedTrend(id: String) async throws(APIError) {
+        if failing { throw failure }
+    }
+
     func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> CustomTrend {
         if failing { throw failure }
         let first = CalendarDate.month(of: query.from)

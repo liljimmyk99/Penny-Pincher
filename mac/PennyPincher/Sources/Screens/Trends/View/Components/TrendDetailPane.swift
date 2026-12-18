@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The selected trend: its definition, the Amount/Count toggle, figures, bars
-/// per month and the selected month's entries.
+/// per month and the selected month's entries, with a menu to edit or delete it.
 struct TrendDetailPane: View {
     @Bindable var viewModel: CustomTrendsViewModel
     let onRetry: () -> Void
@@ -9,6 +9,8 @@ struct TrendDetailPane: View {
     let onClearMonth: () -> Void
     let onOpenTransactions: () -> Void
     let onHighlightCategory: (String) -> Void
+    let onEdit: (String) -> Void
+    let onDelete: (String) -> Void
 
     var body: some View {
         if let trend = viewModel.selectedTrend {
@@ -26,6 +28,13 @@ struct TrendDetailPane: View {
                         .pickerStyle(.segmented)
                         .labelsHidden()
                         .frame(width: 180)
+                        Menu("trends.actions", systemImage: "ellipsis.circle") {
+                            SavedTrendActions(id: trend.id, onEdit: onEdit, onDelete: onDelete)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .labelStyle(.iconOnly)
+                        .fixedSize()
+                        .help(Text("trends.actions"))
                     }
                     TrendPills(pills: viewModel.pills)
                     if let message = viewModel.detailPhase.errorMessage {

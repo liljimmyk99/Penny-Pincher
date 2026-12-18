@@ -61,4 +61,10 @@ import SwiftUI
 #Preview("New trend · since a date", traits: .dark) {
     NewTrendSheet(viewModel: PreviewData.newTrend { $0.range = .since }, onSave: {}, onCancel: {})
 }
+
+#Preview("Edit trend", traits: .dark) {
+    NewTrendSheet(viewModel: PreviewData.newTrend(editing: SavedTrend(
+        id: "tr4", name: "Corner Market fuel", matchType: .merchant, merchantID: "m1", categoryID: "c1",
+        range: .last6, measure: .amount, sortOrder: 4)), onSave: {}, onCancel: {})
+}
 #endif

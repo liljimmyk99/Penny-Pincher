@@ -34,6 +34,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var yearly: [Int: YearlySummary] = [:]
         var savedTrends: [SavedTrend] = []
         var trendDrafts: [SavedTrendDraft] = []
+        var trendUpdates: [(id: String, draft: SavedTrendDraft)] = []
         var trendQueries: [CustomTrendQuery] = []
         /// Buckets by the trend's filter (merchant, category or note text).
         var trendBuckets: [String: [TrendBucket]] = [:]
@@ -616,6 +617,35 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
             throw error
         }
         return created
+    }
+
+    /// Like the API: the name must stay unique; an unknown id is `not_found`.
+    func updateSavedTrend(id: String, _ draft: SavedTrendDraft) async throws(APIError) -> SavedTrend {
+        try record("updateSavedTrend:\(id)")
+        let result: Result<SavedTrend, APIError> = with { state in
+            state.trendUpdates.append((id, draft))
+            guard let index = state.savedTrends.firstIndex(where: { $0.id == id }) else {
+                return .failure(APIError.code("not_found", status: 404))
+            }
+            guard !state.savedTrends.contains(where: { $0.id != id && $0.name.lowercased() == draft.name.lowercased() }) else {
+                var error = APIError.code("name_taken", status: 409)
+                error.details = [APIError.Detail(field: "name", issue: "A trend with this name already exists.")]
+                return .failure(error)
+            }
+            let trend = SavedTrend(id: id, name: draft.name, matchType: draft.matchType, merchantID: draft.merchantID,
+                                   categoryID: draft.categoryID, matchText: draft.matchText,
+                                   splitByCategory: draft.splitByCategory, range: draft.range,
+                                   sinceDate: draft.sinceDate, measure: draft.measure,
+                                   sortOrder: state.savedTrends[index].sortOrder)
+            state.savedTrends[index] = trend
+            return .success(trend)
+        }
+        return try result.get()
+    }
+
+    func deleteSavedTrend(id: String) async throws(APIError) {
+        try record("deleteSavedTrend:\(id)")
+        with { $0.savedTrends.removeAll { $0.id == id } }
     }
 
     /// Zero-filled months from `from` through `to`, with any scripted buckets laid over them

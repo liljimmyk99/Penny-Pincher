@@ -43,6 +43,10 @@ final class CustomTrendsViewModel {
     private(set) var entries: [Expense] = []
     private(set) var entriesPhase: LoadPhase = .loaded
     var newTrend: NewTrendViewModel?
+    /// The trend waiting for the delete confirmation.
+    private(set) var deleteTarget: SavedTrend?
+    /// Why the last delete failed.
+    var actionError: String?
 
     /// Set by the window: show Transactions narrowed to a trend's month.
     @ObservationIgnored var openTransactions: @MainActor (TransactionsLink) -> Void = { _ in }
@@ -402,6 +406,59 @@ final class CustomTrendsViewModel {
         newTrend = NewTrendViewModel(categories: categories, merchants: merchants, api: api, today: today()) { [weak self] trend in
             await self?.added(trend)
         }
+    }
+
+    // MARK: Edit and delete
+
+    func edit(_ id: String) {
+        guard canCreate, let trend = trends.first(where: { $0.id == id }) else { return }
+        newTrend = NewTrendViewModel(categories: categories, merchants: merchants, api: api, today: today(),
+                                     editing: trend) { [weak self] saved in
+            await self?.edited(saved)
+        }
+    }
+
+    /// Its months are fetched again, since the match or range may have changed.
+    private func edited(_ trend: SavedTrend) async {
+        results[trend.id] = nil
+        yearBuckets[trend.id] = nil
+        selectedID = trend.id
+        await load()
+    }
+
+    var confirmsDelete: Bool {
+        get { deleteTarget != nil }
+        set { if !newValue { deleteTarget = nil } }
+    }
+
+    func requestDelete(_ id: String) {
+        deleteTarget = trends.first { $0.id == id }
+    }
+
+    var deleteTitle: String {
+        String(localized: "trends.delete.title \(deleteTarget?.name ?? "")")
+    }
+
+    var showsActionError: Bool {
+        get { actionError != nil }
+        set { if !newValue { actionError = nil } }
+    }
+
+    /// Deletes the trend; when it was the selected one, the first one left is selected.
+    func delete() async {
+        guard let target = deleteTarget else { return }
+        deleteTarget = nil
+        do throws(APIError) {
+            try await api.deleteSavedTrend(id: target.id)
+        } catch {
+            actionError = error.message
+            return
+        }
+        trends.removeAll { $0.id == target.id }
+        results[target.id] = nil
+        yearBuckets[target.id] = nil
+        bucketErrors[target.id] = nil
+        if selectedID == target.id { selectedID = trends.first?.id }
     }
 
     private func added(_ trend: SavedTrend) async {
