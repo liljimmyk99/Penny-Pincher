@@ -62,7 +62,8 @@ extension MerchantsSectionView {
     }
 
     func confirmDelete() {
-        Task { await viewModel.confirmDelete() }
+        let target = viewModel.deleteTarget
+        Task { await viewModel.confirmDelete(target) }
     }
 
     func cancelDelete() {
