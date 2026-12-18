@@ -53,7 +53,8 @@ extension TrendsView {
     }
 
     func confirmDeleteTrend() {
-        Task { await viewModel.custom.delete() }
+        guard let target = viewModel.custom.deleteTarget else { return }
+        Task { await viewModel.custom.delete(target) }
     }
 
     func cancelDeleteTrend() {

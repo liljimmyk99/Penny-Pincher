@@ -1,4 +1,6 @@
 import Foundation
+import HTTPTypes
+import OpenAPIRuntime
 import Testing
 @testable import PennyPincher
 
@@ -53,6 +55,27 @@ struct JSONNullMiddlewareTests {
         let plain = Data(#"{"a":1}"#.utf8)
         #expect(JSONNullMiddleware.rewrite(plain) == plain)
     }
+
+    @Test("Content-Length matches the rewritten body, or the request never finishes")
+    func contentLength() async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["category_id": JSONNullMiddleware.marker])
+        var request = HTTPRequest(method: .patch, scheme: "https", authority: "x", path: "/v1/saved-trends/1")
+        request.headerFields[.contentLength] = String(body.count)
+        let sent = SentLog()
+        _ = try await JSONNullMiddleware().intercept(request, body: HTTPBody(body), baseURL: URL(string: "https://x")!,
+                                                     operationID: "updateSavedTrend") { request, body, _ in
+            let data = try await Data(collecting: body!, upTo: 1024)
+            sent.record(request.headerFields[.contentLength], data.count)
+            return (HTTPResponse(status: .ok), nil)
+        }
+        #expect(sent.length == String(sent.count) && sent.count == #"{"category_id":null}"#.utf8.count)
+    }
+}
+
+private final class SentLog: @unchecked Sendable {
+    private(set) var length: String?
+    private(set) var count = 0
+    func record(_ length: String?, _ count: Int) { self.length = length; self.count = count }
 }
 
 @Suite("API client: settings")

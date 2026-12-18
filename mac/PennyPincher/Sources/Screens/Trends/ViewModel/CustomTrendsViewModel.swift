@@ -423,6 +423,7 @@ final class CustomTrendsViewModel {
         results[trend.id] = nil
         yearBuckets[trend.id] = nil
         selectedID = trend.id
+        measure = trend.measure
         await load()
     }
 
@@ -445,8 +446,8 @@ final class CustomTrendsViewModel {
     }
 
     /// Deletes the trend; when it was the selected one, the first one left is selected.
-    func delete() async {
-        guard let target = deleteTarget else { return }
+    /// Takes the trend itself: the dialog clears `deleteTarget` as it closes, before this runs.
+    func delete(_ target: SavedTrend) async {
         deleteTarget = nil
         do throws(APIError) {
             try await api.deleteSavedTrend(id: target.id)

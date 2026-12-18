@@ -274,10 +274,11 @@ struct CustomTrendsViewModelTests {
         #expect(editor.isEditing && editor.text == "weekly")
         editor.name = "Weekly shop"
         editor.text = "shop"
+        editor.measure = .amount
         #expect(await editor.save())
         #expect(api.calls.contains("updateSavedTrend:t2") && !api.calls.contains { $0.hasPrefix("createSavedTrend") })
         #expect(viewModel.trends.map(\.name) == ["Store runs", "Weekly shop"])
-        #expect(viewModel.selectedID == "t2")
+        #expect(viewModel.selectedID == "t2" && viewModel.measure == .amount)
         #expect(api.calls.last == "customTrend:shop")
     }
 
@@ -287,7 +288,8 @@ struct CustomTrendsViewModelTests {
         await viewModel.load()
         viewModel.requestDelete("t1")
         #expect(viewModel.confirmsDelete && viewModel.deleteTitle == "Delete “Store runs”?")
-        await viewModel.delete()
+        viewModel.confirmsDelete = false  // the dialog closing, before the delete runs
+        await viewModel.delete(Self.storeTrend)
         #expect(api.calls.contains("deleteSavedTrend:t1"))
         #expect(!viewModel.confirmsDelete)
         #expect(viewModel.trends.map(\.id) == ["t2"])
@@ -299,8 +301,7 @@ struct CustomTrendsViewModelTests {
         let (viewModel, api) = make()
         await viewModel.load()
         api.with { $0.failures["deleteSavedTrend:t1"] = APIError.network() }
-        viewModel.requestDelete("t1")
-        await viewModel.delete()
+        await viewModel.delete(Self.storeTrend)
         #expect(viewModel.trends.count == 2 && viewModel.selectedID == "t1")
         #expect(viewModel.showsActionError)
     }
