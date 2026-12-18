@@ -228,7 +228,10 @@ struct MerchantsSettingsViewModelTests {
         #expect(!api.calls.contains("deleteMerchant:m-old"))
 
         viewModel.requestDelete("m-old")
-        await viewModel.confirmDelete()
+        // The view passes the merchant along: the dialog clears `deleteTarget` as it closes.
+        let target = viewModel.deleteTarget
+        viewModel.showsDelete = false
+        await viewModel.confirmDelete(target)
         #expect(api.calls.contains("deleteMerchant:m-old"))
         #expect(!viewModel.merchants.contains { $0.id == "m-old" })
         #expect(viewModel.selection.isEmpty)

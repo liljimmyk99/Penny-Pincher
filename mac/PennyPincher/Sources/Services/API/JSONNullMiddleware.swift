@@ -10,7 +10,7 @@ import OpenAPIRuntime
 struct JSONNullMiddleware: ClientMiddleware {
     /// Not a value anyone can type: it starts with a NUL character.
     static let marker = "\u{0}null\u{0}"
-    static let operations: Set<String> = ["updateMe", "updatePreferences", "updateCategory"]
+    static let operations: Set<String> = ["updateMe", "updatePreferences", "updateCategory", "updateSavedTrend"]
     private static let maxBody = 64 * 1024
 
     func intercept(
@@ -21,8 +21,11 @@ struct JSONNullMiddleware: ClientMiddleware {
         next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
         guard Self.operations.contains(operationID), let body else { return try await next(request, body, baseURL) }
-        let data = try await Data(collecting: body, upTo: Self.maxBody)
-        return try await next(request, HTTPBody(Self.rewrite(data)), baseURL)
+        let data = Self.rewrite(try await Data(collecting: body, upTo: Self.maxBody))
+        // The runtime already set Content-Length for the original body; `null` is shorter.
+        var request = request
+        if request.headerFields[.contentLength] != nil { request.headerFields[.contentLength] = String(data.count) }
+        return try await next(request, HTTPBody(data), baseURL)
     }
 
     /// Replaces every top-level `marker` value with `null`.

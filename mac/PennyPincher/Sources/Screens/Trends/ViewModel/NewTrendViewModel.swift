@@ -4,7 +4,7 @@ import Observation
 /// The New Trend sheet: a name, what to match (a merchant, a category or note
 /// text), the measure and the time range. A merchant or note trend may be
 /// narrowed to one category or split by category, not both. The merchant must
-/// be one the person has used.
+/// be one the person has used. Given a saved trend, it edits that trend instead.
 @MainActor
 @Observable
 final class NewTrendViewModel: Identifiable {
@@ -13,6 +13,8 @@ final class NewTrendViewModel: Identifiable {
     let id = UUID()
     let categories: [ExpenseCategory]
     let merchants: [Merchant]
+    /// The trend being edited; nil for a new one.
+    let editing: SavedTrend?
     var name = ""
     var matchType: SavedTrend.MatchType = .merchant {
         didSet { errors[.value] = nil }
@@ -39,17 +41,31 @@ final class NewTrendViewModel: Identifiable {
 
     @ObservationIgnored private let api: TrendsAPI
     @ObservationIgnored private let today: String
-    @ObservationIgnored private let onCreated: @MainActor (SavedTrend) async -> Void
+    @ObservationIgnored private let onSaved: @MainActor (SavedTrend) async -> Void
 
     init(categories: [ExpenseCategory], merchants: [Merchant], api: TrendsAPI, today: String = CalendarDate.today(),
-         onCreated: @escaping @MainActor (SavedTrend) async -> Void) {
+         editing: SavedTrend? = nil, onSaved: @escaping @MainActor (SavedTrend) async -> Void) {
         self.categories = categories
         self.merchants = merchants
         self.api = api
         self.today = today
+        self.editing = editing
         sinceDate = CalendarDate.bounds(of: CalendarDate.shiftMonth(CalendarDate.month(of: today), by: -11)).first
-        self.onCreated = onCreated
+        self.onSaved = onSaved
+        guard let trend = editing else { return }
+        name = trend.name
+        matchType = trend.matchType
+        merchant = trend.merchantID.flatMap { id in merchants.first { $0.id == id }?.name } ?? ""
+        if trend.matchType == .category { categoryID = trend.categoryID ?? "" }
+        text = trend.matchText ?? ""
+        filterCategoryID = trend.narrowingCategoryID ?? ""
+        splitByCategory = trend.splitByCategory
+        range = trend.range
+        if let since = trend.sinceDate { sinceDate = since }
+        measure = trend.measure
     }
+
+    var isEditing: Bool { editing != nil }
 
     /// The category filter and "Split by category" apply to merchant and note trends only.
     var showsCategoryOptions: Bool { matchType != .category }
@@ -141,8 +157,12 @@ final class NewTrendViewModel: Identifiable {
         isSaving = true
         defer { isSaving = false }
         do throws(APIError) {
-            let created = try await api.createSavedTrend(draft)
-            await onCreated(created)
+            let saved = if let editing {
+                try await api.updateSavedTrend(id: editing.id, draft)
+            } else {
+                try await api.createSavedTrend(draft)
+            }
+            await onSaved(saved)
             return true
         } catch {
             if let detail = error.details.first(where: { $0.field == "name" }) {

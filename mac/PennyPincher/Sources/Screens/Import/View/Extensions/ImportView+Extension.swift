@@ -53,7 +53,8 @@ extension ImportView {
     }
 
     func confirmUndo() {
-        Task { await viewModel.undo() }
+        let candidate = viewModel.undoCandidate
+        Task { await viewModel.undo(candidate) }
     }
 
     func openYearly() {

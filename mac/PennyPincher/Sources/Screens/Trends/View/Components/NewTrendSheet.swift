@@ -2,7 +2,7 @@ import SwiftUI
 
 /// New Trend: name, match by merchant / category / note text (a merchant or
 /// note trend narrowed to a category or split by category), the time range and
-/// the measure.
+/// the measure. The same sheet edits a saved trend.
 struct NewTrendSheet: View {
     @Bindable var viewModel: NewTrendViewModel
     let onSave: () -> Void
@@ -10,7 +10,7 @@ struct NewTrendSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("trends.new.title")
+            Text(viewModel.isEditing ? "trends.edit.title" : "trends.new.title")
                 .font(.title3.weight(.semibold))
             Text("trends.new.description")
                 .font(.callout)
@@ -38,7 +38,7 @@ struct NewTrendSheet: View {
                 .pickerStyle(.segmented)
             }
             FieldError(message: viewModel.errorMessage)
-            SheetButtons(isSaving: viewModel.isSaving, canSave: true, saveTitle: "trends.new.save",
+            SheetButtons(isSaving: viewModel.isSaving, canSave: true, saveTitle: viewModel.isEditing ? "trends.edit.save" : "trends.new.save",
                          onSave: onSave, onCancel: onCancel)
         }
         .padding(20)

@@ -197,8 +197,9 @@ final class TemplatesViewModel {
             confirmTitle: String(localized: "templates.delete.confirm"))
     }
 
-    func confirmDelete() async {
-        guard let request = pendingDelete else { return }
+    /// Takes what the dialog showed: it clears the pending value as it closes, before a task runs this.
+    func confirmDelete(_ request: TemplateDelete? = nil) async {
+        guard let request = request ?? pendingDelete else { return }
         pendingDelete = nil
         switch request.target {
         case .template(let id):

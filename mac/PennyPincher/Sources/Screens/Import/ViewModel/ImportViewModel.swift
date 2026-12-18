@@ -237,8 +237,9 @@ final class ImportViewModel {
 
     func askUndo(_ summary: ImportSummary) { undoCandidate = summary }
 
-    func undo() async {
-        guard let candidate = undoCandidate else { return }
+    /// Takes what the dialog showed: it clears the pending value as it closes, before a task runs this.
+    func undo(_ candidate: ImportSummary? = nil) async {
+        guard let candidate = candidate ?? undoCandidate else { return }
         undoCandidate = nil
         await perform {
             let undone = try await api.undoImport(id: candidate.id)

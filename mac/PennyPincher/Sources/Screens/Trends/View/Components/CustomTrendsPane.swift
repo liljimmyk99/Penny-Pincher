@@ -12,6 +12,10 @@ struct CustomTrendsPane: View {
     let onNewTrend: () -> Void
     let onSaveNewTrend: () -> Void
     let onCancelNewTrend: () -> Void
+    let onEditTrend: (String) -> Void
+    let onDeleteTrend: (String) -> Void
+    let onConfirmDelete: () -> Void
+    let onCancelDelete: () -> Void
 
     var body: some View {
         Group {
@@ -24,12 +28,14 @@ struct CustomTrendsPane: View {
                 TrendsEmptyView(onNewTrend: onNewTrend)
             } else {
                 HStack(spacing: 0) {
-                    SavedTrendList(rows: viewModel.rows, selection: $viewModel.selectedID)
+                    SavedTrendList(rows: viewModel.rows, selection: $viewModel.selectedID,
+                                   onEdit: onEditTrend, onDelete: onDeleteTrend)
                         .frame(width: 280)
                     Divider()
                     TrendDetailPane(viewModel: viewModel, onRetry: onRetryTrend, onSelectMonth: onSelectMonth,
                                     onClearMonth: onClearMonth, onOpenTransactions: onOpenTransactions,
-                                    onHighlightCategory: onHighlightCategory)
+                                    onHighlightCategory: onHighlightCategory, onEdit: onEditTrend,
+                                    onDelete: onDeleteTrend)
                 }
             }
         }
@@ -42,6 +48,15 @@ struct CustomTrendsPane: View {
         }
         .sheet(item: $viewModel.newTrend) { editor in
             NewTrendSheet(viewModel: editor, onSave: onSaveNewTrend, onCancel: onCancelNewTrend)
+        }
+        .confirmationDialog(viewModel.deleteTitle, isPresented: $viewModel.confirmsDelete, titleVisibility: .visible) {
+            Button("trends.delete.confirm", role: .destructive, action: onConfirmDelete)
+            Button("common.cancel", role: .cancel, action: onCancelDelete)
+        } message: {
+            Text("trends.delete.message")
+        }
+        .alert("trends.delete.failed", isPresented: $viewModel.showsActionError, actions: {}) {
+            Text(viewModel.actionError ?? "")
         }
     }
 }

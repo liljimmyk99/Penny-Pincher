@@ -38,7 +38,8 @@ extension TemplatesView {
     }
 
     func confirmDelete() {
-        Task { await viewModel.confirmDelete() }
+        let request = viewModel.pendingDelete
+        Task { await viewModel.confirmDelete(request) }
     }
 
     func cancelDelete() {

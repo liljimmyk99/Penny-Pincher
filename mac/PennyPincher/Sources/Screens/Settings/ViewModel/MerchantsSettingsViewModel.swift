@@ -364,8 +364,9 @@ final class MerchantsSettingsViewModel {
             : String(localized: "merchants.delete.message.trends \(trends)")
     }
 
-    func confirmDelete() async {
-        guard let target = deleteTarget, !isWorking else { return }
+    /// Takes what the dialog showed: it clears the pending value as it closes, before a task runs this.
+    func confirmDelete(_ target: MerchantSummary? = nil) async {
+        guard let target = target ?? deleteTarget, !isWorking else { return }
         deleteTarget = nil
         isWorking = true
         defer { isWorking = false }

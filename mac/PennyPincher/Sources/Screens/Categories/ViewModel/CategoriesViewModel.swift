@@ -266,8 +266,9 @@ final class CategoriesViewModel {
         }
     }
 
-    func confirmDelete() async {
-        guard let request = pendingDelete else { return }
+    /// Takes what the dialog showed: it clears the pending value as it closes, before a task runs this.
+    func confirmDelete(_ request: DeleteRequest? = nil) async {
+        guard let request = request ?? pendingDelete else { return }
         pendingDelete = nil
         isSaving = true
         defer { isSaving = false }

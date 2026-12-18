@@ -22,7 +22,9 @@ struct TrendsView: View {
                                  onSelectMonth: selectMonth, onClearMonth: clearMonth,
                                  onOpenTransactions: openInTransactions, onHighlightCategory: highlightCategory,
                                  onNewTrend: newTrend,
-                                 onSaveNewTrend: saveNewTrend, onCancelNewTrend: cancelNewTrend)
+                                 onSaveNewTrend: saveNewTrend, onCancelNewTrend: cancelNewTrend,
+                                 onEditTrend: editTrend, onDeleteTrend: requestDeleteTrend,
+                                 onConfirmDelete: confirmDeleteTrend, onCancelDelete: cancelDeleteTrend)
             case .byCategory:
                 CategoryTrendsPane(viewModel: viewModel.byCategory, onRetry: load, onPreviousYear: previousYear,
                                    onNextYear: nextYear, onYearChanged: yearChanged, onSelectMonth: selectYearMonth,

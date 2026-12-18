@@ -86,13 +86,15 @@ enum PreviewData {
         return viewModel
     }
 
-    static func newTrend(_ change: (NewTrendViewModel) -> Void = { _ in }) -> NewTrendViewModel {
+    static func newTrend(editing: SavedTrend? = nil,
+                         _ change: (NewTrendViewModel) -> Void = { _ in }) -> NewTrendViewModel {
         let categories = ["Food", "Transportation", "Other"].enumerated().map { index, name in
             ExpenseCategory(id: "c\(index)", name: name, color: nil, isSaving: false, isProtected: name == "Other",
                             sortOrder: index)
         }
         let viewModel = NewTrendViewModel(categories: categories, merchants: [Merchant(id: "m1", name: "Corner Market")],
-                                          api: PreviewLedgerAPI(), today: "2026-10-15", onCreated: { _ in })
+                                          api: PreviewLedgerAPI(), today: "2026-10-15", editing: editing,
+                                          onSaved: { _ in })
         change(viewModel)
         return viewModel
     }
