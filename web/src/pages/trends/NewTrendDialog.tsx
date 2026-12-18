@@ -29,33 +29,40 @@ const MATCHES: { value: MatchType; label: string }[] = [
 const ANY = "any";
 
 /**
- * "New trend": name, what to match (merchant / category / note text), for a merchant or note an
+ * "New trend", or "Edit trend" when `trend` is given: name, what to match (merchant / category / note text), for a merchant or note an
  * optional narrowing category or a split by category (never both), the time range and the measure.
  */
 export function NewTrendDialog({
   open,
   onClose,
   onCreated,
+  trend,
+  merchantName,
 }: {
   open: boolean;
   onClose: () => void;
   onCreated: (trend: Schemas["SavedTrend"]) => void;
+  /** The trend to edit; the caller mounts the dialog only while editing, so its state starts from this trend. */
+  trend?: Schemas["SavedTrend"];
+  merchantName?: string | null;
 }) {
   const api = useApi();
   const qc = useQueryClient();
   const categories = useCategories();
-  const { create } = useSavedTrendMutations();
-  const [name, setName] = useState("");
-  const [match, setMatch] = useState<MatchType>("merchant");
-  const [merchant, setMerchant] = useState("");
-  const [merchantId, setMerchantId] = useState<string | null>(null);
-  const [categoryId, setCategoryId] = useState("");
-  const [text, setText] = useState("");
-  const [narrowId, setNarrowId] = useState(ANY);
-  const [split, setSplit] = useState(false);
-  const [range, setRange] = useState<Range>("last_12");
-  const [since, setSince] = useState("");
-  const [measure, setMeasure] = useState<Measure>("amount");
+  const { create, update } = useSavedTrendMutations();
+  const narrowed = trend && trend.match_type !== "category" ? trend.category_id : null;
+  const [name, setName] = useState(trend?.name ?? "");
+  const [match, setMatch] = useState<MatchType>(trend?.match_type ?? "merchant");
+  const [merchant, setMerchant] = useState(merchantName ?? "");
+  const [merchantId, setMerchantId] = useState<string | null>(trend?.merchant_id ?? null);
+  const [categoryId, setCategoryId] = useState(trend?.match_type === "category" ? (trend.category_id ?? "") : "");
+  const [text, setText] = useState(trend?.match_text ?? "");
+  const [narrowId, setNarrowId] = useState(narrowed ?? ANY);
+  const [split, setSplit] = useState(trend?.split_by_category ?? false);
+  const [range, setRange] = useState<Range>(trend?.range ?? "last_12");
+  const [since, setSince] = useState(trend?.since_date ?? "");
+  const [measure, setMeasure] = useState<Measure>(trend?.measure ?? "amount");
+  const saving = trend ? update : create;
   const [errors, setErrors] = useState<{ name?: string; value?: string; since?: string }>({});
   const [alert, setAlert] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
@@ -97,6 +104,17 @@ export function NewTrendDialog({
       else if (split) body.split_by_category = true;
     }
     try {
+      if (trend) {
+        // A full patch: explicit nulls clear a narrowing category, a split or a since date.
+        const patch: Schemas["SavedTrendUpdate"] = {
+          ...body,
+          category_id: body.category_id ?? null,
+          split_by_category: body.split_by_category ?? false,
+          since_date: body.since_date ?? null,
+        };
+        onCreated(await update.mutateAsync({ id: trend.id, body: patch }));
+        return;
+      }
       onCreated(await create.mutateAsync(body));
       setName("");
       setMerchant("");
@@ -116,13 +134,17 @@ export function NewTrendDialog({
   return (
     <EditDialog
       open={open}
-      title="New trend"
-      description="Track one merchant, category or note text month by month. Saved trends appear in the list."
-      pending={create.isPending || resolving}
+      title={trend ? "Edit trend" : "New trend"}
+      description={
+        trend
+          ? "Change what this trend matches, its range or its measure."
+          : "Track one merchant, category or note text month by month. Saved trends appear in the list."
+      }
+      pending={saving.isPending || resolving}
       alert={alert}
       onSubmit={() => void submit()}
       onClose={onClose}
-      submitLabel="Save trend"
+      submitLabel={trend ? "Save changes" : "Save trend"}
     >
       <FormField label="Name" error={errors.name}>
         {(control) => <Input {...control} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />}

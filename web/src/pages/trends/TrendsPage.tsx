@@ -7,13 +7,14 @@ import {
   useCategories,
   useCustomTrend,
   useMonthExpenses,
+  useSavedTrendMutations,
   useSavedTrends,
   type Schemas,
 } from "../../api";
 import { PeriodBars, Sparkline } from "../../charts/PeriodBars";
 import { RankedBars, type RankedBar } from "../../charts/RankedBars";
 import { categoryColor } from "../summary/summary";
-import { Plus } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { ChangeText } from "@/components/ChangeBadge";
 import { LoadingSection } from "@/components/LoadingSection";
 import { SectionCard } from "@/components/SectionCard";
@@ -22,6 +23,7 @@ import { StatTile, TileRow } from "@/components/StatTile";
 import { LoadError } from "@/components/LoadError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { formatMonth, formatShortDate, monthName, todayISO } from "../../lib/dates";
@@ -29,7 +31,9 @@ import { changeTone } from "../../lib/change";
 import { formatCents } from "../../lib/money";
 import { Page } from "../Page";
 import { CategoryTrends } from "./CategoryTrends";
+import { DeleteTrendDialog } from "./DeleteTrendDialog";
 import { NewTrendDialog } from "./NewTrendDialog";
+import { toast } from "../../lib/toast";
 import {
   describeMatch,
   fetchRange,
@@ -94,10 +98,28 @@ export function TrendsPage() {
 function CustomTrends() {
   const [params, setParams] = useSearchParams();
   const saved = useSavedTrends();
+  const { remove } = useSavedTrendMutations();
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const selectedId = params.get("trend");
   const selected = saved.data?.find((t) => t.id === selectedId) ?? saved.data?.[0];
+  const names = useMatchNames(selected);
   const select = (id: string) => setParams((p) => { p.set("trend", id); return p; }, { replace: true });
+
+  function confirmDelete(trend: Trend) {
+    setDeleteError(null);
+    remove.mutate(trend.id, {
+      onSuccess: () => {
+        setDeleting(false);
+        // The first remaining trend is shown.
+        setParams((p) => { p.delete("trend"); return p; }, { replace: true });
+        toast(`Deleted “${trend.name}”`);
+      },
+      onError: (err) => setDeleteError(errorMessage(err)),
+    });
+  }
 
   return (
     <div className="grid items-start gap-4 min-[900px]:grid-cols-[minmax(240px,320px)_minmax(0,1fr)]">
@@ -126,7 +148,36 @@ function CustomTrends() {
         )}
       </SectionCard>
 
-      {selected ? <TrendDetail key={selected.id} trend={selected} /> : <div />}
+      {selected ? (
+        <TrendDetail key={selected.id} trend={selected} onEdit={() => setEditing(true)} onDelete={() => setDeleting(true)} />
+      ) : (
+        <div />
+      )}
+
+      {selected && editing && (
+        <NewTrendDialog
+          open
+          trend={selected}
+          merchantName={names.merchant}
+          onClose={() => setEditing(false)}
+          onCreated={() => {
+            setEditing(false);
+            toast("Trend saved");
+          }}
+        />
+      )}
+      {selected && deleting && (
+        <DeleteTrendDialog
+          trend={selected}
+          pending={remove.isPending}
+          error={deleteError}
+          onDelete={() => confirmDelete(selected)}
+          onCancel={() => {
+            setDeleting(false);
+            setDeleteError(null);
+          }}
+        />
+      )}
 
       <NewTrendDialog
         open={creating}
@@ -194,7 +245,23 @@ function TrendItem({ trend, selected, onSelect }: { trend: Trend; selected: bool
   );
 }
 
-function TrendDetail({ trend }: { trend: Trend }) {
+function TrendActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Trend actions">
+          <Ellipsis aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onEdit}>Edit trend</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onSelect={onDelete}>Delete trend</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function TrendDetail({ trend, onEdit, onDelete }: { trend: Trend; onEdit: () => void; onDelete: () => void }) {
   const today = todayISO();
   const currentMonth = today.slice(0, 7);
   const data = useTrendData(trend, currentMonth);
@@ -202,15 +269,16 @@ function TrendDetail({ trend }: { trend: Trend }) {
   const [measure, setMeasure] = useState<Measure>(trend.measure);
   const [month, setMonth] = useState<string | null>(null);
 
+  const actions = <TrendActions onEdit={onEdit} onDelete={onDelete} />;
   if (data.isPending)
     return (
-      <SectionCard title={trend.name}>
+      <SectionCard title={trend.name} action={actions}>
         <LoadingSection label={trend.name} rows={4} />
       </SectionCard>
     );
   if (data.isError)
     return (
-      <SectionCard title={trend.name}>
+      <SectionCard title={trend.name} action={actions}>
         <LoadError message={`Couldn’t load this trend. ${errorMessage(data.error)}`} onRetry={() => void data.refetch()} />
       </SectionCard>
     );
@@ -234,7 +302,12 @@ function TrendDetail({ trend }: { trend: Trend }) {
   return (
     <SectionCard
       title={trend.name}
-      action={<Segmented label="Measure" value={measure} options={MEASURES} onChange={setMeasure} />}
+      action={
+        <div className="flex items-center gap-2">
+          <Segmented label="Measure" value={measure} options={MEASURES} onChange={setMeasure} />
+          {actions}
+        </div>
+      }
       contentClassName="flex flex-col gap-4"
     >
       <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="Definition">

@@ -118,6 +118,7 @@ Rules:
       - Or it can be **split by category** instead (not with a narrowing category): the period bars stay the total, with a ranked horizontal bars breakdown by category for the range and a per-category row with a sparkline below. No stacked bars.
       - **Time range** per saved trend: last 3, 6, 12 (default) or 24 months, all time, or since a date.
       - **"Last purchase N days ago"**: the latest matching expense (refunds excluded), at any time.
+      - A saved trend can be **edited** (every field) and **deleted**. Delete is confirmed first and removes only the saved trend, never any entry.
     - **By category:** for any category, or all spending, show:
       - how spend changed **month over month** (January compares with the previous December)
       - how it changed **year over year** (same month last year, and year to date vs. last year)
@@ -172,7 +173,7 @@ Rules:
     - There is no Layout section: "Start with nav collapsed" was removed with the sidebar (#331), and there is no theme choice since the app is always dark (section 10).
     - **Mac app (Mac only, stored on the Mac):** launch at login, and a menu bar quick add (log an expense without opening the window) with a keyboard shortcut recorder.
     - **Server:** server URL, connection status (Connected or Unreachable) and app and API versions. Only the Mac app can change the URL (changing it signs you out); on the web it is read-only, since it is the address the page was opened from.
-    - Destructive actions (category delete, merchant merge, merchant delete, bulk delete, session sign-out, undo import, delete all data) use a confirm dialog that says what happens. Every list (categories, merchants, sessions, and the Import screen's history) has loading, empty and error states.
+    - Destructive actions (category delete, merchant merge, merchant delete, saved trend delete (§6.11), bulk delete, session sign-out, undo import, delete all data) use a confirm dialog that says what happens. Every list (categories, merchants, sessions, and the Import screen's history) has loading, empty and error states.
 
 16. **Search, bulk edit and bulk delete** (#292; API in #294, clients follow; bulk delete #357). Global search over saved entries, and a bulk edit or delete of what it finds.
     - **Search:** a case-insensitive substring over an expense's merchant and note, an income entry's source and note, and stored merchants. Filters: expenses or income, year, month, category or source, amount range, refunds only.
