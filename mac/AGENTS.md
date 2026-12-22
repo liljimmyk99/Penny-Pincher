@@ -144,6 +144,7 @@ Behavior for each screen is defined in `/web/AGENTS.md`. Native equivalents:
   - Income vs. spent paired bars per month (Swift Charts). Clicking a month opens its Summary.
   - Ranked bars of monthly category averages.
   - Month-by-month table.
+  - Left over per month is `LeftOverChart` (diverging bars below the paired bars, months with entries only; red and "over" when overspent). Choosing a month opens its Summary.
   - As built (`Screens/Yearly`): reads `GET /v1/summaries/yearly/{year}`; the year switcher is the toolbar's own state (default: the current year). Tile averages and the average row are `total ÷ average_month_count` in integer cents, rounded half away from zero (`YearlyViewModel.averageCents`). Choosing a chart pair or a table row calls `openMonth`, which the window turns into that month's Summary. Months without entries show "—".
 - **Trends:** a segmented control switches Custom trends and By category.
   - **Custom:** saved trends list, an Amount/Count toggle, summary figures, bars per month (selecting a bar lists its entries) and a New Trend sheet (match by merchant, category or note text; measure).

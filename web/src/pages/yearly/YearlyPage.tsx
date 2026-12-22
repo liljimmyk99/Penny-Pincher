@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { errorMessage, useCategoryTrends, useYearlySummary } from "../../api";
+import { DivergingBars } from "../../charts/DivergingBars";
 import { PairedBars } from "../../charts/PairedBars";
 import { RankedBars, type RankedBar } from "../../charts/RankedBars";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -119,6 +120,7 @@ function YearlyBody({ data }: { data: Yearly }) {
       )}
 
       <IncomeVsSpent data={data} />
+      {!empty && <LeftOverByMonth data={data} />}
       <CategoryAverages data={data} />
       <MonthTable data={data} />
       <CategoryTotals data={data} />
@@ -158,6 +160,35 @@ function IncomeVsSpent({ data }: { data: Yearly }) {
         summary={`${data.year}: net income ${formatCents(data.totals.net_cents)}, spent ${formatCents(data.totals.spent_cents)}.`}
         onSelect={(month) => void navigate(`/summary?month=${month}`)}
       />
+    </SectionCard>
+  );
+}
+
+/**
+ * What each month with entries left over, as bars around a zero line, so overspent months stand
+ * out. Selecting a month opens its summary.
+ * @param props - The year's summary.
+ * @returns The card.
+ */
+function LeftOverByMonth({ data }: { data: Yearly }) {
+  const navigate = useNavigate();
+  const rows = data.months
+    .filter((m) => m.has_entries)
+    .map((m) => {
+      const over = m.left_over_cents < 0;
+      const text = over ? `${formatCents(-m.left_over_cents)} over` : formatCents(m.left_over_cents);
+      return {
+        id: m.month,
+        label: shortMonth(m.month),
+        delta: m.left_over_cents,
+        tone: over ? ("over" as const) : ("left" as const),
+        change: <span className={cn("font-semibold tabular-nums", over && "text-danger-alert-line")}>{text}</span>,
+        name: `${shortMonth(m.month)}: ${over ? text : `${text} left over`}. Open ${monthName(m.month)} summary`,
+      };
+    });
+  return (
+    <SectionCard flush id="yearly-left-h" title="Left over by month" description="Net income minus spending. Select a month to open its summary.">
+      <DivergingBars rows={rows} onSelect={(month) => void navigate(`/summary?month=${month}`)} label="Left over per month" />
     </SectionCard>
   );
 }

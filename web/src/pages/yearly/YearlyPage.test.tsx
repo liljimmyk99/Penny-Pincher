@@ -82,9 +82,10 @@ function Where() {
  * Renders Yearly with a fake API.
  * @param filled - Whether the years have entries.
  * @param path - The address to open.
+ * @param february - What February left over, in cents, when not the usual figure.
  * @returns A user to act with and the `fetch` mock.
  */
-function renderPage(filled = true, path = "/yearly?year=2020") {
+function renderPage(filled = true, path = "/yearly?year=2020", february?: number) {
   const fetchMock = vi.fn(async (req: Request) => {
     const path = new URL(req.url).pathname;
     if (path === "/v1/trends/by-category") {
@@ -96,7 +97,9 @@ function renderPage(filled = true, path = "/yearly?year=2020") {
     }
     if (path.startsWith("/v1/summaries/monthly/")) return Response.json(monthly());
     const year = Number(/\/v1\/summaries\/yearly\/(\d+)$/.exec(path)?.[1]);
-    return Response.json(summary(year, filled));
+    const body = summary(year, filled);
+    if (february !== undefined) body.months[1].left_over_cents = february;
+    return Response.json(body);
   });
   const client = createApiClient({ baseUrl: "http://api.test", getToken: () => "tok", fetch: fetchMock as unknown as typeof fetch });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -148,6 +151,22 @@ describe("YearlyPage", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/summary?month=2020-01");
   });
 
+  it("charts what each month with entries left over, and a month opens its summary", async () => {
+    const { user } = renderPage();
+    const chart = await screen.findByRole("list", { name: "Left over per month" });
+    expect(within(chart).getAllByRole("button")).toHaveLength(2);
+    const jan = within(chart).getByRole("button", { name: "Jan: $1,000.00 left over. Open January summary" });
+    expect(jan).not.toHaveAttribute("aria-pressed");
+    await user.click(jan);
+    expect(screen.getByTestId("where")).toHaveTextContent("/summary?month=2020-01");
+  });
+
+  it("marks an overspent month in words", async () => {
+    renderPage(true, "/yearly?year=2020", -20000);
+    const chart = await screen.findByRole("list", { name: "Left over per month" });
+    expect(within(chart).getByRole("button", { name: "Feb: $200.00 over. Open February summary" })).toHaveTextContent("$200.00 over");
+  });
+
   it("ranks monthly category averages, leaving out zeros", async () => {
     renderPage();
     const list = await screen.findByRole("list", { name: "Monthly average spending by category" });
@@ -183,6 +202,7 @@ describe("YearlyPage", () => {
   it("explains an empty year", async () => {
     renderPage(false);
     await screen.findByText(/Nothing logged in 2020 yet/);
+    expect(screen.queryByRole("list", { name: "Left over per month" })).not.toBeInTheDocument();
     expect(tile("Spent per month")).toHaveTextContent("$0.00");
     expect(tile("Spent per month")).toHaveAttribute("data-tone", "muted");
     expect(screen.getByText("No spending logged in 2020.")).toBeInTheDocument();

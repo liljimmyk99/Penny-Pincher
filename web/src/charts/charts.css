@@ -335,3 +335,12 @@ button.paired__group:hover {
 .diverging__bar--better {
   background: var(--better);
 }
+
+/* Left over by month, matching the Summary hero: neutral when money is left, red when overspent. */
+.diverging__bar--left {
+  background: color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+
+.diverging__bar--over {
+  background: var(--danger-alert-line);
+}
