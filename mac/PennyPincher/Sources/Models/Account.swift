@@ -28,6 +28,16 @@ struct Account: Equatable, Sendable {
         name.first(where: { $0.isLetter || $0.isNumber }).map { String($0).uppercased() } ?? "?"
     }
 
+    /// Creates an account from its parts, for tests, previews and the API mapping below.
+    /// - Parameters:
+    ///   - id: The user's id.
+    ///   - username: The sign-in name.
+    ///   - email: The email address, or nil when none is set.
+    ///   - displayName: The display name, or nil when none is set; `name` then falls back to the
+    ///     username.
+    ///   - role: Admin or member.
+    ///   - mustChangePassword: True when an admin set or reset the password, so the person must
+    ///     choose their own first.
     init(id: String, username: String, email: String? = nil, displayName: String? = nil,
          role: Role, mustChangePassword: Bool = false) {
         self.id = id
@@ -38,6 +48,8 @@ struct Account: Equatable, Sendable {
         self.mustChangePassword = mustChangePassword
     }
 
+    /// Maps the API's `Me`. Any role other than admin becomes a member.
+    /// - Parameter me: The account as `/v1/me` or sign-in returned it.
     init(_ me: Components.Schemas.Me) {
         self.init(id: me.id, username: me.username, email: me.email, displayName: me.displayName,
                   role: me.role == .admin ? .admin : .member, mustChangePassword: me.mustChangePassword)

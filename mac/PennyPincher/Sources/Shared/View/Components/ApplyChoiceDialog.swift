@@ -6,6 +6,9 @@ struct ApplyChoiceDialog: ViewModifier {
     let isPresented: Binding<Bool>
     let onChoose: (ApplyChoiceRequest, ApplyMode) -> Void
 
+    /// Adds the dialog. Return chooses Add missing items.
+    /// - Parameter content: The view the dialog belongs to.
+    /// - Returns: The view with the dialog attached.
     func body(content: Content) -> some View {
         content.confirmationDialog(request?.title ?? "", isPresented: isPresented,
                                    titleVisibility: .visible, presenting: request) { request in

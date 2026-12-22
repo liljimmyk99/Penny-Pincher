@@ -5,7 +5,11 @@ enum ChangeTone: Equatable, Sendable {
     case better
     case none
 
-    /// `deltaCents` is current minus previous.
+    /// Decides what a change means.
+    /// - Parameters:
+    ///   - deltaCents: Current minus previous, in integer cents.
+    ///   - isSaving: True for Saving, which flips the meaning.
+    /// - Returns: `.none` for no change, else `.worse` or `.better`.
     static func of(deltaCents: Int, isSaving: Bool) -> ChangeTone {
         if deltaCents == 0 { return .none }
         return (deltaCents > 0) != isSaving ? .worse : .better

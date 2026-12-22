@@ -11,6 +11,12 @@ struct Change: Equatable, Sendable {
     var percentText: String?
     var deltaCents: Int
 
+    /// Compares two amounts. The percentage is whole, rounded half up, and left out when nothing
+    /// changed or `previous` is zero or negative.
+    /// - Parameters:
+    ///   - current: The newer amount in integer cents.
+    ///   - previous: The amount to compare with, in integer cents.
+    ///   - isSaving: True for Saving, where an increase is better.
     init(current: Int, previous: Int, isSaving: Bool = false) {
         let delta = current - previous
         deltaCents = delta

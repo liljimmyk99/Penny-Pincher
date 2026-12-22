@@ -7,6 +7,13 @@ import Testing
 struct FormatsTests {
     static let narrowSpace = "\u{202F}"
 
+    /// Builds formats from the parts under test, with the app's defaults for the rest.
+    /// - Parameters:
+    ///   - symbol: The currency symbol.
+    ///   - number: The number format.
+    ///   - date: The date format.
+    ///   - week: The first day of the week.
+    /// - Returns: The formats.
     private static func formats(symbol: String = "$", number: Preferences.NumberFormat = .commaDot,
                                 date: Preferences.DateFormat = .mdy, week: Preferences.WeekStart = .sunday) -> Formats {
         Formats(symbol: symbol, numberFormat: number, dateFormat: date, weekStart: week)
