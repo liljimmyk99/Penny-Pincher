@@ -22,8 +22,10 @@ type memBucket struct {
 	objs map[string][]byte
 }
 
+// newMem returns an empty in-memory bucket.
 func newMem() *memBucket { return &memBucket{objs: map[string][]byte{}} }
 
+// Put keeps a copy of everything in r under key.
 func (m *memBucket) Put(_ context.Context, key string, r io.Reader, _ int64) error {
 	b, err := io.ReadAll(r)
 	m.mu.Lock()
@@ -31,6 +33,8 @@ func (m *memBucket) Put(_ context.Context, key string, r io.Reader, _ int64) err
 	m.mu.Unlock()
 	return err
 }
+
+// List returns the objects whose key starts with prefix, sorted by key.
 func (m *memBucket) List(_ context.Context, prefix string) ([]Object, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -43,11 +47,15 @@ func (m *memBucket) List(_ context.Context, prefix string) ([]Object, error) {
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out, nil
 }
+
+// Get returns the object at key, or an empty reader when there is none.
 func (m *memBucket) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return io.NopCloser(strings.NewReader(string(m.objs[key]))), nil
 }
+
+// Delete removes the object at key, if there is one.
 func (m *memBucket) Delete(_ context.Context, key string) error {
 	m.mu.Lock()
 	delete(m.objs, key)
@@ -55,6 +63,9 @@ func (m *memBucket) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+// newService returns a Service on a migrated database with one user, its in-memory bucket, the
+// private key that opens its snapshots, and the clock it reads, which a test can move. The clock
+// starts at 03:00 UTC on 2026-11-01, a Sunday and the 1st.
 func newService(t *testing.T) (*Service, *memBucket, *age.X25519Identity, *time.Time) {
 	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "live.db"))
@@ -220,6 +231,7 @@ func TestNextRunTimes(t *testing.T) {
 // corruptBucket returns different bytes than were stored.
 type corruptBucket struct{ *memBucket }
 
+// Get returns bytes that never match what was stored.
 func (c corruptBucket) Get(context.Context, string) (io.ReadCloser, error) {
 	return io.NopCloser(strings.NewReader("garbage")), nil
 }

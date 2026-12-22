@@ -13,7 +13,8 @@ import (
 
 var lookups = Lookups{Categories: []string{"Food", "Other"}, Sources: []string{"Salary", "Other"}}
 
-// workbook builds an upload from raw string rows (below the headers).
+// workbook builds an upload from raw string rows (below the headers). expenses and income are the
+// data rows of each sheet, in template column order. It returns the file's bytes.
 func workbook(t *testing.T, expenses, income [][]any) []byte {
 	t.Helper()
 	f := excelize.NewFile()
@@ -41,6 +42,8 @@ func workbook(t *testing.T, expenses, income [][]any) []byte {
 	return buf.Bytes()
 }
 
+// parse builds a workbook from the expenses and income rows, checks it with the package's test
+// lookups and returns the result. It fails the test if the file is refused.
 func parse(t *testing.T, expenses, income [][]any) Result {
 	t.Helper()
 	res, err := Parse(workbook(t, expenses, income), lookups)
@@ -50,6 +53,7 @@ func parse(t *testing.T, expenses, income [][]any) Result {
 	return res
 }
 
+// codes returns the issue codes in res, in order.
 func codes(res Result) []string {
 	var out []string
 	for _, is := range res.Issues {

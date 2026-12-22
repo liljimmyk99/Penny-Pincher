@@ -6,6 +6,7 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/ratelimit"
 )
 
+// env returns a getenv that reads from m; a name that isn't in m is unset.
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 
 func TestDefaults(t *testing.T) {

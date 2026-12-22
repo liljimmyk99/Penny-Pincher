@@ -32,7 +32,9 @@ type LocalDir struct {
 const tmpPrefix = ".tmp-"
 
 // NewLocalDir checks that root exists (creating it if needed) and is writable,
-// so the API fails at start-up rather than on the first backup.
+// so the API fails at start-up rather than on the first backup. root must be an absolute path. gid
+// is the group that may read the folder, or -1 for none; the API must be allowed to give files to
+// that group.
 func NewLocalDir(root string, gid int) (*LocalDir, error) {
 	if root == "" || !filepath.IsAbs(root) {
 		return nil, errors.New("BACKUP_DIR must be an absolute path")
@@ -56,6 +58,7 @@ func NewLocalDir(root string, gid int) (*LocalDir, error) {
 	return d, nil
 }
 
+// dirMode is the permission for folders: 0750 with a group, else 0700.
 func (d *LocalDir) dirMode() fs.FileMode {
 	if d.GID >= 0 {
 		return 0o750
@@ -63,6 +66,7 @@ func (d *LocalDir) dirMode() fs.FileMode {
 	return 0o700
 }
 
+// fileMode is the permission for snapshot files: 0640 with a group, else 0600.
 func (d *LocalDir) fileMode() fs.FileMode {
 	if d.GID >= 0 {
 		return 0o640
@@ -70,7 +74,8 @@ func (d *LocalDir) fileMode() fs.FileMode {
 	return 0o600
 }
 
-// scrub drops the path from os errors.
+// scrub drops the path from os errors. It returns the operation and cause of a path or link error,
+// and any other err unchanged.
 func scrub(err error) error {
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
@@ -84,7 +89,7 @@ func scrub(err error) error {
 }
 
 // Path is the file path of key below Root. Keys must be "<kind>/<name>" with
-// no "..", so nothing outside Root can be reached.
+// no "..", so nothing outside Root can be reached. Any other key gets ErrNotFound.
 func (d *LocalDir) Path(key string) (string, error) {
 	clean := path.Clean(key)
 	if clean != key || strings.HasPrefix(key, "/") || strings.Contains(key, "..") || strings.Count(key, "/") != 1 {
@@ -93,6 +98,7 @@ func (d *LocalDir) Path(key string) (string, error) {
 	return filepath.Join(d.Root, filepath.FromSlash(key)), nil
 }
 
+// setPerm sets the file or folder at p to mode and, when there is a group, gives it to that group.
 func (d *LocalDir) setPerm(p string, mode fs.FileMode) error {
 	if err := os.Chmod(p, mode); err != nil {
 		return scrub(err)
@@ -152,7 +158,8 @@ func (d *LocalDir) Put(_ context.Context, key string, r io.Reader, _ int64) (err
 }
 
 // List returns the files below Root whose key starts with prefix. Temporary
-// files are skipped.
+// files are skipped. prefix must start with a kind; a kind with no folder yet has no files, which
+// is not an error.
 func (d *LocalDir) List(_ context.Context, prefix string) ([]Object, error) {
 	kind, _, _ := strings.Cut(prefix, "/")
 	if kind == "" || strings.Contains(kind, "..") {
@@ -183,6 +190,8 @@ func (d *LocalDir) List(_ context.Context, prefix string) ([]Object, error) {
 	return out, nil
 }
 
+// Get opens the file stored under key; the caller closes it. A missing file or an invalid key gets
+// ErrNotFound.
 func (d *LocalDir) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	p, err := d.Path(key)
 	if err != nil {
@@ -198,6 +207,8 @@ func (d *LocalDir) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	return f, nil
 }
 
+// Delete removes the file stored under key. A missing file is not an error; an invalid key gets
+// ErrNotFound.
 func (d *LocalDir) Delete(_ context.Context, key string) error {
 	p, err := d.Path(key)
 	if err != nil {

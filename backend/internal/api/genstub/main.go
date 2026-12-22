@@ -16,6 +16,9 @@ import (
 	"strings"
 )
 
+// main reads the file named by -in, collects the methods of StrictServerInterface and writes the
+// Unimplemented type to the file named by -out. Any problem, including a missing interface, is
+// fatal.
 func main() {
 	in := flag.String("in", "", "generated file containing StrictServerInterface")
 	out := flag.String("out", "", "file to write")
@@ -71,6 +74,7 @@ func main() {
 	}
 }
 
+// expr returns the Go source text of the type expression e. A formatting failure is fatal.
 func expr(e ast.Expr) string {
 	var b bytes.Buffer
 	if err := format.Node(&b, token.NewFileSet(), e); err != nil {

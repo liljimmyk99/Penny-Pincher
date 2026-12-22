@@ -26,6 +26,8 @@ var (
 // SessionLookup finds the identity for a bearer token. It returns
 // ErrUnknownSession or ErrSessionExpired.
 type SessionLookup interface {
+	// Lookup returns the user and session that token, the raw bearer token, belongs to. Any error
+	// other than the two above means the lookup itself failed.
 	Lookup(ctx context.Context, token string) (Identity, error)
 }
 
@@ -38,7 +40,9 @@ const MaxSessionAge = 30 * 24 * time.Hour
 // session_expired), puts the Identity on the context, requires the admin role
 // under /v1/admin/ (403 admin_required), and while the user must choose a new
 // password allows only changing it, signing out and GET /v1/me (403
-// password_change_required). Every refusal is logged as a security event.
+// password_change_required). Every refusal is logged as a security event. sessions resolves the
+// tokens; if it fails for another reason the answer is 500 internal. The result wraps the next
+// handler.
 func Middleware(sessions SessionLookup) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +86,8 @@ func Middleware(sessions SessionLookup) func(http.Handler) http.Handler {
 	}
 }
 
+// allowedWhileChangingPassword reports whether r may proceed while the user must choose a new
+// password: changing it, signing out and GET /v1/me.
 func allowedWhileChangingPassword(r *http.Request) bool {
 	switch {
 	case r.Method == http.MethodPost && (r.URL.Path == "/v1/auth/password" || r.URL.Path == "/v1/auth/logout"):
@@ -94,11 +100,14 @@ func allowedWhileChangingPassword(r *http.Request) bool {
 
 // LogFailure writes one security-event line for a refused request. It logs
 // the path without its query string (which can carry note text) and never the
-// token, username or password.
+// token, username or password. reason is one of the logging.Reason constants, status is the HTTP
+// status being answered, and attrs are extra slog key and value pairs, such as the user id.
 func LogFailure(r *http.Request, reason string, status int, attrs ...any) {
 	logFailure(r, reason, status, attrs...)
 }
 
+// logFailure is LogFailure for this package: it logs reason, status, the client IP, the method and
+// the path, followed by the key and value pairs in attrs.
 func logFailure(r *http.Request, reason string, status int, attrs ...any) {
 	base := []any{
 		"event", logging.EventAuthFailure,
@@ -111,6 +120,8 @@ func logFailure(r *http.Request, reason string, status int, attrs ...any) {
 	slog.Warn("auth failure", append(base, attrs...)...)
 }
 
+// bearer returns the token of r's Authorization header, whose scheme is matched ignoring case. It
+// returns false when the header is missing, has another scheme or holds no token.
 func bearer(r *http.Request) (string, bool) {
 	h := r.Header.Get("Authorization")
 	const p = "bearer "
@@ -120,6 +131,8 @@ func bearer(r *http.Request) (string, bool) {
 	return strings.TrimSpace(h[len(p):]), true
 }
 
+// writeErr answers with status and the API's standard error body, holding code and the user-facing
+// msg.
 func writeErr(w http.ResponseWriter, status int, code api.ErrorErrorCode, msg string) {
 	var e api.Error
 	e.Error.Code = code

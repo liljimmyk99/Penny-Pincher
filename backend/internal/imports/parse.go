@@ -34,8 +34,10 @@ const (
 // headers changed, no data rows, or too many rows). The message is safe to show.
 type ErrInvalidFile struct{ Reason string }
 
+// Error returns the reason, a full sentence for the user.
 func (e *ErrInvalidFile) Error() string { return e.Reason }
 
+// invalidFile returns an ErrInvalidFile with reason as its message.
 func invalidFile(reason string) error { return &ErrInvalidFile{Reason: reason} }
 
 // Lookups are the user's current names, used to match case-insensitively.
@@ -53,7 +55,9 @@ type Result struct {
 var isoDate = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // Parse reads and checks an uploaded template. Nothing is created: unknown
-// categories and sources become issues. Cell values are never logged.
+// categories and sources become issues. Cell values are never logged. data is the .xlsx file's
+// content and lk the user's names to match against. Bad rows are not an error: they come back as
+// issues. The error is an ErrInvalidFile when the file as a whole can't be used.
 func Parse(data []byte, lk Lookups) (Result, error) {
 	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{
 		UnzipSizeLimit:    unzipSizeLimit,
@@ -103,6 +107,7 @@ type checker struct {
 	categories, sources map[string]string // lower case -> name as the user wrote it
 }
 
+// fold maps each of names, trimmed and lower-cased, to the name as given.
 func fold(names []string) map[string]string {
 	m := make(map[string]string, len(names))
 	for _, n := range names {
@@ -111,7 +116,11 @@ func fold(names []string) map[string]string {
 	return m
 }
 
-// sheet checks one sheet and returns how many data rows it had.
+// sheet checks one sheet and returns how many data rows it had. f is the workbook, name the sheet's
+// name in it, kind the stored sheet value (store.SheetExpenses or store.SheetIncome) and headers
+// its expected first row. already is how many data rows came before it, for the MaxRows limit. Rows
+// and issues are added to res; blank rows are skipped. A changed header or too many rows is an
+// ErrInvalidFile.
 func (c *checker) sheet(f *excelize.File, name, kind string, headers []string, already int, res *Result) (int, error) {
 	it, err := f.Rows(name)
 	if err != nil {
@@ -178,6 +187,8 @@ func (c *checker) sheet(f *excelize.File, name, kind string, headers []string, a
 	return count, nil
 }
 
+// headersMatch reports whether cells starts with the headers in want, ignoring case and surrounding
+// space. Extra columns after them, such as Problem, are allowed.
 func headersMatch(cells, want []string) bool {
 	if len(cells) < len(want) {
 		return false
@@ -197,6 +208,8 @@ type rowCheck struct {
 	issues  []store.ImportIssue
 }
 
+// add records an issue with code and the user-facing msg against column col, along with the cell's
+// text cut to maxValueLen characters.
 func (r *rowCheck) add(col int, code, msg string) {
 	v := r.vals[col]
 	if utf8.RuneCountInString(v) > maxValueLen {
@@ -205,6 +218,9 @@ func (r *rowCheck) add(col int, code, msg string) {
 	r.issues = append(r.issues, store.ImportIssue{Column: r.headers[col], Code: code, Value: v, Message: msg})
 }
 
+// expense checks one Expenses row. vals are its trimmed cells in the order of headers, which name
+// the columns in issues. It returns the row with every value that was valid (the others stay nil)
+// and the issues.
 func (c *checker) expense(vals, headers []string, _ int) (store.ImportRow, []store.ImportIssue) {
 	r := &rowCheck{headers: headers, vals: vals}
 	var row store.ImportRow
@@ -232,6 +248,8 @@ func (c *checker) expense(vals, headers []string, _ int) (store.ImportRow, []sto
 	return row, r.issues
 }
 
+// income checks one Income row the way expense does, with the same vals and headers. The three amounts are set only when all of them are
+// valid and neither gross taxable nor net is more than gross.
 func (c *checker) income(vals, headers []string, _ int) (store.ImportRow, []store.ImportIssue) {
 	r := &rowCheck{headers: headers, vals: vals}
 	var row store.ImportRow
@@ -263,7 +281,8 @@ func (c *checker) income(vals, headers []string, _ int) (store.ImportRow, []stor
 	return row, r.issues
 }
 
-// income reads a non-negative dollar column.
+// income reads a non-negative dollar column. It returns the cents in column col, or false after
+// adding an issue when the cell is blank, not a valid amount or negative.
 func (r *rowCheck) income(col int) (int64, bool) {
 	if r.vals[col] == "" {
 		r.add(col, CodeMissingValue, r.headers[col]+" is required.")
@@ -281,6 +300,7 @@ func (r *rowCheck) income(col int) (int64, bool) {
 	return cents, true
 }
 
+// number adds the issue for a ParseCents code on column col.
 func (r *rowCheck) number(col int, code string) {
 	if code == CodeTooManyDecimals {
 		r.add(col, code, r.headers[col]+" can have at most two decimals.")
@@ -289,7 +309,9 @@ func (r *rowCheck) number(col int, code string) {
 	r.add(col, code, r.headers[col]+" is not a number.")
 }
 
-// text returns the cell, or nil when blank/invalid.
+// text returns the cell, or nil when blank/invalid. col is the column, max its length limit in
+// characters, and label its name in the messages. A blank cell is an issue only when required is
+// set.
 func (r *rowCheck) text(col, max int, required bool, label string) *string {
 	v := r.vals[col]
 	if v == "" {
@@ -305,7 +327,8 @@ func (r *rowCheck) text(col, max int, required bool, label string) *string {
 	return &v
 }
 
-// date reads column col as an Excel date serial or YYYY-MM-DD text.
+// date reads column col as an Excel date serial or YYYY-MM-DD text. It returns YYYY-MM-DD, or nil
+// after adding an issue when the cell is blank or not a date.
 func (r *rowCheck) date(col int) *string {
 	v := r.vals[col]
 	if v == "" {
@@ -319,6 +342,8 @@ func (r *rowCheck) date(col int) *string {
 	return nil
 }
 
+// parseDate reads v as YYYY-MM-DD text or an Excel date serial, whose time of day is dropped, and
+// returns YYYY-MM-DD. It returns false for anything else and for years before 1900.
 func parseDate(v string) (string, bool) {
 	if isoDate.MatchString(v) {
 		t, err := time.Parse(time.DateOnly, v)
