@@ -154,6 +154,27 @@ describe("Settings › Merchants", () => {
     expect(item("Corner Store")).toHaveTextContent("165 entries");
   });
 
+  it("merges into a new name, keeping the busiest merchant", async () => {
+    const { calls, user } = renderSection(<MerchantsSection />, merchantsBackend(sample));
+    await screen.findByRole("list", { name: "Merchants" });
+    await user.click(screen.getByRole("checkbox", { name: "CORNER STORE" }));
+    await user.click(screen.getByRole("checkbox", { name: "Corner Store" }));
+    await user.click(screen.getByRole("button", { name: "Merge 2" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Merge 2 merchants" });
+    const field = within(dialog).getByRole("textbox", { name: "New merchant name" });
+    expect(field).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("radio", { name: "A new name" }));
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Enter the name to keep.");
+    expect(within(dialog).getByRole("button", { name: "Merge" })).toBeDisabled();
+
+    await user.type(field, "  Corner Shop ");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("will change to “Corner Shop”.");
+    await user.click(within(dialog).getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(calls.find((c) => c.path === "/v1/merchants/merge")!.body).toEqual({ ids: ["1", "2"], name: "Corner Shop" });
+  });
+
   it("merges or dismisses suggested pairs, hiding the card when none are left", async () => {
     const { calls, user } = renderSection(
       <MerchantsSection />,

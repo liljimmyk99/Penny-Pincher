@@ -4,7 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { errorMessage, useMerchantList, useMerchantMutations, useMerchantSuggestions, type Schemas } from "../../../api";
+import {
+  ApiError,
+  errorMessage,
+  useMerchantList,
+  useMerchantMutations,
+  useMerchantSuggestions,
+  type Schemas,
+} from "../../../api";
 import { ErrorAlert, LoadError } from "../../../components/LoadError";
 import { LoadingSection } from "../../../components/LoadingSection";
 import { SectionCard } from "../../../components/SectionCard";
@@ -76,11 +83,12 @@ export function MerchantsSection() {
    * Merges merchants, unselects them and offers Undo. It rejects when the merge fails; the dialog
    * shows why.
    * @param merchants - The merchants, including the one to keep.
-   * @param keep - The merchant whose name stays.
+   * @param keepId - The id of the merchant to keep.
+   * @param name - Its name afterwards.
    */
-  async function onMerge(merchants: Merchant[], keep: Merchant) {
-    const others = merchants.filter((m) => m.id !== keep.id);
-    const result = await merge.mutateAsync({ ids: [keep.id, ...others.map((m) => m.id)], name: keep.name });
+  async function onMerge(merchants: Merchant[], keepId: string, name: string) {
+    const others = merchants.filter((m) => m.id !== keepId);
+    const result = await merge.mutateAsync({ ids: [keepId, ...others.map((m) => m.id)], name });
     setMerging(null);
     setSelected((cur) => {
       const next = new Map(cur);
@@ -265,8 +273,15 @@ export function MerchantsSection() {
           <MergeDialog
             merchants={merging}
             pending={merge.isPending}
-            error={merge.error ? errorMessage(merge.error) : null}
-            onMerge={(keep) => void onMerge(merging, keep).catch(() => {})}
+            error={
+              !merge.error
+                ? null
+                : merge.error instanceof ApiError && merge.error.code === "name_taken"
+                  ? "Another merchant already has this name. Keep one of the selected names, or select that merchant too."
+                  : errorMessage(merge.error)
+            }
+            onMerge={(keepId, name) => void onMerge(merging, keepId, name).catch(() => {})}
+            onEdit={() => merge.reset()}
             onCancel={() => {
               merge.reset();
               setMerging(null);
