@@ -171,6 +171,18 @@ describe("SummaryPage", () => {
     expect(hero).toHaveTextContent("$1,750.00 spent of $2,600.00 net income · 33% left");
     expect(hero).toHaveTextContent("isn’t moved to Saving");
     expect(tile("Saved this month")).toHaveTextContent("12% of net income");
+    expect(hero).not.toHaveTextContent("Overspent");
+  });
+
+  it("marks an overspent month in words and on the bar", async () => {
+    renderPage({ ...filledSummary(), left_over_cents: -25000 });
+    await screen.findByRole("group", { name: "March 2020 totals" });
+
+    const hero = document.querySelector("[data-slot=left-over-hero]") as HTMLElement;
+    expect(hero).toHaveTextContent("Overspent");
+    expect(hero).toHaveTextContent("net income · $250.00 over");
+    expect(hero).not.toHaveTextContent("isn’t moved to Saving");
+    expect(within(hero).getByRole("img", { name: /over income 14%$/ })).toBeInTheDocument();
   });
 
   it("changes month from the switcher", async () => {

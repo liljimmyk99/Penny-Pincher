@@ -104,6 +104,7 @@ const TEXT: [string, string][] = [
   ["foreground", "unconfirmed-tint"],
   ["foreground", "refund-row"],
   ["danger-alert-text", "danger-alert-bg"],
+  ["danger-alert-line", "card"], // the overspent figure on Summary
   ["status-alert-text", "status-alert-bg"],
   ["status", "card"],
   ["status", "background"],
