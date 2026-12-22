@@ -39,20 +39,24 @@ final class CategoryTrendsViewModel {
 
     // MARK: Loading
 
+    /// Loads the year on screen.
     func load() async {
-        await fetch(showFailure: trends == nil)
+        await fetch()
     }
 
     /// A different year starts again from all spending and its default month.
     func yearChanged() async {
         selectedCategoryID = nil
         monthIndex = Self.defaultMonthIndex(year: year, today: today())
-        await fetch(showFailure: trends == nil)
+        await fetch()
     }
 
-    private func fetch(showFailure: Bool) async {
+    /// Reads the year on screen. Drops the answer, or the failure, if the year changed meanwhile,
+    /// and goes back to all spending when the chosen category isn't in it. A failure shows unless
+    /// that year's figures are already on screen.
+    private func fetch() async {
         let requested = year
-        if showFailure { phase = .loading }
+        if trends == nil { phase = .loading }
         do throws(APIError) {
             let found = try await api.categoryTrends(year: requested)
             guard requested == year else { return }
@@ -62,7 +66,8 @@ final class CategoryTrendsViewModel {
             }
             phase = .loaded
         } catch {
-            if showFailure { phase = .failed(error.message) }
+            guard requested == year, trends?.year != requested else { return }
+            phase = .failed(error.message)
         }
     }
 

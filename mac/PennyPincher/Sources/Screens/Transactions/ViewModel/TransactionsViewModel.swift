@@ -382,6 +382,10 @@ final class TransactionsViewModel {
 
     // MARK: Private
 
+    /// Reads the month's entries and the originals its refunds point to in other months; one that
+    /// can't be read is left out. Drops the answer if the month changed meanwhile. Applies a
+    /// pending selection.
+    /// - Throws: `APIError` when the entries can't be read.
     private func loadMonth() async throws(APIError) {
         let current = month.month
         let expenses = try await api.expenses(ExpenseQuery(month: current))
@@ -396,6 +400,8 @@ final class TransactionsViewModel {
                 originals[id] = try? await api.expense(id: id)
             }
         }
+        // The month may have changed again while the originals loaded.
+        guard current == month.month else { return }
         self.expenses = expenses
         incomeEntries = income
         self.originals = originals
