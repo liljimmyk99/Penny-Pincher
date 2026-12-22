@@ -24,7 +24,7 @@ Then swap `restored.db` in for `spend.db` with the API stopped. Full steps are b
 | `monthly/` | the 1st, from 03:00                | last 12  |
 | `manual/`  | `api backup now` / admin "Back up now" | not pruned |
 
-The API checks every 15 minutes whether a weekly or monthly snapshot is due and decides from the folder's contents, so a restart never skips or doubles a run. Names look like `weekly/penny-pincher-20261108T030000Z-weekly.sqlite.age`.
+The API checks every 15 minutes whether a weekly or monthly snapshot is due and decides from the folder's contents and the stored check results, so a restart never skips or doubles a run. A failed run is retried at the next check, until the end of that day (UTC), unless its file was saved and Verified: if only the S3 upload or the pruning failed, the day's backup counts as taken, the S3 copy of that snapshot stays missing (or bad), and pruning is tried again with the next backup of that kind. Names look like `weekly/penny-pincher-20261108T030000Z-weekly.sqlite.age`.
 
 ## Verification
 
@@ -33,7 +33,7 @@ Every run checks its own snapshot (#354):
 1. `PRAGMA integrity_check` on the plaintext copy, before encryption. A failure saves nothing.
 2. The encrypted file's SHA-256 is taken, and the saved file (and the S3 copy, if set) is read back and compared.
 
-Either failure fails the run before anything is pruned. The admin panel shows **Verified**, **Check failed** or **Not checked** (backups made before this check). A file that failed stays on disk for inspection, can't be downloaded from the panel and doesn't count toward retention; an S3-only mismatch fails the run but leaves the folder file Verified. Results are kept in the database, not beside the files, so a restored database shows the newest snapshots as Not checked. Files are not rechecked later.
+Either failure fails the run before any good backup is pruned, and a weekly or monthly one is taken again about 15 minutes later. Each new failed file replaces that day's earlier failed one, so at most one per kind and day is left. The admin panel shows **Verified**, **Check failed** or **Not checked** (backups made before this check). The last file that failed stays on disk for inspection, can't be downloaded from the panel and doesn't count toward retention; an S3-only mismatch fails the run but leaves the folder file Verified. Results are kept in the database, not beside the files, so a restored database shows the newest snapshots as Not checked. Files are not rechecked later.
 
 ## One-time setup
 

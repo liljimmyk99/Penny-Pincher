@@ -377,7 +377,8 @@ func (s *Service) run(ctx context.Context, j *job) (string, error) {
 		return key, fmt.Errorf("record verification: %w", err)
 	}
 	if checkErr != nil {
-		return key, fmt.Errorf("verify stored snapshot: %w", checkErr)
+		err := fmt.Errorf("verify stored snapshot: %w", checkErr)
+		return key, errors.Join(err, s.dropOlderFailed(ctx, j.kind, key, j.at))
 	}
 	if s.Mirror != nil {
 		if err := s.put(ctx, j, PhaseUpload, s.Mirror, key, enc); err != nil {
@@ -393,6 +394,35 @@ func (s *Service) run(ctx context.Context, j *job) (string, error) {
 		return key, fmt.Errorf("prune %s snapshots: %w", j.kind, err)
 	}
 	return key, nil
+}
+
+// dropOlderFailed deletes the other snapshots of kind from at's day that failed
+// their check, so a schedule retrying all day leaves only the newest, key, for
+// inspection. Manual snapshots are never deleted.
+func (s *Service) dropOlderFailed(ctx context.Context, kind Kind, key string, at time.Time) error {
+	if kind == Manual {
+		return nil
+	}
+	objs, err := s.List(ctx, kind)
+	if err != nil {
+		return err
+	}
+	checks, err := store.BackupVerifications(ctx, s.DB)
+	if err != nil {
+		return err
+	}
+	for _, o := range objs {
+		if o.Key == key || checks[o.Key] != CheckFailed || !sameDay(o.Time, at) {
+			continue
+		}
+		if err := s.Bucket.Delete(ctx, o.Key); err != nil {
+			return err
+		}
+		if err := store.DeleteBackupVerification(ctx, s.DB, o.Key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) put(ctx context.Context, j *job, phase Phase, b Bucket, key, file string) error {

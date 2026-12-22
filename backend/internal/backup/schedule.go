@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
+
+	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
 )
 
 // Schedule times, UTC. Weekly runs on Sundays, monthly on the 1st.
@@ -13,6 +16,9 @@ const runHour = 3
 // due reports which scheduled kinds should have a snapshot for now's UTC day
 // and run hour has passed, given the snapshots that already exist. Deciding
 // from the bucket (not memory) means a restart never double-runs or skips.
+// A snapshot that failed its check doesn't count (as in excess), so it is
+// retried. One whose run failed later, at the upload or prune step, does: the
+// stored file is good, and repeating it would push older good ones out.
 func (s *Service) due(ctx context.Context, now time.Time) ([]Kind, error) {
 	now = now.UTC()
 	if now.Hour() < runHour {
@@ -25,13 +31,23 @@ func (s *Service) due(ctx context.Context, now time.Time) ([]Kind, error) {
 	if now.Day() == 1 {
 		kinds = append(kinds, Monthly)
 	}
+	if len(kinds) == 0 {
+		return nil, nil
+	}
+	checks, err := store.BackupVerifications(ctx, s.DB)
+	if err != nil {
+		return nil, err
+	}
 	var out []Kind
 	for _, k := range kinds {
 		objs, err := s.List(ctx, k)
 		if err != nil {
 			return nil, err
 		}
-		if len(objs) == 0 || !sameDay(objs[0].Time, now) {
+		taken := slices.ContainsFunc(objs, func(o Object) bool {
+			return sameDay(o.Time, now) && checks[o.Key] != CheckFailed
+		})
+		if !taken {
 			out = append(out, k)
 		}
 	}
@@ -46,7 +62,7 @@ func sameDay(a, b time.Time) bool {
 
 // RunScheduled checks every interval whether a weekly or monthly snapshot is
 // due and takes it, until ctx ends. Failures are logged (without data) and
-// retried on the next tick.
+// retried on the next tick, unless a good snapshot was stored (see due).
 func (s *Service) RunScheduled(ctx context.Context, interval time.Duration, log *slog.Logger) {
 	tick := func() {
 		kinds, err := s.due(ctx, s.now())
