@@ -26,7 +26,7 @@ func (f *importFixture) imports() Imports { return Imports{DB: f.db} }
 func sp(s string) *string { return &s }
 
 // ip returns a pointer to a copy of n.
-func ip(n int64) *int64   { return &n }
+func ip(n int64) *int64 { return &n }
 
 // sampleImport returns a checked file with a ready expense, a ready income entry, and an expense
 // row with two problems.

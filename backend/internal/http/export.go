@@ -213,22 +213,22 @@ type cell struct {
 }
 
 // num returns a number cell, for ids and cents. n is the value.
-func num(n int64) cell    { return cell{n: n} }
+func num(n int64) cell { return cell{n: n} }
 
 // str returns a cell for text the user typed, which is escaped when written. s is that text.
-func str(s string) cell   { return cell{s: s, text: true} }
+func str(s string) cell { return cell{s: s, text: true} }
 
 // blank returns an empty text cell.
-func blank() cell         { return cell{text: true} }
+func blank() cell { return cell{text: true} }
 
 // plain returns a cell for text the server generated, written as it is. s is that text.
 func plain(s string) cell { return cell{s: s, text: true, exact: true} }
 
 // yesNo returns a cell saying "yes" or "no" for b.
-func yesNo(b bool) cell   { return plain(map[bool]string{true: "yes", false: "no"}[b]) }
+func yesNo(b bool) cell { return plain(map[bool]string{true: "yes", false: "no"}[b]) }
 
 // date returns a date cell for s, in YYYY-MM-DD.
-func date(s string) cell  { return cell{s: s, text: true, exact: true, date: true} }
+func date(s string) cell { return cell{s: s, text: true, exact: true, date: true} }
 
 // expenseCells returns x's cells in the order of expenseHeaders, with fm formatting the amount.
 func expenseCells(x store.ExportExpense, fm exportFormat) []cell {
