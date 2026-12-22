@@ -7,6 +7,9 @@ import Testing
 @MainActor
 @Suite("Main window preferences")
 struct MainViewModelPreferencesTests {
+    /// A signed-in main window that saves the last viewed month without waiting.
+    /// - Parameter change: Sets up the API's data.
+    /// - Returns: The view model and its API.
     private func make(_ change: (inout FakeLedgerAPI.State) -> Void = { _ in }) async -> (MainViewModel, FakeLedgerAPI) {
         let (session, _) = await makeSession()
         let api = FakeLedgerAPI()

@@ -7,6 +7,10 @@ struct TemplateTotals: Equatable, Sendable {
 
     var leftOverCents: Int { netIncomeCents - spendingCents }
 
+    /// Adds up a template's items.
+    /// - Parameters:
+    ///   - template: The template with its items.
+    ///   - categories: The user's categories, to tell which count as saving.
     init(_ template: Template, categories: [ExpenseCategory]) {
         let saving = Set(categories.filter(\.isSaving).map(\.id))
         netIncomeCents = template.incomeItems.reduce(0) { $0 + $1.netCents }

@@ -27,12 +27,20 @@ final class PreferencesService {
     /// The load in flight, shared by everyone who asks at the same time (the window and Summary).
     @ObservationIgnored private var loading: Task<Result<Preferences, APIError>, Never>?
 
+    /// Starts from the defaults; nothing loads until `load`.
+    /// - Parameters:
+    ///   - api: Reads and writes the preferences.
+    ///   - publishFormats: Receives the display formats when they load or change. Tests pass a
+    ///     closure that does nothing, so they never change the process-wide formats.
     init(api: SettingsAPI, publishFormats: @escaping @MainActor (Formats) -> Void = { Formats.setCurrent($0) }) {
         self.api = api
         self.publishFormats = publishFormats
     }
 
     /// Loads them once; later calls do nothing unless `force` is set.
+    /// Callers at the same time share one request. An answer older than a local change is dropped.
+    /// - Parameter force: True asks the server again even when they are loaded.
+    /// - Throws: `APIError` when they can't be read; the current values stay.
     func load(force: Bool = false) async throws(APIError) {
         guard force || !isLoaded else { return }
         let started = revision
@@ -61,6 +69,8 @@ final class PreferencesService {
     }
 
     /// Applies the change at once and sends it; on failure it is put back and the error thrown.
+    /// - Parameter update: The preferences to set; nil ones stay.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func update(_ update: PreferencesUpdate) async throws(APIError) {
         let before = preferences
         revision += 1
@@ -81,6 +91,7 @@ final class PreferencesService {
     /// landing month). Only once the preferences are known, so the saved month
     /// is read before it is overwritten, and only when it differs. Best effort:
     /// nothing on screen depends on it, so a failure is ignored.
+    /// - Parameter month: `YYYY-MM`; anything else is ignored.
     func recordLastViewed(_ month: String) async {
         guard isLoaded, CalendarDate.isMonth(month), preferences.lastViewedMonth != month else { return }
         try? await update(PreferencesUpdate(lastViewedMonth: .some(month)))

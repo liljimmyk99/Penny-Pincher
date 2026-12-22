@@ -18,6 +18,14 @@ struct QuickAddViewModelTests {
         var count = 0
     }
 
+    /// A quick add form on 14 October 2026 that searches merchants without waiting. Nothing is
+    /// loaded yet.
+    /// - Parameters:
+    ///   - signedIn: Whether someone is signed in.
+    ///   - account: The signed-in account's id.
+    ///   - saves: Counts the saved expenses.
+    ///   - savedDuration: How long "Saved" shows.
+    /// - Returns: The form.
     private func make(signedIn: Bool = true, account: String = "u1", saves: SaveLog = SaveLog(),
                       savedDuration: Duration = .seconds(60)) -> QuickAddViewModel {
         let api = api
@@ -27,6 +35,11 @@ struct QuickAddViewModelTests {
         )
     }
 
+    /// A signed-in form that has been opened, with its categories loaded.
+    /// - Parameters:
+    ///   - saves: Counts the saved expenses.
+    ///   - savedDuration: How long "Saved" shows.
+    /// - Returns: The form.
     private func loaded(saves: SaveLog = SaveLog(), savedDuration: Duration = .seconds(60)) async -> QuickAddViewModel {
         let viewModel = make(saves: saves, savedDuration: savedDuration)
         await viewModel.appeared()

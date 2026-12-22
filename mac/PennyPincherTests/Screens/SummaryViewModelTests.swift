@@ -8,12 +8,26 @@ struct SummaryViewModelTests {
     let defaults = UserDefaults(suiteName: "summary-tests-\(UUID().uuidString)")!
     let month = MonthSelection(month: "2026-10")
 
+    /// A category's line in the summary.
+    /// - Parameters:
+    ///   - base: The category.
+    ///   - total: This month's total in integer cents.
+    ///   - previous: Last month's total in integer cents.
+    ///   - count: How many expenses it has.
+    /// - Returns: The line.
     static func category(_ base: ExpenseCategory, _ total: Int, previous: Int, count: Int = 1) -> MonthlySummary.Category {
         MonthlySummary.Category(id: base.id, name: base.name, color: nil, isSaving: base.isSaving,
                                 isProtected: base.isProtected, totalCents: total, expenseCount: count, refundCount: 0,
                                 previousMonthTotalCents: previous)
     }
 
+    /// A filled month: income from one of two sources and four categories, one empty and one below
+    /// zero.
+    /// - Parameters:
+    ///   - month: `YYYY-MM`.
+    ///   - unconfirmed: How many expenses are unconfirmed.
+    ///   - applies: The month's template applies.
+    /// - Returns: The summary.
     static func summary(month: String = "2026-10", unconfirmed: Int = 0, applies: [TemplateApply] = []) -> MonthlySummary {
         let job = IncomeTotals(grossCents: 300_000, grossTaxableCents: 270_000, netCents: 200_000, entryCount: 2)
         return MonthlySummary(
@@ -27,6 +41,12 @@ struct SummaryViewModelTests {
             unconfirmedExpenseCount: unconfirmed, unconfirmedIncomeCount: 0, applies: applies, isEmpty: false)
     }
 
+    /// A Summary on the suite's month, without preferences. Nothing is loaded yet.
+    /// - Parameters:
+    ///   - summary: October 2026's figures; nil uses `summary()`.
+    ///   - today: Today as `YYYY-MM-DD`.
+    ///   - change: Changes the API's data further.
+    /// - Returns: The view model and its API.
     private func make(_ summary: MonthlySummary? = nil, today: String = "2026-10-15",
                       _ change: (inout FakeLedgerAPI.State) -> Void = { _ in }) -> (SummaryViewModel, FakeLedgerAPI) {
         let api = Fixture.ledger { state in

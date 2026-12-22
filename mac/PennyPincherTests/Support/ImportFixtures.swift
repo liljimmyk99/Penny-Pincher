@@ -2,6 +2,11 @@ import Foundation
 @testable import PennyPincher
 
 enum ImportFixtures {
+    /// An import with 10 ready rows and 3 with problems.
+    /// - Parameters:
+    ///   - status: Its status.
+    ///   - entries: How many entries it has added.
+    /// - Returns: The summary.
     static func summary(_ status: ImportStatus = .review, entries: Int = 0) -> ImportSummary {
         ImportSummary(id: "i1", fileName: "history.xlsx", status: status, createdAt: Date(timeIntervalSince1970: 0),
                       finishedAt: nil, firstMonth: "2023-01", lastMonth: "2024-06", rowsReady: 10, rowsWithProblems: 3,
@@ -20,11 +25,19 @@ enum ImportFixtures {
             issuesTruncated: false, progress: nil, failureReason: nil)
     }
 
+    /// A running import's progress out of 10 rows.
+    /// - Parameter done: Rows done.
+    /// - Returns: The progress.
     static func progress(done: Int = 5) -> ImportProgress {
         ImportProgress(status: .running, rowsDone: done, rowsTotal: 10, currentMonth: "2023-03", etaSeconds: 90,
                        years: [.init(year: 2023, rowsDone: done, rowsTotal: 10)])
     }
 
+    /// The `review` import in another status.
+    /// - Parameters:
+    ///   - status: Its status.
+    ///   - entries: How many entries it has added.
+    /// - Returns: The import.
     static func detail(_ status: ImportStatus, entries: Int = 0) -> ImportDetail {
         var detail = review
         detail.summary = summary(status, entries: entries)
@@ -40,8 +53,14 @@ final class ScriptedEvents: ImportEventSource, @unchecked Sendable {
     private var scripts: [[Step]]
     private(set) var connections = 0
 
+    /// Creates the source.
+    /// - Parameter scripts: One script per connection, in order; later connections end at once.
     init(_ scripts: [[Step]]) { self.scripts = scripts }
 
+    /// Counts the connection and plays the next script.
+    /// - Parameter importID: Ignored.
+    /// - Returns: The script's events. It ends normally after them, or with a network `APIError` at
+    ///   a `drop`.
     func events(importID: String) -> AsyncThrowingStream<ImportEvent, any Error> {
         let script: [Step] = lock.withLock {
             connections += 1
@@ -61,6 +80,11 @@ final class ScriptedEvents: ImportEventSource, @unchecked Sendable {
 
 extension ImportFixtures {
     /// `count` expense rows (every fourth has a problem) and `income` income rows, in file order.
+    /// - Parameters:
+    ///   - count: How many expense rows.
+    ///   - income: How many income rows.
+    ///   - merchantMatch: How every expense row's merchant matches the stored ones.
+    /// - Returns: The rows.
     static func rows(expenses count: Int = 6, income: Int = 2, merchantMatch: ImportMerchantMatch = .new) -> [ImportReviewRow] {
         let expenses = (0..<count).map { index in
             let problem = index % 4 == 3

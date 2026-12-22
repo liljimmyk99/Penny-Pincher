@@ -41,6 +41,10 @@ struct ImportRowFilters: View {
         }
     }
 
+    /// A picker's binding to one filter field. A change goes out through `onChange` as a whole new
+    /// filter.
+    /// - Parameter key: The filter's field.
+    /// - Returns: The binding.
     private func binding<Value>(_ key: WritableKeyPath<ImportRowFilter, Value>) -> Binding<Value> {
         Binding(get: { filter[keyPath: key] }, set: { value in
             var next = filter

@@ -5,6 +5,9 @@ import Testing
 @MainActor
 @Suite("New trend sheet")
 struct NewTrendViewModelTests {
+    /// An empty form for a new trend on 15 March 2026.
+    /// - Parameter change: Sets up the API's data.
+    /// - Returns: The form, its API and a log of the trends it saved.
     private func make(_ change: (inout FakeLedgerAPI.State) -> Void = { _ in }) -> (NewTrendViewModel, FakeLedgerAPI, CreatedLog) {
         let api = Fixture.ledger(change)
         let created = CreatedLog()

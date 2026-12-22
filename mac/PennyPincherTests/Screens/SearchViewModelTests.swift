@@ -5,6 +5,11 @@ import Testing
 @MainActor
 @Suite("Search view model")
 struct SearchViewModelTests {
+    /// A search over made-up entries, two categories and one source. Nothing is loaded yet.
+    /// - Parameters:
+    ///   - entries: The stored entries.
+    ///   - api: The API to fill.
+    /// - Returns: The view model and its API.
     private func make(entries: [SearchEntry] = SearchFixtures.entries(expenses: 3, income: 1),
                       api: FakeLedgerAPI = FakeLedgerAPI()) -> (SearchViewModel, FakeLedgerAPI) {
         api.with {

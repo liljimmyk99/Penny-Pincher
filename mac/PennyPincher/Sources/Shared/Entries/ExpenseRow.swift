@@ -17,6 +17,11 @@ struct ExpenseRow: Identifiable, Equatable, Sendable {
     var refund = false
     var refundedExpenseID: String?
 
+    /// Creates a blank row.
+    /// - Parameters:
+    ///   - id: The row's own id; a new one by default.
+    ///   - date: The starting date, `YYYY-MM-DD`.
+    ///   - refund: True for a row added with "Add refund".
     init(id: UUID = UUID(), date: String, refund: Bool = false) {
         self.id = id
         self.date = date
@@ -37,6 +42,10 @@ struct ExpenseRow: Identifiable, Equatable, Sendable {
         return isRefund ? -abs(parsed) : abs(parsed)
     }
 
+    /// Checks the row the way the server will, so mistakes show before anything is sent. A blank
+    /// row fails too; callers skip those.
+    /// - Returns: A localized message for each field with a problem; empty when the row can be
+    ///   saved.
     func validate() -> [ExpenseField: String] {
         var errors: [ExpenseField: String] = [:]
         if !CalendarDate.isValid(date) { errors[.date] = String(localized: "add.error.date") }
@@ -72,6 +81,11 @@ struct ExpenseRow: Identifiable, Equatable, Sendable {
 
     /// Maps a batch error's `details` (`items[3].amount_cents`) back onto the
     /// rows that were sent, by position. Issues on other fields come back in `other`.
+    /// - Parameters:
+    ///   - error: The refused batch, whose `details` name fields by position.
+    ///   - sent: The rows in the order they were sent.
+    /// - Returns: `byRow` has the first issue for each field, by row id; `other` has the issues
+    ///   that match no row or field.
     static func errors(from error: APIError, sent: [ExpenseRow]) -> (byRow: [UUID: [ExpenseField: String]], other: [String]) {
         var byRow: [UUID: [ExpenseField: String]] = [:]
         var other: [String] = []

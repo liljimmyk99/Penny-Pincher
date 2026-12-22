@@ -8,6 +8,8 @@ final class SessionErrorRelay: Sendable {
         set { _session = newValue }
     }
 
+    /// Hands the error to `SessionService.end(_:)` on the main actor. Returns at once.
+    /// - Parameter error: The refused session or required password change.
     nonisolated func send(_ error: APIError) {
         Task { @MainActor in self.session?.end(error) }
     }

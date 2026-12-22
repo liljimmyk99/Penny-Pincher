@@ -9,6 +9,8 @@ struct MonthTemplatesViewModelTests {
         .withoutItems()] }
     let month = MonthSelection(month: "2026-11")
 
+    /// A loaded view model on the suite's API and month.
+    /// - Returns: The view model.
     private func loaded() async -> MonthTemplatesViewModel {
         let viewModel = MonthTemplatesViewModel(api: api, month: month)
         await viewModel.load()
@@ -150,6 +152,8 @@ struct MonthTemplatesViewModelTests {
 }
 
 private extension Template {
+    /// The same template with no expense or income items.
+    /// - Returns: The copy.
     func withoutItems() -> Template {
         var copy = self
         copy.expenseItems = []

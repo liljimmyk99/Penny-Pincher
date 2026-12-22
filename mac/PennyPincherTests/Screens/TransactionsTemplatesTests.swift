@@ -9,6 +9,8 @@ struct TransactionsTemplatesTests {
     let api = Fixture.ledger { $0.templates = [Fixture.template()] }
     let month = MonthSelection(month: "2026-11")
 
+    /// A loaded view model on the suite's API and month.
+    /// - Returns: The view model.
     private func loaded() async -> TransactionsViewModel {
         let viewModel = TransactionsViewModel(api: api, month: month)
         await viewModel.load()

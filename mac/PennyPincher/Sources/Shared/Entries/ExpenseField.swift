@@ -7,7 +7,9 @@ enum ExpenseField: String, Hashable, Sendable {
     case note
     case link
 
-    /// The API's name for the field in a batch error (`items[2].amount_cents`).
+    /// Maps the API's name for a field in a batch error (the `amount_cents` of
+    /// `items[2].amount_cents`). Nil for a field the row doesn't have.
+    /// - Parameter apiField: The field's name in the API.
     init?(apiField: String) {
         switch apiField {
         case "date": self = .date

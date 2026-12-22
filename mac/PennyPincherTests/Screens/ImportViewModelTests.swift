@@ -7,6 +7,13 @@ import Testing
 struct ImportViewModelTests {
     private final class Saved: @unchecked Sendable { var files: [ExportFile] = [] }
 
+    /// An Import screen that never opens a file dialog.
+    /// - Parameters:
+    ///   - api: The API it uses.
+    ///   - events: The scripted progress of a running import.
+    ///   - saved: Collects the files it would save.
+    ///   - data: What reading any picked file returns.
+    /// - Returns: The view model.
     private func make(_ api: FakeLedgerAPI = FakeLedgerAPI(), events: ScriptedEvents = ScriptedEvents([]),
                       saved: Saved = Saved(), data: Data = Data(count: 10)) -> ImportViewModel {
         let tracker = ImportTracker(api: api, source: events, retryDelay: .milliseconds(1))

@@ -2,22 +2,46 @@
 import Foundation
 
 extension PreviewLedgerAPI {
+    /// Answers with the same three made-up entries for every search.
+    /// - Parameters:
+    ///   - filter: Ignored.
+    ///   - sort: Ignored.
+    ///   - cursor: Ignored.
+    ///   - limit: Ignored.
+    /// - Returns: The only page.
+    /// - Throws: A network `APIError` when `failing` is set.
     func searchEntries(_ filter: SearchFilter, sort: SearchSort, cursor: String?, limit: Int) async throws(APIError) -> SearchPage {
         if failing { throw failure }
         return PreviewSearch.page
     }
 
+    /// A history with one edit that can be undone.
+    /// - Returns: The history.
+    /// - Throws: A network `APIError` when `failing` is set.
     func listBulkEdits() async throws(APIError) -> BulkEditHistory {
         if failing { throw failure }
         return PreviewSearch.history
     }
 
+    /// Answers as if two entries changed, without listing them.
+    /// - Parameters:
+    ///   - target: Ignored.
+    ///   - changes: Ignored.
+    ///   - dryRun: Echoed in the answer.
+    /// - Returns: The made-up result.
+    /// - Throws: A network `APIError` when `failing` is set.
     func applyBulkEdit(target: BulkEditTarget, changes: BulkEditChanges, dryRun: Bool) async throws(APIError) -> BulkEditResult {
         if failing { throw failure }
         return BulkEditResult(dryRun: dryRun, matched: 2, changed: 2, unchanged: 0, createdMerchants: [], items: [], problems: [],
                               batch: nil, history: PreviewSearch.history)
     }
 
+    /// Answers as if two expenses were deleted.
+    /// - Parameters:
+    ///   - target: Ignored.
+    ///   - dryRun: Echoed in the answer.
+    /// - Returns: The made-up result.
+    /// - Throws: A network `APIError` when `failing` is set.
     func deleteEntries(target: BulkEditTarget, dryRun: Bool) async throws(APIError) -> BulkEditResult {
         if failing { throw failure }
         return BulkEditResult(dryRun: dryRun, matched: 2, changed: 2, unchanged: 0, createdMerchants: [], items: [], problems: [],
@@ -25,11 +49,19 @@ extension PreviewLedgerAPI {
                               deletion: BulkDeletion(expenseCount: 2, expenseCents: 6_050))
     }
 
+    /// Answers as if two entries were put back.
+    /// - Parameter id: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: A network `APIError` when `failing` is set.
     func undoBulkEdit(id: String) async throws(APIError) -> BulkEditUndoResult {
         if failing { throw failure }
         return BulkEditUndoResult(restored: 2, skipped: 0, history: PreviewSearch.history)
     }
 
+    /// Answers as if two entries were changed again.
+    /// - Parameter id: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: A network `APIError` when `failing` is set.
     func redoBulkEdit(id: String) async throws(APIError) -> BulkEditUndoResult {
         if failing { throw failure }
         return BulkEditUndoResult(restored: 2, skipped: 0, history: PreviewSearch.history)

@@ -14,5 +14,6 @@ struct MerchantDeleteButton: View {
             .help(Text(MerchantsSettingsViewModel.deleteHelp(merchant) ?? String(localized: "merchants.menu.delete")))
     }
 
+    /// Click: passes the merchant's id to `onDelete`, which asks for confirmation.
     private func delete() { onDelete(merchant.id) }
 }

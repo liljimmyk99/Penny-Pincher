@@ -10,6 +10,10 @@ struct CustomTrendsViewModelTests {
     static let noteTrend = SavedTrend(id: "t2", name: "Weekly", matchType: .note, merchantID: nil, categoryID: nil,
                                       matchText: "weekly", measure: .count, sortOrder: 1)
 
+    /// A view model in March 2026 whose API has two saved trends, two months of figures and three
+    /// February entries. Nothing is loaded yet.
+    /// - Parameter change: Changes the API's data further.
+    /// - Returns: The view model and its API.
     private func make(_ change: (inout FakeLedgerAPI.State) -> Void = { _ in }) -> (CustomTrendsViewModel, FakeLedgerAPI) {
         let api = Fixture.ledger { state in
             state.merchants = [Fixture.store, Fixture.cafe]

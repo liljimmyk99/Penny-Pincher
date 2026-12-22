@@ -5,6 +5,12 @@ import Testing
 @MainActor
 @Suite("Import review view model")
 struct ImportReviewViewModelTests {
+    /// A review over made-up rows. Nothing is loaded yet.
+    /// - Parameters:
+    ///   - rows: The file's checked rows.
+    ///   - merchants: The stored merchants' names.
+    ///   - api: The API to fill.
+    /// - Returns: The view model and its API.
     private func make(rows: [ImportReviewRow] = ImportFixtures.rows(), merchants: [String] = ["Shop 0"],
                       api: FakeLedgerAPI = FakeLedgerAPI()) -> (ImportReviewViewModel, FakeLedgerAPI) {
         api.with {

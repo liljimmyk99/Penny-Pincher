@@ -9,6 +9,9 @@ struct MainViewModelTests {
     let defaults = makeTestDefaults()
     let opened = URLLog()
 
+    /// A signed-in main window that records the pages it would open in `opened`.
+    /// - Parameter account: The signed-in account.
+    /// - Returns: The view model, its session and the fake behind it.
     private func makeViewModel(_ account: Account = .member) async -> (MainViewModel, SessionService, FakeAuth) {
         let (session, auth) = await makeSession(account)
         let opened = opened

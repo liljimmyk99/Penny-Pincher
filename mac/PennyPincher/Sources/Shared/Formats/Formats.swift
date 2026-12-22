@@ -20,6 +20,13 @@ struct Formats: Hashable, Sendable {
     /// What a new user gets, and what shows before the preferences load.
     static let defaults = Formats()
 
+    /// Creates formats from their parts; each one defaults to what a new user gets.
+    /// - Parameters:
+    ///   - symbol: The currency symbol.
+    ///   - numberFormat: The group and decimal separators.
+    ///   - dateFormat: The order dates are written in.
+    ///   - weekStart: The first day of the week.
+    ///   - showCents: Whether displayed amounts have cents; inputs always do.
     init(symbol: String = "$", numberFormat: Preferences.NumberFormat = .commaDot,
          dateFormat: Preferences.DateFormat = .mdy, weekStart: Preferences.WeekStart = .sunday,
          showCents: Bool = true) {
@@ -30,6 +37,8 @@ struct Formats: Hashable, Sendable {
         self.showCents = showCents
     }
 
+    /// Takes the display formats out of the person's preferences.
+    /// - Parameter preferences: The preferences as the server stores them.
     init(_ preferences: Preferences) {
         self.init(symbol: preferences.currencySymbol, numberFormat: preferences.numberFormat,
                   dateFormat: preferences.dateFormat, weekStart: preferences.weekStart,
@@ -49,6 +58,9 @@ struct Formats: Hashable, Sendable {
         override ?? storage.withLock { $0 }
     }
 
+    /// Replaces the process-wide formats. Only `PreferencesService` calls this; tests use
+    /// `override` instead.
+    /// - Parameter formats: The formats every helper reads from now on.
     static func setCurrent(_ formats: Formats) {
         storage.withLock { $0 = formats }
     }
@@ -72,6 +84,8 @@ struct Formats: Hashable, Sendable {
     var decimalSeparator: String { numberFormat == .commaDot ? "." : "," }
 
     /// Groups the digits of a non-negative integer: `1234567` → `"1,234,567"`. No floats involved.
+    /// - Parameter value: The integer to write.
+    /// - Returns: The digits with the person's group separator.
     func groupDigits(_ value: UInt) -> String {
         let digits = Array(String(value))
         var out = ""
@@ -83,11 +97,15 @@ struct Formats: Hashable, Sendable {
     }
 
     /// A whole count with the person's grouping: `1214` → `"1,214"` (or `"1.214"`, `"1 214"`).
+    /// - Parameter value: The count; a negative one gets a typographic minus.
+    /// - Returns: The grouped digits.
     func count(_ value: Int) -> String {
         (value < 0 ? Self.minus : "") + groupDigits(value.magnitude)
     }
 
     /// Tenths of a percent with the person's decimal separator: `234` → `"23.4%"` (or `"23,4%"`).
+    /// - Parameter tenths: Tenths of a percent, such as `TaxRate.permille` returns.
+    /// - Returns: The percentage with one decimal and a "%" sign.
     func percent(tenths: Int) -> String {
         let magnitude = tenths.magnitude
         return "\(tenths < 0 ? Self.minus : "")\(magnitude / 10)\(decimalSeparator)\(magnitude % 10)%"
@@ -96,6 +114,8 @@ struct Formats: Hashable, Sendable {
     // MARK: Dates
 
     /// A calendar date `YYYY-MM-DD` in full: 12/31/2026, 31/12/2026 or 2026-12-31.
+    /// - Parameter date: `YYYY-MM-DD`.
+    /// - Returns: The date in the person's format, leading zeros kept.
     func date(_ date: String) -> String {
         let (year, month, day) = Self.parts(date)
         switch dateFormat {
@@ -106,6 +126,9 @@ struct Formats: Hashable, Sendable {
     }
 
     /// A calendar date without its year, for lists inside one month: Oct 3, 3 Oct, or 10-03.
+    /// - Parameter date: `YYYY-MM-DD`.
+    /// - Returns: The date in the person's order. A named month drops the day's leading zero; ISO
+    ///   keeps it.
     func shortDate(_ date: String) -> String {
         let (_, month, day) = Self.parts(date)
         let name = CalendarDate.shortMonthName(String(date.prefix(7)))
@@ -118,11 +141,19 @@ struct Formats: Hashable, Sendable {
     }
 
     /// The local calendar day of an instant, in the date format: "12/31/2026".
+    /// - Parameters:
+    ///   - instant: The instant to show.
+    ///   - calendar: The calendar and time zone that decide which day it is.
+    /// - Returns: The full date.
     func day(_ instant: Date, calendar: Calendar = .current) -> String {
         date(CalendarDate.string(from: instant, calendar: calendar))
     }
 
     /// An instant in the viewer's time zone: the date as above, then "3:04 PM".
+    /// - Parameters:
+    ///   - instant: The instant to show.
+    ///   - calendar: The calendar and time zone to show it in.
+    /// - Returns: The full date and a 12-hour time, whatever the date format.
     func dateTime(_ instant: Date, calendar: Calendar = .current) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: instant)
         let hours = parts.hour ?? 0
@@ -135,6 +166,8 @@ struct Formats: Hashable, Sendable {
     var firstWeekday: Int { weekStart == .monday ? 2 : 1 }
 
     /// The calendar date pickers use: the viewer's own, starting the week on the chosen day.
+    /// - Parameter base: The calendar to copy.
+    /// - Returns: The copy, with `firstWeekday` set from the preferences.
     func calendar(from base: Calendar = .current) -> Calendar {
         var calendar = base
         calendar.firstWeekday = firstWeekday
@@ -151,6 +184,8 @@ struct Formats: Hashable, Sendable {
     }
 
     /// `"2026-10-03"` → `("2026", "10", "03")`, kept as written so leading zeros stay.
+    /// - Parameter date: `YYYY-MM-DD`; anything after the tenth character is ignored.
+    /// - Returns: Year, month and day, or 2000, 01 and 01 when there aren't three parts.
     private static func parts(_ date: String) -> (String, String, String) {
         let pieces = date.prefix(10).split(separator: "-").map(String.init)
         guard pieces.count == 3 else { return ("2000", "01", "01") }

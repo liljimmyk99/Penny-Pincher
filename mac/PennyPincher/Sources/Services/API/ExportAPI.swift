@@ -17,5 +17,9 @@ struct ExportFile: Equatable, Sendable {
 
 /// CSV and Excel export of everything the person has entered.
 protocol ExportAPI: Sendable {
+    /// Exports every expense, refund and income entry.
+    /// - Parameter format: Excel, or CSV files in a zip.
+    /// - Returns: The file.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func exportData(format: ExportFormat) async throws(APIError) -> ExportFile
 }

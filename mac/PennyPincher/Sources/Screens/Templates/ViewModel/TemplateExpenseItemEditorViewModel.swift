@@ -21,6 +21,12 @@ final class TemplateExpenseItemEditorViewModel: Identifiable {
     @ObservationIgnored private let commit: @MainActor (TemplateExpenseItemDraft) async throws(APIError) -> Void
 
     /// `item` is nil for a new one, which starts from the given category and day.
+    /// - Parameters:
+    ///   - item: The item to edit, or nil for a new one.
+    ///   - categories: The categories to pick from.
+    ///   - categoryID: A new item's category.
+    ///   - day: A new item's day of month.
+    ///   - commit: Saves the draft; an error it throws keeps the sheet open.
     init(item: TemplateExpenseItem?, categories: [ExpenseCategory], categoryID: String = "", day: Int = 1,
          commit: @escaping @MainActor (TemplateExpenseItemDraft) async throws(APIError) -> Void) {
         isNew = item == nil
@@ -36,6 +42,8 @@ final class TemplateExpenseItemEditorViewModel: Identifiable {
     var title: LocalizedStringResource { isNew ? "templates.expense.addTitle" : "templates.expense.editTitle" }
 
     /// The draft, when every field is valid.
+    /// Sets a message on each field with a problem.
+    /// - Returns: The draft, or nil when a field has a problem.
     func validate() -> TemplateExpenseItemDraft? {
         var errors: [TemplateItemField: String] = [:]
         let name = merchant.trimmed
@@ -56,6 +64,7 @@ final class TemplateExpenseItemEditorViewModel: Identifiable {
     }
 
     /// Saves and returns true when the sheet can close.
+    /// - Returns: True when it was saved.
     func save() async -> Bool {
         guard !isSaving else { return false }
         errorMessage = nil

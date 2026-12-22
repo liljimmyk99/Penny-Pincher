@@ -4,6 +4,9 @@ import Testing
 
 @Suite("API client: trends")
 struct APIClientTrendsTests {
+    /// A client over scripted answers, with a fixed token.
+    /// - Parameter replies: The answers, one per request.
+    /// - Returns: The client and its transport.
     private func client(_ replies: [ScriptedTransport.Reply]) -> (APIClient, ScriptedTransport) {
         let transport = ScriptedTransport(replies)
         let tokens = TokenLog()
@@ -13,6 +16,12 @@ struct APIClientTrendsTests {
         return (client, transport)
     }
 
+    /// Reads a request's JSON body.
+    /// - Parameters:
+    ///   - transport: The transport that got it.
+    ///   - index: Which request, from 0.
+    /// - Returns: The JSON object.
+    /// - Throws: When the request had no body or it isn't a JSON object.
     private func sentJSON(_ transport: ScriptedTransport, _ index: Int) throws -> [String: Any] {
         let data = try #require(transport.bodies[index])
         return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])

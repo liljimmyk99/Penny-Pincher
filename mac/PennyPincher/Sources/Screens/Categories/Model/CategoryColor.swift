@@ -21,6 +21,8 @@ struct CategoryColor: Identifiable, Equatable, Sendable {
     ]
 
     /// A colour's name for labels: a palette name, "Automatic" for none, else the hex.
+    /// - Parameter hex: The category's `#RRGGBB`, or nil for automatic.
+    /// - Returns: The localized name.
     static func name(of hex: String?) -> String {
         guard let hex else { return String(localized: "categories.color.automatic") }
         if let match = all.first(where: { $0.hex.lowercased() == hex.lowercased() }) { return String(localized: match.name) }

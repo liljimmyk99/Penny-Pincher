@@ -5,6 +5,9 @@ import Testing
 @MainActor
 @Suite("Settings window")
 struct SettingsViewModelTests {
+    /// The Settings window with a main window behind it and no server address.
+    /// - Parameter signedIn: Whether someone is signed in.
+    /// - Returns: The view model, its API and session.
     private func make(signedIn: Bool = true) async -> (SettingsViewModel, FakeLedgerAPI, SessionService) {
         let api = FakeLedgerAPI()
         let (session, _) = await makeSession()

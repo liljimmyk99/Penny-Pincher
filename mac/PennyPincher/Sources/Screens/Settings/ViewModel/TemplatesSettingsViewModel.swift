@@ -28,11 +28,16 @@ final class TemplatesSettingsViewModel {
     var renameText = ""
     private(set) var renameError: String?
 
+    /// Creates the view model; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - api: Reads and changes the templates.
+    ///   - accountID: The account it belongs to; another account gets a new one.
     init(api: TemplatesAPI, accountID: String) {
         self.api = api
         self.accountID = accountID
     }
 
+    /// Loads the templates. A failure replaces the list only when there is none yet.
     func load() async {
         if templates.isEmpty { phase = .loading }
         do throws(APIError) {
@@ -56,6 +61,8 @@ final class TemplatesSettingsViewModel {
 
     // MARK: Default
 
+    /// Makes a template the default. Does nothing when it already is.
+    /// - Parameter id: The template.
     func setDefault(_ id: String) async {
         guard let template = templates.first(where: { $0.id == id }), !template.isDefault, !isWorking else { return }
         await work { () async throws(APIError) in
@@ -69,6 +76,8 @@ final class TemplatesSettingsViewModel {
 
     // MARK: Duplicate
 
+    /// Copies a template with its items; the copy isn't the default.
+    /// - Parameter id: The template.
     func duplicate(_ id: String) async {
         guard let template = templates.first(where: { $0.id == id }), !isWorking else { return }
         await work { () async throws(APIError) in
@@ -83,6 +92,7 @@ final class TemplatesSettingsViewModel {
     // MARK: Delete and Undo
 
     /// No confirmation: deletes at once and offers Undo.
+    /// - Parameter id: The template.
     func delete(_ id: String) async {
         guard let template = templates.first(where: { $0.id == id }), !isWorking else { return }
         await work { () async throws(APIError) in
@@ -99,6 +109,7 @@ final class TemplatesSettingsViewModel {
         deleted.map { String(localized: "settings.templates.deleted \($0.name)") }
     }
 
+    /// Brings the deleted template back. The offer is gone after one try, also when it fails.
     func undoDelete() async {
         guard let target = deleted else { return }
         deleted = nil
@@ -113,6 +124,7 @@ final class TemplatesSettingsViewModel {
         }
     }
 
+    /// Drops the Undo offer. The template stays deleted.
     func dismissDeleted() {
         deleted = nil
     }
@@ -128,6 +140,8 @@ final class TemplatesSettingsViewModel {
         String(localized: "settings.templates.rename.title \(renameTarget?.name ?? "")")
     }
 
+    /// Opens the rename field with the template's name.
+    /// - Parameter id: The template.
     func beginRename(_ id: String) {
         guard let template = templates.first(where: { $0.id == id }) else { return }
         renameTarget = template
@@ -135,15 +149,19 @@ final class TemplatesSettingsViewModel {
         renameError = nil
     }
 
+    /// Clears the rename field's error once it is edited.
     func renameEdited() {
         renameError = nil
     }
 
+    /// Closes the rename field without saving.
     func cancelRename() {
         renameTarget = nil
         renameError = nil
     }
 
+    /// Saves the typed name. An unchanged name just closes the field; a refused one keeps it open
+    /// with the reason.
     func commitRename() async {
         guard let target = renameTarget, !isWorking else { return }
         let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -166,6 +184,7 @@ final class TemplatesSettingsViewModel {
         }
     }
 
+    /// Clears the error and the confirmation.
     func dismissMessages() {
         errorMessage = nil
         statusMessage = nil
@@ -173,12 +192,18 @@ final class TemplatesSettingsViewModel {
 
     // MARK: Private
 
+    /// Loads the templates again and tells the other screens.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     private func reload() async throws(APIError) {
         templates = try await api.templates()
         phase = .loaded
         onChange()
     }
 
+    /// Runs one action at a time and shows its error. Does nothing while another is running.
+    /// - Parameters:
+    ///   - action: The action.
+    ///   - failure: Words its error.
     private func work(_ action: () async throws(APIError) -> Void, failure: (APIError) -> String) async {
         guard !isWorking else { return }
         isWorking = true

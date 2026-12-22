@@ -19,6 +19,8 @@ struct AddEntriesViewModelTests {
     }
     let month = MonthSelection(month: "2026-10")
 
+    /// A loaded view model on the suite's API and month. Merchant searches don't wait.
+    /// - Returns: The view model.
     private func loaded() async -> AddEntriesViewModel {
         let viewModel = AddEntriesViewModel(api: api, month: month, today: { "2026-10-14" }, searchDelay: .zero)
         await viewModel.load()

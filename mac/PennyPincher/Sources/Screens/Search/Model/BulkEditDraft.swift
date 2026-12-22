@@ -29,6 +29,12 @@ struct BulkEditDraft: Equatable {
     var entryCount: Int
     var maySpanMonths: Bool
 
+    /// Creates an empty draft. Date starts as Day of month when the entries may span months, so
+    /// nothing moves until a day is given.
+    /// - Parameters:
+    ///   - scope: Which kinds of entry are picked.
+    ///   - entryCount: How many entries it edits.
+    ///   - maySpanMonths: Whether the entries may fall in different months.
     init(scope: Scope, entryCount: Int = 1, maySpanMonths: Bool = false) {
         self.scope = scope
         self.entryCount = entryCount
@@ -41,6 +47,11 @@ struct BulkEditDraft: Equatable {
     /// Amount fields that don't parse (an empty field is fine: it stays unchanged).
     var invalidFields: Set<String> {
         var bad = Set<String>()
+        /// Marks an amount field that can't be sent.
+        /// - Parameters:
+        ///   - name: The field's name in the result.
+        ///   - text: The amount as typed; an empty one is fine.
+        ///   - positive: True when zero is refused too.
         func check(_ name: String, _ text: String, positive: Bool) {
             guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
             guard let cents = Money.parse(text), positive ? cents > 0 : cents >= 0 else { bad.insert(name); return }
@@ -70,10 +81,16 @@ struct BulkEditDraft: Equatable {
             changes.note = note
         }
         guard allowsFields else { return changes }
+        /// A text field's change.
+        /// - Parameter value: The text in the field.
+        /// - Returns: The trimmed text, or nil when it is empty and stays unchanged.
         func text(_ value: String) -> String? {
             let trimmed = value.trimmingCharacters(in: .whitespaces)
             return trimmed.isEmpty ? nil : trimmed
         }
+        /// An amount field's change.
+        /// - Parameter value: The text in the field.
+        /// - Returns: Integer cents, or nil when it is empty or not an amount.
         func cents(_ value: String) -> Int? { text(value).flatMap { Money.parse($0) } }
         if scope == .expenses {
             changes.categoryID = categoryID.isEmpty ? nil : categoryID

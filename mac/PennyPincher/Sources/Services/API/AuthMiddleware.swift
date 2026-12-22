@@ -16,6 +16,16 @@ struct AuthMiddleware: ClientMiddleware {
 
     private static let maxErrorBody = 64 * 1024
 
+    /// Adds the token, sends the request and reports a refused session. The response passes through
+    /// unchanged, so the caller still sees the error.
+    /// - Parameters:
+    ///   - request: The request to send.
+    ///   - body: Its body, if any.
+    ///   - baseURL: The server's address.
+    ///   - operationID: The OpenAPI operation; `login` is sent without a token.
+    ///   - next: Sends the request on.
+    /// - Returns: The response and its body, still unread.
+    /// - Throws: Whatever `next` throws, or an error reading a `401` or `403` body over 64 KB.
     func intercept(
         _ request: HTTPRequest,
         body: HTTPBody?,
@@ -39,6 +49,11 @@ struct AuthMiddleware: ClientMiddleware {
     }
 
     /// Reads the `Error` body and puts an unread copy back for the generated client.
+    /// - Parameters:
+    ///   - body: The response body; replaced with a fresh copy once read.
+    ///   - status: The HTTP status.
+    /// - Returns: The error the body holds.
+    /// - Throws: An error when the body can't be read or is over 64 KB.
     private static func readError(_ body: inout HTTPBody?, status: Int) async throws -> APIError {
         guard let current = body else { return APIError.decode(nil, status: status) }
         let data = try await Data(collecting: current, upTo: maxErrorBody)

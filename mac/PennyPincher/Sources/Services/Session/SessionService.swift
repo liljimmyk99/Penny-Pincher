@@ -25,6 +25,10 @@ final class SessionService {
     /// Bumped on every phase change that matters, so a stale `/v1/me` answer is dropped.
     private var generation = 0
 
+    /// Starts in `restoring`; call `start()` to look for a stored token.
+    /// - Parameters:
+    ///   - auth: Signs in and out and keeps the token.
+    ///   - api: Reads the account.
     init(auth: AuthService, api: AccountAPI) {
         self.auth = auth
         self.api = api
@@ -45,6 +49,11 @@ final class SessionService {
     }
 
     /// Signs in; the phase follows. Throws the API's error for the form to show.
+    /// - Parameters:
+    ///   - username: The sign-in name.
+    ///   - password: The password, passed on and not kept.
+    /// - Throws: `APIError`, with `invalid_credentials` or `rate_limited`, or a network error. The
+    ///   phase stays signed out.
     func signIn(username: String, password: String) async throws(APIError) {
         clearNotice()
         let account = try await auth.signIn(username: username, password: password)
@@ -53,11 +62,17 @@ final class SessionService {
 
     /// Changes the password (forced or from the account menu). The stored token
     /// is replaced; the phase becomes signed in.
+    /// - Parameters:
+    ///   - current: The password now.
+    ///   - new: The password to change to.
+    /// - Throws: `APIError`, with `invalid_credentials` for a wrong current password. The phase
+    ///   stays as it was.
     func changePassword(current: String, new: String) async throws(APIError) {
         let account = try await auth.changePassword(current: current, new: new)
         accept(account)
     }
 
+    /// Signs out at once. The token is forgotten and the server told in the background.
     func signOut() {
         generation += 1
         phase = .signedOut(nil)
@@ -74,6 +89,8 @@ final class SessionService {
     }
 
     /// Settings › Account saved a new display name or email.
+    /// Ignored unless the same person is still signed in.
+    /// - Parameter account: The account the server returned.
     func updateAccount(_ account: Account) {
         guard case .signedIn(let current) = phase, current.id == account.id else { return }
         phase = .signedIn(account)
@@ -81,6 +98,7 @@ final class SessionService {
 
     /// The API refused this session. Several requests can fail at once; the
     /// first one decides.
+    /// - Parameter error: The API's error. One that isn't about the session changes nothing.
     func end(_ error: APIError) {
         switch phase {
         case .restoring, .signedOut: return
@@ -100,15 +118,21 @@ final class SessionService {
         if case .signedOut(.some) = phase { phase = .signedOut(nil) }
     }
 
+    /// Asks for the account again after it couldn't be reached.
     func retryAccount() {
         if case .accountUnavailable = phase { load() }
     }
 
+    /// Moves to signed in, or to Change password when that is required. Any older `/v1/me` answer
+    /// is dropped.
+    /// - Parameter account: The account just signed in or loaded.
     private func accept(_ account: Account) {
         generation += 1
         phase = account.mustChangePassword ? .passwordChangeRequired : .signedIn(account)
     }
 
+    /// Asks the API who the stored token belongs to. The phase follows the answer: the account, a
+    /// session error, or `accountUnavailable`.
     private func load() {
         generation += 1
         let current = generation

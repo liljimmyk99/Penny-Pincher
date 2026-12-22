@@ -3,8 +3,13 @@ import Security
 
 /// Where the token bytes live. The app uses the Keychain; tests use memory.
 protocol TokenBacking: Sendable {
+    /// Reads the stored token.
+    /// - Returns: The token, or nil when there is none or it can't be read.
     func read() -> String?
+    /// Stores a token in place of any other.
+    /// - Parameter token: The session token.
     func write(_ token: String)
+    /// Removes the stored token, if any.
     func delete()
 }
 
@@ -16,6 +21,8 @@ final class SessionTokenStore: Sendable {
     private let lock = NSLock()
     nonisolated(unsafe) private var cached: String?
 
+    /// Reads the token kept from an earlier launch, once; later reads come from memory.
+    /// - Parameter backing: Where the token is kept; the Keychain by default.
     init(backing: any TokenBacking = KeychainTokenBacking()) {
         self.backing = backing
         cached = backing.read()
@@ -25,6 +32,8 @@ final class SessionTokenStore: Sendable {
         lock.withLock { cached }
     }
 
+    /// Replaces the token, in memory and in the backing.
+    /// - Parameter token: The new session token.
     func save(_ token: String) {
         lock.withLock {
             cached = token
@@ -32,6 +41,7 @@ final class SessionTokenStore: Sendable {
         }
     }
 
+    /// Forgets the token, in memory and in the backing.
     func clear() {
         lock.withLock {
             cached = nil
@@ -52,6 +62,8 @@ struct KeychainTokenBacking: TokenBacking {
          kSecUseDataProtectionKeychain as String: true]
     }
 
+    /// Reads the Keychain item.
+    /// - Returns: The token, or nil when there is no item or the Keychain refuses.
     func read() -> String? {
         var query = query
         query[kSecReturnData as String] = true
@@ -62,6 +74,9 @@ struct KeychainTokenBacking: TokenBacking {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Updates the Keychain item, or adds it: readable after the first unlock and only on this Mac.
+    /// A Keychain error is ignored, so the session then lasts only until the app quits.
+    /// - Parameter token: The session token.
     func write(_ token: String) {
         let data = Data(token.utf8)
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -73,6 +88,7 @@ struct KeychainTokenBacking: TokenBacking {
         }
     }
 
+    /// Deletes the Keychain item. A missing item is fine.
     func delete() {
         SecItemDelete(query as CFDictionary)
     }
@@ -83,9 +99,16 @@ final class MemoryTokenBacking: TokenBacking {
     private let lock = NSLock()
     nonisolated(unsafe) private var value: String?
 
+    /// Creates the backing.
+    /// - Parameter token: The token from an "earlier launch", or nil for none.
     init(_ token: String? = nil) { value = token }
 
+    /// Reads the token.
+    /// - Returns: The token, or nil when there is none.
     func read() -> String? { lock.withLock { value } }
+    /// Replaces the token.
+    /// - Parameter token: The new token.
     func write(_ token: String) { lock.withLock { value = token } }
+    /// Removes the token.
     func delete() { lock.withLock { value = nil } }
 }

@@ -31,6 +31,12 @@ final class ImportTracker {
     private(set) var finished: ImportDetail?
     private var isBannerDismissed = false
 
+    /// Creates the tracker; it follows nothing until `start` or `resume`.
+    /// - Parameters:
+    ///   - api: Starts, cancels and reads imports.
+    ///   - source: Streams an import's progress.
+    ///   - notifier: Tells the person an import ended while the app was in the background.
+    ///   - retryDelay: How long to wait before reconnecting a dropped stream.
     init(api: ImportsAPI, source: ImportEventSource, notifier: FinishNotifier = .silent,
          retryDelay: Duration = .seconds(2)) {
         self.api = api
@@ -59,6 +65,9 @@ final class ImportTracker {
     }
 
     /// Starts an import that is in review, then follows it.
+    /// - Parameter detail: The import to start.
+    /// - Throws: `APIError` when the server refuses it, for example because another import is
+    ///   running.
     func start(_ detail: ImportDetail) async throws(APIError) {
         // Never wait on the system prompt: the import must start whatever the answer.
         Task { await notifier.requestAuthorization() }
@@ -69,6 +78,8 @@ final class ImportTracker {
     }
 
     /// Stops the running import and removes what it added.
+    /// Does nothing when none is running. It doesn't notify or show the banner.
+    /// - Throws: `APIError` when the server refuses; the import is still followed then.
     func cancel() async throws(APIError) {
         guard let running else { return }
         let cancelled = try await api.cancelImport(id: running.id)
@@ -76,6 +87,7 @@ final class ImportTracker {
         end(cancelled, quiet: true)
     }
 
+    /// Hides the finished or stopped banner. A running import's banner stays.
     func dismissBanner() {
         isBannerDismissed = true
     }
@@ -86,10 +98,13 @@ final class ImportTracker {
     }
 
     /// Undo changes a finished import's status; keep it in step.
+    /// - Parameter detail: The import as it is now; another import's is ignored.
     func replaceFinished(_ detail: ImportDetail) {
         if finished?.id == detail.id { finished = detail }
     }
 
+    /// Shows an import as running and starts reading its progress, in place of any other.
+    /// - Parameter detail: The running import.
     private func follow(_ detail: ImportDetail) {
         followTask?.cancel()
         running = detail
@@ -98,6 +113,9 @@ final class ImportTracker {
         followTask = Task { [weak self] in await self?.run(importID: id) }
     }
 
+    /// Reads progress until the import ends. When the stream drops it checks the import, waits and
+    /// reconnects. A refused session stops it.
+    /// - Parameter importID: The import to follow.
     private func run(importID: String) async {
         while !Task.isCancelled {
             do {
@@ -121,6 +139,10 @@ final class ImportTracker {
         }
     }
 
+    /// Moves from running to finished and tells the screens to reload.
+    /// - Parameters:
+    ///   - detail: The import as it ended.
+    ///   - quiet: True when the person cancelled it here: no banner and no notification.
     private func end(_ detail: ImportDetail, quiet: Bool) {
         running = nil
         progress = nil
@@ -132,6 +154,9 @@ final class ImportTracker {
         Task { await notifier.notify(title, body) }
     }
 
+    /// The notification for an import that ended.
+    /// - Parameter detail: The import.
+    /// - Returns: Its localized title and body.
     static func notification(for detail: ImportDetail) -> (String, String) {
         switch detail.status {
         case .completed:
@@ -144,13 +169,18 @@ final class ImportTracker {
     }
 
     #if DEBUG
+    /// Stops following without ending the import, so a test leaves no task behind.
     func cancelFollowingForTests() { followTask?.cancel() }
 
+    /// Shows an import as running, for previews.
+    /// - Parameter detail: The made-up import.
     func preview(running detail: ImportDetail) {
         running = detail
         progress = detail.progress
     }
 
+    /// Shows an import as finished, for previews.
+    /// - Parameter detail: The made-up import.
     func preview(finished detail: ImportDetail) {
         finished = detail
     }

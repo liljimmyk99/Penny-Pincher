@@ -43,6 +43,14 @@ final class NewTrendViewModel: Identifiable {
     @ObservationIgnored private let today: String
     @ObservationIgnored private let onSaved: @MainActor (SavedTrend) async -> Void
 
+    /// Creates the form. A new trend's "since" date starts eleven months before the current month.
+    /// - Parameters:
+    ///   - categories: The categories to pick from.
+    ///   - merchants: The merchants it can match.
+    ///   - api: Saves the trend.
+    ///   - today: Today as `YYYY-MM-DD`; a "since" date can't be after it.
+    ///   - editing: The trend to edit, or nil for a new one.
+    ///   - onSaved: Takes the saved trend, before the sheet closes.
     init(categories: [ExpenseCategory], merchants: [Merchant], api: TrendsAPI, today: String = CalendarDate.today(),
          editing: SavedTrend? = nil, onSaved: @escaping @MainActor (SavedTrend) async -> Void) {
         self.categories = categories
@@ -96,9 +104,13 @@ final class NewTrendViewModel: Identifiable {
         return Array(found.prefix(Self.maxSuggestions))
     }
 
+    /// The message to show on a field.
+    /// - Parameter field: The field.
+    /// - Returns: The message, or nil.
     func error(_ field: NewTrendField) -> String? { errors[field] }
 
     /// The trend to create, or nil with `errors` set.
+    /// - Returns: The draft. It is also what an edit sends.
     func draft() -> SavedTrendDraft? {
         var found: [NewTrendField: String] = [:]
         let trimmedName = name.trimmed
@@ -150,6 +162,8 @@ final class NewTrendViewModel: Identifiable {
     }
 
     /// Saves and returns true when the sheet can close.
+    /// Creates the trend, or updates the one being edited.
+    /// - Returns: False when a field has a problem, the server refused it, or a save is running.
     func save() async -> Bool {
         guard !isSaving else { return false }
         errorMessage = nil

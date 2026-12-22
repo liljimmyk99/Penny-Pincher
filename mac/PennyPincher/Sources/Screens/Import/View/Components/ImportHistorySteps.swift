@@ -25,6 +25,9 @@ struct ImportHistorySteps: View {
         }
     }
 
+    /// A step in words: what was done, to how many rows, and whether it is undone.
+    /// - Parameter step: The step.
+    /// - Returns: The localized text.
     private func title(_ step: ImportEditStep) -> String {
         let action = switch step.action {
         case .edit: String(localized: "import.history.edit")
