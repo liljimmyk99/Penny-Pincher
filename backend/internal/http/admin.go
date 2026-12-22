@@ -23,17 +23,25 @@ import (
 // Backups is what the admin routes need from the backup service. A nil
 // Backups means backups are not configured.
 type Backups interface {
+	// Start begins a backup of the given kind in the background and returns the running one, or
+	// backup.ErrBusy when one is already running.
 	Start(kind backup.Kind) (backup.Run, error)
+	// Runs returns the known backups, newest first.
 	Runs(ctx context.Context) ([]backup.Run, error)
+	// LastRun returns this process's most recent backup, or nil when it has started none.
 	LastRun(ctx context.Context) *backup.Run
+	// Open returns the encrypted file of backup id for streaming. It fails with backup.ErrNotFound,
+	// or with backup.ErrNotReady when the backup didn't finish successfully.
 	Open(ctx context.Context, id string) (backup.Download, error)
+	// Subscribe returns live updates for backup id, running or finished, or backup.ErrNotFound.
 	Subscribe(ctx context.Context, id string) (*backup.Subscription, error)
 }
 
 var _ Backups = (*backup.Service)(nil)
 
 // logAdminAction writes one security-event line for something an admin did.
-// The auth middleware has put the admin's identity on ctx.
+// The auth middleware has put the admin's identity on ctx. action is one of the logging.Action
+// constants and backupID the backup it concerns.
 func logAdminAction(ctx context.Context, action, backupID string) {
 	id, _ := auth.FromContext(ctx)
 	slog.Info("admin action",
@@ -44,7 +52,8 @@ func logAdminAction(ctx context.Context, action, backupID string) {
 	)
 }
 
-// logAdminPasswordReset logs that an admin reset a password: ids only.
+// logAdminPasswordReset logs that an admin reset a password: ids only. targetID is the user whose
+// password was reset.
 func logAdminPasswordReset(ctx context.Context, targetID int64) {
 	id, _ := auth.FromContext(ctx)
 	slog.Info("admin action",
@@ -56,7 +65,7 @@ func logAdminPasswordReset(ctx context.Context, targetID int64) {
 }
 
 // logAdminUserAdded logs that an admin added a user: ids only, never the new
-// user's uid or email.
+// user's username or email. newUserID is the new user's id.
 func logAdminUserAdded(ctx context.Context, newUserID int64) {
 	id, _ := auth.FromContext(ctx)
 	slog.Info("admin action",
@@ -67,6 +76,7 @@ func logAdminUserAdded(ctx context.Context, newUserID int64) {
 	)
 }
 
+// toAPIBackup converts r to the response shape. Empty and nil fields become null.
 func toAPIBackup(r backup.Run) api.Backup {
 	b := api.Backup{
 		Id:        r.ID,
@@ -107,6 +117,7 @@ func toAPIBackup(r backup.Run) api.Backup {
 	return b
 }
 
+// strPtr returns a pointer to s, or nil when it is empty.
 func strPtr(s string) *string {
 	if s == "" {
 		return nil
@@ -117,7 +128,8 @@ func strPtr(s string) *string {
 // StreamBackupEvents implements GET /v1/admin/backups/{id}/events (admins
 // only, enforced by the auth middleware): `progress` events while the backup
 // runs, then one `finished` event with the final Backup, which carries the
-// stored id. A finished backup gets `finished` at once.
+// stored id. A finished backup gets `finished` at once. req names the backup, by run id or stored
+// id; an unknown one, or no configured backups, is a 404.
 func (s *Server) StreamBackupEvents(ctx context.Context, req api.StreamBackupEventsRequestObject) (api.StreamBackupEventsResponseObject, error) {
 	notFound := api.StreamBackupEvents404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
 		newError(api.ErrorErrorCodeNotFound, "Backup not found."))}
@@ -139,6 +151,9 @@ type backupEventStream struct {
 	sub *backup.Subscription
 }
 
+// VisitStreamBackupEventsResponse writes the event stream to w until the backup finishes or the
+// client goes away. A comment line every streamPing keeps the connection open. It always returns
+// nil, since the 200 has been sent by the time anything can fail.
 func (e *backupEventStream) VisitStreamBackupEventsResponse(w http.ResponseWriter) error {
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
@@ -146,6 +161,7 @@ func (e *backupEventStream) VisitStreamBackupEventsResponse(w http.ResponseWrite
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
+	// send writes one event with v as its JSON data and flushes it.
 	send := func(event string, v any) error {
 		data, err := json.Marshal(v)
 		if err != nil {
@@ -156,6 +172,7 @@ func (e *backupEventStream) VisitStreamBackupEventsResponse(w http.ResponseWrite
 		}
 		return rc.Flush()
 	}
+	// finish sends the final backup, even if the request was cancelled.
 	finish := func() error {
 		return send("finished", toAPIBackup(e.sub.Final(context.WithoutCancel(e.ctx))))
 	}
@@ -200,7 +217,8 @@ func (e *backupEventStream) VisitStreamBackupEventsResponse(w http.ResponseWrite
 }
 
 // GetAdminStatus implements GET /v1/admin/status (admins only, enforced by
-// the auth middleware).
+// the auth middleware). It returns the version, uptime, database size and last write, and the
+// backup schedule and last run, which is null without backups.
 func (s *Server) GetAdminStatus(ctx context.Context, _ api.GetAdminStatusRequestObject) (api.GetAdminStatusResponseObject, error) {
 	info, err := s.admin.Info(ctx)
 	if err != nil {
@@ -231,7 +249,8 @@ func (s *Server) GetAdminStatus(ctx context.Context, _ api.GetAdminStatusRequest
 	return api.GetAdminStatus200JSONResponse(st), nil
 }
 
-// ListBackups implements GET /v1/admin/backups.
+// ListBackups implements GET /v1/admin/backups. It returns the known backups, or an empty list when
+// backups are not configured.
 func (s *Server) ListBackups(ctx context.Context, _ api.ListBackupsRequestObject) (api.ListBackupsResponseObject, error) {
 	items := []api.Backup{}
 	if s.backups != nil {
@@ -246,7 +265,9 @@ func (s *Server) ListBackups(ctx context.Context, _ api.ListBackupsRequestObject
 	return api.ListBackups200JSONResponse{Items: items}, nil
 }
 
-// StartBackup implements POST /v1/admin/backups.
+// StartBackup implements POST /v1/admin/backups. It returns 202 with the running backup, 409 when
+// one is already running, and 501 when backups are not configured. The start is logged as an admin
+// action.
 func (s *Server) StartBackup(ctx context.Context, _ api.StartBackupRequestObject) (api.StartBackupResponseObject, error) {
 	if s.backups == nil {
 		return nil, api.ErrNotImplemented // backups not configured
@@ -264,7 +285,9 @@ func (s *Server) StartBackup(ctx context.Context, _ api.StartBackupRequestObject
 }
 
 // DownloadBackup implements GET /v1/admin/backups/{id}/download. It streams
-// the stored age-encrypted object as is; nothing is decrypted.
+// the stored age-encrypted object as is; nothing is decrypted. req names the backup: an unknown one
+// is a 404, and one that didn't finish successfully a 409. The download is logged as an admin
+// action.
 func (s *Server) DownloadBackup(ctx context.Context, req api.DownloadBackupRequestObject) (api.DownloadBackupResponseObject, error) {
 	if s.backups == nil {
 		return api.DownloadBackup404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
@@ -290,6 +313,8 @@ func (s *Server) DownloadBackup(ctx context.Context, req api.DownloadBackupReque
 	}, nil
 }
 
+// toAPIUser converts u to the response shape. A last active time that is missing or unreadable
+// becomes null.
 func toAPIUser(u store.UserRow) api.AdminUser {
 	out := api.AdminUser{
 		Id:                 formatID(u.ID),
@@ -324,11 +349,14 @@ func (s *Server) ListUsers(ctx context.Context, _ api.ListUsersRequestObject) (a
 	return api.ListUsers200JSONResponse{Items: items}, nil
 }
 
+// addUserInvalid returns AddUser's 400 for a bad field, with issue completing the message.
 func addUserInvalid(field, issue string) api.AddUserResponseObject {
 	return api.AddUser400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(
 		validationError(&store.ValidationError{Field: field, Issue: issue}))}
 }
 
+// addUserWeak returns AddUser's 400 weak_password, with issue saying which rule the password
+// breaks.
 func addUserWeak(issue string) api.AddUserResponseObject {
 	return api.AddUser400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(weakPasswordError("password", issue))}
 }
@@ -337,7 +365,10 @@ func addUserWeak(issue string) api.AddUserResponseObject {
 const maxUsername = 64
 
 // AddUser implements POST /v1/admin/users: the account, its initial password
-// (stored only as an argon2id hash) and its seeded defaults.
+// (stored only as an argon2id hash) and its seeded defaults. req holds the account details. Without
+// a role the user is a member, and unless told otherwise they must choose their own password at
+// first sign-in. It returns 201 with the user, 400 for a bad field or a weak password, and 409 when
+// the username is taken.
 func (s *Server) AddUser(ctx context.Context, req api.AddUserRequestObject) (api.AddUserResponseObject, error) {
 	in := store.NewUser{
 		Username:           strings.TrimSpace(req.Body.Username),
@@ -400,7 +431,9 @@ func (s *Server) AddUser(ctx context.Context, req api.AddUserRequestObject) (api
 }
 
 // ResetUserPassword implements POST /v1/admin/users/{id}/password. It signs
-// the user out everywhere. The new password is never logged or returned.
+// the user out everywhere. The new password is never logged or returned. req names the user and
+// holds the new password; unless told otherwise the user must choose their own at next sign-in. It
+// returns 204, 400 for a weak password, or 404 for an unknown user.
 func (s *Server) ResetUserPassword(ctx context.Context, req api.ResetUserPasswordRequestObject) (api.ResetUserPasswordResponseObject, error) {
 	notFound := api.ResetUserPassword404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
 		newError(api.ErrorErrorCodeNotFound, "User not found."))}

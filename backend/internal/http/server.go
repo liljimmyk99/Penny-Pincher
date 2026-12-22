@@ -71,7 +71,10 @@ type Deps struct {
 
 var _ api.StrictServerInterface = (*Server)(nil)
 
-// NewRouter builds the API router.
+// NewRouter builds the API router. d.Now, d.Data and d.Authn must be set. The returned handler
+// applies, in order, the deadlines, body caps and per-IP limit, then authentication, then the
+// per-user limits. A handler that returns an error answers 500 with a generic message, and only the
+// error's type is logged.
 func NewRouter(d Deps) http.Handler {
 	if d.ImportRunner == nil {
 		d.ImportRunner = importrun.New(context.Background(), d.Data, importrun.Options{})

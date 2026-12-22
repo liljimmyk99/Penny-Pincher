@@ -40,9 +40,12 @@ type BatchItemError struct {
 	Err   error
 }
 
+// Error returns the failed item's index, from 0, and the text of its error.
 func (e *BatchItemError) Error() string {
 	return "item " + strconv.Itoa(e.Index) + ": " + e.Err.Error()
 }
+
+// Unwrap returns the failed item's error, for errors.Is and errors.As.
 func (e *BatchItemError) Unwrap() error { return e.Err }
 
 // ValidationError is an input that fails a rule (400 invalid_request).
@@ -51,8 +54,11 @@ type ValidationError struct {
 	Issue string
 }
 
+// Error returns the field followed by what is wrong with it.
 func (e *ValidationError) Error() string { return e.Field + " " + e.Issue }
 
+// invalid returns a ValidationError. issue completes a sentence that starts with field, such as
+// "must not be empty".
 func invalid(field, issue string) error { return &ValidationError{Field: field, Issue: issue} }
 
 // sqliteCode returns the extended SQLite result code of err, or 0.
@@ -65,7 +71,8 @@ func sqliteCode(err error) int {
 }
 
 // mapConstraint turns constraint failures that slipped past the store's own
-// checks (a race, or a trigger acting as the safety net) into store errors.
+// checks (a race, or a trigger acting as the safety net) into store errors. Any other err, nil
+// included, is returned unchanged.
 func mapConstraint(err error) error {
 	switch sqliteCode(err) {
 	case sqlite3.SQLITE_CONSTRAINT_UNIQUE:

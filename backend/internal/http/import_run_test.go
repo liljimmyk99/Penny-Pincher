@@ -36,19 +36,23 @@ type gate struct {
 	release chan struct{}
 }
 
+// newGate returns a gate that holds every batch until release is closed or sent on.
 func newGate() *gate { return &gate{hit: make(chan struct{}, 10), release: make(chan struct{})} }
 
+// hook reports that a batch was reached and waits for release.
 func (g *gate) hook(int64) {
 	g.hit <- struct{}{}
 	<-g.release
 }
 
+// runnerAPI returns a test API whose import runner uses o and stops when the test ends.
 func runnerAPI(t *testing.T, o importrun.Options) *testAPI {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	return newTestAPIWith(t, func(db *sql.DB, d *Deps) { d.ImportRunner = importrun.New(ctx, db, o) })
 }
 
+// importJSON decodes rec as an Import, failing the test unless its status is wantStatus.
 func (a *testAPI) importJSON(rec *httptest.ResponseRecorder, wantStatus int) api.Import {
 	a.t.Helper()
 	if rec.Code != wantStatus {
@@ -61,6 +65,8 @@ func (a *testAPI) importJSON(rec *httptest.ResponseRecorder, wantStatus int) api
 	return imp
 }
 
+// waitStatus polls import id as token's user until its status is want, failing the test after five
+// seconds.
 func (a *testAPI) waitStatus(token, id string, want api.ImportStatus) api.Import {
 	a.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -76,6 +82,7 @@ func (a *testAPI) waitStatus(token, id string, want api.ImportStatus) api.Import
 	}
 }
 
+// memberID returns the member's user id.
 func (a *testAPI) memberID() int64 {
 	var id int64
 	if err := a.db.QueryRow(`SELECT id FROM users WHERE username = 'member'`).Scan(&id); err != nil {
@@ -84,6 +91,8 @@ func (a *testAPI) memberID() int64 {
 	return id
 }
 
+// handExpense adds a confirmed expense of cents on date for the member, not tied to any import.
+// refunds is the expense it refunds, or nil.
 func (a *testAPI) handExpense(cents int64, date string, refunds *int64) store.Expense {
 	a.t.Helper()
 	uid := a.memberID()
@@ -285,6 +294,8 @@ func TestImportRunTenancy(t *testing.T) {
 // sseEvent is one parsed event of the stream; comments have name ":".
 type sseEvent struct{ name, data string }
 
+// readEvents parses resp's event stream in the background and returns a channel of its events,
+// closed at the end of the stream. A ping comes as an event named ":".
 func readEvents(t *testing.T, resp *http.Response) <-chan sseEvent {
 	out := make(chan sseEvent, 100)
 	go func() {

@@ -13,6 +13,8 @@ type Export struct{ DB *sql.DB }
 // ExportRange limits an export to inclusive dates (YYYY-MM-DD). Empty means open.
 type ExportRange struct{ From, To string }
 
+// validate returns a validation error on "to" when the range ends before it starts. It doesn't
+// check that the dates are real.
 func (r ExportRange) validate() error {
 	if r.From != "" && r.To != "" && r.From > r.To {
 		return invalid("to", "must not be before from")
@@ -45,7 +47,8 @@ type ExportIncome struct {
 	Confirmed         bool
 }
 
-// Expenses calls fn for each of the user's expenses and refunds in range.
+// Expenses calls fn for each of the user's expenses and refunds in range. r limits the dates, and
+// userID is whose rows are read. An error from fn stops the export and is returned.
 func (e Export) Expenses(ctx context.Context, userID int64, r ExportRange, fn func(ExportExpense) error) error {
 	if err := r.validate(); err != nil {
 		return err
@@ -82,7 +85,8 @@ func (e Export) Expenses(ctx context.Context, userID int64, r ExportRange, fn fu
 	return rows.Err()
 }
 
-// Income calls fn for each of the user's income entries in range.
+// Income calls fn for each of the user's income entries in range. r limits the dates, and userID is
+// whose rows are read. An error from fn stops the export and is returned.
 func (e Export) Income(ctx context.Context, userID int64, r ExportRange, fn func(ExportIncome) error) error {
 	if err := r.validate(); err != nil {
 		return err

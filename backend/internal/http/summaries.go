@@ -12,7 +12,8 @@ import (
 // summary types use anonymous element structs that can't be named here.
 func sized[T any](_ []T, n int) []T { return make([]T, n) }
 
-// GetMonthlySummary implements GET /v1/summaries/monthly/{month}.
+// GetMonthlySummary implements GET /v1/summaries/monthly/{month}. req holds the month (YYYY-MM); a
+// bad one is a 400. It returns the month's totals, in cents, and the templates applied to it.
 func (s *Server) GetMonthlySummary(ctx context.Context, req api.GetMonthlySummaryRequestObject) (api.GetMonthlySummaryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -71,7 +72,8 @@ func (s *Server) GetMonthlySummary(ctx context.Context, req api.GetMonthlySummar
 	return api.GetMonthlySummary200JSONResponse(out), nil
 }
 
-// GetYearlySummary implements GET /v1/summaries/yearly/{year}.
+// GetYearlySummary implements GET /v1/summaries/yearly/{year}. req holds the year; a bad one is a
+// 400. It returns the totals per month, per category and for the year, in cents.
 func (s *Server) GetYearlySummary(ctx context.Context, req api.GetYearlySummaryRequestObject) (api.GetYearlySummaryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -113,6 +115,7 @@ func (s *Server) GetYearlySummary(ctx context.Context, req api.GetYearlySummaryR
 	return api.GetYearlySummary200JSONResponse(out), nil
 }
 
+// toAPIIncomeTotals converts t to the response shape.
 func toAPIIncomeTotals(t store.IncomeTotals) api.IncomeTotals {
 	return api.IncomeTotals{
 		EntryCount: t.EntryCount, GrossCents: t.GrossCents,

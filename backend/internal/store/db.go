@@ -15,7 +15,8 @@ import (
 )
 
 // Open opens the SQLite database at path. Pragmas are set in the DSN so that
-// every pooled connection gets them.
+// every pooled connection gets them. A missing file is created. The caller closes the returned
+// pool.
 func Open(path string) (*sql.DB, error) {
 	q := url.Values{}
 	for _, p := range []string{"foreign_keys(1)", "busy_timeout(5000)", "synchronous(NORMAL)", "journal_mode(WAL)"} {
@@ -32,11 +33,15 @@ func Open(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// Migrate applies every pending migration, each in its own transaction.
+// Migrate applies every pending migration, each in its own transaction. Ones db already has are
+// skipped, so it is safe to call on every start. The first failure stops it, leaving the earlier
+// migrations in place.
 func Migrate(ctx context.Context, db *sql.DB) error {
 	return migrate(ctx, db, migrations.FS)
 }
 
+// migrate applies the *.sql files in fsys to db in name order, skipping those recorded in
+// schema_migrations.
 func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version TEXT PRIMARY KEY,
@@ -76,6 +81,9 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 // transaction, so they are set on a dedicated connection first.
 const rebuildMarker = "-- migrate: rebuild"
 
+// applyOne runs one migration on db in a transaction and records version as applied. body is the
+// file's SQL; when it starts with rebuildMarker it runs with foreign keys off and is checked before
+// commit.
 func applyOne(ctx context.Context, db *sql.DB, version, body string) error {
 	conn, err := db.Conn(ctx)
 	if err != nil {

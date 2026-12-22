@@ -27,7 +27,10 @@ type BulkDeletion struct {
 	Items []BulkItem
 }
 
-// Delete previews (dryRun) or deletes the target's entries in one transaction.
+// Delete previews (dryRun) or deletes the target's entries in one transaction. t is the target
+// among userID's entries, and the result's Deletion counts what goes, in cents. A bad target, an id
+// that isn't the user's, or more than MaxBulkEntries matches is a validation error. Matching
+// nothing stores no batch.
 func (b BulkEdits) Delete(ctx context.Context, userID int64, t BulkTarget, dryRun bool) (BulkResult, error) {
 	if err := t.validate(); err != nil {
 		return BulkResult{}, err
@@ -95,7 +98,8 @@ func (b BulkEdits) Delete(ctx context.Context, userID int64, t BulkTarget, dryRu
 	return res, tx.Commit()
 }
 
-// snapshotIDs reads the full rows of the user's entries with these ids.
+// snapshotIDs reads the full rows of the user's entries with these ids. expIDs are expenses and
+// incIDs income entries; ids that aren't userID's are left out. It reads in tx.
 func snapshotIDs(ctx context.Context, tx *sql.Tx, userID int64, expIDs, incIDs []int64) (applySnapshot, error) {
 	const where = ` user_id = ? AND id IN (SELECT value FROM json_each(?))`
 	ej, _ := json.Marshal(expIDs)
@@ -104,7 +108,7 @@ func snapshotIDs(ctx context.Context, tx *sql.Tx, userID int64, expIDs, incIDs [
 }
 
 // deleteSnapshot deletes the snapshot's rows, unlinking the refunds that stay
-// as deleting one expense does.
+// as deleting one expense does. s is the snapshot, taken in the same tx, and userID its owner.
 func deleteSnapshot(ctx context.Context, tx *sql.Tx, userID int64, s applySnapshot) error {
 	for _, l := range s.Links {
 		if _, err := tx.ExecContext(ctx, `UPDATE expenses SET refunded_expense_id = NULL, updated_at = `+nowSQL+`
@@ -125,6 +129,8 @@ func deleteSnapshot(ctx context.Context, tx *sql.Tx, userID int64, s applySnapsh
 	return nil
 }
 
+// deleteBatchSnapshot reads the rows kept by userID's delete batch id, in tx. s is the decoded
+// snapshot and raw its stored JSON.
 func deleteBatchSnapshot(ctx context.Context, tx *sql.Tx, userID, id int64) (s applySnapshot, raw string, err error) {
 	if err = tx.QueryRowContext(ctx, `SELECT snapshot FROM bulk_edits WHERE id = ? AND user_id = ?`,
 		id, userID).Scan(&raw); err != nil {
@@ -133,6 +139,7 @@ func deleteBatchSnapshot(ctx context.Context, tx *sql.Tx, userID, id int64) (s a
 	return s, raw, json.Unmarshal([]byte(raw), &s)
 }
 
+// saveBatchSnapshot replaces the rows kept by userID's delete batch id with s, in tx.
 func saveBatchSnapshot(ctx context.Context, tx *sql.Tx, userID, id int64, s applySnapshot) error {
 	raw, err := json.Marshal(s)
 	if err != nil {
@@ -144,7 +151,8 @@ func saveBatchSnapshot(ctx context.Context, tx *sql.Tx, userID, id int64, s appl
 }
 
 // undoDelete puts a delete batch's rows back. A row that gets a new id has its
-// references in the history rewritten.
+// references in the history rewritten. id is the batch and userID its owner. It works in tx and
+// returns how many entries came back and how many could not.
 func undoDelete(ctx context.Context, tx *sql.Tx, userID, id int64) (restored, skipped int, err error) {
 	s, raw, err := deleteBatchSnapshot(ctx, tx, userID, id)
 	if err != nil {
@@ -173,12 +181,15 @@ func undoDelete(ctx context.Context, tx *sql.Tx, userID, id int64) (restored, sk
 }
 
 // redoDelete deletes the batch's rows again, keeping them as they are now.
-// Rows deleted since are skipped and leave the batch.
+// Rows deleted since are skipped and leave the batch. id is the batch and userID its owner. It
+// works in tx and returns how many entries were deleted and how many were skipped.
 func redoDelete(ctx context.Context, tx *sql.Tx, userID, id int64) (deleted, skipped int, err error) {
 	old, _, err := deleteBatchSnapshot(ctx, tx, userID, id)
 	if err != nil {
 		return 0, 0, err
 	}
+	// same reports whether the row in table is still the one the batch kept: ids can be reused, so
+	// created must match too.
 	same := func(table string, id int64, created string) (ok bool, err error) {
 		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+table+`
 			WHERE id = ? AND user_id = ? AND created_at = ?)`, id, userID, created).Scan(&ok)
@@ -225,7 +236,8 @@ type rowRef struct {
 // movedIDs maps rows that came back under a new id.
 type movedIDs struct{ expense, income map[rowRef]int64 }
 
-// rewrite points every stored batch of the user at the new ids.
+// rewrite points every stored batch of the user at the new ids. It writes in tx, and userID is the
+// owner of the batches.
 func (m movedIDs) rewrite(ctx context.Context, tx *sql.Tx, userID int64) error {
 	if len(m.expense) == 0 && len(m.income) == 0 {
 		return nil

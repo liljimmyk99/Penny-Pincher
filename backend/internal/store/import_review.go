@@ -86,6 +86,7 @@ type RowChanges struct {
 // fields lists the names of the fields set, in a fixed order.
 func (c RowChanges) fields() []string {
 	var f []string
+	// add appends name to the list when set is true.
 	add := func(set bool, name string) {
 		if set {
 			f = append(f, name)
@@ -151,6 +152,8 @@ const rowCols = `r.sheet, r.row_number, r.ready, r.occurred_on, r.category, r.me
 	r.amount_cents, r.gross_cents, r.gross_taxable_cents, r.net_cents, r.note, r.original, r.cells,
 	r.skipped, r.edited`
 
+// scanRow reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads rowCols. extra are
+// the destinations for any columns selected after those.
 func scanRow(s interface{ Scan(...any) error }, extra ...any) (ImportRow, error) {
 	var (
 		r                         ImportRow
@@ -169,7 +172,7 @@ func scanRow(s interface{ Scan(...any) error }, extra ...any) (ImportRow, error)
 	return r, nil
 }
 
-// validate checks a filter's values.
+// validate checks a filter's values. Q may be at most 200 characters.
 func (f ReviewFilter) validate() error {
 	switch f.Sheet {
 	case "", SheetExpenses, SheetIncome:
@@ -193,7 +196,9 @@ func (f ReviewFilter) validate() error {
 	return nil
 }
 
-// where builds the SQL condition (on import_rows aliased r) for the filter.
+// where builds the SQL condition (on import_rows aliased r) for the filter. It starts with " AND ",
+// or is empty without a filter, and comes with its arguments. A row whose date couldn't be read
+// never matches a year or month.
 func (f ReviewFilter) where() (string, []any) {
 	var conds []string
 	var args []any
@@ -227,7 +232,7 @@ func (f ReviewFilter) where() (string, []any) {
 }
 
 // reviewImport returns the import, or ErrNotFound / ErrImportWrongStatus when
-// it is not in review.
+// it is not in review. id is the import and userID its owner. q is the database or a transaction.
 func reviewImport(ctx context.Context, q querier, userID, id int64) (Import, error) {
 	imp, err := getImport(ctx, q, userID, id)
 	if err != nil {
@@ -264,7 +269,9 @@ const duplicateSQL = `(
   ))`
 
 // ListRows returns one page of the import's rows in file order, with issues
-// and duplicate warnings. page is 1-based. The import must be in review.
+// and duplicate warnings. page is 1-based. The import must be in review. pageSize is 1 to 200, f
+// narrows the rows, and id is an import of userID's, else ErrNotFound. The second result is the
+// number of rows that match f on all pages. Any other status is ErrImportWrongStatus.
 func (x Imports) ListRows(ctx context.Context, userID, id int64, f ReviewFilter, page, pageSize int) ([]ReviewRow, int, error) {
 	if err := f.validate(); err != nil {
 		return nil, 0, err
@@ -323,7 +330,9 @@ func (x Imports) ListRows(ctx context.Context, userID, id int64, f ReviewFilter,
 	return out, total, nil
 }
 
-// loadIssues returns the issues of the named rows, in column-insert order.
+// loadIssues returns the issues of the named rows, in column-insert order. id is the import, userID
+// its owner and refs the rows. A row without issues isn't in the map. q is the database or a
+// transaction.
 func loadIssues(ctx context.Context, q querier, id, userID int64, refs []RowRef) (map[RowRef][]ImportIssue, error) {
 	out := map[RowRef][]ImportIssue{}
 	if len(refs) == 0 {
@@ -367,7 +376,7 @@ func loadIssues(ctx context.Context, q querier, id, userID int64, refs []RowRef)
 }
 
 // MerchantNames returns the user's stored merchant names, for suggesting
-// stored merchants in place of typed ones.
+// stored merchants in place of typed ones. They are sorted by name, and userID is whose to read.
 func (x Imports) MerchantNames(ctx context.Context, userID int64) ([]string, error) {
 	rows, err := x.DB.QueryContext(ctx, `SELECT name FROM merchants WHERE user_id = ? ORDER BY name COLLATE NOCASE`, userID)
 	if err != nil {
@@ -386,7 +395,9 @@ func (x Imports) MerchantNames(ctx context.Context, userID int64) ([]string, err
 }
 
 // selectTarget returns the target's rows, with their issues, locked to this
-// transaction. needSheet makes a single sheet mandatory (an edit).
+// transaction. needSheet makes a single sheet mandatory (an edit). id is the import, userID its
+// owner and tx the transaction to read in. A repeated row counts once. A bad target, or a row that
+// isn't in the import, is a validation error; a filter that matches nothing is not.
 func selectTarget(ctx context.Context, tx *sql.Tx, userID, id int64, t RowTarget, needSheet bool) ([]rowState, error) {
 	if (len(t.Rows) == 0) == (t.Filter == nil) {
 		return nil, invalid("target", "must name rows or a filter, not both or neither")
@@ -462,12 +473,16 @@ func selectTarget(ctx context.Context, tx *sql.Tx, userID, id int64, t RowTarget
 	return out, nil
 }
 
-// mutator turns a row into its new state; it reports whether it applies at all.
+// mutator turns a row into its new state. Returning cur as it was means the
+// action does not apply to that row; an error stops the whole action.
 type mutator func(cur rowState) (rowState, error)
 
 // EditRows sets the fields in changes on the target rows (one sheet), checking
 // each row again with reval. Only the fields set change. One transaction, one
-// history step.
+// history step. ch is those changes and t the target in userID's import id. A day of month leaves a
+// row without a readable date untouched, other fields included. A bad change, or a category or
+// source that doesn't exist, is a validation error and nothing is changed. ErrNotFound and
+// ErrImportWrongStatus are as for ListRows.
 func (x Imports) EditRows(ctx context.Context, userID, id int64, t RowTarget, ch RowChanges, reval Revalidate) (EditResult, error) {
 	fields := ch.fields()
 	if len(fields) == 0 {
@@ -491,7 +506,8 @@ func (x Imports) EditRows(ctx context.Context, userID, id int64, t RowTarget, ch
 	})
 }
 
-// SkipRows leaves the target rows out of the import.
+// SkipRows leaves the target rows out of the import. t is the target in userID's import id. It is
+// one history step, with the result and errors of EditRows.
 func (x Imports) SkipRows(ctx context.Context, userID, id int64, t RowTarget) (EditResult, error) {
 	return x.apply(ctx, userID, id, EditActionSkip, nil, t, false, func(cur rowState) (rowState, error) {
 		cur.Skipped = true
@@ -499,7 +515,8 @@ func (x Imports) SkipRows(ctx context.Context, userID, id int64, t RowTarget) (E
 	})
 }
 
-// RestoreRows puts skipped rows back.
+// RestoreRows puts skipped rows back. t is the target in userID's import id. It is one history
+// step, with the result and errors of EditRows.
 func (x Imports) RestoreRows(ctx context.Context, userID, id int64, t RowTarget) (EditResult, error) {
 	return x.apply(ctx, userID, id, EditActionRestore, nil, t, false, func(cur rowState) (rowState, error) {
 		cur.Skipped = false
@@ -508,7 +525,9 @@ func (x Imports) RestoreRows(ctx context.Context, userID, id int64, t RowTarget)
 }
 
 // RevertRows puts the target rows back to the cells the file had, checked
-// again, and clears their edited and skipped marks.
+// again, and clears their edited and skipped marks. t is the target in userID's import id and reval
+// does the check, against the names userID has now. It is one history step, with the result and
+// errors of EditRows.
 func (x Imports) RevertRows(ctx context.Context, userID, id int64, t RowTarget, reval Revalidate) (EditResult, error) {
 	return x.apply(ctx, userID, id, EditActionRevert, nil, t, false, func(cur rowState) (rowState, error) {
 		if cur.Original == nil {
@@ -536,6 +555,9 @@ func finishState(cur rowState, row ImportRow, issues []ImportIssue) rowState {
 	return rowState{ImportRow: row, Issues: issues}
 }
 
+// editState returns cur with the changes in ch written into its cells and checked again by reval.
+// cur comes back unchanged when a day of month can't be applied to it. A field of the other sheet,
+// or a category or source that doesn't exist, is a validation error.
 func editState(cur rowState, ch RowChanges, reval Revalidate) (rowState, error) {
 	var cells []string
 	if cur.Cells != nil {
@@ -548,7 +570,9 @@ func editState(cur rowState, ch RowChanges, reval Revalidate) (rowState, error) 
 		cells = append(cells, "")
 	}
 	income := cur.Sheet == SheetIncome
+	// set replaces the text of cell col.
 	set := func(col int, v string) { cells[col] = v }
+	// cent returns the amount v points at as a cell's text.
 	cent := func(v *int64) string { return fmtCents(*v) }
 
 	if ch.Date != nil {
@@ -618,7 +642,7 @@ func editState(cur rowState, ch RowChanges, reval Revalidate) (rowState, error) 
 	return next, nil
 }
 
-// fmtCents mirrors imports.FormatCents (the store cannot import that package).
+// fmtCents mirrors imports.FormatCents (the store cannot import that package). c may be negative.
 func fmtCents(c int64) string {
 	sign := ""
 	if c < 0 {
@@ -627,6 +651,8 @@ func fmtCents(c int64) string {
 	return fmt.Sprintf("%s%d.%02d", sign, c/100, c%100)
 }
 
+// sameState reports whether a and b have the same cells, issues and marks. The parsed values follow
+// from the cells, so they aren't compared.
 func sameState(a, b rowState) bool {
 	if a.Ready != b.Ready || a.Skipped != b.Skipped || a.Edited != b.Edited {
 		return false
@@ -646,6 +672,8 @@ type issueRec struct {
 	Message string `json:"message"`
 }
 
+// issueJSON returns is in the form snapshots store it. The sheet and row number are left out, since
+// the snapshot has them.
 func issueJSON(is []ImportIssue) []issueRec {
 	out := make([]issueRec, len(is))
 	for i, x := range is {
@@ -655,7 +683,11 @@ func issueJSON(is []ImportIssue) []issueRec {
 }
 
 // apply runs an action over the target in one transaction and records one
-// history step for the rows that changed.
+// history step for the rows that changed. action is the EditAction to record and fields the names
+// of the fields it sets, nil unless it is an edit. needSheet requires the target to be on one
+// sheet, and mutate gives each row's new state. An action that changes nothing records no step and
+// keeps the redo. It returns ErrNotFound when userID has no import id, and ErrImportWrongStatus
+// when it isn't in review.
 func (x Imports) apply(ctx context.Context, userID, id int64, action string, fields []string,
 	t RowTarget, needSheet bool, mutate mutator) (EditResult, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
@@ -727,6 +759,8 @@ func (x Imports) apply(ctx context.Context, userID, id int64, action string, fie
 	return res, tx.Commit()
 }
 
+// writeSnapshot stores s in tx: a row's state on the other side of step editID, in import importID's
+// history.
 func writeSnapshot(ctx context.Context, tx *sql.Tx, editID, importID int64, s rowState) error {
 	ij, _ := json.Marshal(issueJSON(s.Issues))
 	_, err := tx.ExecContext(ctx, `INSERT INTO import_edit_rows
@@ -738,7 +772,8 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, editID, importID int64, s ro
 	return err
 }
 
-// writeRow stores a row's state and replaces its issues.
+// writeRow stores a row's state and replaces its issues. The row is the one s names, in userID's
+// import id. It writes in tx.
 func writeRow(ctx context.Context, tx *sql.Tx, userID, id int64, s rowState) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE import_rows SET ready = ?, skipped = ?, edited = ?,
 			occurred_on = ?, category = ?, merchant = ?, source = ?, amount_cents = ?, gross_cents = ?,
@@ -766,7 +801,8 @@ func writeRow(ctx context.Context, tx *sql.Tx, userID, id int64, s rowState) err
 
 // recount refreshes the import's ready and problem counts. rows_ready counts
 // every ready row (skipped too) so the table's CHECK holds; the figure shown
-// to users subtracts the skipped ones (importCols).
+// to users subtracts the skipped ones (importCols). id is the import and userID its owner. It
+// writes in tx.
 func recount(ctx context.Context, tx *sql.Tx, userID, id int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE imports SET
 		rows_ready = (SELECT count(*) FROM import_rows WHERE import_id = imports.id AND ready = 1),
@@ -775,7 +811,8 @@ func recount(ctx context.Context, tx *sql.Tx, userID, id int64) error {
 	return err
 }
 
-// trimHistory drops the oldest steps while the import is over a cap.
+// trimHistory drops the oldest steps while the import is over a cap. id is the import, already
+// checked to be the user's. It works in tx and marks the history as trimmed.
 func trimHistory(ctx context.Context, tx *sql.Tx, id int64) error {
 	for {
 		var steps, snaps int
@@ -797,6 +834,8 @@ func trimHistory(ctx context.Context, tx *sql.Tx, id int64) error {
 	}
 }
 
+// history returns the edit history of import id, which must already be checked to be the user's. q
+// is the database or a transaction.
 func history(ctx context.Context, q querier, id int64) (EditHistory, error) {
 	h := EditHistory{Items: []EditStep{}}
 	if err := q.QueryRowContext(ctx, `SELECT history_trimmed FROM imports WHERE id = ?`, id).Scan(&h.Trimmed); err != nil {
@@ -832,7 +871,8 @@ func history(ctx context.Context, q querier, id int64) (EditHistory, error) {
 	return h, rows.Err()
 }
 
-// Edits returns the import's history. The import must be in review.
+// Edits returns the import's history. The import must be in review. ErrNotFound means userID has no
+// import id, and any other status is ErrImportWrongStatus.
 func (x Imports) Edits(ctx context.Context, userID, id int64) (EditHistory, error) {
 	if _, err := reviewImport(ctx, x.DB, userID, id); err != nil {
 		return EditHistory{}, err
@@ -841,16 +881,23 @@ func (x Imports) Edits(ctx context.Context, userID, id int64) (EditHistory, erro
 }
 
 // UndoEdit puts back the rows of the latest step. Only that one step is kept
-// for redo: an earlier undone step is dropped.
+// for redo: an earlier undone step is dropped. ErrNothingToUndo means there is no step left.
+// ErrNotFound means userID has no import id, and an import that isn't in review is
+// ErrImportWrongStatus.
 func (x Imports) UndoEdit(ctx context.Context, userID, id int64) (EditResult, error) {
 	return x.swap(ctx, userID, id, false)
 }
 
-// RedoEdit brings back the step that was just undone.
+// RedoEdit brings back the step that was just undone. ErrNothingToRedo means there is none.
+// ErrNotFound means userID has no import id, and an import that isn't in review is
+// ErrImportWrongStatus.
 func (x Imports) RedoEdit(ctx context.Context, userID, id int64) (EditResult, error) {
 	return x.swap(ctx, userID, id, true)
 }
 
+// swap exchanges the rows of one step with their snapshots, in one transaction, so the step can be
+// swapped back later. redo picks the undone step; otherwise it is the latest one in effect. id is
+// an import of userID's that must be in review.
 func (x Imports) swap(ctx context.Context, userID, id int64, redo bool) (EditResult, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {

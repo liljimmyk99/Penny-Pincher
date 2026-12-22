@@ -12,7 +12,9 @@ import (
 
 // Problems builds the problem-rows workbook: the template layout (Expenses and
 // Income sheets, the original cell values) plus a Problem column that lists
-// what is wrong with each row. Fix the rows and upload the file again.
+// what is wrong with each row. Fix the rows and upload the file again. rows are the rows to write,
+// in order, and issues are matched to them by sheet and row number. Rows are written one after the
+// other, so their row numbers in the new file differ. It returns the .xlsx file's bytes.
 func Problems(rows []store.ImportRow, issues []store.ImportIssue) ([]byte, error) {
 	type key struct {
 		sheet string
@@ -90,7 +92,8 @@ func Problems(rows []store.ImportRow, issues []store.ImportIssue) ([]byte, error
 
 // plainColumn: dates and dollar amounts are written back exactly as found, so
 // a negative amount ("-12.50") survives a fix-and-upload round trip. Free-text
-// columns go through SafeText.
+// columns go through SafeText. sheet is store.SheetExpenses or store.SheetIncome and col the
+// column's position, from 0. It reports whether that column is a date or an amount.
 func plainColumn(sheet string, col int) bool {
 	if col == 0 {
 		return true
@@ -101,6 +104,7 @@ func plainColumn(sheet string, col int) bool {
 	return col >= 2 && col <= 4
 }
 
+// firstNonNil returns a unless it is nil, else b (which may be nil too).
 func firstNonNil(a, b *string) *string {
 	if a != nil {
 		return a

@@ -13,7 +13,8 @@ import (
 
 const msgIncomeEntryNotFound = "No such income entry."
 
-// ListIncomeEntries implements GET /v1/income-entries.
+// ListIncomeEntries implements GET /v1/income-entries. req holds the filters and the page. It
+// returns the matching entries and the next cursor, or 400 for a bad filter or cursor.
 func (s *Server) ListIncomeEntries(ctx context.Context, req api.ListIncomeEntriesRequestObject) (api.ListIncomeEntriesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -48,7 +49,8 @@ func (s *Server) ListIncomeEntries(ctx context.Context, req api.ListIncomeEntrie
 	return api.ListIncomeEntries200JSONResponse{Items: items, NextCursor: cursorOf(next)}, nil
 }
 
-// CreateIncomeEntry implements POST /v1/income-entries.
+// CreateIncomeEntry implements POST /v1/income-entries. req holds the new entry, which is confirmed
+// unless it says otherwise. It returns 201 with the stored one, or 400 for a bad field.
 func (s *Server) CreateIncomeEntry(ctx context.Context, req api.CreateIncomeEntryRequestObject) (api.CreateIncomeEntryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -73,7 +75,8 @@ func (s *Server) CreateIncomeEntry(ctx context.Context, req api.CreateIncomeEntr
 	return api.CreateIncomeEntry201JSONResponse(toAPIIncomeEntry(entry)), nil
 }
 
-// GetIncomeEntry implements GET /v1/income-entries/{id}.
+// GetIncomeEntry implements GET /v1/income-entries/{id}. req names the entry; one that isn't the
+// user's is a 404.
 func (s *Server) GetIncomeEntry(ctx context.Context, req api.GetIncomeEntryRequestObject) (api.GetIncomeEntryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -94,7 +97,9 @@ func (s *Server) GetIncomeEntry(ctx context.Context, req api.GetIncomeEntryReque
 	return api.GetIncomeEntry200JSONResponse(toAPIIncomeEntry(entry)), nil
 }
 
-// UpdateIncomeEntry implements PATCH /v1/income-entries/{id}.
+// UpdateIncomeEntry implements PATCH /v1/income-entries/{id}. req names the entry and holds the
+// fields to change; a null note clears it. It returns the updated entry, 400 for a bad field, or
+// 404 when it isn't the user's.
 func (s *Server) UpdateIncomeEntry(ctx context.Context, req api.UpdateIncomeEntryRequestObject) (api.UpdateIncomeEntryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -137,7 +142,8 @@ func (s *Server) UpdateIncomeEntry(ctx context.Context, req api.UpdateIncomeEntr
 	return api.UpdateIncomeEntry200JSONResponse(toAPIIncomeEntry(entry)), nil
 }
 
-// DeleteIncomeEntry implements DELETE /v1/income-entries/{id}.
+// DeleteIncomeEntry implements DELETE /v1/income-entries/{id}. req names the entry; one that isn't
+// the user's is a 404.
 func (s *Server) DeleteIncomeEntry(ctx context.Context, req api.DeleteIncomeEntryRequestObject) (api.DeleteIncomeEntryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -159,7 +165,8 @@ func (s *Server) DeleteIncomeEntry(ctx context.Context, req api.DeleteIncomeEntr
 }
 
 // incomeEntryError maps a store error to an HTTP status and error body. ok is
-// false for nil and for unexpected errors, which become 500.
+// false for nil and for unexpected errors, which become 500. err is what the income entry store
+// returned.
 func incomeEntryError(err error) (int, api.Error, bool) {
 	var ve *store.ValidationError
 	switch {
@@ -173,6 +180,7 @@ func incomeEntryError(err error) (int, api.Error, bool) {
 	return 0, api.Error{}, false
 }
 
+// toAPIIncomeEntry converts e to the response shape.
 func toAPIIncomeEntry(e store.IncomeEntry) api.IncomeEntry {
 	var apply, imp *string
 	if e.TemplateApplyID != nil {

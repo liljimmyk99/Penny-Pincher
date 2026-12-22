@@ -16,7 +16,8 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/imports"
 )
 
-// upload posts data as the multipart "file" field.
+// upload posts data as the multipart "file" field. token is the user's session and name the file
+// name.
 func (a *testAPI) upload(token, name string, data []byte) *httptest.ResponseRecorder {
 	a.t.Helper()
 	var body bytes.Buffer
@@ -35,6 +36,8 @@ func (a *testAPI) upload(token, name string, data []byte) *httptest.ResponseReco
 	return rec
 }
 
+// uploadOK is upload, returning the import and failing the test unless it is created. token, name
+// and data are as for upload.
 func (a *testAPI) uploadOK(token, name string, data []byte) api.Import {
 	a.t.Helper()
 	rec := a.upload(token, name, data)
@@ -48,13 +51,15 @@ func (a *testAPI) uploadOK(token, name string, data []byte) api.Import {
 	return imp
 }
 
-// xlsx builds a workbook with the template's headers and the given rows.
+// xlsx builds a workbook with the template's headers and the given rows. expenses and income are
+// the data rows of each sheet, from row 2 on.
 func xlsx(t *testing.T, expenses, income [][]any) []byte {
 	t.Helper()
 	f := excelize.NewFile()
 	defer f.Close()
 	_ = f.SetSheetName("Sheet1", imports.ExpensesSheet)
 	_, _ = f.NewSheet(imports.IncomeSheet)
+	// fill writes the headers and rows to the sheet.
 	fill := func(sheet string, headers []string, rows [][]any) {
 		hs := make([]any, len(headers))
 		for i, h := range headers {
@@ -76,6 +81,7 @@ func xlsx(t *testing.T, expenses, income [][]any) []byte {
 	return buf.Bytes()
 }
 
+// count returns the number of rows in table, across all users.
 func (a *testAPI) count(table string) int {
 	a.t.Helper()
 	var n int
@@ -133,6 +139,7 @@ func TestImportTemplateHTTP(t *testing.T) {
 	}
 }
 
+// contains reports whether l has s.
 func contains(l []string, s string) bool {
 	for _, x := range l {
 		if x == s {

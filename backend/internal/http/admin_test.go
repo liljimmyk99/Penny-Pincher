@@ -24,6 +24,7 @@ type memBucket struct {
 	release chan struct{} // when set, Put blocks until it is closed
 }
 
+// Put stores everything read from r under key, first waiting for release when it is set.
 func (m *memBucket) Put(_ context.Context, key string, r io.Reader, _ int64) error {
 	if m.release != nil {
 		<-m.release
@@ -34,6 +35,8 @@ func (m *memBucket) Put(_ context.Context, key string, r io.Reader, _ int64) err
 	m.mu.Unlock()
 	return err
 }
+
+// List returns the objects whose key starts with prefix, sorted by key.
 func (m *memBucket) List(_ context.Context, prefix string) ([]backup.Object, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -46,11 +49,15 @@ func (m *memBucket) List(_ context.Context, prefix string) ([]backup.Object, err
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out, nil
 }
+
+// Get returns the object under key; a missing one reads as empty.
 func (m *memBucket) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return io.NopCloser(strings.NewReader(string(m.objs[key]))), nil
 }
+
+// Delete removes the object under key, if any.
 func (m *memBucket) Delete(_ context.Context, key string) error {
 	m.mu.Lock()
 	delete(m.objs, key)
@@ -64,6 +71,8 @@ type backupAPI struct {
 	id     *age.X25519Identity
 }
 
+// newBackupAPI returns a test API with backups going to a memory bucket. A non-nil release holds
+// each upload until the test sends on it or closes it.
 func newBackupAPI(t *testing.T, release chan struct{}) *backupAPI {
 	t.Helper()
 	id, err := age.GenerateX25519Identity()
@@ -99,6 +108,7 @@ func TestAdminRoutesRejectMembersAndStrangers(t *testing.T) {
 	}
 }
 
+// decodeBackup decodes raw as a Backup, failing the test on an error.
 func decodeBackup(t *testing.T, raw []byte) api.Backup {
 	t.Helper()
 	var b api.Backup
@@ -108,6 +118,8 @@ func decodeBackup(t *testing.T, raw []byte) api.Backup {
 	return b
 }
 
+// listBackups returns the backups the admin sees, failing the test unless the call succeeds. a is
+// the API to call.
 func listBackups(t *testing.T, a *testAPI) []api.Backup {
 	t.Helper()
 	rec := a.call("GET", "/v1/admin/backups", tokAdmin, "")
@@ -121,6 +133,7 @@ func listBackups(t *testing.T, a *testAPI) []api.Backup {
 	return out.Items
 }
 
+// waitFor polls ok for about five seconds and fails the test if it never returns true.
 func waitFor(t *testing.T, ok func() bool) {
 	t.Helper()
 	for i := 0; i < 500; i++ {
@@ -211,6 +224,7 @@ func TestDownloadUnknownBackupIs404(t *testing.T) {
 
 type failingBucket struct{ memBucket }
 
+// Put always fails, with a message that must not reach clients or logs.
 func (f *failingBucket) Put(context.Context, string, io.Reader, int64) error {
 	return errors.New("bucket secret details")
 }
@@ -275,6 +289,7 @@ func TestAdminWithoutBackupsConfigured(t *testing.T) {
 	wantError(t, a.call("GET", "/v1/admin/backups/x/download", tokAdmin, ""), 404, api.ErrorErrorCodeNotFound)
 }
 
+// addUserBody returns an AddUser body for username with the test password and generic details.
 func addUserBody(username string) string {
 	return `{"username":"` + username + `","password":"` + testPassword + `","email":"new@example.com","display_name":"New Person"}`
 }

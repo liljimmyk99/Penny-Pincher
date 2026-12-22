@@ -15,6 +15,8 @@ type entryList struct {
 	NextCursor *string          `json:"next_cursor"`
 }
 
+// createIncomeEntry posts body as token's user and returns the entry's raw JSON, failing the test
+// unless it is created.
 func (a *testAPI) createIncomeEntry(token, body string) map[string]any {
 	a.t.Helper()
 	rec := a.call("POST", "/v1/income-entries", token, body)
@@ -28,13 +30,15 @@ func (a *testAPI) createIncomeEntry(token, body string) map[string]any {
 	return e
 }
 
-// entryOn creates a generic confirmed entry for sourceID on date.
+// entryOn creates a generic confirmed entry for sourceID on date. token is the user's session.
 func (a *testAPI) entryOn(token, sourceID, date string) map[string]any {
 	a.t.Helper()
 	return a.createIncomeEntry(token, fmt.Sprintf(
 		`{"income_source_id":%q,"date":%q,"gross_cents":10000,"gross_taxable_cents":9000,"net_cents":7000}`, sourceID, date))
 }
 
+// listIncomeEntries returns the page of entries for query, which is empty or starts with "?", as
+// token's user.
 func (a *testAPI) listIncomeEntries(token, query string) entryList {
 	a.t.Helper()
 	rec := a.call("GET", "/v1/income-entries"+query, token, "")
@@ -48,6 +52,7 @@ func (a *testAPI) listIncomeEntries(token, query string) entryList {
 	return l
 }
 
+// entryDates returns the dates in l, in order and joined by commas.
 func entryDates(l entryList) string {
 	var d []string
 	for _, e := range l.Items {

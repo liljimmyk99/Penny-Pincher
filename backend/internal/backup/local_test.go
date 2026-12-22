@@ -12,6 +12,7 @@ import (
 	"time"
 )
 
+// newLocal returns a LocalDir in a new temporary folder, readable by the group gid (-1 for none).
 func newLocal(t *testing.T, gid int) *LocalDir {
 	t.Helper()
 	d, err := NewLocalDir(filepath.Join(t.TempDir(), "backups"), gid)
@@ -83,6 +84,7 @@ func TestLocalDirGroupModes(t *testing.T) {
 
 type failAfter struct{ n int }
 
+// Read fills b with a few bytes n times and then fails.
 func (f *failAfter) Read(b []byte) (int, error) {
 	if f.n <= 0 {
 		return 0, errors.New("disk on fire")
@@ -122,6 +124,8 @@ func TestNewLocalDirNotWritable(t *testing.T) {
 	}
 }
 
+// folderService returns a Service that stores in a temporary folder and mirrors to an in-memory
+// bucket, with the host path and SSH name set, along with that folder and bucket.
 func folderService(t *testing.T) (*Service, *LocalDir, *memBucket) {
 	t.Helper()
 	s, _, _, _ := newService(t)
@@ -184,6 +188,7 @@ func TestShellQuote(t *testing.T) {
 
 type failPut struct{ memBucket }
 
+// Put always fails, with an error that contains a path.
 func (f *failPut) Put(context.Context, string, io.Reader, int64) error {
 	return errors.New("open /srv/penny-pincher/backups/manual/x: permission denied")
 }
@@ -215,6 +220,7 @@ type gatedBucket struct {
 	release chan struct{}
 }
 
+// Put signals entered, waits for release and then stores r, of size bytes, under key in the folder.
 func (g *gatedBucket) Put(ctx context.Context, key string, r io.Reader, size int64) error {
 	close(g.entered)
 	<-g.release

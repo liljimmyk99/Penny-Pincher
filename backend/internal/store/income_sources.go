@@ -26,13 +26,15 @@ type IncomeSources struct{ DB *sql.DB }
 const incomeSourceCols = `s.id, s.name, s.is_protected, s.sort_order, s.created_at, s.updated_at,
 	EXISTS (SELECT 1 FROM income_entries e WHERE e.user_id = s.user_id AND e.income_source_id = s.id)`
 
-// List returns every income source for the user, in sort order.
+// List returns every income source for the user, in sort order. userID's list is never empty, since
+// "Other" always exists.
 func (s IncomeSources) List(ctx context.Context, userID int64) ([]IncomeSource, error) {
 	return listIncomeSources(ctx, s.DB, userID)
 }
 
 // Create adds a source at the end of the list, or just before "Other" when
-// "Other" is last.
+// "Other" is last. name is trimmed, and the stored row is returned. A bad name is a validation
+// error; one userID already uses, ignoring case, is ErrNameTaken.
 func (s IncomeSources) Create(ctx context.Context, userID int64, name string) (IncomeSource, error) {
 	name, err := cleanName(name)
 	if err != nil {
@@ -69,7 +71,8 @@ func (s IncomeSources) Create(ctx context.Context, userID int64, name string) (I
 }
 
 // Rename renames a source, whether or not it has entries. Renaming "Other"
-// returns ErrProtected.
+// returns ErrProtected. name is trimmed and the updated row is returned. ErrNotFound means userID
+// has no source id, and ErrNameTaken that another source has the name, ignoring case.
 func (s IncomeSources) Rename(ctx context.Context, userID, id int64, name string) (IncomeSource, error) {
 	name, err := cleanName(name)
 	if err != nil {
@@ -105,7 +108,8 @@ func (s IncomeSources) Rename(ctx context.Context, userID, id int64, name string
 }
 
 // Reorder sets sort_order for the whole list. ids must name every one of the
-// user's sources exactly once ("Other" included).
+// user's sources exactly once ("Other" included). Otherwise it returns a validation error and
+// changes nothing. It returns userID's list in the new order.
 func (s IncomeSources) Reorder(ctx context.Context, userID int64, ids []int64) ([]IncomeSource, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -133,7 +137,8 @@ func (s IncomeSources) Reorder(ctx context.Context, userID int64, ids []int64) (
 
 // Delete removes a source that has no income entries, moving its template
 // items to "Other" in the same transaction. Deleting "Other" returns
-// ErrProtected; a source with entries returns ErrSourceHasEntries.
+// ErrProtected; a source with entries returns ErrSourceHasEntries. ErrNotFound means userID has no
+// source id.
 func (s IncomeSources) Delete(ctx context.Context, userID, id int64) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -170,6 +175,8 @@ func (s IncomeSources) Delete(ctx context.Context, userID, id int64) error {
 	return tx.Commit()
 }
 
+// listIncomeSources returns userID's sources in sort order, read through q, the database or a
+// transaction.
 func listIncomeSources(ctx context.Context, q querier, userID int64) ([]IncomeSource, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT `+incomeSourceCols+` FROM income_sources s WHERE s.user_id = ? ORDER BY s.sort_order, s.id`, userID)
@@ -188,6 +195,7 @@ func listIncomeSources(ctx context.Context, q querier, userID int64) ([]IncomeSo
 	return out, rows.Err()
 }
 
+// getIncomeSource returns userID's source id, read through q. Another user's source is ErrNotFound.
 func getIncomeSource(ctx context.Context, q querier, userID, id int64) (IncomeSource, error) {
 	src, err := scanIncomeSource(q.QueryRowContext(ctx,
 		`SELECT `+incomeSourceCols+` FROM income_sources s WHERE s.id = ? AND s.user_id = ?`, id, userID))
@@ -197,6 +205,8 @@ func getIncomeSource(ctx context.Context, q querier, userID, id int64) (IncomeSo
 	return src, err
 }
 
+// scanIncomeSource reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads
+// incomeSourceCols.
 func scanIncomeSource(s interface{ Scan(...any) error }) (IncomeSource, error) {
 	var (
 		src              IncomeSource

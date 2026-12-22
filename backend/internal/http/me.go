@@ -11,7 +11,8 @@ import (
 )
 
 // GetMe implements GET /v1/me. The auth middleware has already put the
-// identity in the context; the 401 is a defensive fallback.
+// identity in the context; the 401 is a defensive fallback. It returns the signed-in user's account
+// details.
 func (s *Server) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetMeResponseObject, error) {
 	id, ok := auth.FromContext(ctx)
 	if !ok {
@@ -21,6 +22,7 @@ func (s *Server) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetMe
 	return api.GetMe200JSONResponse(toMe(id)), nil
 }
 
+// toMe converts id to the response shape.
 func toMe(id auth.Identity) api.Me {
 	return api.Me{
 		Id:                 id.ID,
@@ -33,7 +35,8 @@ func toMe(id auth.Identity) api.Me {
 }
 
 // UpdateMe implements PATCH /v1/me: the signed-in user changes their display
-// name or email. The username and role never change here.
+// name or email. The username and role never change here. req holds the fields to change; null
+// clears one. It returns the updated account, or 400 for a bad value.
 func (s *Server) UpdateMe(ctx context.Context, req api.UpdateMeRequestObject) (api.UpdateMeResponseObject, error) {
 	id, ok := auth.FromContext(ctx)
 	if !ok {
@@ -68,7 +71,9 @@ func (s *Server) UpdateMe(ctx context.Context, req api.UpdateMeRequestObject) (a
 }
 
 // DeleteAllData implements DELETE /v1/me/data: the Danger zone. The body must
-// carry the text the user typed, exactly "DELETE".
+// carry the text the user typed, exactly "DELETE". req holds that text; anything else is a 400. It
+// returns how many rows of each kind were deleted, or 409 while an import is running. The deletion
+// is logged.
 func (s *Server) DeleteAllData(ctx context.Context, req api.DeleteAllDataRequestObject) (api.DeleteAllDataResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {

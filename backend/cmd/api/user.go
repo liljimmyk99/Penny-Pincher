@@ -65,7 +65,11 @@ func readPassword(in io.Reader) (string, error) {
 }
 
 // runUser handles `api user add`, `set-password` and `revoke`: the way to
-// create the first admin and to reset or lock out an account from the server.
+// create the first admin and to reset or lock out an account from the server. args starts with the
+// subcommand, followed by its flags. The password for add and set-password is read from in and the
+// result is written to out. dbPath is the database file, which is migrated first. set-password and
+// revoke also sign the user out everywhere. Bad arguments return the usage text as an error; so do
+// a taken username (add) and an unknown one (the others), with their own messages.
 func runUser(ctx context.Context, dbPath string, args []string, in io.Reader, out io.Writer) error {
 	if len(args) == 0 || (args[0] != "add" && args[0] != "set-password" && args[0] != "revoke") {
 		return errors.New(userUsage)

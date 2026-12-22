@@ -97,6 +97,7 @@ func TestSearchSpeedMultiYear(t *testing.T) {
 	})
 }
 
+// nullIf returns nil, stored as NULL, for an empty s, and s otherwise.
 func nullIf(s string) any {
 	if s == "" {
 		return nil

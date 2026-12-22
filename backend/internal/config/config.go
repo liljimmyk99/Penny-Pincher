@@ -113,7 +113,9 @@ func (b Backup) Validate() error {
 // Version is overridden at build time: -ldflags "-X .../internal/config.Version=...".
 var Version = "dev"
 
-// Load reads configuration using getenv (typically os.Getenv).
+// Load reads configuration using getenv (typically os.Getenv). Unset variables get their defaults.
+// An invalid value, an incomplete backup configuration, or plain HTTP to the bucket outside test
+// mode is an error.
 func Load(getenv func(string) string) (Config, error) {
 	c := Config{Port: 8080, DBPath: "/data/spend.db", LogLevel: "info", Version: Version}
 	if v := getenv("PORT"); v != "" {
@@ -175,6 +177,8 @@ func Load(getenv func(string) string) (Config, error) {
 	return c, nil
 }
 
+// parseRule parses v, "requests-per-second/burst" such as "20/40" or "0.5/3". The rate must be
+// above zero and the burst at least 1.
 func parseRule(v string) (ratelimit.Rule, error) {
 	rate, burst, ok := strings.Cut(v, "/")
 	if !ok {

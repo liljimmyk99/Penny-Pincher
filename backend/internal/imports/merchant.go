@@ -19,7 +19,8 @@ const (
 )
 
 // NormalizeMerchant lower-cases a name and drops everything that is not a
-// letter or digit, so "Chick fil a", "Chickfila" and "Chick-fil-A" compare equal.
+// letter or digit, so "Chick fil a", "Chickfila" and "Chick-fil-A" compare equal. The result is
+// empty when s has neither.
 func NormalizeMerchant(s string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(s) {
@@ -34,7 +35,8 @@ func NormalizeMerchant(s string) string {
 // only. exact: a stored name equals it ignoring case (what resolving a
 // merchant does). similar: none does, but up to 3 stored names are the same
 // after normalizing or a small edit distance away, closest first. new: nothing
-// is close.
+// is close. name is trimmed first; an empty one is new. It returns the match kind and the similar
+// names, which are an empty slice, not nil, for the other two kinds.
 func MatchMerchant(name string, stored []string) (string, []string) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -79,7 +81,8 @@ func MatchMerchant(name string, stored []string) (string, []string) {
 }
 
 // near reports whether two normalized names are close enough to be the same
-// merchant, and their edit distance.
+// merchant, and their edit distance. a and b must already be normalized; an empty one is never
+// close. The distance only means something when the answer is true.
 func near(a, b []rune) (int, bool) {
 	if len(a) == 0 || len(b) == 0 {
 		return 0, false
@@ -93,7 +96,8 @@ func near(a, b []rune) (int, bool) {
 }
 
 // SimilarPairs returns the index pairs (lower first) of names that are close
-// by MatchMerchant's rule, including ones that normalize identically.
+// by MatchMerchant's rule, including ones that normalize identically. Each pair appears once, in no
+// set order.
 func SimilarPairs(names []string) [][2]int {
 	norm := make([][]rune, len(names))
 	byLen := make([]int, len(names))
@@ -115,6 +119,7 @@ func SimilarPairs(names []string) [][2]int {
 	return out
 }
 
+// abs returns the absolute value of n.
 func abs(n int) int {
 	if n < 0 {
 		return -n
@@ -122,6 +127,8 @@ func abs(n int) int {
 	return n
 }
 
+// levenshtein returns the edit distance between a and b: the fewest inserted, deleted or replaced
+// runes that turn one into the other.
 func levenshtein(a, b []rune) int {
 	prev := make([]int, len(b)+1)
 	cur := make([]int, len(b)+1)

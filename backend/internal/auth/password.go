@@ -40,7 +40,9 @@ type Hasher struct {
 	dummy  string
 }
 
-// NewHasher returns a Hasher that runs at most maxConcurrent hashes at once.
+// NewHasher returns a Hasher that runs at most maxConcurrent hashes at once. A maxConcurrent below
+// 1 means 1. p sets the cost of new hashes; existing ones are checked with the parameters stored in
+// them.
 func NewHasher(p Params, maxConcurrent int) *Hasher {
 	if maxConcurrent < 1 {
 		maxConcurrent = 1
@@ -55,6 +57,7 @@ func NewHasher(p Params, maxConcurrent int) *Hasher {
 // NewDefaultHasher uses DefaultParams and at most 4 concurrent hashes.
 func NewDefaultHasher() *Hasher { return NewHasher(DefaultParams, 4) }
 
+// acquire waits for a free hashing slot and returns the function that releases it.
 func (h *Hasher) acquire() func() {
 	h.sem <- struct{}{}
 	return func() { <-h.sem }
@@ -107,7 +110,8 @@ func (h *Hasher) Verify(password, encoded string) bool {
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// DummyVerify spends the time of a real check, for an unknown username.
+// DummyVerify spends the time of a real check, for an unknown username. password is what was
+// submitted; the result of the check is discarded.
 func (h *Hasher) DummyVerify(password string) {
 	h.Verify(password, h.dummy)
 }

@@ -54,7 +54,8 @@ type NewUser struct {
 // AddUser inserts a user and seeds their defaults in one transaction: the
 // insert trigger creates the protected "Other" rows, then this adds the
 // remaining default categories and an empty template. It returns the new
-// user's id.
+// user's id. u is trimmed first. A username already in db gets ErrUserExists; a missing username or
+// hash and an unknown role are plain errors.
 func AddUser(ctx context.Context, db *sql.DB, u NewUser) (int64, error) {
 	u.Username = strings.TrimSpace(u.Username)
 	if u.Username == "" {
@@ -124,7 +125,7 @@ type UserRow struct {
 }
 
 // ListUsers returns every user, oldest first. It is not scoped to a user
-// because it serves the admin-only Users tab and returns no user data.
+// because it serves the admin-only Users tab and returns no user data. db is the open database.
 func ListUsers(ctx context.Context, db *sql.DB) ([]UserRow, error) {
 	rows, err := db.QueryContext(ctx,
 		`SELECT id, username, must_change_password, email, display_name, role, created_at, last_active_at FROM users ORDER BY id`)
@@ -143,7 +144,8 @@ func ListUsers(ctx context.Context, db *sql.DB) ([]UserRow, error) {
 	return out, rows.Err()
 }
 
-// GetUserRow returns one user by id.
+// GetUserRow returns one user by id. It reads from db and returns sql.ErrNoRows when there is no
+// such user.
 func GetUserRow(ctx context.Context, db *sql.DB, id int64) (UserRow, error) {
 	var u UserRow
 	err := db.QueryRowContext(ctx,
@@ -164,19 +166,21 @@ type UserAuth struct {
 }
 
 // FindUserByUsername returns the account for a username (case-insensitive),
-// or ErrNoUser.
+// or ErrNoUser. It reads from db and ignores space around username.
 func FindUserByUsername(ctx context.Context, db *sql.DB, username string) (UserAuth, error) {
 	return scanUserAuth(db.QueryRowContext(ctx,
 		`SELECT id, username, password_hash, must_change_password, email, display_name, role FROM users WHERE username = ?`,
 		strings.TrimSpace(username)))
 }
 
-// FindUserByID returns the account for an id, or ErrNoUser.
+// FindUserByID returns the account for an id, or ErrNoUser. It reads from db.
 func FindUserByID(ctx context.Context, db *sql.DB, id int64) (UserAuth, error) {
 	return scanUserAuth(db.QueryRowContext(ctx,
 		`SELECT id, username, password_hash, must_change_password, email, display_name, role FROM users WHERE id = ?`, id))
 }
 
+// scanUserAuth reads the account in row, whose columns must be in FindUserByID's order. No row is
+// ErrNoUser.
 func scanUserAuth(row *sql.Row) (UserAuth, error) {
 	var u UserAuth
 	var email, name sql.NullString
@@ -198,7 +202,8 @@ func scanUserAuth(row *sql.Row) (UserAuth, error) {
 
 // SetPassword stores a new password hash and signs the user out on every
 // device (all their sessions are deleted), in one transaction. It returns
-// ErrNoUser when the id matches nobody.
+// ErrNoUser when the id matches nobody. hash is the encoded argon2id hash. mustChange makes the
+// user userID choose their own password after the next sign-in. db is the open database.
 func SetPassword(ctx context.Context, db *sql.DB, userID int64, hash string, mustChange bool) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -231,7 +236,9 @@ type ProfilePatch struct {
 }
 
 // UpdateProfile changes the user's display name and/or email and returns the
-// account. The username and role are never changed here.
+// account. The username and role are never changed here. p says which fields to change; one that
+// sets nothing, an empty name or email, or one that is too long is a validation error. ErrNoUser
+// means userID matches nobody in db. The email's format isn't checked.
 func UpdateProfile(ctx context.Context, db *sql.DB, userID int64, p ProfilePatch) (UserAuth, error) {
 	sets := []string{}
 	args := []any{}

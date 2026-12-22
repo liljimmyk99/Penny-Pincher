@@ -27,6 +27,8 @@ func (f *tmplFixture) defaults(user int64) []string {
 	return out
 }
 
+// wantDefault fails the test unless user's only default template is called name. f is the fixture
+// to read with.
 func wantDefault(t *testing.T, f *tmplFixture, user int64, name string) {
 	t.Helper()
 	if d := f.defaults(user); len(d) != 1 || d[0] != name {

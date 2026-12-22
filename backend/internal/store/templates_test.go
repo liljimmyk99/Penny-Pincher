@@ -16,12 +16,14 @@ type tmplFixture struct {
 	tp Templates
 }
 
+// newTmplFixture returns an income source fixture with the template store.
 func newTmplFixture(t *testing.T) *tmplFixture {
 	t.Helper()
 	sf := newSrcFixture(t)
 	return &tmplFixture{srcFixture: sf, tp: Templates{DB: sf.db}}
 }
 
+// newTemplate creates a template called name for user, failing the test on an error.
 func (f *tmplFixture) newTemplate(user int64, name string) Template {
 	f.t.Helper()
 	t, err := f.tp.Create(context.Background(), user, name)
@@ -31,6 +33,7 @@ func (f *tmplFixture) newTemplate(user int64, name string) Template {
 	return t
 }
 
+// expenseItem adds a "Housing" item on day to user's template tmpl, failing the test on an error.
 func (f *tmplFixture) expenseItem(user, tmpl int64, day int) TemplateExpenseItem {
 	f.t.Helper()
 	it, err := f.tp.CreateExpenseItem(context.Background(), user, tmpl, NewTemplateExpenseItem{
@@ -42,6 +45,8 @@ func (f *tmplFixture) expenseItem(user, tmpl int64, day int) TemplateExpenseItem
 	return it
 }
 
+// incomeItem adds an "Other" income item on day to user's template tmpl, failing the test on an
+// error.
 func (f *tmplFixture) incomeItem(user, tmpl int64, day int) TemplateIncomeItem {
 	f.t.Helper()
 	it, err := f.tp.CreateIncomeItem(context.Background(), user, tmpl, NewTemplateIncomeItem{
@@ -414,7 +419,8 @@ func TestTemplateTenancy(t *testing.T) {
 	}
 }
 
-// purgeTemplates removes deleted templates as if their undo window had passed.
+// purgeTemplates removes deleted templates as if their undo window had passed. db is the test
+// database.
 func purgeTemplates(t *testing.T, db *sql.DB) {
 	t.Helper()
 	later := Templates{DB: db, Now: func() time.Time { return time.Now().Add(TemplateUndoWindow + time.Minute) }}

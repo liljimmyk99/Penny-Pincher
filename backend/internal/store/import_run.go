@@ -37,7 +37,8 @@ type ResolvedImportRow struct {
 
 // Start moves an import from review to running. A user can have only one
 // running import (ErrImportInProgress); any other status is
-// ErrImportWrongStatus.
+// ErrImportWrongStatus. id is the import and userID its owner, else ErrNotFound. The review's edit
+// history is deleted. It returns the running import.
 func (x Imports) Start(ctx context.Context, userID, id int64) (Import, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -75,7 +76,8 @@ func (x Imports) Start(ctx context.Context, userID, id int64) (Import, error) {
 
 // WriteBatch adds the rows as confirmed entries tagged with the import's id
 // and advances rows_done, all in one transaction. It fails with
-// ErrImportWrongStatus, writing nothing, when the import is no longer running.
+// ErrImportWrongStatus, writing nothing, when the import is no longer running. userID must own the
+// import, and the ids in rows must be userID's. Merchants are matched by name or created.
 func (x Imports) WriteBatch(ctx context.Context, userID, id int64, rows []ResolvedImportRow) error {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -124,7 +126,8 @@ func (x Imports) WriteBatch(ctx context.Context, userID, id int64, rows []Resolv
 	return tx.Commit()
 }
 
-// Complete marks a running import completed.
+// Complete marks a running import completed. It returns ErrImportWrongStatus when userID has no
+// running import id, even if it doesn't exist.
 func (x Imports) Complete(ctx context.Context, userID, id int64) (Import, error) {
 	res, err := x.DB.ExecContext(ctx, `UPDATE imports SET status = 'completed', finished_at = `+nowSQL+`
 		WHERE id = ? AND user_id = ? AND status = 'running'`, id, userID)
@@ -142,7 +145,8 @@ func (x Imports) Complete(ctx context.Context, userID, id int64) (Import, error)
 // Rollback deletes every entry the import added (edited ones too; refunds
 // linked to them are unlinked) and sets the import's status to `to`, in one
 // transaction. It requires the import to be in status `from`, else
-// ErrImportWrongStatus. reason is stored only for ImportFailed.
+// ErrImportWrongStatus. reason is stored only for ImportFailed. ErrNotFound means userID has no
+// import id. It returns the updated import.
 func (x Imports) Rollback(ctx context.Context, userID, id int64, from, to string, reason *string) (Import, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -156,6 +160,7 @@ func (x Imports) Rollback(ctx context.Context, userID, id int64, from, to string
 	return imp, tx.Commit()
 }
 
+// rollbackTx is Rollback inside the caller's tx, with the same userID, id, from, to and reason.
 func rollbackTx(ctx context.Context, tx *sql.Tx, userID, id int64, from, to string, reason *string) (Import, error) {
 	if to != ImportFailed {
 		reason = nil
