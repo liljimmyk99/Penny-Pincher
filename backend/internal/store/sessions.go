@@ -41,9 +41,11 @@ func (s Sessions) now() time.Time {
 }
 
 // Create starts a session for the user and returns its token (256 random bits,
-// shown once) and its expiry. client is "web", "mac" or "unknown". userID must be an existing user.
-func (s Sessions) Create(ctx context.Context, userID int64, client string) (token string, expires time.Time, err error) {
-	return createSession(ctx, s.DB, userID, client, s.now())
+// shown once) and its expiry. client is "web", "mac" or "unknown". passwordHash is the hash the
+// sign-in was checked against: if a reset has replaced it since, no session is made and the error is
+// ErrPasswordChanged, so a sign-in with the old password can't outlive the reset.
+func (s Sessions) Create(ctx context.Context, userID int64, passwordHash, client string) (token string, expires time.Time, err error) {
+	return createSession(ctx, s.DB, userID, passwordHash, client, s.now())
 }
 
 type execer interface {
@@ -52,18 +54,23 @@ type execer interface {
 }
 
 // createSession inserts a session for userID that starts at now and returns its token and expiry.
-// db is the database or a transaction; client is "web", "mac" or "unknown".
-func createSession(ctx context.Context, db execer, userID int64, client string, now time.Time) (string, time.Time, error) {
+// db is the database or a transaction; passwordHash and client are as for Sessions.Create.
+func createSession(ctx context.Context, db execer, userID int64, passwordHash, client string, now time.Time) (string, time.Time, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}, err
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	ts := formatTS(now)
-	if _, err := db.ExecContext(ctx,
-		`INSERT INTO sessions (user_id, token_hash, created_at, last_used_at, client) VALUES (?, ?, ?, ?, ?)`,
-		userID, hashToken(token), ts, ts, client); err != nil {
+	res, err := db.ExecContext(ctx,
+		`INSERT INTO sessions (user_id, token_hash, created_at, last_used_at, client)
+		 SELECT id, ?, ?, ?, ? FROM users WHERE id = ? AND password_hash = ?`,
+		hashToken(token), ts, ts, client, userID, passwordHash)
+	if err != nil {
 		return "", time.Time{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return "", time.Time{}, ErrPasswordChanged
 	}
 	return token, now.Add(auth.MaxSessionAge), nil
 }

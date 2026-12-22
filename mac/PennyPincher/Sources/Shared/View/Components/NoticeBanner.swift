@@ -26,5 +26,6 @@ struct NoticeBanner: View {
         .padding(10)
         .background((isError ? Color.red : Color.income).opacity(0.1), in: .rect(cornerRadius: 8))
         .accessibilityElement(children: .contain)
+        .announced(message)
     }
 }

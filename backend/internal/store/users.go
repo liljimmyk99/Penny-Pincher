@@ -40,6 +40,9 @@ var ErrUserExists = errors.New("user with this username already exists")
 // ErrNoUser is returned when no user matches.
 var ErrNoUser = errors.New("no such user")
 
+// ErrPasswordChanged is returned when the password that was just checked has been replaced since.
+var ErrPasswordChanged = errors.New("the password changed meanwhile")
+
 // NewUser describes an account to add. PasswordHash is an encoded argon2id
 // hash (auth.Hasher.Hash); this package never sees a plain password.
 type NewUser struct {
@@ -203,20 +206,25 @@ func scanUserAuth(row *sql.Row) (UserAuth, error) {
 // SetPassword stores a new password hash and signs the user out on every
 // device (all their sessions are deleted), in one transaction. It returns
 // ErrNoUser when the id matches nobody. hash is the encoded argon2id hash. mustChange makes the
-// user userID choose their own password after the next sign-in. db is the open database.
-func SetPassword(ctx context.Context, db *sql.DB, userID int64, hash string, mustChange bool) error {
+// user userID choose their own password after the next sign-in. db is the open database. oldHash is
+// the hash being replaced, or "" to replace any; if it is no longer the stored one, nothing changes
+// and the error is ErrPasswordChanged.
+func SetPassword(ctx context.Context, db *sql.DB, userID int64, oldHash, hash string, mustChange bool) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx,
-		`UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ?`,
-		hash, mustChange, formatTS(time.Now()), userID)
+		`UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ? AND (? = '' OR password_hash = ?)`,
+		hash, mustChange, formatTS(time.Now()), userID, oldHash, oldHash)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		if oldHash != "" {
+			return ErrPasswordChanged
+		}
 		return ErrNoUser
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {

@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
  * A one-of-N segmented choice (Bars / Donut, Amount / Count) on ToggleGroup
  * type="single" (#170, #177): a radiogroup named by `label`. The V2 look is a
  * muted track with the chosen option on the card fill. Items stay 44px (our
- * touch target). Clicking the chosen option again keeps it chosen.
+ * touch target), and wrap where the row is too narrow for them (320px, 200% zoom).
+ * Clicking the chosen option again keeps it chosen.
  * @param props - The group's accessible name, the options and the chosen one.
  * @returns The control.
  */
@@ -29,7 +30,7 @@ export function Segmented<T extends string>({
       value={value}
       onValueChange={(v) => v && onChange(v as T)}
       spacing={1}
-      className={cn("rounded-lg bg-muted p-1", className)}
+      className={cn("max-w-full flex-wrap rounded-lg bg-muted p-1", className)}
     >
       {options.map((o) => (
         <ToggleGroupItem

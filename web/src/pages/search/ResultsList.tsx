@@ -128,6 +128,8 @@ export function ResultsList({
             className="flex gap-3 rounded-lg border border-solid border-border bg-card p-3 data-[state=selected]:border-primary"
           >
             <Checkbox
+              // 44px to touch on a phone, where the rows aren't a dense table.
+              className="before:-inset-[15px]"
               data-row-action="select"
                 aria-label={`Select ${entryLabel(e)}`}
               checked={isSelected(selection, e)}

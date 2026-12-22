@@ -87,7 +87,7 @@ func TestMigrate0003KeepsDataAndSeeding(t *testing.T) {
 	}
 	// `set-password` works on them, and the username is case-insensitive.
 	hash, _ := h.Hash("a brand new password")
-	if err := SetPassword(ctx, db, ids[0], hash, false); err != nil {
+	if err := SetPassword(ctx, db, ids[0], "", hash, false); err != nil {
 		t.Fatal(err)
 	}
 	u, err := FindUserByUsername(ctx, db, "USER-"+formatInt(ids[0]))
@@ -113,7 +113,7 @@ func TestMigrate0003KeepsDataAndSeeding(t *testing.T) {
 	}
 
 	// Sessions cascade with the user, and foreign keys are enforced.
-	tok, _, err := (Sessions{DB: db}).Create(ctx, newID, "web")
+	tok, _, err := (Sessions{DB: db}).Create(ctx, newID, hash, "web")
 	if err != nil {
 		t.Fatal(err)
 	}

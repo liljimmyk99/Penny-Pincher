@@ -155,6 +155,8 @@ func TestExpensiveRoutesHaveATighterLimit(t *testing.T) {
 		wantOK(t, a.send("GET", "/v1/export?format=csv", tokMember, "", nil, 0))
 	}
 	wantRateLimited(t, a.send("GET", "/v1/export?format=csv", tokMember, "", nil, 0), "10")
+	// HEAD builds the same file, so it can't be a way around the limit.
+	wantRateLimited(t, a.send("HEAD", "/v1/export?format=csv", tokMember, "", nil, 0), "10")
 	// Ordinary routes still work, and the expensive bucket is per user.
 	if rec := a.send("GET", "/v1/categories", tokMember, "", nil, 0); rec.Code != http.StatusOK {
 		t.Fatalf("ordinary route: status = %d", rec.Code)

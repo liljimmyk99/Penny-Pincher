@@ -22,7 +22,7 @@ updates:
 
   # Dockerfiles: Go, Node, Caddy and distroless base images (tag and digest).
   - package-ecosystem: docker
-    directories: [/backend, /web, /e2e/auth-emulator]
+    directories: [/backend, /web, /deploy]
     schedule:
       interval: weekly
       day: monday
@@ -30,9 +30,9 @@ updates:
       docker-minor-patch:
         update-types: [minor, patch]
 
-  # The Caddy proxy image in docker-compose.yml and e2e/compose.yml.
+  # The tool image in e2e/compose.yml (the stacks build everything else).
   - package-ecosystem: docker-compose
-    directories: [/, /e2e]
+    directory: /e2e
     schedule:
       interval: weekly
       day: monday

@@ -230,7 +230,7 @@ describe("account menu", () => {
 
     await user.click(within(menu).getByRole("menuitem", { name: "Admin dashboard" }));
     expect(heading()).toHaveTextContent("Settings");
-    expect(screen.getByRole("region", { name: "Admin" })).toBeInTheDocument();
+    expect(document.querySelector('section[data-section="admin"]')).toBeInTheDocument();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
@@ -244,7 +244,7 @@ describe("account menu", () => {
 
   it("sends /admin to Settings › Admin", () => {
     renderShell({ me: admin, path: "/admin" });
-    expect(screen.getByRole("region", { name: "Admin" })).toBeInTheDocument();
+    expect(document.querySelector('section[data-section="admin"]')).toBeInTheDocument();
   });
 
   it("offers no theme choice: the app is always dark", async () => {

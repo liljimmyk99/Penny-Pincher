@@ -268,23 +268,22 @@ function MonthTable({ data }: { data: Yearly }) {
         </TableHeader>
         <TableBody>
           {data.months.map((m) => (
-            // The row is the control (mouse and keyboard); the dialog is read-only, "Open full month" leads to Summary.
+            // The month's button is the control for the keyboard and assistive tech; its click bubbles to
+            // the row, which is the larger mouse target. The dialog is read-only.
             <TableRow
               key={m.month}
-              tabIndex={0}
-              aria-haspopup="dialog"
               data-quiet={m.has_entries ? undefined : true}
-              className={cn("cursor-pointer focus-visible:ring-[3px] focus-visible:ring-ring/35 focus-visible:outline-none", !m.has_entries && "text-muted-foreground")}
+              className={cn("cursor-pointer", !m.has_entries && "text-muted-foreground")}
               onClick={() => setOpen(m.month)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setOpen(m.month);
-                }
-              }}
             >
               <TableHead scope="row" className="pl-6 font-bold text-foreground">
-                {monthName(m.month)}
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  className="min-h-6 cursor-pointer bg-transparent p-0 text-left font-inherit text-inherit focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  {monthName(m.month)}
+                </button>
               </TableHead>
               <TableCell numeric className="text-income max-md:hidden">{cell(m.net_cents, m.has_entries)}</TableCell>
               <TableCell numeric>{cell(m.spent_cents, m.has_entries)}</TableCell>

@@ -23,6 +23,9 @@ const SCREENS = [
   ["/transactions", "Transactions"],
   ["/yearly", "Yearly"],
   ["/trends", "Trends"],
+  ["/search?q=access", "Search"],
+  ["/settings/account", "Active sessions"],
+  ["/settings/preferences", "Defaults"],
   ["/settings/templates", "Month templates"],
   ["/settings/categories", "Expense categories"],
   ["/import", "Import"],
@@ -34,7 +37,7 @@ const SCREENS = [
 ] as const;
 
 /** Every Settings section's id (web/src/pages/settings/sections.ts). */
-const SETTINGS_SECTIONS = ["account", "preferences", "categories", "merchants", "templates", "data", "server"] as const;
+const SETTINGS_SECTIONS = ["account", "preferences", "shortcuts", "categories", "merchants", "templates", "data", "server"] as const;
 
 /**
  * An admin (so the admin panel is reachable) with an expense, a refund, Saving and income.
@@ -152,6 +155,10 @@ async function openScreen(page: Page, path: string, heading: string) {
         await closeOverlay(page);
 
         await openScreen(page, "/transactions", "Transactions");
+        await page.getByRole("button", { name: /^Labels for expense Access Grocer/ }).first().click();
+        await expect(page.getByRole("menuitemcheckbox", { name: "Unnecessary" })).toBeVisible();
+        await check(page, testInfo, "labels menu", { disable: ["aria-hidden-focus"] }); // as above
+        await closeOverlay(page);
         await page.getByRole("button", { name: /^Edit expense Access Grocer/ }).first().click();
         await expect(page.getByRole("dialog", { name: "Edit expense" })).toBeVisible();
         await check(page, testInfo, "edit expense dialog");
@@ -467,11 +474,19 @@ test("touch targets are at least 44px, and controls in dense tables at least 24p
             const r = el.getBoundingClientRect();
             // Not drawn, or visually hidden behind a visible control (the Import file input).
             if (r.width <= 1 || r.height <= 1 || getComputedStyle(el).visibility === "hidden") continue;
+            // The native input Radix keeps behind a switch or checkbox: not a target itself.
+            if (el.tagName === "INPUT" && el.getAttribute("aria-hidden") === "true") continue;
             // Links inside a sentence are exempt (WCAG 2.5.8, inline).
             if (el.tagName === "A" && getComputedStyle(el).display === "inline") continue;
             // A control's label is part of its target (a checkbox and its text).
             let w = r.width;
             let h = r.height;
+            // A transparent ::before can make the hit area larger than what is drawn.
+            const before = getComputedStyle(el, "::before");
+            if (before.content !== "none" && before.position === "absolute") {
+              w = Math.max(w, parseFloat(before.width) || 0);
+              h = Math.max(h, parseFloat(before.height) || 0);
+            }
             const labels = (el as HTMLInputElement).labels;
             for (const label of labels ?? []) {
               const l = label.getBoundingClientRect();
@@ -500,7 +515,7 @@ test("touch targets are at least 44px, and controls in dense tables at least 24p
 });
 
 test.describe("reflow", () => {
-  for (const [label, width] of [["200% zoom", 640], ["phone width", 375]] as const) {
+  for (const [label, width] of [["200% zoom", 640], ["phone width", 375], ["400% zoom", 320]] as const) {
     test(`nothing scrolls sideways at ${label} (${width}px)`, async ({ page }) => {
       const { account, api } = await seededAdmin(`reflow-${width}`);
       try {

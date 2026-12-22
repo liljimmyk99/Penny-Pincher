@@ -49,9 +49,10 @@ func logAuthFailure(ctx context.Context, reason string, status int, attrs ...any
 }
 
 // loginResult creates a session for u and returns its token, expiry and user. client is the app
-// signing in: "web", "mac" or "unknown".
+// signing in: "web", "mac" or "unknown". It returns store.ErrPasswordChanged when u.PasswordHash, the
+// one that was just checked, is no longer the user's password.
 func (s *Server) loginResult(ctx context.Context, u store.UserAuth, client string) (api.LoginResult, error) {
-	token, expires, err := s.sessions.Create(ctx, u.ID, client)
+	token, expires, err := s.sessions.Create(ctx, u.ID, u.PasswordHash, client)
 	if err != nil {
 		return api.LoginResult{}, err
 	}
@@ -60,6 +61,43 @@ func (s *Server) loginResult(ctx context.Context, u store.UserAuth, client strin
 		Role: auth.Role(u.Role), MustChangePassword: u.MustChangePassword,
 	})
 	return api.LoginResult{Token: token, ExpiresAt: &expires, User: me, MustChangePassword: u.MustChangePassword}, nil
+}
+
+// passwordAttempt takes one attempt from username's budget, which sign-in and "change password"
+// share, so a stolen session can't be used to guess the current password. It returns nil when the
+// password may be checked, or the 429 answer while the username is locked out or over its limit.
+func (s *Server) passwordAttempt(ctx context.Context, username string) *api.TooManyRequestsJSONResponse {
+	if s.lim == nil {
+		return nil
+	}
+	key := strings.ToLower(username)
+	locked, wait := s.lim.lockout.Locked(key, s.now())
+	if !locked {
+		var ok bool
+		if ok, wait = s.lim.login.Allow(key, s.now()); ok {
+			return nil
+		}
+	}
+	secs := max(1, int(wait.Seconds()+0.999))
+	logAuthFailure(ctx, logging.ReasonRateLimited, http.StatusTooManyRequests)
+	return &api.TooManyRequestsJSONResponse{
+		Body:    newError(api.ErrorErrorCodeRateLimited, "Too many attempts. Try again in a moment."),
+		Headers: api.TooManyRequestsResponseHeaders{RetryAfter: &secs},
+	}
+}
+
+// passwordFailed counts a wrong password toward username's lock-out.
+func (s *Server) passwordFailed(username string) {
+	if s.lim != nil {
+		s.lim.lockout.Fail(strings.ToLower(username), s.now())
+	}
+}
+
+// passwordOK resets username's count of wrong passwords.
+func (s *Server) passwordOK(username string) {
+	if s.lim != nil {
+		s.lim.lockout.Reset(strings.ToLower(username))
+	}
 }
 
 // Login implements POST /v1/auth/login. A wrong password and an unknown
@@ -86,51 +124,33 @@ func (s *Server) Login(ctx context.Context, req api.LoginRequestObject) (api.Log
 		}
 		client = string(*c)
 	}
-	key := strings.ToLower(username)
-	if s.lim != nil {
-		locked, wait := s.lim.lockout.Locked(key, s.now())
-		if !locked {
-			var ok bool
-			ok, wait = s.lim.login.Allow(key, s.now())
-			locked = !ok
-		}
-		if locked {
-			secs := max(1, int(wait.Seconds()+0.999))
-			logAuthFailure(ctx, logging.ReasonRateLimited, http.StatusTooManyRequests)
-			return api.Login429JSONResponse{TooManyRequestsJSONResponse: api.TooManyRequestsJSONResponse{
-				Body:    newError(api.ErrorErrorCodeRateLimited, "Too many attempts. Try again in a moment."),
-				Headers: api.TooManyRequestsResponseHeaders{RetryAfter: &secs},
-			}}, nil
-		}
-	}
-	// fail counts a failed sign-in toward the username's lock-out.
-	fail := func() {
-		if s.lim != nil {
-			s.lim.lockout.Fail(key, s.now())
-		}
+	if limited := s.passwordAttempt(ctx, username); limited != nil {
+		return api.Login429JSONResponse{TooManyRequestsJSONResponse: *limited}, nil
 	}
 	u, err := store.FindUserByUsername(ctx, s.admin.DB, username)
 	switch {
 	case errors.Is(err, store.ErrNoUser):
 		s.hasher.DummyVerify(password)
-		fail()
+		s.passwordFailed(username)
 		logAuthFailure(ctx, logging.ReasonInvalidCredentials, http.StatusUnauthorized)
 		return api.Login401JSONResponse(invalidCredentials()), nil
 	case err != nil:
 		return nil, err
 	}
 	if !s.hasher.Verify(password, u.PasswordHash) {
-		fail()
+		s.passwordFailed(username)
 		logAuthFailure(ctx, logging.ReasonInvalidCredentials, http.StatusUnauthorized, "user_id", u.ID)
 		return api.Login401JSONResponse(invalidCredentials()), nil
 	}
-	if s.lim != nil {
-		s.lim.lockout.Reset(key)
-	}
 	res, err := s.loginResult(ctx, u, client)
+	if errors.Is(err, store.ErrPasswordChanged) {
+		logAuthFailure(ctx, logging.ReasonInvalidCredentials, http.StatusUnauthorized, "user_id", u.ID)
+		return api.Login401JSONResponse(invalidCredentials()), nil
+	}
 	if err != nil {
 		return nil, err
 	}
+	s.passwordOK(username)
 	return api.Login200JSONResponse(res), nil
 }
 
@@ -150,7 +170,7 @@ func (s *Server) Logout(ctx context.Context, _ api.LogoutRequestObject) (api.Log
 // ChangePassword implements POST /v1/auth/password: it checks the current
 // password, stores the new one, signs the user out on every device (this one
 // included), clears must_change_password and returns a fresh session. req holds both passwords. A
-// wrong current one is a 401, and a new one that breaks the rules a 400.
+// wrong current one is a 401, a new one that breaks the rules a 400, and too many attempts a 429.
 func (s *Server) ChangePassword(ctx context.Context, req api.ChangePasswordRequestObject) (api.ChangePasswordResponseObject, error) {
 	id, ok := auth.FromContext(ctx)
 	if !ok {
@@ -173,10 +193,15 @@ func (s *Server) ChangePassword(ctx context.Context, req api.ChangePasswordReque
 	if err != nil {
 		return nil, err
 	}
+	if limited := s.passwordAttempt(ctx, u.Username); limited != nil {
+		return api.ChangePassword429JSONResponse{TooManyRequestsJSONResponse: *limited}, nil
+	}
 	if !s.hasher.Verify(cur, u.PasswordHash) {
+		s.passwordFailed(u.Username)
 		logAuthFailure(ctx, logging.ReasonInvalidCredentials, http.StatusUnauthorized, "user_id", id.ID)
 		return api.ChangePassword401JSONResponse{UnauthorizedJSONResponse: api.UnauthorizedJSONResponse(invalidCredentials())}, nil
 	}
+	s.passwordOK(u.Username)
 	if issue := auth.CheckPasswordRules(next); issue != "" {
 		return api.ChangePassword400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(weakPasswordError("new_password", issue))}, nil
 	}
@@ -184,11 +209,16 @@ func (s *Server) ChangePassword(ctx context.Context, req api.ChangePasswordReque
 	if err != nil {
 		return nil, err
 	}
-	if err := store.SetPassword(ctx, s.admin.DB, uid, hash, false); err != nil {
-		return nil, err
+	err = store.SetPassword(ctx, s.admin.DB, uid, u.PasswordHash, hash, false)
+	var res api.LoginResult
+	if err == nil {
+		u.PasswordHash, u.MustChangePassword = hash, false
+		res, err = s.loginResult(ctx, u, id.SessionClient)
 	}
-	u.MustChangePassword = false
-	res, err := s.loginResult(ctx, u, id.SessionClient)
+	// An admin reset landed after the check above: the reset wins.
+	if errors.Is(err, store.ErrPasswordChanged) {
+		return api.ChangePassword401JSONResponse{UnauthorizedJSONResponse: api.UnauthorizedJSONResponse(invalidCredentials())}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

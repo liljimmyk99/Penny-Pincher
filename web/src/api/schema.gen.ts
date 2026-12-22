@@ -81,7 +81,8 @@ export interface paths {
          * @description Needs the current password. Revokes every other session of this user, clears
          *     `must_change_password`, and returns a fresh token for this device (the old one stops working).
          *     A new password under 12 characters gets `400 weak_password` with a `details` entry for `new_password`.
-         *     A wrong current password gets `401 invalid_credentials`.
+         *     A wrong current password gets `401 invalid_credentials` and counts as a failed sign-in: attempts share
+         *     sign-in's per-username rate limit and 15-minute lock-out (`429 rate_limited` with `Retry-After`).
          */
         post: operations["changePassword"];
         delete?: never;
@@ -3649,6 +3650,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getMe: {

@@ -2,6 +2,7 @@ package logging
 
 import (
 	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 )
@@ -9,6 +10,7 @@ import (
 func TestRedactsSensitiveKeys(t *testing.T) {
 	var b bytes.Buffer
 	l := New(&b, "info").With("merchant_name", "Acme")
+	l.Info("y", slog.Group("entry", "note", "lunch", slog.Group("inner", "gross", 1234), "id", "kept-id"))
 	l.Info("x", "amount_cents", 1234, "note", "lunch", "Authorization", "Bearer abc", "path", "/healthz")
 	out := b.String()
 	for _, bad := range []string{"1234", "lunch", "Bearer", "Acme"} {
@@ -16,7 +18,7 @@ func TestRedactsSensitiveKeys(t *testing.T) {
 			t.Errorf("log leaked %q: %s", bad, out)
 		}
 	}
-	if !strings.Contains(out, "/healthz") {
+	if !strings.Contains(out, "/healthz") || !strings.Contains(out, "kept-id") {
 		t.Errorf("expected safe attr kept: %s", out)
 	}
 }

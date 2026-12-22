@@ -33,7 +33,6 @@ export function MerchantsStrip({
             </span>
             <Button
               type="button"
-              size="sm"
               variant="outline"
               className="self-start"
               disabled={active.toLowerCase() === m.name.toLowerCase()}

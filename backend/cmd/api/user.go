@@ -128,7 +128,7 @@ func runUser(ctx context.Context, dbPath string, args []string, in io.Reader, ou
 		if err != nil {
 			return err
 		}
-		if err := store.SetPassword(ctx, db, u.ID, hash, *must); err != nil {
+		if err := store.SetPassword(ctx, db, u.ID, "", hash, *must); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "set the password of %s and signed them out everywhere\n", u.Username)

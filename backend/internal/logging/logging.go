@@ -47,13 +47,21 @@ func (h redactHandler) WithAttrs(as []slog.Attr) slog.Handler {
 // WithGroup returns a handler that puts later attributes in the group n and still redacts them.
 func (h redactHandler) WithGroup(n string) slog.Handler { return redactHandler{h.Handler.WithGroup(n)} }
 
-// redact returns a with its value replaced by "[redacted]" when its key is sensitive. The
-// attributes inside a group value are not looked at.
+// redact returns a with its value replaced by "[redacted]" when its key is sensitive, and does the
+// same for every attribute inside a group value.
 func redact(a slog.Attr) slog.Attr {
 	if isSensitive(a.Key) {
 		return slog.String(a.Key, "[redacted]")
 	}
-	return a
+	v := a.Value.Resolve()
+	if v.Kind() != slog.KindGroup {
+		return a
+	}
+	group := make([]slog.Attr, len(v.Group()))
+	for i, g := range v.Group() {
+		group[i] = redact(g)
+	}
+	return slog.Attr{Key: a.Key, Value: slog.GroupValue(group...)}
 }
 
 // New returns a JSON logger at the given level (debug|info|warn|error). It writes to w. An unknown
