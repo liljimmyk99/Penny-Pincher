@@ -6013,6 +6013,46 @@
         }
       }
     },
+    "yearly.chart.leftOver" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left over by month"
+          }
+        }
+      }
+    },
+    "yearly.leftOver.accessibility.left %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@ left over. Opens that month."
+          }
+        }
+      }
+    },
+    "yearly.leftOver.accessibility.over %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@ over. Opens that month."
+          }
+        }
+      }
+    },
+    "yearly.leftOver.over %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ over"
+          }
+        }
+      }
+    },
     "yearly.chart.incomeVsSpent": {
       "localizations": {
         "en": {

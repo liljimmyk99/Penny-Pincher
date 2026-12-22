@@ -135,12 +135,12 @@ Rules:
       - **Income vs. spent per month** as paired vertical bars
       - Custom trend as **vertical bars per period** (including small sparkline bars in lists)
       - **This year vs. last year per month** as paired vertical bars
-      - **Biggest movers** as **diverging horizontal bars** around a zero line
+      - **Biggest movers** and **left over per month** as **diverging horizontal bars** around a zero line
     - Not approved: stacked bars, line charts.
     - Saving keeps its own distinct color in every chart.
     - **Chart placement:**
       - **Monthly summary:** ranked category bars by default, with a toggle to switch to the category donut. Both show the same month's data.
-      - **Yearly view:** income vs. spent paired bars per month, placed above the month-by-month table. Also ranked category bars showing each category's **monthly average** for the year.
+      - **Yearly view:** income vs. spent paired bars per month, placed above the month-by-month table, followed by **left over per month** (diverging bars, months with entries only; an overspent month is red and says "over"; selecting a month opens its summary). Also ranked category bars showing each category's **monthly average** for the year.
       - **Custom trends:** vertical bars per month or year, for whichever measure the user picked (amount or count).
       - **Trends by category:** this-year vs. last-year paired bars per month, with the biggest-movers diverging bars beside them.
 12. **Admin panel** (admins only, web only), limited in v1 to app status and backups. Since the redesign (#331) it is a tab inside **Settings** on desktop and an item under **More** on phones; it has no page of its own in the navigation:

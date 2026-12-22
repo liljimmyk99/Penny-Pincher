@@ -277,6 +277,7 @@ button.paired__group:hover {
   align-items: center;
   gap: 10px;
   width: 100%;
+  min-height: 44px; /* touch target (WCAG, web/AGENTS.md) */
   padding: 6px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -334,4 +335,13 @@ button.paired__group:hover {
 
 .diverging__bar--better {
   background: var(--better);
+}
+
+/* Left over by month, matching the Summary hero: neutral when money is left, red when overspent. */
+.diverging__bar--left {
+  background: color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+
+.diverging__bar--over {
+  background: var(--danger-alert-line);
 }

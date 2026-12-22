@@ -8,7 +8,8 @@ export interface DivergingBar {
   label: string;
   /** Signed change in cents: right of the zero line when positive, left when negative. */
   delta: number;
-  tone: ChangeTone;
+  /** Better or worse for a change in spending; left or over for a month's left over. */
+  tone: ChangeTone | "left" | "over";
   /** The change indicator shown beside the bar (arrow, sign, amount). */
   change: React.ReactNode;
   /** The row's text alternative. */
@@ -28,9 +29,10 @@ function divergingWidth(delta: number, maxAbs: number): number {
 }
 
 /**
- * Biggest movers as diverging horizontal bars around a zero line (an approved
- * chart type). Increases go right, decreases left; colour says better or worse.
- * @param props - The rows, the selected row's id, what a click does and the list's accessible name.
+ * Diverging horizontal bars around a zero line (an approved chart type): biggest movers, and
+ * left over by month. Positive values go right, negative left; colour follows the row's tone.
+ * @param props - The rows, the selected row's id (left out where a click only navigates, so rows
+ *   aren't toggle buttons), what a click does and the list's accessible name.
  * @returns A list with one button per row.
  */
 export function DivergingBars({
@@ -40,7 +42,7 @@ export function DivergingBars({
   label,
 }: {
   rows: DivergingBar[];
-  selectedId: string | null;
+  selectedId?: string | null;
   onSelect: (id: string) => void;
   label: string;
 }) {
@@ -52,7 +54,7 @@ export function DivergingBars({
           <button
             type="button"
             className={`diverging__row${selectedId === r.id ? " is-selected" : ""}`}
-            aria-pressed={selectedId === r.id}
+            aria-pressed={selectedId === undefined ? undefined : selectedId === r.id}
             aria-label={r.name}
             onClick={() => onSelect(r.id)}
           >
