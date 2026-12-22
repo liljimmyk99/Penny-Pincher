@@ -16,8 +16,10 @@ import (
 
 type pinger struct{ err error }
 
+// PingContext returns the error the test set.
 func (p pinger) PingContext(context.Context) error { return p.err }
 
+// get calls /healthz with db as the database and returns the response and its decoded body.
 func get(t *testing.T, db Pinger) (*httptest.ResponseRecorder, api.Health) {
 	t.Helper()
 	clock := time.Unix(1000, 0)

@@ -20,7 +20,11 @@ interface Seeded { jobA: IncomeSource; jobB: IncomeSource }
 
 const PAYCHECK = { gross: 250000, taxable: 230000, net: 180000 } as const;
 
-/** Enters the doc's income and expense tables for one fresh user, through the API. */
+/**
+ * Enters the doc's income and expense tables for one fresh user, through the API.
+ * @param api - The user's API.
+ * @returns The two income sources it added.
+ */
 async function seedGoldenMonth(api: Api): Promise<Seeded> {
   const jobA = await api.createSource("Job A");
   const jobB = await api.createSource("Job B");
@@ -64,24 +68,51 @@ const PCT = { housing: "27%", saving: "11%", food: "9%", utilities: "3%" } as co
 
 /* ---- UI helpers -------------------------------------------------------- */
 
+/**
+ * Opens a month's Summary and waits for its totals.
+ * @param page - The page, already signed in.
+ * @param month - `YYYY-MM`.
+ */
 async function openSummary(page: Page, month: string) {
   await page.goto(`/summary?month=${month}`);
   await expect(page.getByRole("heading", { level: 1, name: "Summary" })).toBeVisible();
   await expect(page.getByRole("group", { name: /totals$/ })).toBeVisible();
 }
+/**
+ * Opens a year and waits for its averages.
+ * @param page - The page, already signed in.
+ * @param year - The year.
+ */
 async function openYearly(page: Page, year: number) {
   await page.goto(`/yearly?year=${year}`);
   await expect(page.getByRole("heading", { level: 1, name: "Yearly" })).toBeVisible();
   await expect(page.getByRole("group", { name: `${year} monthly averages` })).toBeVisible();
 }
 
+/**
+ * A tile by its exact label.
+ * @param page - The page.
+ * @param label - The label.
+ * @returns The locator.
+ */
 const tile = (page: Page, label: string) =>
   page
     // StatTile (Summary #177, Yearly #176).
     .locator("[data-slot=stat-tile]")
     .filter({ has: page.locator("[data-slot=stat-tile-label]", { hasText: new RegExp(`^${label}$`) }) });
+/**
+ * A tile's main figure.
+ * @param page - The page.
+ * @param label - The tile's label.
+ * @returns The locator.
+ */
 const tileValue = (page: Page, label: string) => tile(page, label).locator("[data-slot=stat-tile-value]");
 
+/**
+ * Checks Summary's three tiles and the Left over figure.
+ * @param page - The page, on Summary.
+ * @param m - The expected texts.
+ */
 async function expectTiles(page: Page, m: { net: string; spent: string; saved: string; left: string }) {
   await expect(tileValue(page, "Net income")).toHaveText(m.net);
   await expect(tileValue(page, "Spent")).toHaveText(m.spent);
@@ -90,19 +121,44 @@ async function expectTiles(page: Page, m: { net: string; spent: string; saved: s
   await expect(page.locator("[data-slot=left-over-hero]")).toContainText(m.left);
 }
 
-/** A ranked-bar row; its accessible name is "Name, amount, N% of income, <change in words>", in the order shown. */
+/**
+ * The ranked-bar rows. A row's accessible name is "Name, amount, N% of income, <change in words>",
+ * in the order shown.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const spendingRows = (page: Page) => page.getByRole("list", { name: "Spending by category" }).getByRole("button");
+/**
+ * A category's ranked-bar row.
+ * @param page - The page.
+ * @param category - How the category's name starts.
+ * @returns The locator.
+ */
 const spendingRow = (page: Page, category: string) =>
   spendingRows(page).filter({ hasText: new RegExp(`^${category}`) });
+/**
+ * Checks a category row's accessible name.
+ * @param page - The page.
+ * @param category - How the category's name starts.
+ * @param name - The expected name.
+ */
 async function expectRow(page: Page, category: string, name: RegExp | string) {
   await expect(spendingRow(page, category)).toHaveAccessibleName(name);
 }
+/**
+ * Checks that the page shows no "NaN", "Infinity" or "undefined".
+ * @param page - The page.
+ */
 const noBrokenNumbers = async (page: Page) => {
   const text = await page.locator("main").innerText();
   expect(text).not.toMatch(/NaN|Infinity|undefined/);
 };
 
-/** Console errors and failed page errors, collected for the "no errors in the console" checks. */
+/**
+ * Console errors and failed page errors, collected for the "no errors in the console" checks.
+ * @param page - The page.
+ * @returns The messages so far; the array keeps growing.
+ */
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -110,6 +166,11 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
+/**
+ * Opens the "Job A" income dialog from Summary.
+ * @param page - The page, on Summary.
+ * @returns The dialog.
+ */
 const openJobA = async (page: Page) => {
   await page.getByRole("button", { name: /^Job A, / }).click();
   const dialog = page.getByRole("dialog", { name: "Job A" });
@@ -131,6 +192,11 @@ test("MS-1, MS-2, MS-3 January tiles, income per source and the income modal", a
   await expect(income.getByRole("button", { name: "Job A, 2 entries" })).toBeVisible();
   await expect(income.getByRole("button", { name: "Job B, 1 entry" })).toBeVisible();
   await expect(income.locator("thead th").last()).toHaveText("All sources combined");
+  /**
+   * A row of the income table, without its label.
+   * @param label - The figure's name.
+   * @returns The cells: one per source, then all sources combined.
+   */
   const figures = (label: string) => income.locator("tbody tr").filter({ has: page.getByRole("rowheader", { name: label, exact: true }) }).locator("td");
   //                                  Job A        Job B        All sources combined
   await expect(figures("Gross")).toHaveText(["$5,000.00", "$1,000.00", "$6,000.00"]);
@@ -141,6 +207,11 @@ test("MS-1, MS-2, MS-3 January tiles, income per source and the income modal", a
   // MS-3: the modal, with the same totals.
   const jobA = await openJobA(page);
   await expect(jobA.locator("tbody tr")).toHaveCount(2);
+  /**
+   * A total row of the income dialog.
+   * @param label - The row's name.
+   * @returns The locator.
+   */
   const total = (label: string) => jobA.locator("tfoot tr").filter({ has: page.getByRole("rowheader", { name: label, exact: true }) });
   await expect(total("Job A").locator("td")).toHaveText(["$5,000.00", "$4,600.00", "$3,600.00", "21.7%", ""]);
   await expect(total("All sources combined").locator("td")).toHaveText(["$6,000.00", "$5,600.00", "$4,400.00", "21.4%", ""]);
@@ -174,12 +245,27 @@ test("MS-4, MS-5, MS-6 January spending, change vs. December and the colours", a
   // December had no Utilities: the dollar change shows, with no percentage.
   await expectRow(page, "Utilities", /\+\$150\.00, worse than last month$/);
 
-  // MS-6: orange for worse, blue for better, and Saving's meaning is flipped.
+  /**
+   * MS-6: orange for worse, blue for better, and Saving's meaning is flipped.
+   * A category's change badge.
+   * @param category - How the category's name starts.
+   * @returns The locator.
+   */
   const change = (category: string) => spendingRow(page, category).locator("[data-slot=badge][data-variant]").last();
+  /**
+   * Which way a category's change counts.
+   * @param category - How the category's name starts.
+   * @returns The badge's variant, "better" or "worse".
+   */
   const tone = (category: string) => change(category).getAttribute("data-variant");
   expect(await tone("Food")).toBe("worse");
   expect(await tone("Saving")).toBe("better");
   expect(await tone("Utilities")).toBe("worse");
+  /**
+   * The computed colour of a category's change.
+   * @param category - How the category's name starts.
+   * @returns The CSS colour.
+   */
   const colour = (category: string) => change(category).evaluate((el) => getComputedStyle(el).color);
   expect(await colour("Saving")).not.toBe(await colour("Food"));
   // An arrow and a sign accompany the colour, not the colour alone.
@@ -272,7 +358,10 @@ test("RB-1 the refund lowers January Food, not December", async ({ signedIn: pag
   await expectRow(page, "Food", /^Food, \$400\.00, /);
 });
 
-/** From Summary, into that month's Transactions (a client-side link, so the page never reloads). */
+/**
+ * From Summary, into that month's Transactions (a client-side link, so the page never reloads).
+ * @param page - The page, on Summary.
+ */
 async function reviewInTransactions(page: Page) {
   await openJobA(page);
   await page.getByRole("link", { name: "Open in Transactions" }).click();
@@ -329,8 +418,20 @@ test("RB-3 editing an amount updates Summary without a reload", async ({ signedI
 
 /* ---- C. Yearly view ---------------------------------------------------- */
 
+/**
+ * A month's row in the yearly table.
+ * @param page - The page, on Yearly.
+ * @param month - The month's full name.
+ * @returns The locator.
+ */
 const yearlyRow = (page: Page, month: string) =>
   page.getByRole("table", { name: "Month by month" }).locator("tbody tr").filter({ has: page.getByRole("rowheader", { name: month, exact: true }) });
+/**
+ * A total row of the yearly table.
+ * @param page - The page, on Yearly.
+ * @param label - The row's name.
+ * @returns The locator.
+ */
 const yearlyFoot = (page: Page, label: string) =>
   page.getByRole("table", { name: "Month by month" }).locator("tfoot tr").filter({ has: page.getByRole("rowheader", { name: label, exact: true }) });
 
@@ -338,8 +439,13 @@ test("YS-1, YS-2, YS-3 2027 tiles, averages and month table", async ({ signedIn:
   await seedGoldenMonth(api);
   await openYearly(page, 2027);
 
-  // YS-1, YS-2: three per-month average tiles, divided by the 3 months with entries, not 12
-  // (12 would give $476.67 for Spent); the year's totals sit beneath each value.
+  /**
+   * YS-1, YS-2: three per-month average tiles, divided by the 3 months with entries, not 12
+   * (12 would give $476.67 for Spent); the year's totals sit beneath each value.
+   * The line under a tile's figure.
+   * @param label - The tile's label.
+   * @returns The locator.
+   */
   const sub = (label: string) => tile(page, label).locator("[data-slot=stat-tile-sub]");
   await expect(tileValue(page, "Income per month")).toHaveText("$3,266.67");
   await expect(sub("Income per month")).toContainText("$9,800.00 in 2027");
@@ -384,12 +490,23 @@ test("YS-4, YS-5, YS-10 category averages, paired bars and their text alternativ
   await expect(pairs.nth(2)).toHaveAccessibleName("Mar: net income $1,800.00, spent $1,300.00. Open March summary");
   await expect(page.getByText("2027: net income $9,800.00, spent $5,720.00.")).toBeAttached();
 
-  // Heights are proportional to the largest value ($4,400.00 = 100%).
+  /**
+   * Heights are proportional to the largest value ($4,400.00 = 100%).
+   * The heights of a month's two bars.
+   * @param i - The month's position, from 0.
+   * @returns Net income and spent, in percent.
+   */
   const heights = (i: number) =>
     pairs.nth(i).evaluate((el) => {
       const h = (s: string) => parseFloat((el.querySelector(s) as HTMLElement).style.height);
       return [h(".paired__bar--a"), h(".paired__bar--b")];
     });
+  /**
+   * The heights two amounts should have.
+   * @param a - Net income in integer cents.
+   * @param b - Spent in integer cents.
+   * @returns Whole percents of the largest value.
+   */
   const expected = (a: number, b: number) => [Math.round((a / 440000) * 100), Math.round((b / 440000) * 100)];
   expect(await heights(0)).toEqual(expected(440000, 225000));
   expect(await heights(1)).toEqual(expected(360000, 217000));

@@ -86,6 +86,11 @@ struct MoneyTests {
 
     // MARK: Number formats (Settings › Preferences, #260)
 
+    /// Builds formats that differ from the defaults only in number format and symbol.
+    /// - Parameters:
+    ///   - number: The number format to test.
+    ///   - symbol: The currency symbol.
+    /// - Returns: The formats.
     private static func formats(_ number: Preferences.NumberFormat, symbol: String = "$") -> Formats {
         Formats(symbol: symbol, numberFormat: number)
     }

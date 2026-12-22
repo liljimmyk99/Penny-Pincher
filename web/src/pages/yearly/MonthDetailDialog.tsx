@@ -15,6 +15,8 @@ import { percentOfIncome } from "../summary/summary";
  * One month, read-only (web/AGENTS.md "Yearly"): spending by category with percent of
  * combined net income and the change vs. last month, then income by source. Editing
  * happens in the month's own Summary ("Open full month").
+ * @param props - The month, `YYYY-MM`, and `onClose`.
+ * @returns The open dialog.
  */
 export function MonthDetailDialog({ month, onClose }: { month: string; onClose: () => void }) {
   const summary = useMonthlySummary(month);

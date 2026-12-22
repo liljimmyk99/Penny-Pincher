@@ -7,9 +7,27 @@ import { todayISO } from "../../lib/dates";
 import { TrendsPage } from "./TrendsPage";
 
 const year = Number(todayISO().slice(0, 4));
+/**
+ * Fills a year's figures up to 12 months with zeros.
+ * @param v - The first months' figures.
+ * @returns Twelve figures.
+ */
 const pad = (v: number[]) => [...v, ...Array(12 - v.length).fill(0)];
+/**
+ * A category's figures for two years, as the API returns them.
+ * @param id - Its id, or null for all spending.
+ * @param name - Its name.
+ * @param is_saving - Whether it is a saving category.
+ * @param t - This year's months, from January; the rest are 0.
+ * @param l - Last year's months, from January; the rest are 0.
+ * @returns The series.
+ */
 const series = (id: string | null, name: string, is_saving: boolean, t: number[], l: number[]) => ({ category_id: id, name, color: null, is_saving, this_year_cents: pad(t), last_year_cents: pad(l) });
 
+/**
+ * Renders Trends › By category with fixed figures: every month 1000 cents this year and 800 last
+ * year, and three transactions a month.
+ */
 function renderTab() {
   const data = {
     year,

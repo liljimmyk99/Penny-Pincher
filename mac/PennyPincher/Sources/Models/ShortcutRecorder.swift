@@ -19,6 +19,11 @@ enum ShortcutRecorder {
     static let delete: UInt16 = 51
     static let forwardDelete: UInt16 = 117
 
+    /// Decides what a key press does while the recorder listens. Esc and Delete act whatever
+    /// modifiers are held. A key with no name counts as `needsModifier`, so the recorder keeps
+    /// listening.
+    /// - Parameter press: The key pressed.
+    /// - Returns: What the recorder should do next.
     static func handle(_ press: KeyPress) -> Outcome {
         switch press.keyCode {
         case escape: return .cancelled
@@ -31,6 +36,9 @@ enum ShortcutRecorder {
     }
 
     /// Named keys by hardware code (`kVK_*`); anything else by what it types.
+    /// - Parameter press: The key pressed.
+    /// - Returns: The key's label, uppercased when it is typed text, or nil when the key types
+    ///   nothing visible.
     static func keyName(_ press: KeyPress) -> String? {
         if let named = named[press.keyCode] { return named }
         let typed = press.characters.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))

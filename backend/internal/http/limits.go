@@ -63,6 +63,8 @@ type limiters struct {
 	now                        func() time.Time
 }
 
+// newLimiters builds the limiters for l, reading the time from now. It returns nil, which means no
+// rate limiting, when l is nil.
 func newLimiters(l *Limits, now func() time.Time) *limiters {
 	if l == nil {
 		return nil
@@ -85,6 +87,7 @@ func newLimiters(l *Limits, now func() time.Time) *limiters {
 	}
 }
 
+// isImportUpload reports whether r uploads an import file.
 func isImportUpload(r *http.Request) bool {
 	return r.Method == http.MethodPost && r.URL.Path == "/v1/imports"
 }
@@ -110,7 +113,8 @@ func streamingRoute(r *http.Request) bool {
 
 // edge runs before authentication: it sets the connection deadlines for the
 // route, rejects oversized bodies, and applies the per-IP limit (so a flood
-// of bad tokens is refused before any is verified).
+// of bad tokens is refused before any is verified). next is the handler to wrap. A nil l skips only
+// the rate limit.
 func (l *limiters) edge(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setDeadlines(w, r)
@@ -130,7 +134,8 @@ func (l *limiters) edge(next http.Handler) http.Handler {
 	})
 }
 
-// perUser runs after authentication, keyed by the local user id.
+// perUser runs after authentication, keyed by the local user id. next is the handler to wrap,
+// returned as it is when l is nil. Requests without an identity are not limited here.
 func (l *limiters) perUser(next http.Handler) http.Handler {
 	if l == nil {
 		return next
@@ -148,7 +153,9 @@ func (l *limiters) perUser(next http.Handler) http.Handler {
 	})
 }
 
-// allow takes a token or answers 429 with Retry-After in whole seconds.
+// allow takes a token or answers 429 with Retry-After in whole seconds. lim is the limiter and key
+// whose tokens to take. It reports whether the request may go on; when it is false the answer has
+// been written.
 func (l *limiters) allow(w http.ResponseWriter, r *http.Request, lim *ratelimit.Limiter, key string) bool {
 	ok, wait := lim.Allow(key, l.now())
 	if ok {
@@ -179,6 +186,8 @@ func setDeadlines(w http.ResponseWriter, r *http.Request) {
 	_ = rc.SetWriteDeadline(time.Now().Add(writeTimeout))
 }
 
+// writeTooLarge answers 413 and closes the connection: file_too_large for an import upload,
+// request_too_large for anything else.
 func writeTooLarge(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "close")
 	if isImportUpload(r) {
@@ -189,7 +198,7 @@ func writeTooLarge(w http.ResponseWriter, r *http.Request) {
 }
 
 // isTooLarge reports whether reading the body hit the MaxBytesReader cap
-// (a body sent without Content-Length, or one that lied about it).
+// (a body sent without Content-Length, or one that lied about it). err is the read or decode error.
 func isTooLarge(err error) bool {
 	var mbe *http.MaxBytesError
 	return errors.As(err, &mbe)

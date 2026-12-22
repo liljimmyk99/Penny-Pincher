@@ -13,12 +13,23 @@ const tokensCss = readFileSync(resolve(process.cwd(), "src/styles/tokens.css"), 
 
 type Palette = Record<string, string>;
 
+/**
+ * The six-digit hex colours in a block of CSS variables. Other values are skipped.
+ * @param block - The declarations.
+ * @returns Colour by variable name, without the `--`.
+ */
 function hexValues(block: string): Palette {
   const out: Palette = {};
   for (const [, name, hex] of block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\b/gi)) out[name] = hex;
   return out;
 }
 
+/**
+ * The body of a top-level CSS rule. Throws when it isn't there.
+ * @param css - The stylesheet's text.
+ * @param selector - The rule's selector, with its opening brace if that helps to find it.
+ * @returns The text between the braces.
+ */
 function block(css: string, selector: string): string {
   const start = css.indexOf(selector);
   if (start < 0) throw new Error(`no ${selector} block in tokens.css`);
@@ -28,6 +39,11 @@ function block(css: string, selector: string): string {
 
 const dark = hexValues(block(tokensCss, ":root {"));
 
+/**
+ * WCAG relative luminance.
+ * @param hex - The colour as `#rrggbb`.
+ * @returns 0 (black) to 1 (white).
+ */
 function luminance(hex: string): number {
   const channel = (i: number) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -36,6 +52,12 @@ function luminance(hex: string): number {
   return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
 }
 
+/**
+ * WCAG contrast ratio; the order doesn't matter.
+ * @param a - One colour, `#rrggbb`.
+ * @param b - The other colour, `#rrggbb`.
+ * @returns 1 to 21.
+ */
 function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);

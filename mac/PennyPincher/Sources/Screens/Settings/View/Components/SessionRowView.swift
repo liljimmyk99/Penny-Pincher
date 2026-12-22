@@ -31,5 +31,6 @@ struct SessionRowView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Sign out: passes the session's id to `onRevoke`.
     private func revoke() { onRevoke(row.id) }
 }

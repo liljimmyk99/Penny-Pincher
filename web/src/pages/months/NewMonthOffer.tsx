@@ -39,6 +39,8 @@ import { useApplyTemplate } from "./useApplyTemplate";
  * "Start <Month> from your template?" with a preview of its paychecks and
  * bills, last month's figures for reference, and Copy / Start blank / Edit
  * template. Shown only for a month with no entries.
+ * @param props - The month, `YYYY-MM`, and what "Start blank" does.
+ * @returns The card.
  */
 export function NewMonthOffer({
   month,
@@ -128,6 +130,11 @@ export function NewMonthOffer({
   );
 }
 
+/**
+ * Loads the chosen template with the categories and sources it uses.
+ * @param props - The month, `YYYY-MM`, and the template's id.
+ * @returns The preview, or its loading, error or "no items" line.
+ */
 function Preview({ month, templateId }: { month: string; templateId: string }) {
   const template = useTemplate(templateId);
   const categories = useCategories();
@@ -146,10 +153,20 @@ function Preview({ month, templateId }: { month: string; templateId: string }) {
   return <PreviewWithLastMonth month={month} template={template.data} categories={categories.data} sources={sources.data} />;
 }
 
+/**
+ * The preview's error line.
+ * @param props - What failed and how to try again.
+ * @returns The alert.
+ */
 function PreviewError({ error, retry }: { error: unknown; retry: () => void }) {
   return <LoadError message={`Couldn’t load the template preview. ${errorMessage(error)}`} onRetry={retry} />;
 }
 
+/**
+ * Loads last month's entries and shows the template's items beside them.
+ * @param props - The month, `YYYY-MM`, and the loaded template, categories and sources.
+ * @returns The totals and the two tables.
+ */
 function PreviewWithLastMonth({
   month,
   template,
@@ -171,6 +188,11 @@ function PreviewWithLastMonth({
 
   const p = templatePreview(template, categories, sources, prevExpenses.data, prevIncome.data);
   const last = monthName(previousMonth);
+  /**
+   * Last month's figure as text.
+   * @param cents - Integer cents, or null when there was nothing to compare with.
+   * @returns The amount, or "—".
+   */
   const prev = (cents: number | null) => (cents === null ? "—" : formatCents(cents));
   return (
     <div className="flex flex-col gap-5">
@@ -224,6 +246,12 @@ interface Row {
   previous: string;
 }
 
+/**
+ * One table of the preview, paychecks or bills.
+ * @param props - The caption, last month's name, the rows and their total in integer cents.
+ *   `income` words and colours it as income.
+ * @returns The table, or null when there are no rows.
+ */
 function PreviewTable({
   caption,
   last,

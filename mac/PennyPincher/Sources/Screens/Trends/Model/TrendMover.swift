@@ -5,6 +5,11 @@ struct TrendMover: Equatable {
     var tone: ChangeTone
 
     /// Every category that changed in that month, biggest change first (web `biggestMovers`).
+    /// - Parameters:
+    ///   - categories: Every category's series.
+    ///   - index: The month, 0 to 11.
+    /// - Returns: The movers. Equal changes keep the API's order; unchanged categories are left
+    ///   out.
     static func ranked(_ categories: [CategoryTrends.Series], index: Int) -> [TrendMover] {
         categories
             .map { series in

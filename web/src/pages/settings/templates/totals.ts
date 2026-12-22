@@ -15,9 +15,20 @@ export interface TemplateTotals {
   leftOverCents: number;
 }
 
-/** A template's planned month, summed in integer cents. */
+/**
+ * A template's planned month, summed in integer cents.
+ * @param template - The template with its items.
+ * @param categories - The user's categories, which say what counts as saving.
+ * @returns The totals.
+ */
 export function templateTotals(template: Template, categories: Category[]): TemplateTotals {
   const saving = new Set(categories.filter((c) => c.is_saving).map((c) => c.id));
+  /**
+   * Adds up one amount over some items.
+   * @param items - The items.
+   * @param pick - Reads the amount, in integer cents.
+   * @returns The total in integer cents.
+   */
   const sum = <T>(items: T[], pick: (item: T) => number) => items.reduce((total, item) => total + pick(item), 0);
   const netCents = sum(template.income_items, (i) => i.net_cents);
   const spentCents = sum(template.expense_items, (i) => i.amount_cents);
@@ -45,6 +56,9 @@ export interface CategoryGroup {
  * (empty ones too, so items can be added to them). Items keep their
  * `sort_order` within a group. An item whose category isn't in the list
  * (a stale cache) is shown under Other rather than hidden.
+ * @param items - The template's expense items; not changed.
+ * @param categories - The user's categories, in their order.
+ * @returns One group per category, with its subtotal in integer cents.
  */
 export function groupByCategory(items: ExpenseItem[], categories: Category[]): CategoryGroup[] {
   const known = new Set(categories.map((c) => c.id));

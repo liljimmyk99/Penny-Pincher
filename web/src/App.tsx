@@ -30,7 +30,10 @@ const SCREENS: Record<string, ReactElement> = {
   "/yearly": <YearlyPage />,
 };
 
-/** The signed-in app (AuthGate has already loaded `/v1/me`). */
+/**
+ * The signed-in app (AuthGate has already loaded `/v1/me`).
+ * @returns The routes inside a router based at the path the app is served under.
+ */
 export function App() {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
@@ -39,7 +42,10 @@ export function App() {
   );
 }
 
-/** Every route, inside the app shell. Tests render this in a MemoryRouter. */
+/**
+ * Every route, inside the app shell. Tests render this in a MemoryRouter.
+ * @returns The route table.
+ */
 export function AppRoutes() {
   return (
     <Routes>
@@ -71,13 +77,20 @@ export function AppRoutes() {
   );
 }
 
-/** "/" goes to the screen chosen in Preferences; Summary if they can't be read. */
+/**
+ * "/" goes to the screen chosen in Preferences; Summary if they can't be read.
+ * @returns A loading placeholder until the preferences load, then a redirect.
+ */
 function OpenOn() {
   const prefs = usePreferences();
   if (prefs.isPending) return <LoadingSection label="preferences" rows={4} />;
   return <Navigate to={`/${prefs.data?.open_on ?? "summary"}`} replace />;
 }
 
+/**
+ * Sends `/templates` to Settings › Templates with its query string.
+ * @returns The redirect.
+ */
 function TemplatesRedirect() {
   const { search } = useLocation();
   return <Navigate to={`${SETTINGS_PATH}/templates${search}`} replace />;

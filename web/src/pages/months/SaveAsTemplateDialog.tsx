@@ -9,6 +9,9 @@ import { invalidProps } from "../transactions/form";
  * "Save this month as a template" (root AGENTS.md §6.9): copies the month's
  * expenses and income entries into a new template, each on its day of the
  * month. Refunds are skipped (the API does that).
+ * @param props - The month (`YYYY-MM`), whether it is open, and what to do when it is closed or
+ *   saved.
+ * @returns The dialog. The name starts as the month's own.
  */
 export function SaveAsTemplateDialog({
   month,
@@ -27,6 +30,7 @@ export function SaveAsTemplateDialog({
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [alert, setAlert] = useState<string | null>(null);
 
+  /** Saves the template. A missing or taken name shows under the field. */
   async function submit() {
     setFieldError(undefined);
     setAlert(null);

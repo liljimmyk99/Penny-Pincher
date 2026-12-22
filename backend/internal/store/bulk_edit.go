@@ -51,8 +51,10 @@ type BulkChanges struct {
 	Note       *string
 }
 
+// fields lists the names of the fields set, in a fixed order.
 func (c BulkChanges) fields() []string {
 	var f []string
+	// add appends name to the list when set is true.
 	add := func(set bool, name string) {
 		if set {
 			f = append(f, name)
@@ -85,7 +87,8 @@ type EntryValues struct {
 	Net        int64   `json:"net_cents,omitempty"`
 }
 
-// sameData compares everything an edit can change (not Confirmed).
+// sameData compares everything an edit can change (not Confirmed). It reports whether v and o are
+// equal.
 func (v EntryValues) sameData(o EntryValues) bool {
 	a, b := v, o
 	a.Confirmed, b.Confirmed = false, false
@@ -116,6 +119,7 @@ type BulkProblem struct {
 // nothing was written.
 type BulkProblemsError struct{ Problems []BulkProblem }
 
+// Error returns a fixed message; the details are in Problems.
 func (e *BulkProblemsError) Error() string { return "entries fail the checks" }
 
 // BulkBatch is one stored edit.
@@ -165,16 +169,19 @@ type bulkEntry struct {
 	vals EntryValues
 }
 
+// expenseValues returns the values of x that a batch stores.
 func expenseValues(x Expense) EntryValues {
 	return EntryValues{Date: x.Date, Note: x.Note, Confirmed: x.Confirmed, CategoryID: x.CategoryID,
 		MerchantID: x.Merchant.ID, Merchant: x.Merchant.Name, Amount: x.AmountCents}
 }
 
+// incomeValues returns the values of e that a batch stores.
 func incomeValues(e IncomeEntry) EntryValues {
 	return EntryValues{Date: e.Date, Note: e.Note, Confirmed: e.Confirmed, SourceID: e.SourceID,
 		Gross: e.GrossCents, Taxable: e.GrossTaxableCents, Net: e.NetCents}
 }
 
+// searchEntryValues returns the values of e, a search result of either kind, that a batch stores.
 func searchEntryValues(e SearchEntry) EntryValues {
 	if e.Kind == KindIncome {
 		return EntryValues{Date: e.Date, Note: e.Note, Confirmed: e.Confirmed, SourceID: e.SourceID,
@@ -195,6 +202,8 @@ func dayOfMonthDate(date string, day int) (string, bool) {
 	return fmt.Sprintf("%04d-%02d-%02d", t.Year(), int(t.Month()), min(day, last)), true
 }
 
+// validate returns a validation error for the first bad field, or when no field is set. Whether the
+// category and source exist is checked in Apply.
 func (c BulkChanges) validate() error {
 	if len(c.fields()) == 0 {
 		return invalid("changes", "must set at least one field")
@@ -228,6 +237,8 @@ func (c BulkChanges) validate() error {
 	return nil
 }
 
+// validate returns a validation error unless the target names entries or a valid filter, but not
+// both.
 func (t BulkTarget) validate() error {
 	hasIDs := len(t.ExpenseIDs) > 0 || len(t.IncomeIDs) > 0
 	switch {
@@ -244,7 +255,9 @@ func (t BulkTarget) validate() error {
 	return nil
 }
 
-// resolve loads the target's entries, in result order.
+// resolve loads the target's entries, in result order. It reads userID's entries in tx, with
+// repeated ids counted once. An id that isn't the user's, or a filter matching more than
+// MaxBulkEntries, is a validation error.
 func (t BulkTarget) resolve(ctx context.Context, tx *sql.Tx, userID int64) ([]bulkEntry, error) {
 	var out []bulkEntry
 	if t.Filter != nil {
@@ -292,6 +305,8 @@ func (t BulkTarget) resolve(ctx context.Context, tx *sql.Tx, userID int64) ([]bu
 	return out, nil
 }
 
+// nameMap returns the names of userID's rows in table by id, read in tx. table is a constant:
+// categories or income_sources.
 func nameMap(ctx context.Context, tx *sql.Tx, userID int64, table string) (map[int64]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, name FROM `+table+` WHERE user_id = ?`, userID)
 	if err != nil {
@@ -313,7 +328,11 @@ func nameMap(ctx context.Context, tx *sql.Tx, userID int64, table string) (map[i
 }
 
 // Apply previews (dryRun) or applies the changes to the target in one
-// transaction. reval is the import review's row check.
+// transaction. reval is the import review's row check. t is the target among userID's entries and
+// ch the changes. Changed entries become confirmed, and ones that would stay the same are left
+// alone and not counted as changed. A preview returns the entries that fail the checks in Problems;
+// an apply writes nothing and returns a *BulkProblemsError. A bad target or change, or a field that
+// doesn't apply to every entry, is a validation error.
 func (b BulkEdits) Apply(ctx context.Context, userID int64, t BulkTarget, ch BulkChanges, dryRun bool, reval Revalidate) (BulkResult, error) {
 	if err := ch.validate(); err != nil {
 		return BulkResult{}, err
@@ -488,7 +507,9 @@ type bulkItem struct {
 	before, after EntryValues
 }
 
-// checkBulkEntry runs the import review's checks on the entry's new values.
+// checkBulkEntry runs the import review's checks on the entry's new values. c is the changed entry,
+// cats and srcs are the category and source names by id, and reval is the check. It returns the
+// problems found.
 func checkBulkEntry(c bulkItem, cats, srcs map[int64]string, reval Revalidate) []ImportIssue {
 	a := c.after
 	note := ""
@@ -507,6 +528,8 @@ func checkBulkEntry(c bulkItem, cats, srcs map[int64]string, reval Revalidate) [
 	return issues
 }
 
+// writeEntry stores v in userID's entry id, in tx. kind picks the table. A missing entry is not an
+// error.
 func writeEntry(ctx context.Context, tx *sql.Tx, userID int64, kind string, id int64, v EntryValues) error {
 	if kind == KindIncome {
 		_, err := tx.ExecContext(ctx, `UPDATE income_entries SET income_source_id = ?, received_on = ?,
@@ -522,7 +545,9 @@ func writeEntry(ctx context.Context, tx *sql.Tx, userID int64, kind string, id i
 }
 
 // insertBatch adds a batch to the history, dropping the one waiting for redo
-// and trimming old batches. snapshot is a delete's rows, nil for an edit.
+// and trimming old batches. snapshot is a delete's rows, nil for an edit. action is a BulkAction,
+// fields the JSON array of field names and n the number of entries. It writes in tx for userID and
+// returns the stored batch.
 func insertBatch(ctx context.Context, tx *sql.Tx, userID int64, action, fields string, n int, snapshot any) (BulkBatch, error) {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM bulk_edits WHERE user_id = ? AND undone = 1`, userID); err != nil {
 		return BulkBatch{}, err
@@ -543,7 +568,9 @@ func insertBatch(ctx context.Context, tx *sql.Tx, userID int64, action, fields s
 	return getBatch(ctx, tx, userID, id)
 }
 
-// storeBatch records an edit and its entries' values.
+// storeBatch records an edit and its entries' values. fields are the names of the fields set and
+// items the changed entries. It writes in tx for userID, after the entries themselves, and returns
+// the stored batch.
 func storeBatch(ctx context.Context, tx *sql.Tx, userID int64, fields []string, items []bulkItem) (BulkBatch, error) {
 	fj, _ := json.Marshal(fields)
 	batch, err := insertBatch(ctx, tx, userID, BulkActionEdit, string(fj), len(items), nil)
@@ -569,6 +596,8 @@ func storeBatch(ctx context.Context, tx *sql.Tx, userID int64, fields []string, 
 	return batch, nil
 }
 
+// scanBatch reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads id, action,
+// fields, entries_changed, undone and created_at. Unreadable fields give an empty list.
 func scanBatch(s interface{ Scan(...any) error }) (BulkBatch, error) {
 	var (
 		bt     BulkBatch
@@ -586,6 +615,8 @@ func scanBatch(s interface{ Scan(...any) error }) (BulkBatch, error) {
 	return bt, nil
 }
 
+// getBatch returns userID's batch id, read through q, the database or a transaction, or
+// ErrNotFound.
 func getBatch(ctx context.Context, q querier, userID, id int64) (BulkBatch, error) {
 	bt, err := scanBatch(q.QueryRowContext(ctx,
 		`SELECT id, action, fields, entries_changed, undone, created_at FROM bulk_edits WHERE id = ? AND user_id = ?`, id, userID))
@@ -595,6 +626,8 @@ func getBatch(ctx context.Context, q querier, userID, id int64) (BulkBatch, erro
 	return bt, err
 }
 
+// bulkHistory returns userID's stored batches, newest first, read through q, the database or a
+// transaction.
 func bulkHistory(ctx context.Context, q querier, userID int64) (BulkHistory, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, action, fields, entries_changed, undone, created_at FROM bulk_edits
 		WHERE user_id = ? ORDER BY id DESC LIMIT ?`, userID, MaxBulkBatches)
@@ -618,21 +651,27 @@ func bulkHistory(ctx context.Context, q querier, userID int64) (BulkHistory, err
 	return h, rows.Err()
 }
 
-// List returns the stored batches, newest first.
+// List returns the stored batches, newest first. userID is whose batches to read.
 func (b BulkEdits) List(ctx context.Context, userID int64) (BulkHistory, error) {
 	return bulkHistory(ctx, b.DB, userID)
 }
 
-// Undo restores the previous values of the newest batch that is not undone.
+// Undo restores the previous values of the newest batch that is not undone. id must be that batch
+// of userID's, else ErrNotLatestBatch, or ErrNotFound when there is no such batch. The result
+// counts the entries put back and the ones skipped.
 func (b BulkEdits) Undo(ctx context.Context, userID, id int64) (BulkUndoResult, error) {
 	return b.swap(ctx, userID, id, false)
 }
 
-// Redo applies the batch that was undone last again.
+// Redo applies the batch that was undone last again. id is that batch of userID's. ErrNothingToRedo
+// means it isn't undone and ErrNotFound that there is no such batch. The result counts the entries
+// written, or deleted, again and the ones skipped.
 func (b BulkEdits) Redo(ctx context.Context, userID, id int64) (BulkUndoResult, error) {
 	return b.swap(ctx, userID, id, true)
 }
 
+// swap undoes userID's batch id or, with redo, applies it again, in one transaction. The errors are
+// the ones Undo and Redo describe.
 func (b BulkEdits) swap(ctx context.Context, userID, id int64, redo bool) (BulkUndoResult, error) {
 	tx, err := b.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -685,7 +724,8 @@ func (b BulkEdits) swap(ctx context.Context, userID, id int64, redo bool) (BulkU
 	return out, tx.Commit()
 }
 
-// swapEdit writes an edit batch's before (or, to redo, after) values.
+// swapEdit writes an edit batch's before (or, to redo, after) values. id is the batch and userID
+// its owner. It works in tx and returns how many entries were written and how many were skipped.
 func swapEdit(ctx context.Context, tx *sql.Tx, userID, id int64, redo bool) (restored, skipped int, err error) {
 	type rec struct {
 		kind          string
@@ -726,7 +766,8 @@ func swapEdit(ctx context.Context, tx *sql.Tx, userID, id int64, redo bool) (res
 }
 
 // restoreEntry writes the values back. ok is false when the entry, or the
-// category, source or merchant it points at, no longer exists.
+// category, source or merchant it points at, no longer exists. v holds the values, and id, kind and
+// created name userID's entry; created guards against a reused id. It works in tx.
 func restoreEntry(ctx context.Context, tx *sql.Tx, userID int64, kind string, id int64,
 	created sql.NullString, v EntryValues) (bool, error) {
 	var exists bool

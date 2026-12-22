@@ -61,9 +61,15 @@ type Object struct {
 
 // Bucket is snapshot storage: a folder (LocalDir) or S3. Keys are "<kind>/<name>".
 type Bucket interface {
+	// Put stores the size bytes of r under key, replacing any object there.
 	Put(ctx context.Context, key string, r io.Reader, size int64) error
+	// List returns the objects whose key starts with prefix, in no set order. Object.Time is left
+	// zero.
 	List(ctx context.Context, prefix string) ([]Object, error)
+	// Get opens the object at key; the caller closes it. A missing one is an error, from this call
+	// or from the first read.
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
+	// Delete removes the object at key. A missing one is not an error.
 	Delete(ctx context.Context, key string) error
 }
 
@@ -103,7 +109,8 @@ type Service struct {
 	last    *Result
 }
 
-// ParseRecipient parses an age public key ("age1...").
+// ParseRecipient parses an age public key ("age1..."). Space around s is ignored. Anything else
+// that isn't an X25519 public key is an error.
 func ParseRecipient(s string) (age.Recipient, error) {
 	r, err := age.ParseX25519Recipient(strings.TrimSpace(s))
 	if err != nil {
@@ -125,11 +132,13 @@ func (s *Service) Last() *Result {
 
 const stampLayout = "20060102T150405Z"
 
-// keyFor builds "<kind>/penny-pincher-<UTC stamp>-<kind>.sqlite.age".
+// keyFor builds "<kind>/penny-pincher-<UTC stamp>-<kind>.sqlite.age". t is when the run started.
 func keyFor(kind Kind, t time.Time) string {
 	return fmt.Sprintf("%s/penny-pincher-%s-%s.sqlite.age", kind, t.UTC().Format(stampLayout), kind)
 }
 
+// parseKey returns the time in key's UTC stamp, and false when the name doesn't follow keyFor's
+// format.
 func parseKey(key string) (time.Time, bool) {
 	name := path.Base(key)
 	name = strings.TrimSuffix(name, ".sqlite.age")
@@ -142,7 +151,8 @@ func parseKey(key string) (time.Time, bool) {
 }
 
 // Run takes one snapshot of the given kind, stores it, then prunes. It is
-// safe to call from several goroutines; a second concurrent call gets ErrBusy.
+// safe to call from several goroutines; a second concurrent call gets ErrBusy. The Result is filled
+// in on failure too, and its Err is the error returned.
 func (s *Service) Run(ctx context.Context, kind Kind) (Result, error) {
 	job, err := s.begin(kind)
 	if err != nil {
@@ -154,7 +164,8 @@ func (s *Service) Run(ctx context.Context, kind Kind) (Result, error) {
 
 // Start begins a snapshot in the background and returns at once with the
 // running job. The outcome shows up in Last and Runs. A second concurrent
-// start gets ErrBusy.
+// start gets ErrBusy. kind is the prefix it is stored under. The run doesn't depend on a request's
+// context, so it outlives the call.
 func (s *Service) Start(kind Kind) (Run, error) {
 	job, err := s.begin(kind)
 	if err != nil {
@@ -212,7 +223,8 @@ func (j *job) runLocked() Run {
 	return r
 }
 
-// setPhase moves the job to a new step and notifies at once.
+// setPhase moves the job to a new step and notifies at once. p is the step and total its size in
+// bytes, or -1 when it isn't known. Bytes done start again at 0.
 func (j *job) setPhase(p Phase, total int64) {
 	j.s.mu.Lock()
 	j.phase, j.done, j.total = p, 0, total
@@ -221,7 +233,7 @@ func (j *job) setPhase(p Phase, total int64) {
 }
 
 // setDone records progress in the current step, notifying at most every
-// notifyGap.
+// notifyGap. done is the step's bytes so far, not an increment.
 func (j *job) setDone(done int64) {
 	j.s.mu.Lock()
 	j.done = done
@@ -231,13 +243,16 @@ func (j *job) setDone(done int64) {
 	j.s.mu.Unlock()
 }
 
+// notifyLocked wakes everyone waiting on the job's changed channel and replaces it. Callers hold
+// s.mu.
 func (j *job) notifyLocked() {
 	j.notified = time.Now()
 	close(j.changed)
 	j.changed = make(chan struct{})
 }
 
-// begin reserves the single backup slot.
+// begin reserves the single backup slot. It returns the new job of the given kind, or ErrBusy when
+// one is already running. The caller must call finish on it.
 func (s *Service) begin(kind Kind) (*job, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -255,7 +270,8 @@ func (s *Service) begin(kind Kind) (*job, error) {
 // recentRuns is how many finished runs are remembered for late subscribers.
 const recentRuns = 16
 
-// finish takes the snapshot for j and releases the slot.
+// finish takes the snapshot for j and releases the slot. It returns the outcome, which it also
+// keeps as the last result and among the recent runs, and closes j.finished.
 func (s *Service) finish(j *job, ctx context.Context) Result {
 	start := time.Now()
 	key, err := s.run(ctx, j)
@@ -273,6 +289,7 @@ func (s *Service) finish(j *job, ctx context.Context) Result {
 	return res
 }
 
+// now returns the current UTC time from s.Now, or the real clock when that is nil.
 func (s *Service) now() time.Time {
 	if s.Now != nil {
 		return s.Now().UTC()
@@ -287,6 +304,7 @@ type progressReader struct {
 	n int64
 }
 
+// Read reads into b from the wrapped reader and reports the running total to the job.
 func (p *progressReader) Read(b []byte) (int, error) {
 	n, err := p.r.Read(b)
 	if n > 0 {
@@ -296,6 +314,11 @@ func (p *progressReader) Read(b []byte) (int, error) {
 	return n, err
 }
 
+// run does the work of j: snapshot, integrity check, encrypt, store, read back, mirror and prune.
+// The plaintext copy lives in a temporary folder that is removed on return. It returns the key the
+// snapshot was stored under, which is "" when it failed before anything was stored. A non-empty key
+// with an error means the file is stored but a later step (its check, the mirror or pruning)
+// failed.
 func (s *Service) run(ctx context.Context, j *job) (string, error) {
 	dir, err := os.MkdirTemp(s.TempDir, "snapshot-*")
 	if err != nil {
@@ -425,6 +448,8 @@ func (s *Service) dropOlderFailed(ctx context.Context, kind Kind, key string, at
 	return nil
 }
 
+// put uploads the local file to b under key as the step phase of j, reporting progress as it is
+// read.
 func (s *Service) put(ctx context.Context, j *job, phase Phase, b Bucket, key, file string) error {
 	f, err := os.Open(file)
 	if err != nil {
@@ -444,6 +469,7 @@ func (s *Service) put(ctx context.Context, j *job, phase Phase, b Bucket, key, f
 	return nil
 }
 
+// hashFile returns the SHA-256 of the file at path, in hex.
 func hashFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -453,6 +479,7 @@ func hashFile(path string) (string, error) {
 	return hashReader(f)
 }
 
+// hashReader returns the SHA-256 of everything left in r, in hex.
 func hashReader(r io.Reader) (string, error) {
 	h := sha256.New()
 	if _, err := io.Copy(h, r); err != nil {
@@ -463,7 +490,8 @@ func hashReader(r io.Reader) (string, error) {
 
 // readBack reads the stored snapshot again and compares its SHA-256 with want.
 // shortcut: a folder read may come from the page cache, so this catches bad
-// writes and truncation, not a disk that fails later.
+// writes and truncation, not a disk that fails later. b and key say where the snapshot is stored;
+// want is in hex. It returns nil when they match.
 func readBack(ctx context.Context, b Bucket, key, want string) error {
 	r, err := b.Get(ctx, key)
 	if err != nil {
@@ -480,6 +508,8 @@ func readBack(ctx context.Context, b Bucket, key, want string) error {
 	return nil
 }
 
+// encryptFile encrypts the file src to rcpt and writes the result to dst, which must not exist.
+// Progress goes to j, which may be nil. A failure can leave a partial dst behind.
 func encryptFile(src, dst string, rcpt age.Recipient, j *job) error {
 	f, err := os.Open(src)
 	if err != nil {
@@ -510,7 +540,8 @@ func encryptFile(src, dst string, rcpt age.Recipient, j *job) error {
 	return out.Close()
 }
 
-// Prune deletes the oldest snapshots of kind beyond its retention.
+// Prune deletes the oldest snapshots of kind beyond its retention. A kind without a retention
+// (manual) is left alone. The mirror, if any, is pruned by the same rule.
 func (s *Service) Prune(ctx context.Context, kind Kind) error {
 	keep, ok := Retention[kind]
 	if !ok {
@@ -548,7 +579,10 @@ func (s *Service) Prune(ctx context.Context, kind Kind) error {
 }
 
 // excess is what falls outside retention: everything older than the keep-th
-// good snapshot. One that failed its check never takes a good one's place.
+// good snapshot. One that failed its check never takes a good one's place. newestFirst are the
+// stored snapshots in that order, keep is how many good ones to retain, and checks maps a key to
+// its verification result (a key that isn't there counts as good). It returns the ones to delete,
+// or nil.
 func excess(newestFirst []Object, keep int, checks map[string]string) []Object {
 	good := 0
 	for i, o := range newestFirst {
@@ -568,6 +602,8 @@ func (s *Service) List(ctx context.Context, kind Kind) ([]Object, error) {
 	return listParsed(ctx, s.Bucket, kind)
 }
 
+// listParsed returns the snapshots of kind in b, newest first, with Time taken from the key.
+// Objects whose names don't parse are left out.
 func listParsed(ctx context.Context, b Bucket, kind Kind) ([]Object, error) {
 	objs, err := b.List(ctx, string(kind)+"/")
 	if err != nil {
@@ -585,7 +621,9 @@ func listParsed(ctx context.Context, b Bucket, kind Kind) ([]Object, error) {
 }
 
 // Decrypt writes the plaintext of an age-encrypted snapshot to w using the
-// private key. Only restore tooling calls this, never the server.
+// private key. Only restore tooling calls this, never the server. enc is the encrypted snapshot and
+// identities the private keys to try. It returns an error when none of them fits or the data is
+// damaged; w may then hold part of the output.
 func Decrypt(w io.Writer, enc io.Reader, identities ...age.Identity) error {
 	r, err := age.Decrypt(enc, identities...)
 	if err != nil {
@@ -596,7 +634,8 @@ func Decrypt(w io.Writer, enc io.Reader, identities ...age.Identity) error {
 }
 
 // RestoreFile decrypts the snapshot at src into a new database file at dst
-// (which must not exist). Callers should then run VerifyFile.
+// (which must not exist). Callers should then run VerifyFile. identities are the private keys to
+// try. On a decryption error the partial dst is removed.
 func RestoreFile(ctx context.Context, src, dst string, identities ...age.Identity) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -617,7 +656,7 @@ func RestoreFile(ctx context.Context, src, dst string, identities ...age.Identit
 
 // VerifyFile runs PRAGMA integrity_check on the database at path, without
 // changing its data. It isn't opened with mode=ro: SQLite then skips CHECK
-// constraints.
+// constraints. It returns nil when SQLite answers "ok".
 func VerifyFile(ctx context.Context, path string) error {
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=rw&_pragma=query_only(1)")
 	if err != nil {

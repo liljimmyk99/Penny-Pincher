@@ -12,6 +12,9 @@ import { Splash, StatusActions, StatusMessage, StatusScreen } from "./StatusScre
  * out; otherwise the splash while `GET /v1/me` checks the stored token, then
  * the forced Change password page if the password must change, then the app.
  * A 401 from any request signs the user out (see `Session.end`).
+ * Signing out empties the query cache.
+ * @param props - The app to protect.
+ * @returns The screen for the current auth state.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const state = useSessionState();
@@ -26,6 +29,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return <CheckedSession mustChange={state.mustChange}>{children}</CheckedSession>;
 }
 
+/**
+ * The signed-in half of AuthGate: loads `GET /v1/me` and shows the splash, an error, the forced
+ * Change password page or the app.
+ * @param props - The app, and whether the session store already knows the password must change.
+ * @returns One of those screens.
+ */
 function CheckedSession({ mustChange, children }: { mustChange: boolean; children: ReactNode }) {
   const me = useMe();
   const queryClient = useQueryClient();
@@ -40,7 +49,12 @@ function CheckedSession({ mustChange, children }: { mustChange: boolean; childre
   return <MeFailed error={me.error} retry={() => void me.refetch()} />;
 }
 
-/** `/v1/me` failed for a reason other than the session (network, server error). */
+/**
+ * `/v1/me` failed for a reason other than the session (network, server error).
+ * It offers a retry and a sign-out, so nobody is stuck on it.
+ * @param props - What failed and how to try again.
+ * @returns A full-screen message with two buttons.
+ */
 function MeFailed({ error, retry }: { error: unknown; retry: () => void }) {
   const session = useSession();
   const [signingOut, setSigningOut] = useState(false);

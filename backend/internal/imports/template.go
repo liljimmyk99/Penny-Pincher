@@ -29,7 +29,8 @@ var (
 )
 
 // SafeText stops spreadsheet formula injection: user-entered text starting
-// with a formula character is prefixed with an apostrophe (OWASP).
+// with a formula character is prefixed with an apostrophe (OWASP). Any other s is returned as it
+// is.
 func SafeText(s string) string {
 	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
 		return "'" + s
@@ -39,7 +40,9 @@ func SafeText(s string) string {
 
 // Template builds the import workbook: the Expenses and Income sheets with
 // Category and Source dropdowns filled from the given names, a help sheet with
-// examples (ignored on upload) and a hidden Lists sheet behind the dropdowns.
+// examples (ignored on upload) and a hidden Lists sheet behind the dropdowns. categories and
+// sources are the user's current names, in the order the dropdowns show them. It returns the .xlsx
+// file's bytes.
 func Template(categories, sources []string) ([]byte, error) {
 	f := excelize.NewFile()
 	defer f.Close()
@@ -106,7 +109,9 @@ func Template(categories, sources []string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// dropdown limits column col of the sheet to the names in the Lists column.
+// dropdown limits column col of the sheet to the names in the Lists column. It covers the first
+// dropdownRows data rows. f is the workbook, col and listCol are column letters, and n is how many
+// names the Lists column holds; with 0 no dropdown is added.
 func dropdown(f *excelize.File, sheet, col, listCol string, n int) error {
 	if n == 0 {
 		return nil
@@ -117,7 +122,9 @@ func dropdown(f *excelize.File, sheet, col, listCol string, n int) error {
 	return f.AddDataValidation(sheet, dv)
 }
 
+// writeHelp fills f's help sheet. The first names in categories and sources serve as the examples.
 func writeHelp(f *excelize.File, categories, sources []string) error {
+	// example returns the first of names, or "" when there are none.
 	example := func(names []string) string {
 		if len(names) == 0 {
 			return ""
@@ -151,11 +158,13 @@ func writeHelp(f *excelize.File, categories, sources []string) error {
 	return nil
 }
 
+// cellName returns the reference, such as "B3", of column col and row row, both counted from 1.
 func cellName(col, row int) string {
 	n, _ := excelize.CoordinatesToCellName(col, row)
 	return n
 }
 
+// colName returns the letters of column col, counted from 1.
 func colName(col int) string {
 	n, _ := excelize.ColumnNumberToName(col)
 	return n

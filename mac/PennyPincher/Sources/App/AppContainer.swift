@@ -24,6 +24,13 @@ final class AppContainer {
     @ObservationIgnored private let info: [String: Any]
     @ObservationIgnored private let store: ServerURLStore
 
+    /// Builds everything from the config. A bad config leaves `setup` misconfigured, with the setup
+    /// screen as the root.
+    /// - Parameters:
+    ///   - info: The Info.plist values.
+    ///   - store: The server address saved in Settings › Server, which wins over the build's.
+    ///   - health: Checks whether a server answers.
+    ///   - macApp: The settings kept on this Mac.
     init(info: [String: Any], store: ServerURLStore, health: HealthChecking,
          macApp: MacAppSettings = MacAppSettings()) {
         self.info = info
@@ -79,6 +86,8 @@ final class AppContainer {
     }
 
     /// The real app: username and password sign-in and the API at the configured server.
+    /// - Parameter info: The Info.plist values; the app bundle's by default.
+    /// - Returns: The container, with quick add and its shortcut started.
     static func live(info: [String: Any] = Bundle.main.infoDictionary ?? [:]) -> AppContainer {
         let container = AppContainer(info: info, store: ServerURLStore(), health: HealthChecker())
         container.startQuickAdd()
@@ -86,6 +95,8 @@ final class AppContainer {
     }
 
     /// Settings › Server: sign out of the old server, keep the new address and start over.
+    /// It waits for the session token to be forgotten before the address changes.
+    /// - Parameter url: The new address, already checked by `AppConfig`'s rules.
     func changeServer(to url: URL) async {
         if case .ready(let session, _) = setup { await session.signOutAndWait() }
         store.save(url)
@@ -95,6 +106,14 @@ final class AppContainer {
         settings = Self.makeSettings(setup: setup, navigator: navigator, server: server, macApp: macAppSettings)
     }
 
+    /// Builds the Settings window's view model. With a bad config it has no session or API, so only
+    /// the sections that work signed out are usable.
+    /// - Parameters:
+    ///   - setup: The result of `makeSetup`.
+    ///   - navigator: Holds the selected section.
+    ///   - server: The Server section, kept across server changes.
+    ///   - macApp: The Mac app section, kept across server changes.
+    /// - Returns: The view model.
     private static func makeSettings(setup: AppSetup, navigator: SettingsNavigator,
                                      server: ServerSettingsViewModel,
                                      macApp: MacAppSettingsViewModel) -> SettingsViewModel {
@@ -107,6 +126,13 @@ final class AppContainer {
         }
     }
 
+    /// Builds the session, API client and main window for the configured server, and starts
+    /// restoring the session. Any session error from the API or the import events goes to the
+    /// session through a relay.
+    /// - Parameters:
+    ///   - info: The Info.plist values with the saved server address merged in.
+    ///   - navigator: Holds the selected Settings section.
+    /// - Returns: The setup and the server address, which is nil when the config is bad.
     private static func makeSetup(info: [String: Any], navigator: SettingsNavigator) -> (AppSetup, URL?) {
         switch AppConfig.load(from: info) {
         case .failure(let problem):

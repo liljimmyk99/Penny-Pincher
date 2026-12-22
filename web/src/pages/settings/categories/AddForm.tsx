@@ -14,13 +14,20 @@ interface Props {
   onAdd: (name: string) => Promise<unknown>;
 }
 
-/** The "Add category" / "Add source" field under each table. */
+/**
+ * The "Add category" / "Add source" field under each table.
+ * @param props - The texts, and `onAdd`, which gets the trimmed name.
+ * @returns The form.
+ */
 export function AddForm({ label, placeholder, action, onAdd }: Props) {
   const id = useId();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  /**
+   * Adds the name and clears the field. When `onAdd` rejects, its message shows and the text stays.
+   */
   async function submit() {
     const trimmed = name.trim();
     if (!trimmed) {

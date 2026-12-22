@@ -13,6 +13,8 @@ final class SignInViewModel {
 
     @ObservationIgnored private let session: SessionService
 
+    /// Creates an empty form.
+    /// - Parameter session: Signs in and holds the sign-out notice.
     init(session: SessionService) {
         self.session = session
     }
@@ -33,6 +35,8 @@ final class SignInViewModel {
     /// Where Return in the username field goes.
     var fieldAfterUsername: SignInField { .password }
 
+    /// Signs in with the trimmed username. Success clears the password; a failure keeps both fields
+    /// and shows why.
     func signIn() async {
         guard canSubmit else { return }
         let name = trimmedUsername, secret = password

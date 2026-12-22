@@ -5,6 +5,11 @@ import { describe, expect, it } from "vitest";
 import { FormField } from "./FormField";
 import { PasswordInput } from "./PasswordInput";
 
+/**
+ * A labelled password field that keeps its own text.
+ * @param props - An optional error and the autocomplete kind.
+ * @returns The field.
+ */
 function Field({ error, autoComplete = "current-password" }: { error?: string; autoComplete?: "current-password" | "new-password" }) {
   const [value, setValue] = useState("");
   return (

@@ -18,12 +18,22 @@ final class ScriptedTransport: ClientTransport, @unchecked Sendable {
     private var _requests: [HTTPRequest] = []
     private var _bodies: [Data?] = []
 
+    /// Creates the transport.
+    /// - Parameter replies: The answers, one per request in order; after the last it answers 500.
     init(_ replies: [Reply]) { self.replies = replies }
 
     var requests: [HTTPRequest] { lock.withLock { _requests } }
     /// Each request's body as sent, in order.
     var bodies: [Data?] { lock.withLock { _bodies } }
 
+    /// Records the request and its body, then gives the next answer.
+    /// - Parameters:
+    ///   - request: The request to record.
+    ///   - body: The body to record, up to 1 MiB.
+    ///   - baseURL: Ignored.
+    ///   - operationID: Ignored.
+    /// - Returns: The scripted status, headers and body.
+    /// - Throws: An error when the body can't be read or is too large.
     func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
         let sent: Data? = if let body { try await Data(collecting: body, upTo: 1 << 20) } else { nil }
         let reply: Reply = lock.withLock {

@@ -17,16 +17,25 @@ struct APIError: Error, Equatable, Sendable {
 
     static let networkCode = "network_error"
 
+    /// The server couldn't be reached.
+    /// - Returns: A `network_error` without a status, with a localized message.
     static func network() -> APIError {
         APIError(code: networkCode, status: nil, message: String(localized: "api.error.network"))
     }
 
     /// The server answered with something the app can't read.
+    /// - Parameter status: The HTTP status it came with.
+    /// - Returns: An `unexpected_response` with a localized message.
     static func unexpected(status: Int = 200) -> APIError {
         APIError(code: "unexpected_response", status: status, message: String(localized: "api.error.server"))
     }
 
     /// From an HTTP status and the decoded `Error` body, when there was one.
+    /// - Parameters:
+    ///   - status: The HTTP status.
+    ///   - body: The decoded body, or nil when it wasn't an `Error`.
+    /// - Returns: The server's own error, or, without a body, `internal` for a 5xx and
+    ///   `unexpected_response` for the rest.
     static func from(status: Int, body: Components.Schemas._Error?) -> APIError {
         if let body {
             return APIError(
@@ -42,6 +51,10 @@ struct APIError: Error, Equatable, Sendable {
 
     /// From the raw body of a failed response. A `401` the app can't read is
     /// still a refused session.
+    /// - Parameters:
+    ///   - data: The body, or nil when there was none.
+    ///   - status: The HTTP status.
+    /// - Returns: The error to throw.
     static func decode(_ data: Data?, status: Int) -> APIError {
         let decoded = data.flatMap { try? JSONDecoder().decode(Components.Schemas._Error.self, from: $0) }
         var error = from(status: status, body: decoded)

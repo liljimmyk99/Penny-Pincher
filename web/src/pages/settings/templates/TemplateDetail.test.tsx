@@ -7,6 +7,13 @@ import { TemplatesSection } from "./TemplatesSection";
 
 const stamp = "2026-01-01T00:00:00Z";
 
+/**
+ * A category as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @param extra - Fields to change.
+ * @returns The category.
+ */
 const category = (id: string, name: string, extra: Partial<Schemas["Category"]> = {}): Schemas["Category"] => ({
   id,
   name,
@@ -19,6 +26,13 @@ const category = (id: string, name: string, extra: Partial<Schemas["Category"]> 
   ...extra,
 });
 
+/**
+ * An income source as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @param extra - Fields to change.
+ * @returns The source.
+ */
 const source = (id: string, name: string, extra: Partial<Schemas["IncomeSource"]> = {}): Schemas["IncomeSource"] => ({
   id,
   name,
@@ -32,7 +46,11 @@ const source = (id: string, name: string, extra: Partial<Schemas["IncomeSource"]
 
 type Tpl = Schemas["Template"];
 
-/** An in-memory backend for the routes this screen uses. */
+/**
+ * An in-memory backend for the routes this screen uses.
+ * @param templates - The templates to start with; changed in place.
+ * @returns Its state, the calls so far and the `fetch` to use.
+ */
 function fakeBackend(templates: Tpl[]) {
   const state = {
     templates,
@@ -137,6 +155,10 @@ function fakeBackend(templates: Tpl[]) {
   return { state, calls, fetch: vi.fn((req: Request) => handle(req)) };
 }
 
+/**
+ * The template most tests use: one paycheck, a bill and a saving item.
+ * @returns A fresh copy.
+ */
 function standardMonth(): Tpl {
   return {
     id: "t1",
@@ -163,6 +185,12 @@ function standardMonth(): Tpl {
   };
 }
 
+/**
+ * Renders Settings › Templates on a fresh fake API.
+ * @param templates - The templates to start with.
+ * @param entry - The address to open; the standard template's detail view by default.
+ * @returns The fake API and a user to act with.
+ */
 function renderPage(templates: Tpl[] = [standardMonth()], entry = "/settings/templates?template=t1") {
   const backend = fakeBackend(templates);
   const client = createApiClient({
@@ -181,19 +209,48 @@ function renderPage(templates: Tpl[] = [standardMonth()], entry = "/settings/tem
   return { backend, user: userEvent.setup() };
 }
 
+/**
+ * The template's totals.
+ * @returns The element.
+ */
 const tiles = () => screen.getByRole("group", { name: "Template totals" });
+/**
+ * One of the totals.
+ * @param label - The tile's label.
+ * @returns The element.
+ */
 const tile = (label: string) => within(tiles()).getByText(label).parentElement!;
+/**
+ * A labelled group: a row, or a category's items.
+ * @param name - Its label.
+ * @returns The element.
+ */
 const group = (name: string) => screen.getByRole("group", { name });
+/**
+ * The latest request with some method.
+ * @param backend - The fake API.
+ * @param method - The HTTP method.
+ * @returns The call, or undefined when there was none.
+ */
 const lastCall = (backend: ReturnType<typeof fakeBackend>, method: string) =>
   backend.calls.filter((c) => c.method === method).at(-1);
 
+/** Waits until the template shows its totals. */
 async function loaded() {
   await screen.findByRole("group", { name: "Template totals" });
 }
 
+/**
+ * The detail view's title.
+ * @returns The element.
+ */
 const heading = () => screen.getByRole("heading", { level: 2 });
 
-/** Holds the next PATCH until `release()`, so a test can act while that save is in flight. */
+/**
+ * Holds the next PATCH until `release()`, so a test can act while that save is in flight.
+ * @param backend - The fake API.
+ * @returns `held`, true once a PATCH is waiting, and `release`.
+ */
 function holdNextPatch(backend: ReturnType<typeof fakeBackend>) {
   const handle = backend.fetch.getMockImplementation()!;
   let release = () => {};
@@ -209,10 +266,20 @@ function holdNextPatch(backend: ReturnType<typeof fakeBackend>) {
   return state;
 }
 
+/**
+ * The bodies of every PATCH so far.
+ * @param backend - The fake API.
+ * @returns The bodies, in order.
+ */
 const patches = (backend: ReturnType<typeof fakeBackend>) =>
   backend.calls.filter((c) => c.method === "PATCH").map((c) => c.body);
 
-/** Opens a shadcn Select (Radix) and picks an option by name. */
+/**
+ * Opens a shadcn Select (Radix) and picks an option by name.
+ * @param user - The user to act as.
+ * @param trigger - The select's button.
+ * @param option - The option's name.
+ */
 async function pick(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement, option: string) {
   await user.click(trigger);
   await user.click(await screen.findByRole("option", { name: option }));

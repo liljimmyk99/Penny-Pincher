@@ -4,6 +4,11 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { MonthSwitcher } from "./MonthSwitcher";
 
+/**
+ * A month switcher that keeps its own month, as a screen does through the URL.
+ * @param props - The first month and a callback for each change, both `YYYY-MM`.
+ * @returns The switcher.
+ */
 function Harness({ initial, onChange }: { initial: string; onChange: (m: string) => void }) {
   const [month, setMonth] = useState(initial);
   return (
@@ -17,6 +22,11 @@ function Harness({ initial, onChange }: { initial: string; onChange: (m: string)
   );
 }
 
+/**
+ * Renders the harness.
+ * @param initial - The first month, `YYYY-MM`.
+ * @returns The change spy and a user to act with.
+ */
 function setup(initial = "2026-10") {
   const onChange = vi.fn();
   render(<Harness initial={initial} onChange={onChange} />);

@@ -16,12 +16,15 @@ type monthFixture struct {
 	inc IncomeEntries
 }
 
+// newMonthFixture returns a template fixture with the month, expense and income entry stores.
 func newMonthFixture(t *testing.T) *monthFixture {
 	t.Helper()
 	tf := newTmplFixture(t)
 	return &monthFixture{tmplFixture: tf, mo: Months{DB: tf.db}, x: Expenses{DB: tf.db}, inc: IncomeEntries{DB: tf.db}}
 }
 
+// expense creates a confirmed expense for user in "Food" at "Shop". refunds is the expense it
+// refunds, or nil. date is YYYY-MM-DD and cents is negative for a refund.
 func (f *monthFixture) expense(user int64, date string, cents int64, refunds *int64) Expense {
 	f.t.Helper()
 	exp, err := f.x.Create(context.Background(), user, NewExpense{
@@ -34,6 +37,7 @@ func (f *monthFixture) expense(user int64, date string, cents int64, refunds *in
 	return exp
 }
 
+// income creates a confirmed income entry for user from "Other" on date, with generic figures.
 func (f *monthFixture) income(user int64, date string) IncomeEntry {
 	f.t.Helper()
 	e, err := f.inc.Create(context.Background(), user, NewIncomeEntry{
@@ -45,6 +49,7 @@ func (f *monthFixture) income(user int64, date string) IncomeEntry {
 	return e
 }
 
+// apply applies template tmpl to user's month in mode, failing the test on an error.
 func (f *monthFixture) apply(user int64, month string, tmpl int64, mode string) ApplyResult {
 	f.t.Helper()
 	r, err := f.mo.ApplyTemplate(context.Background(), user, month, tmpl, mode)
@@ -54,6 +59,7 @@ func (f *monthFixture) apply(user int64, month string, tmpl int64, mode string) 
 	return r
 }
 
+// expenses returns user's expenses in month (up to 200), failing the test on an error.
 func (f *monthFixture) expenses(user int64, month string) []Expense {
 	f.t.Helper()
 	xs, _, err := f.x.List(context.Background(), user, ExpenseFilter{Month: month}, Page{Limit: 200})
@@ -63,6 +69,7 @@ func (f *monthFixture) expenses(user int64, month string) []Expense {
 	return xs
 }
 
+// incomes returns user's income entries in month (up to 200), failing the test on an error.
 func (f *monthFixture) incomes(user int64, month string) []IncomeEntry {
 	f.t.Helper()
 	es, _, err := f.inc.List(context.Background(), user, IncomeEntryFilter{Month: month}, Page{Limit: 200})
@@ -72,6 +79,7 @@ func (f *monthFixture) incomes(user int64, month string) []IncomeEntry {
 	return es
 }
 
+// expenseDates returns how many of xs fall on each date.
 func expenseDates(xs []Expense) map[string]int {
 	out := map[string]int{}
 	for _, x := range xs {

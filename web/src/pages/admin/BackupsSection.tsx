@@ -40,6 +40,11 @@ const VERIFICATION_ICON = {
   none: ShieldQuestion,
 };
 
+/**
+ * The badge for a backup file's check.
+ * @param props - The result, "none" when it was never checked.
+ * @returns The badge.
+ */
 function Verification({ result }: { result: keyof typeof VERIFICATION }) {
   const Icon = VERIFICATION_ICON[result];
   return (
@@ -50,7 +55,12 @@ function Verification({ result }: { result: keyof typeof VERIFICATION }) {
   );
 }
 
-/** Settings › Backups (root §6.12). */
+/**
+ * Settings › Backups (root §6.12).
+ * It has "Back up now", the live progress of the running backup and the list of snapshots with
+ * their downloads.
+ * @returns The section.
+ */
 export function BackupsSection() {
   const backups = useBackups();
   const start = useStartBackup();
@@ -98,6 +108,7 @@ export function BackupsSection() {
     else toast.error("Backup failed");
   }, [finished, watching]);
 
+  /** Starts a manual backup and follows it. A failure shows under the progress. */
   async function backUpNow() {
     download.reset();
     try {

@@ -8,7 +8,13 @@ import type { Page } from "@playwright/test";
 import { expect, pageToken, signIn, submitSignIn, test, TOKEN_KEY } from "../support/fixtures";
 import { ageSession, Api, createAccount, login, newPassword, newUsername } from "../support/stack";
 
-/** Fills the Change password form (the forced screen or the account-menu dialog) and submits it. */
+/**
+ * Fills the Change password form (the forced screen or the account-menu dialog) and submits it.
+ * @param page - The page.
+ * @param currentLabel - The label of the current-password field, which differs between the two.
+ * @param current - The current password.
+ * @param next - The new password, typed twice.
+ */
 async function changePassword(page: Page, currentLabel: string, current: string, next: string) {
   await page.getByLabel(currentLabel).fill(current);
   await page.getByLabel("New password", { exact: true }).fill(next);

@@ -5,7 +5,7 @@
 # admin, so an action they didn't take means the account is compromised).
 #
 # Run from cron on the server, as a user that can run docker:
-#   0 * * * * ALERT_URL=https://ntfy.sh/<private-topic> /srv/penny-pincher/app/deploy/security-alert.sh
+#   0 * * * * ALERT_URL=https://ntfy.sh/<private-topic> /opt/stacks/penny-pincher/deploy/security-alert.sh
 #
 # ALERT_URL is any URL that notifies you when it receives a POST with a plain
 # text body. The message holds only counts, never data from the log lines.
@@ -16,8 +16,8 @@ THRESHOLD="${AUTH_FAILURE_THRESHOLD:-20}"
 
 cd "$(dirname "$0")/.."
 
-# While the volume is locked (after a reboot) Docker isn't running; the uptime
-# monitor reports that, so there is nothing to count here.
+# While the volume is locked (after a reboot) the app isn't running and its .env
+# link is broken; the uptime monitor reports that, so there is nothing to count.
 logs=$(docker compose logs --no-color --no-log-prefix --since 1h api 2>/dev/null) || exit 0
 
 failures=$(printf '%s\n' "$logs" | grep -c '"event":"auth_failure"' || true)

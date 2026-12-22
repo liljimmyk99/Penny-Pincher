@@ -51,6 +51,8 @@ interface Props<T extends ManageRow> {
  * A reorderable list with inline rename and delete, shared by the expense
  * categories and income sources tables. Rows reorder by dragging the handle
  * or, from the keyboard, with the arrow keys on it.
+ * @param props - See `Props`.
+ * @returns The table and a live region that announces moves.
  */
 export function ManageTable<T extends ManageRow>({
   caption,
@@ -88,9 +90,19 @@ export function ManageTable<T extends ManageRow>({
     if (el) refocus.current = null;
   });
 
+  /**
+   * Whether a row keeps its place and has no handle.
+   * @param row - The row.
+   * @returns True for the locked row, unless it may be reordered.
+   */
   const pinned = (row: T) => row.locked && !lockedReorderable;
   const movable = rows.filter((r) => !pinned(r));
 
+  /**
+   * Moves a row and announces its new position. Nothing happens when the order stays the same.
+   * @param row - The row to move.
+   * @param to - Its new index among the movable rows, from 0.
+   */
   function move(row: T, to: number) {
     const ids = moveAmongUnlocked(rows, row.id, to, pinned);
     if (!ids) return;
@@ -98,6 +110,11 @@ export function ManageTable<T extends ManageRow>({
     setAnnouncement(`${row.name} moved to position ${to + 1} of ${movable.length}.`);
   }
 
+  /**
+   * Moves a row with the arrow keys, Home or End, keeping the focus on its handle.
+   * @param e - The key press.
+   * @param row - The handle's row.
+   */
   function onHandleKey(e: KeyboardEvent, row: T) {
     const index = movable.findIndex((r) => r.id === row.id);
     const to =
@@ -112,6 +129,11 @@ export function ManageTable<T extends ManageRow>({
     move(row, to);
   }
 
+  /**
+   * Starts dragging a row by its handle, with the whole row as the image.
+   * @param e - The drag event.
+   * @param row - The row.
+   */
   function onDragStart(e: DragEvent<HTMLButtonElement>, row: T) {
     setDragId(row.id);
     e.dataTransfer.effectAllowed = "move";
@@ -120,6 +142,11 @@ export function ManageTable<T extends ManageRow>({
     if (tr) e.dataTransfer.setDragImage(tr, 24, 24);
   }
 
+  /**
+   * Marks a row as the drop target while a row is dragged over it.
+   * @param e - The drag event.
+   * @param row - The row under the pointer.
+   */
   function onDragOver(e: DragEvent, row: T) {
     if (!dragId || pinned(row)) return;
     e.preventDefault();
@@ -127,6 +154,11 @@ export function ManageTable<T extends ManageRow>({
     if (overId !== row.id) setOverId(row.id);
   }
 
+  /**
+   * Moves the dragged row to the place of the one it is dropped on.
+   * @param e - The drop event.
+   * @param row - The row under the pointer.
+   */
   function onDrop(e: DragEvent, row: T) {
     e.preventDefault();
     const dragged = rows.find((r) => r.id === dragId);
@@ -136,15 +168,28 @@ export function ManageTable<T extends ManageRow>({
     move(dragged, movable.findIndex((r) => r.id === row.id));
   }
 
+  /**
+   * Starts renaming a row inline.
+   * @param row - The row.
+   */
   function startEdit(row: T) {
     setEditing({ id: row.id, draft: row.name });
   }
 
+  /**
+   * Stops renaming and puts the focus back on the row's rename button.
+   * @param id - The row's id.
+   */
   function endEdit(id: string) {
     refocus.current = { kind: "rename", id };
     setEditing(null);
   }
 
+  /**
+   * Saves the new name. An unchanged one just ends the edit; an empty or refused one shows an error
+   * and stays open.
+   * @param row - The row being renamed.
+   */
   async function saveEdit(row: T) {
     if (!editing) return;
     const name = editing.draft.trim();

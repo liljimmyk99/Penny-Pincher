@@ -9,6 +9,11 @@ enum ChartPalette {
     /// A category's bar or slice colour: Saving is `Color.saving`, else its own
     /// `#RRGGBB`, else the palette slot for its id, so it
     /// is the same on every screen and month.
+    /// - Parameters:
+    ///   - isSaving: True for the Saving category.
+    ///   - hex: The category's own `#RRGGBB`, or nil for automatic.
+    ///   - id: The category's id, a number as text; anything else uses the first slot.
+    /// - Returns: The colour to draw it in.
     static func color(isSaving: Bool, hex: String?, id: String) -> Color {
         if isSaving { return .saving }
         if let hex, let color = Color(hex: hex) { return color }
@@ -18,6 +23,7 @@ enum ChartPalette {
 
 extension Color {
     /// `#RRGGBB` (the leading # is optional); nil for anything else.
+    /// - Parameter hex: Six hexadecimal digits, with or without "#".
     init?(hex: String) {
         let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
         guard digits.count == 6, let value = Int(digits, radix: 16) else { return nil }

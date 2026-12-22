@@ -18,6 +18,8 @@ export interface ApiAuthOptions {
  * `localStorage` (30-day session, web/AGENTS.md). Only this file touches the token.
  * It uses its own plain client, because `auth/login` is sent without a token and
  * a wrong current password (401 `invalid_credentials`) must not sign anyone out.
+ * @param opts - The API's address and test overrides.
+ * @returns The service. Its calls throw `ApiError`, except `signOut`, which never fails.
  */
 export function createApiAuth(opts: ApiAuthOptions = {}): AuthService {
   const client = createClient<paths>({
@@ -27,6 +29,10 @@ export function createApiAuth(opts: ApiAuthOptions = {}): AuthService {
   });
   const storage = opts.storage ?? safeLocalStorage();
 
+  /**
+   * The stored session token.
+   * @returns The token, or null when signed out or storage can't be read.
+   */
   const read = () => {
     try {
       return storage?.getItem(STORAGE_KEY) ?? null;
@@ -34,16 +40,29 @@ export function createApiAuth(opts: ApiAuthOptions = {}): AuthService {
       return null;
     }
   };
+  /**
+   * Stores or forgets the session token. Never throws.
+   * @param token - The new token, or null to remove it.
+   */
   const write = (token: string | null) => {
     try {
       if (token) storage?.setItem(STORAGE_KEY, token);
       else storage?.removeItem(STORAGE_KEY);
     } catch {
-      // Storage blocked: the session lasts until the page closes.
+      // Storage blocked: the token isn't kept anywhere, so the next request goes out without one.
     }
   };
+  /**
+   * The headers for a call made with the stored token.
+   * @returns The `Authorization` header.
+   */
   const bearer = () => ({ Authorization: `Bearer ${read() ?? ""}` });
 
+  /**
+   * Runs a request and turns any failure into an `ApiError`.
+   * @param run - Makes the request.
+   * @returns The response's data.
+   */
   async function call<T>(
     run: () => Promise<{ data?: T; error?: unknown; response: Response }>,
   ): Promise<T> {
@@ -62,6 +81,12 @@ export function createApiAuth(opts: ApiAuthOptions = {}): AuthService {
 
   return {
     getToken: read,
+    /**
+     * Signs in as a web client and stores the new token.
+     * @param username - The username.
+     * @param password - The password.
+     * @returns The user and whether they must change their password.
+     */
     async signIn(username, password) {
       const result: LoginResult = await call(() =>
         client.POST("/v1/auth/login", { body: { username, password, client: "web" } }),
@@ -69,6 +94,12 @@ export function createApiAuth(opts: ApiAuthOptions = {}): AuthService {
       write(result.token);
       return result;
     },
+    /**
+     * Changes the password and stores the new token the API answers with, which replaces this
+     * session's.
+     * @param currentPassword - The password in use.
+     * @param newPassword - The one to set.
+     */
     async changePassword(currentPassword, newPassword) {
       const result = await call(() =>
         client.POST("/v1/auth/password", {
@@ -78,6 +109,9 @@ export function createApiAuth(opts: ApiAuthOptions = {}): AuthService {
       );
       write(result.token);
     },
+    /**
+     * Forgets the token first, then asks the API to end the session. A failed request is ignored.
+     */
     async signOut() {
       const token = read();
       write(null);
@@ -92,6 +126,10 @@ export function createApiAuth(opts: ApiAuthOptions = {}): AuthService {
   };
 }
 
+/**
+ * `localStorage`, which some browser settings make throw on access.
+ * @returns The storage, or undefined when it is blocked.
+ */
 function safeLocalStorage(): ApiAuthOptions["storage"] {
   try {
     return window.localStorage;
@@ -100,7 +138,10 @@ function safeLocalStorage(): ApiAuthOptions["storage"] {
   }
 }
 
-/** This page's origin plus the path the app is served under (no trailing slash). */
+/**
+ * This page's origin plus the path the app is served under (no trailing slash).
+ * @returns For example `https://host/penny-pincher`.
+ */
 function appOrigin(): string {
   return window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, "");
 }

@@ -12,11 +12,13 @@ type trendFixture struct {
 	st SavedTrends
 }
 
+// newTrendFixture returns a month fixture with the trend stores.
 func newTrendFixture(t *testing.T) *trendFixture {
 	mf := newMonthFixture(t)
 	return &trendFixture{monthFixture: mf, tr: Trends{DB: mf.db}, st: SavedTrends{DB: mf.db}}
 }
 
+// merchantID returns the id of user's merchant called name, failing the test when there is none.
 func (f *trendFixture) merchantID(user int64, name string) int64 {
 	f.t.Helper()
 	var id int64
@@ -26,6 +28,8 @@ func (f *trendFixture) merchantID(user int64, name string) int64 {
 	return id
 }
 
+// spend creates a confirmed expense of cents for user, with cat naming the category. An empty note
+// means none. date is YYYY-MM-DD, and merchant is created if new.
 func (f *trendFixture) spend(user int64, date string, cents int64, cat, merchant, note string) Expense {
 	f.t.Helper()
 	var n *string
@@ -42,6 +46,7 @@ func (f *trendFixture) spend(user int64, date string, cents int64, cat, merchant
 	return e
 }
 
+// bucketsOf returns tr's buckets by period.
 func bucketsOf(tr Trend) map[string]TrendBucket {
 	m := map[string]TrendBucket{}
 	for _, b := range tr.Buckets {

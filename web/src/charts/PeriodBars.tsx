@@ -12,6 +12,8 @@ export interface PeriodBar {
 /**
  * One measure per period as vertical bars (the approved custom-trend chart).
  * Each bar is a button when `onSelect` is given; the chart also has a text summary.
+ * @param props - The bars (cents or counts), optional selection, and the text alternatives.
+ * @returns The chart.
  */
 export function PeriodBars({
   bars,
@@ -27,6 +29,11 @@ export function PeriodBars({
   summary: string;
 }) {
   const max = Math.max(0, ...bars.map((b) => b.value));
+  /**
+   * Bar height as a percent of the tallest bar, at least 2 for any positive value.
+   * @param v - The bar's value.
+   * @returns 0 to 100; 0 for zero or a negative value.
+   */
   const height = (v: number) => (v <= 0 || max <= 0 ? 0 : Math.max(2, Math.round((v / max) * 100)));
   return (
     <div className="period">
@@ -64,7 +71,11 @@ export function PeriodBars({
   );
 }
 
-/** Small decorative bars for lists; the caller supplies the text alternative. */
+/**
+ * Small decorative bars for lists; the caller supplies the text alternative.
+ * @param props - One value per bar, in order. Zero and negative values draw nothing.
+ * @returns The bars, hidden from assistive tech.
+ */
 export function Sparkline({ values }: { values: number[] }) {
   const max = Math.max(0, ...values);
   return (

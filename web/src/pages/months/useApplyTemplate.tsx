@@ -17,6 +17,10 @@ type Template = { id: string; name: string };
  *
  * Returns `apply(template)`, its state, and the choice dialog to render
  * (`choosing` is true while it is open, so a caller's own dialog can step aside).
+ * @param month - The month, `YYYY-MM`.
+ * @param onApplied - Called after a template was applied, in either mode.
+ * @returns The flow. `error` is what to show beside the button that called `apply`; the dialog
+ *   shows its own.
  */
 export function useApplyTemplate(month: string, onApplied?: () => void) {
   const api = useApi();
@@ -27,6 +31,12 @@ export function useApplyTemplate(month: string, onApplied?: () => void) {
   const [choice, setChoice] = useState<{ template: Template; expenses: number; income: number } | null>(null);
   const [choiceError, setChoiceError] = useState<string | null>(null);
 
+  /**
+   * Applies the template and shows the toast. The toast offers Undo only when there is something to
+   * undo. Rejects when the request fails.
+   * @param templateId - The template's id.
+   * @param mode - What happens to what the month already has.
+   */
   async function run(templateId: string, mode: ApplyTemplateInput["mode"]) {
     const r = await applyTemplate.mutateAsync({ month, templateId, mode });
     const added = r.created_expense_count + r.created_income_entry_count;
@@ -36,6 +46,10 @@ export function useApplyTemplate(month: string, onApplied?: () => void) {
     onApplied?.();
   }
 
+  /**
+   * Starts the flow. It never rejects; a failure goes to `error`.
+   * @param template - The template to apply.
+   */
   async function apply(template: Template) {
     setError(null);
     setChecking(true);
@@ -57,6 +71,10 @@ export function useApplyTemplate(month: string, onApplied?: () => void) {
     }
   }
 
+  /**
+   * Applies the chosen template with the mode picked in the dialog, and closes it on success.
+   * @param mode - The mode picked.
+   */
   async function confirm(mode: ApplyTemplateInput["mode"]) {
     if (!choice) return;
     setChoiceError(null);

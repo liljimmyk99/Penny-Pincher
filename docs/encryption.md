@@ -1,6 +1,6 @@
 # Encryption at rest and in transit
 
-Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Why the shared-host layout looks the way it does: `docs/shared-host.md`. Do the server setup below **before** the first deployment (issue #42).
+Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Why the shared-host layout looks the way it does: `docs/shared-host.md`. Do the server setup below **before** the app first runs on a server.
 
 ## What is covered
 
@@ -10,7 +10,7 @@ Policy: AGENTS.md §8 and the 2026-11-06 encryption decision. Why the shared-hos
 |---|---|
 | Browser / Mac app → Caddy | HTTPS with a Let's Encrypt certificate, or one from Caddy's internal CA on a home-LAN host. Plain HTTP is redirected to HTTPS, and HSTS (`max-age` one year) stops browsers from trying HTTP again. |
 | Caddy → `api` / `web` containers | Plain HTTP on Docker's internal network, inside the same host. Those ports are `expose`d only, never published. |
-| API → backup bucket | HTTPS. The API refuses `BACKUP_S3_INSECURE=1` unless `APP_TEST_MODE=1`, which only the e2e stack sets. Snapshots are also `age`-encrypted before upload. |
+| API → backup bucket (optional S3 copy) | HTTPS. The API refuses `BACKUP_S3_INSECURE=1` unless `APP_TEST_MODE=1`, which only the e2e stack sets. Snapshots are also `age`-encrypted before upload. |
 | Backup download from the admin panel | HTTPS, and the file is still `age`-encrypted. |
 
 **At rest**
@@ -76,7 +76,10 @@ Create the data folders on the volume. The database folder is owned by the API i
 sudo install -d -m 755 /srv/penny-pincher
 sudo install -d -o 65532 -g 65532 -m 700 /srv/penny-pincher/data
 sudo install -d -m 700 /srv/penny-pincher/caddy
+sudo install -d -o 65532 -g 65532 -m 700 /srv/penny-pincher/backups
 ```
+
+The last one holds the encrypted backups. To let an SSH user copy them without `sudo`, give it a backup group instead (`docs/backups.md`, "One-time setup").
 
 Create the real `.env` at `/srv/penny-pincher/.env` (never anywhere else on the server), mode `600`, with `COMPOSE_PROFILES=prod` and the production override on. On a home-LAN host such as the Mac mini, also bind the proxy to the server's LAN address and use that address as `DOMAIN`:
 
@@ -212,4 +215,4 @@ shows published ports only for `proxy`: bound to `LAN_IP` on a home-LAN host (ne
 
 Record the date each check last passed here.
 
-- Last done: not yet (do it during issue #42).
+- Last done: not recorded.

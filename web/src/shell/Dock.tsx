@@ -7,6 +7,11 @@ import { ADD_ITEM, DOCK_DIVIDER_BEFORE, NAV_ITEMS, type NavItem } from "./naviga
 const item =
   "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
+/**
+ * One page in the dock.
+ * @param props - The navigation item.
+ * @returns The link, marked as current on its own page.
+ */
 function DockLink({ item: { path, label, Icon } }: { item: NavItem }) {
   return (
     // NavLink sets aria-current="page" on the active item.
@@ -26,7 +31,10 @@ function DockLink({ item: { path, label, Icon } }: { item: NavItem }) {
   );
 }
 
-/** The floating bottom dock on desktop widths (#334). Phones get the tab bar (#335). */
+/**
+ * The floating bottom dock on desktop widths (#334). Phones get the tab bar (#335).
+ * @returns The navigation, with the Add button last.
+ */
 export function Dock() {
   const openAdd = useOpenAddEntry();
   return (

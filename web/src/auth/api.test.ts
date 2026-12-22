@@ -1,5 +1,10 @@
 import { createApiAuth } from "./api";
 
+/**
+ * An in-memory stand-in for `localStorage`.
+ * @param initial - The items it starts with.
+ * @returns The storage, plus its `data` map to look into.
+ */
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
   return {
@@ -10,6 +15,11 @@ function memoryStorage(initial: Record<string, string> = {}) {
   };
 }
 
+/**
+ * A successful sign-in response.
+ * @param token - The session token to hand out.
+ * @returns The response.
+ */
 const login = (token: string) =>
   Response.json({
     token,
@@ -18,6 +28,12 @@ const login = (token: string) =>
     user: { id: "1", username: "sam", email: null, display_name: null, role: "member", must_change_password: false },
   });
 
+/**
+ * The real auth service on a fake `fetch` and storage.
+ * @param responses - One answer per request, in order; after that, `204`.
+ * @param stored - What the storage starts with.
+ * @returns The service, its storage and copies of the requests it sent.
+ */
 function setup(responses: Response[], stored: Record<string, string> = {}) {
   const storage = memoryStorage(stored);
   const requests: Request[] = [];

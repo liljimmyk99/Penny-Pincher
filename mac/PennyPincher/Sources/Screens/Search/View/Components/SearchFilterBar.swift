@@ -45,8 +45,14 @@ struct SearchFilterBar: View {
         Binding(get: { filter.kind }, set: { onChange(filter.withKind($0)) })
     }
 
+    /// A chip's remove button: applies the search without that filter.
+    /// - Parameter chip: The chip.
     private func remove(_ chip: ActiveSearchFilter) { onChange(chip.cleared) }
 
+    /// A control's binding to one filter field. A change goes out through `onChange` as a whole new
+    /// filter.
+    /// - Parameter path: The filter's field.
+    /// - Returns: The binding.
     private func edit<Value>(_ path: WritableKeyPath<SearchFilter, Value>) -> Binding<Value> {
         Binding(get: { filter[keyPath: path] }, set: { value in
             var next = filter

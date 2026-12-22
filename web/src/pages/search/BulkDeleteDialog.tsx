@@ -4,9 +4,20 @@ import { errorMessage, useBulkDeletePreview, useBulkEditActions, type BulkEditRe
 import { formatCents } from "../../lib/money";
 import { selectionCount, toTarget, type Selection } from "./selection";
 
+/**
+ * A count with the right noun.
+ * @param n - How many.
+ * @param one - The noun for one.
+ * @param many - The noun for any other number.
+ * @returns For example "3 entries".
+ */
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Confirms a bulk delete (#357) with what a dry run says it would remove. */
+/**
+ * Confirms a bulk delete (#357) with what a dry run says it would remove.
+ * @param props - The selection, and what to do on closing and after the delete.
+ * @returns The open dialog. Delete stays disabled until the dry run has answered.
+ */
 export function BulkDeleteDialog({
   selection,
   onClose,
@@ -26,6 +37,7 @@ export function BulkDeleteDialog({
   const entries = plural(count, "entry", "entries");
   const failure = apply.error ?? preview.error;
 
+  /** Deletes the selection, then closes and reports the result. A failure shows in the dialog. */
   async function confirm() {
     setSent(true);
     try {

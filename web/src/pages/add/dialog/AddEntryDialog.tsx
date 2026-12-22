@@ -13,6 +13,8 @@ type Kind = "expense" | "income";
 /**
  * Add one expense, refund or income entry from any screen (#338): a dialog on
  * desktop, a bottom sheet below 768px. The `/add` page stays for batches.
+ * @param props - The month new entries are dated in, `YYYY-MM`, and `onClose`.
+ * @returns The open dialog or sheet.
  */
 export function AddEntryDialog({ month, onClose }: { month: string; onClose: () => void }) {
   const isMobile = useIsMobile();

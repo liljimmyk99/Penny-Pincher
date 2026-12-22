@@ -12,6 +12,9 @@ struct CustomTrend: Equatable, Sendable {
 
         var id: String { categoryID }
 
+        /// The series' figure for the range in the chosen measure.
+        /// - Parameter measure: Amount or count.
+        /// - Returns: Integer cents net of refunds, or the number of transactions.
         func value(_ measure: TrendMeasure) -> Int {
             measure == .count ? count : totalCents
         }

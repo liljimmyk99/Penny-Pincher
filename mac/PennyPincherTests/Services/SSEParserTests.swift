@@ -4,6 +4,9 @@ import Testing
 
 @Suite("SSE parser")
 struct SSEParserTests {
+    /// Feeds text to a new parser, one piece at a time.
+    /// - Parameter chunks: The pieces, as they would arrive.
+    /// - Returns: Every message it found.
     private func parse(_ chunks: [String]) -> [SSEMessage] {
         var parser = SSEParser()
         return chunks.flatMap { parser.feed(Array($0.utf8)) }

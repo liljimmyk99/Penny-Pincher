@@ -8,15 +8,25 @@ struct ChangePasswordViewModelTests {
     let session: SessionService
     var changed = ChangedFlag()
 
+    /// Creates a session over a fake that has a stored sign-in; it isn't started.
     init() {
         auth.hasStoredSession = true
         session = SessionService(auth: auth, api: FakeAccountAPI(.success(.member)))
     }
 
+    /// A form that records in `changed` when it finishes.
+    /// - Parameter mode: Forced screen or sheet.
+    /// - Returns: The form.
     private func model(_ mode: ChangePasswordMode = .sheet) -> ChangePasswordViewModel {
         ChangePasswordViewModel(session: session, mode: mode, onChanged: { [changed] in changed.value = true })
     }
 
+    /// Fills the three fields; the defaults are a valid change.
+    /// - Parameters:
+    ///   - model: The form.
+    ///   - current: The current password.
+    ///   - new: The new password.
+    ///   - repeated: The new password again.
     private func fill(_ model: ChangePasswordViewModel, current: String = "old-password-1",
                       new: String = "new-password-123", repeated: String = "new-password-123") {
         model.current = current

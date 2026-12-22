@@ -25,7 +25,11 @@ export const ISSUE_TEXT: Record<Code, { title: string; hint: string }> = {
 
 export const MAX_SHOWN = 5;
 
-/** "m:ss" or "about N min" for the time left. */
+/**
+ * The time left in words: "42 s left" or "About 3 min left".
+ * @param seconds - The server's estimate, or null while it has none.
+ * @returns The text; "Estimating…" without an estimate.
+ */
 export function timeLeft(seconds: number | null | undefined): string {
   if (seconds == null) return "Estimating…";
   if (seconds < 5) return "A few seconds left";
@@ -33,7 +37,11 @@ export function timeLeft(seconds: number | null | undefined): string {
   return `About ${Math.round(seconds / 60)} min left`;
 }
 
-/** Inline message for the two upload failures the spec names; anything else uses the server's text. */
+/**
+ * Inline message for the two upload failures the spec names; anything else uses the server's text.
+ * @param err - What the upload threw.
+ * @returns The message to show.
+ */
 export function uploadErrorText(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === "invalid_import_file")

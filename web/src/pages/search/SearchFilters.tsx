@@ -16,10 +16,16 @@ const ANY = "__any__";
 /**
  * The period, a Filters button for the rest, and a removable chip per active filter.
  * Category and Refunds only are offered on Transactions, Source on Incomes, so no pair can contradict.
+ * @param props - The filters in effect and what to do with new ones.
+ * @returns The controls and the chips.
  */
 export function SearchFilters({ filter, onChange }: { filter: SearchFilter; onChange: (next: SearchFilter) => void }) {
   const categories = useCategories();
   const sources = useIncomeSources();
+  /**
+   * Changes some of the filters. An undefined or false one is removed.
+   * @param patch - The filters to change.
+   */
   const set = (patch: Partial<SearchFilter>) => {
     const next = { ...filter, ...patch };
     for (const k of Object.keys(next) as (keyof SearchFilter)[]) if (next[k] === undefined || next[k] === false) delete next[k];
@@ -28,6 +34,11 @@ export function SearchFilters({ filter, onChange }: { filter: SearchFilter; onCh
   // Amount boxes keep what the user typed; the URL gets the cents once it parses.
   const [min, setMin] = useState(filter.min_amount_cents != null ? centsToInput(filter.min_amount_cents) : "");
   const [max, setMax] = useState(filter.max_amount_cents != null ? centsToInput(filter.max_amount_cents) : "");
+  /**
+   * Reads an amount box.
+   * @param text - The typed text.
+   * @returns Integer cents, or undefined when it is empty, negative or not an amount.
+   */
   const cents = (text: string) => {
     if (!text.trim()) return undefined;
     const c = parseCents(text);

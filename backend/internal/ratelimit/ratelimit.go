@@ -71,7 +71,8 @@ func (l *Limiter) Len() int {
 	return len(l.buckets)
 }
 
-// sweep evicts idle buckets, at most once per idle window. Called with mu held.
+// sweep evicts idle buckets, at most once per idle window. Called with mu held. now is the caller's
+// clock.
 func (l *Limiter) sweep(now time.Time) {
 	if now.Sub(l.lastSweep) < l.idle {
 		return

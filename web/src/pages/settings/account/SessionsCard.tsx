@@ -16,6 +16,13 @@ import { formatDateTime } from "../../admin/format";
 
 type Session = Schemas["Session"];
 
+/**
+ * A count with the right noun.
+ * @param n - How many.
+ * @param one - The noun for one.
+ * @param many - The noun for any other number.
+ * @returns For example "3 sessions".
+ */
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What a session's row goes by: the client that signed in (#361). */
@@ -24,6 +31,8 @@ const CLIENT_NAMES: Record<Session["client"], string> = { web: "Web", mac: "Mac 
 /**
  * Settings › Account › Active sessions (#255): what the `sessions` table stores,
  * nothing more (root §10). Sign out one other session, or all of them.
+ * @returns The card, with the confirm for signing out all others. A single session is signed out
+ *   without asking.
  */
 export function SessionsCard() {
   const sessions = useSessions();
@@ -32,6 +41,10 @@ export function SessionsCard() {
   const list = sessions.data ?? [];
   const otherCount = list.filter((s) => !s.current).length;
 
+  /**
+   * Signs out one other session at once and says so in a toast.
+   * @param session - The session.
+   */
   function revoke(session: Session) {
     one.mutate(session.id, {
       onSuccess: () => toast(session.client === "unknown" ? "Session signed out" : `${CLIENT_NAMES[session.client]} session signed out`),

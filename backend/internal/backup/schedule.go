@@ -54,6 +54,7 @@ func (s *Service) due(ctx context.Context, now time.Time) ([]Kind, error) {
 	return out, nil
 }
 
+// sameDay reports whether a and b fall on the same UTC calendar day.
 func sameDay(a, b time.Time) bool {
 	ay, am, ad := a.UTC().Date()
 	by, bm, bd := b.UTC().Date()
@@ -62,8 +63,10 @@ func sameDay(a, b time.Time) bool {
 
 // RunScheduled checks every interval whether a weekly or monthly snapshot is
 // due and takes it, until ctx ends. Failures are logged (without data) and
-// retried on the next tick, unless a good snapshot was stored (see due).
+// retried on the next tick, unless a good snapshot was stored (see due). It checks once at start,
+// too. log gets the kind and the error type only.
 func (s *Service) RunScheduled(ctx context.Context, interval time.Duration, log *slog.Logger) {
+	// tick makes one check and takes whatever is due, one kind after the other.
 	tick := func() {
 		kinds, err := s.due(ctx, s.now())
 		if err != nil {
@@ -91,8 +94,10 @@ func (s *Service) RunScheduled(ctx context.Context, interval time.Duration, log 
 	}
 }
 
+// errType returns the type name of err, which is safe to log; its text may hold paths.
 func errType(err error) string { return typeName(err) }
 
+// typeName returns err's Go type, such as "*errors.errorString".
 func typeName(err error) string { return fmt.Sprintf("%T", err) }
 
 // ScheduleText describes the schedule for the admin panel.

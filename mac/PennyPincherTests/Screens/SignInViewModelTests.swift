@@ -8,6 +8,7 @@ struct SignInViewModelTests {
     let session: SessionService
     let model: SignInViewModel
 
+    /// Builds the form on a started session with nobody signed in.
     init() {
         session = SessionService(auth: auth, api: FakeAccountAPI(.success(.member)))
         session.start()

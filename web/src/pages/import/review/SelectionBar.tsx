@@ -4,6 +4,9 @@ import type { EditField } from "./EditRowsDialog";
 /**
  * "N rows selected" with the bulk actions. The count line is a polite live region,
  * and `announcement` (the last action's result) is read there too.
+ * @param props - The number of rows picked, whether an action is running, the last result and the
+ *   actions.
+ * @returns The bar.
  */
 export function SelectionBar({
   count,

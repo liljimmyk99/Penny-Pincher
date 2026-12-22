@@ -14,10 +14,12 @@ enum Money {
 
     /// `123456` → `"$1,234.56"` (or `"€1.234,56"`), `-500` → `"−$5.00"`.
     /// - Parameters:
+    ///   - cents: Integer cents; negative for a refund.
     ///   - showPlus: prefix positive amounts with "+" (zero never gets a sign).
     ///   - hideSymbol: omit the currency symbol.
     ///   - formats: formats other than the current ones (the Preferences preview).
     ///   - keepCents: show cents even when the person hides them (editable fields).
+    /// - Returns: The display text. With cents hidden it is rounded half away from zero.
     static func format(_ cents: Int, showPlus: Bool = false, hideSymbol: Bool = false,
                        keepCents: Bool = false, formats: Formats = .current) -> String {
         let showsCents = keepCents || formats.showCents
@@ -35,6 +37,10 @@ enum Money {
     /// floating-point arithmetic: "12", "12.5", "$1,234.56", ".99", "−24.99",
     /// and with a decimal comma "1.234,56" or "1 234,56". Returns nil for
     /// anything else (empty, letters, more than two decimals).
+    /// - Parameters:
+    ///   - input: The text as typed; surrounding spaces are ignored.
+    ///   - formats: The symbol and number format to read it in.
+    /// - Returns: Signed integer cents, or nil when it isn't an amount or is above `maxCents`.
     static func parse(_ input: String, formats: Formats = .current) -> Int? {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if let first = text.first, first == "\u{2212}" || first == "\u{2013}" {
@@ -59,6 +65,11 @@ enum Money {
     }
 
     /// Cents back to an editable field value: `123456` → `"1234.56"` (or `"1234,56"`), `-500` → `"-5.00"`.
+    /// - Parameters:
+    ///   - cents: Integer cents.
+    ///   - formats: The number format, for the decimal separator.
+    /// - Returns: The amount with two decimals and an ASCII minus, without symbol or grouping.
+    ///   `parse` reads it back.
     static func inputText(_ cents: Int, formats: Formats = .current) -> String {
         let magnitude = cents.magnitude
         let fraction = magnitude % 100
@@ -67,6 +78,10 @@ enum Money {
 
     /// Drops the person's symbol (any length, e.g. "CA$") or "$" after an
     /// optional sign, so "- $5" and "€5" read as "-5" and "5".
+    /// - Parameters:
+    ///   - text: The typed text, with any typographic minus already made "-".
+    ///   - formats: The formats holding the person's symbol.
+    /// - Returns: The text without the first symbol that matches, or unchanged when none does.
     private static func strippingSymbol(_ text: String, formats: Formats) -> String {
         for symbol in [formats.symbol, "$"] where !symbol.isEmpty {
             let signPart = text.prefixMatch(of: /[+-]?\s*/).map { String($0.output) } ?? ""
@@ -81,6 +96,11 @@ enum Money {
 
     /// Puts typed text into the form the pattern reads: "," groups, "." decimals.
     /// nil when it can't be an amount in this format.
+    /// - Parameters:
+    ///   - text: The typed text without its currency symbol.
+    ///   - formats: The number format it was typed in. A decimal-point format returns the text as
+    ///     it is.
+    /// - Returns: The text with "," for groups and "." for decimals.
     private static func canonical(_ text: String, formats: Formats) -> String? {
         guard formats.decimalSeparator == "," else { return text }
         // With no comma, a lone point before one or two digits is still read as decimals ("12.5").

@@ -9,6 +9,8 @@ struct ImportReviewView: View {
     let onUploadFixed: () -> Void
     let onStart: () -> Void
 
+    /// Map to… on a problem group: selects its rows and opens the edit sheet.
+    /// - Parameter code: The group's issue code.
     func map(_ code: String) { Task { await viewModel.reviewer?.mapProblem(code: code) } }
 
     var body: some View {

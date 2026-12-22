@@ -1,6 +1,6 @@
 # Backups and restore runbook
 
-Policy: AGENTS.md §8 and the 2026-11-06 backup decision. Snapshots are SQLite `VACUUM INTO` copies, encrypted with [age](https://age-encryption.org), stored in a folder on the server's encrypted volume (`BACKUP_DIR`, #308). An S3-compatible bucket can be added as an extra copy, but isn't required. The server holds only the **public** key, so it can never read past backups.
+Policy: AGENTS.md §8 and the backup decisions of 2026-11-06 and 2026-12-14 (#308). Snapshots are SQLite `VACUUM INTO` copies, encrypted with [age](https://age-encryption.org), stored in a folder on the server's encrypted volume (`BACKUP_DIR`, #308). An S3-compatible bucket can be added as an extra copy, but isn't required. The server holds only the **public** key, so it can never read past backups.
 
 ## Quick reference
 
@@ -72,11 +72,11 @@ api backup restore --in penny-pincher-20261108T030000Z-weekly.sqlite.age --ident
 
 ## Restore drill
 
-Required before v1 ships (AGENTS.md §8). Last done: 2026-11-06, on a scratch directory with a snapshot taken by the backup service (`internal/backup` tests cover the same path in CI):
+Required by AGENTS.md §8. Last recorded: 2026-11-06, on a scratch directory with a snapshot taken by the backup service (`internal/backup` tests cover the same path in CI):
 
 - Snapshot encrypted and written; `api backup restore` decrypted it, `integrity_check` passed, and the users and categories in the restored file matched the source.
 - Restoring over an existing file was refused; a wrong key failed to decrypt.
 
-Repeat against the real bucket after the first deployment (issue #42), and note the date here.
+**On the server:** repeat it with a snapshot from the real server, and note the date here. No run is recorded.
 
-**Folder drill (#308):** `scp` a snapshot off the Mac mini as a user in the backup group (no `sudo`), restore it with `api backup restore`, and note the date and result here. Not yet done.
+**Folder drill (#308):** `scp` a snapshot off the Mac mini as a user in the backup group (no `sudo`), restore it with `api backup restore`, and note the date and result here. No run is recorded.

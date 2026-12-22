@@ -26,6 +26,19 @@ struct PreviewLedgerAPI: LedgerAPI {
          IncomeSource(id: "s2", name: "Other", isProtected: true, hasEntries: false, sortOrder: 2)]
     }
 
+    /// Builds one of the month's made-up expenses or refunds. An unconfirmed one looks like a
+    /// template copy.
+    /// - Parameters:
+    ///   - id: The expense's id.
+    ///   - day: The two-digit day in `month`.
+    ///   - cents: The amount in integer cents; negative for a refund.
+    ///   - category: The category's id, "c0" to "c7".
+    ///   - merchant: The merchant's name, also used for its id.
+    ///   - note: The note, or nil.
+    ///   - refunds: On a refund, the id of the expense it refunds.
+    ///   - refundedTotal: On an expense, its linked refunds' total in cents, zero or negative.
+    ///   - confirmed: False for a template copy nobody has looked at yet.
+    /// - Returns: The expense.
     private func expense(_ id: String, _ day: String, _ cents: Int, _ category: String, _ merchant: String,
                          note: String? = nil, refunds: String? = nil, refundedTotal: Int = 0,
                          confirmed: Bool = true) -> Expense {
@@ -44,11 +57,18 @@ struct PreviewLedgerAPI: LedgerAPI {
          expense("e6", "03", 6_450, "c2", "Power Co")]
     }
 
+    /// The default categories.
+    /// - Returns: The categories, with ids "c0" to "c7".
+    /// - Throws: A network `APIError` when `failing` is set.
     func categories() async throws(APIError) -> [ExpenseCategory] {
         if failing { throw failure }
         return categoryList
     }
 
+    /// Made-up counts and totals that grow with each category.
+    /// - Parameter year: Ignored.
+    /// - Returns: One item per category.
+    /// - Throws: Never; the protocol requires the declaration.
     func categoryStats(year: Int) async throws(APIError) -> [CategoryStats] {
         categoryList.enumerated().map { index, category in
             CategoryStats(categoryID: category.id, entryCount: index * 7, totalCents: index * 52_310,
@@ -56,31 +76,59 @@ struct PreviewLedgerAPI: LedgerAPI {
         }
     }
 
+    /// Answers as if the category was added.
+    /// - Parameter name: The new category's name.
+    /// - Returns: The category, with id "new".
+    /// - Throws: Never; the protocol requires the declaration.
     func createCategory(name: String) async throws(APIError) -> ExpenseCategory {
         ExpenseCategory(id: "new", name: name, color: nil, isSaving: false, isProtected: false, sortOrder: 99)
     }
 
+    /// Answers as if the rename worked.
+    /// - Parameters:
+    ///   - id: The category; an unknown one gives the first.
+    ///   - name: The new name.
+    /// - Returns: The renamed category.
+    /// - Throws: Never; the protocol requires the declaration.
     func renameCategory(id: String, name: String) async throws(APIError) -> ExpenseCategory {
         var category = categoryList.first { $0.id == id } ?? categoryList[0]
         category.name = name
         return category
     }
 
+    /// Accepts the delete and changes nothing.
+    /// - Parameter id: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
     func deleteCategory(id: String) async throws(APIError) {}
 
+    /// Answers with the category, as if it was back.
+    /// - Parameter id: The category; an unknown one gives the first.
+    /// - Returns: The category.
+    /// - Throws: Never; the protocol requires the declaration.
     func restoreCategory(id: String) async throws(APIError) -> ExpenseCategory {
         categoryList.first { $0.id == id } ?? categoryList[0]
     }
 
+    /// Answers with the categories in the new order.
+    /// - Parameter ids: The ids in the new order; unknown ones are left out.
+    /// - Returns: The reordered categories.
+    /// - Throws: Never; the protocol requires the declaration.
     func reorderCategories(ids: [String]) async throws(APIError) -> [ExpenseCategory] {
         ids.compactMap { id in categoryList.first { $0.id == id } }
     }
 
+    /// Three made-up income sources.
+    /// - Returns: The sources, with ids "s0" to "s2".
+    /// - Throws: A network `APIError` when `failing` is set.
     func incomeSources() async throws(APIError) -> [IncomeSource] {
         if failing { throw failure }
         return sourceList
     }
 
+    /// Made-up year totals: only the first source has entries.
+    /// - Parameter year: Ignored.
+    /// - Returns: One item per source.
+    /// - Throws: Never; the protocol requires the declaration.
     func incomeSourceStats(year: Int) async throws(APIError) -> [IncomeSourceStats] {
         [IncomeSourceStats(incomeSourceID: "s0", entryCount: 20, yearGrossCents: 6_000_000,
                            yearGrossTaxableCents: 5_400_000, yearNetCents: 4_100_000),
@@ -90,22 +138,43 @@ struct PreviewLedgerAPI: LedgerAPI {
                            yearNetCents: 0)]
     }
 
+    /// Answers as if the source was added.
+    /// - Parameter name: The new source's name.
+    /// - Returns: The source, with id "new".
+    /// - Throws: Never; the protocol requires the declaration.
     func createIncomeSource(name: String) async throws(APIError) -> IncomeSource {
         IncomeSource(id: "new", name: name, isProtected: false, hasEntries: false, sortOrder: 99)
     }
 
+    /// Answers as if the rename worked.
+    /// - Parameters:
+    ///   - id: The source; an unknown one gives the first.
+    ///   - name: The new name.
+    /// - Returns: The renamed source.
+    /// - Throws: Never; the protocol requires the declaration.
     func renameIncomeSource(id: String, name: String) async throws(APIError) -> IncomeSource {
         var source = sourceList.first { $0.id == id } ?? sourceList[0]
         source.name = name
         return source
     }
 
+    /// Accepts the delete and changes nothing.
+    /// - Parameter id: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
     func deleteIncomeSource(id: String) async throws(APIError) {}
 
+    /// Answers with the sources in the new order.
+    /// - Parameter ids: The ids in the new order; unknown ones are left out.
+    /// - Returns: The reordered sources.
+    /// - Throws: Never; the protocol requires the declaration.
     func reorderIncomeSources(ids: [String]) async throws(APIError) -> [IncomeSource] {
         ids.compactMap { id in sourceList.first { $0.id == id } }
     }
 
+    /// The made-up expenses' merchants, with counts and usual categories.
+    /// - Parameter prefix: The start of the name, in any case.
+    /// - Returns: The matches, sorted by name.
+    /// - Throws: Never; the protocol requires the declaration.
     func merchants(prefix: String) async throws(APIError) -> [Merchant] {
         Set(expenseList.map(\.merchant)).filter { $0.name.lowercased().hasPrefix(prefix.lowercased()) }
             .sorted { $0.name < $1.name }
@@ -118,11 +187,18 @@ struct PreviewLedgerAPI: LedgerAPI {
             }
     }
 
+    /// Every merchant in the made-up expenses.
+    /// - Returns: The merchants, sorted by name.
+    /// - Throws: A network `APIError` when `failing` is set.
     func allMerchants() async throws(APIError) -> [Merchant] {
         if failing { throw failure }
         return Set(expenseList.map(\.merchant)).sorted { $0.name < $1.name }
     }
 
+    /// The made-up expenses. The query's dates are ignored.
+    /// - Parameter query: Only its merchant and kind are used.
+    /// - Returns: The matching expenses, always dated in `month`.
+    /// - Throws: A network `APIError` when `failing` is set.
     func expenses(_ query: ExpenseQuery) async throws(APIError) -> [Expense] {
         if failing { throw failure }
         return expenseList.filter { expense in
@@ -131,11 +207,19 @@ struct PreviewLedgerAPI: LedgerAPI {
         }
     }
 
+    /// Finds one of the made-up expenses.
+    /// - Parameter id: The expense's id.
+    /// - Returns: The expense.
+    /// - Throws: A network `APIError` when there is no such expense.
     func expense(id: String) async throws(APIError) -> Expense {
         guard let found = expenseList.first(where: { $0.id == id }) else { throw failure }
         return found
     }
 
+    /// Answers as if the batch was saved.
+    /// - Parameter drafts: The expenses to echo.
+    /// - Returns: The expenses, with ids "new0", "new1" and so on.
+    /// - Throws: Never; the protocol requires the declaration.
     func createExpenses(_ drafts: [ExpenseDraft]) async throws(APIError) -> [Expense] {
         drafts.enumerated().map { index, draft in
             Expense(id: "new\(index)", date: draft.date, amountCents: draft.amountCents, categoryID: draft.categoryID,
@@ -145,12 +229,25 @@ struct PreviewLedgerAPI: LedgerAPI {
         }
     }
 
+    /// Answers with the expense as it was; the changes don't show.
+    /// - Parameters:
+    ///   - id: The expense's id.
+    ///   - changes: Ignored.
+    /// - Returns: The unchanged expense.
+    /// - Throws: A network `APIError` when there is no such expense.
     func updateExpense(id: String, _ changes: ExpenseChanges) async throws(APIError) -> Expense {
         try await expense(id: id)
     }
 
+    /// Accepts the delete and changes nothing.
+    /// - Parameter id: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
     func deleteExpense(id: String) async throws(APIError) {}
 
+    /// Two made-up paychecks, one of them unconfirmed.
+    /// - Parameter month: The `YYYY-MM` month to date them in.
+    /// - Returns: The entries, newest first.
+    /// - Throws: A network `APIError` when `failing` is set.
     func incomeEntries(month: String) async throws(APIError) -> [IncomeEntry] {
         if failing { throw failure }
         return [IncomeEntry(id: "i1", date: "\(month)-15", incomeSourceID: "s0", grossCents: 300_000,
@@ -161,18 +258,34 @@ struct PreviewLedgerAPI: LedgerAPI {
                             templateApplyID: "apply")]
     }
 
+    /// Answers as if the entry was saved.
+    /// - Parameter draft: The entry to echo.
+    /// - Returns: The entry, with id "new".
+    /// - Throws: Never; the protocol requires the declaration.
     func createIncomeEntry(_ draft: IncomeEntryDraft) async throws(APIError) -> IncomeEntry {
         IncomeEntry(id: "new", date: draft.date, incomeSourceID: draft.incomeSourceID, grossCents: draft.grossCents,
                     grossTaxableCents: draft.grossTaxableCents, netCents: draft.netCents, note: draft.note,
                     confirmed: true, templateApplyID: nil)
     }
 
+    /// Answers with the first made-up paycheck; the changes don't show.
+    /// - Parameters:
+    ///   - id: Ignored.
+    ///   - changes: Ignored.
+    /// - Returns: The unchanged entry.
+    /// - Throws: A network `APIError` when `failing` is set.
     func updateIncomeEntry(id: String, _ changes: IncomeEntryChanges) async throws(APIError) -> IncomeEntry {
         try await incomeEntries(month: month)[0]
     }
 
+    /// Accepts the delete and changes nothing.
+    /// - Parameter id: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
     func deleteIncomeEntry(id: String) async throws(APIError) {}
 
+    /// Accepts the confirmation and changes nothing.
+    /// - Parameter month: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
     func confirmAll(month: String) async throws(APIError) {}
 
     // MARK: Templates
@@ -197,6 +310,9 @@ struct PreviewLedgerAPI: LedgerAPI {
          Template(id: "t1", name: "Lean month", expenseItems: [], incomeItems: [])]
     }
 
+    /// Two made-up templates, the first one the default, or none when `emptyLists` is set.
+    /// - Returns: The templates, without items.
+    /// - Throws: A network `APIError` when `failing` is set.
     func templates() async throws(APIError) -> [TemplateSummary] {
         if failing { throw failure }
         if emptyLists { return [] }
@@ -207,55 +323,119 @@ struct PreviewLedgerAPI: LedgerAPI {
         }
     }
 
+    /// Finds one of the made-up templates.
+    /// - Parameter id: The template's id, "t0" or "t1".
+    /// - Returns: The template with its items.
+    /// - Throws: A network `APIError` when there is no such template.
     func template(id: String) async throws(APIError) -> Template {
         guard let found = templateList.first(where: { $0.id == id }) else { throw failure }
         return found
     }
 
+    /// Answers as if the template was added.
+    /// - Parameter name: The new template's name.
+    /// - Returns: The empty template, with id "new".
+    /// - Throws: Never; the protocol requires the declaration.
     func createTemplate(name: String) async throws(APIError) -> Template {
         Template(id: "new", name: name, expenseItems: [], incomeItems: [])
     }
 
+    /// Answers as if the rename worked.
+    /// - Parameters:
+    ///   - id: The template; an unknown one gives the first.
+    ///   - name: The new name.
+    /// - Returns: The renamed template.
+    /// - Throws: Never; the protocol requires the declaration.
     func renameTemplate(id: String, name: String) async throws(APIError) -> Template {
         var template = templateList.first { $0.id == id } ?? templateList[0]
         template.name = name
         return template
     }
 
+    /// Answers as if the copy was made. It keeps the original's id.
+    /// - Parameter id: The template; an unknown one gives the first.
+    /// - Returns: The template with " copy" after its name.
+    /// - Throws: Never; the protocol requires the declaration.
     func duplicateTemplate(id: String) async throws(APIError) -> Template {
         var template = templateList.first { $0.id == id } ?? templateList[0]
         template.name += " copy"
         return template
     }
 
+    /// Accepts the delete and changes nothing.
+    /// - Parameter id: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
     func deleteTemplate(id: String) async throws(APIError) {}
 
+    /// Answers as if the item was added.
+    /// - Parameters:
+    ///   - templateID: Ignored.
+    ///   - draft: The item to echo.
+    /// - Returns: The item, with id "new".
+    /// - Throws: Never; the protocol requires the declaration.
     func createExpenseItem(templateID: String, _ draft: TemplateExpenseItemDraft) async throws(APIError) -> TemplateExpenseItem {
         TemplateExpenseItem(id: "new", categoryID: draft.categoryID, merchant: Merchant(id: "m", name: draft.merchantName),
                             dayOfMonth: draft.dayOfMonth, amountCents: draft.amountCents, note: draft.note, sortOrder: 99)
     }
 
+    /// Answers as if the item was changed.
+    /// - Parameters:
+    ///   - templateID: Ignored.
+    ///   - itemID: Echoed in the answer.
+    ///   - draft: The item's new values.
+    /// - Returns: The changed item.
+    /// - Throws: Never; the protocol requires the declaration.
     func updateExpenseItem(templateID: String, itemID: String, _ draft: TemplateExpenseItemDraft) async throws(APIError) -> TemplateExpenseItem {
         TemplateExpenseItem(id: itemID, categoryID: draft.categoryID, merchant: Merchant(id: "m", name: draft.merchantName),
                             dayOfMonth: draft.dayOfMonth, amountCents: draft.amountCents, note: draft.note, sortOrder: 0)
     }
 
+    /// Accepts the delete and changes nothing.
+    /// - Parameters:
+    ///   - templateID: Ignored.
+    ///   - itemID: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
     func deleteExpenseItem(templateID: String, itemID: String) async throws(APIError) {}
 
+    /// Answers as if the item was added.
+    /// - Parameters:
+    ///   - templateID: Ignored.
+    ///   - draft: The item to echo.
+    /// - Returns: The item, with id "new".
+    /// - Throws: Never; the protocol requires the declaration.
     func createIncomeItem(templateID: String, _ draft: TemplateIncomeItemDraft) async throws(APIError) -> TemplateIncomeItem {
         TemplateIncomeItem(id: "new", incomeSourceID: draft.incomeSourceID, dayOfMonth: draft.dayOfMonth,
                            grossCents: draft.grossCents, grossTaxableCents: draft.grossTaxableCents,
                            netCents: draft.netCents, note: draft.note, sortOrder: 99)
     }
 
+    /// Answers as if the item was changed.
+    /// - Parameters:
+    ///   - templateID: Ignored.
+    ///   - itemID: Echoed in the answer.
+    ///   - draft: The item's new values.
+    /// - Returns: The changed item.
+    /// - Throws: Never; the protocol requires the declaration.
     func updateIncomeItem(templateID: String, itemID: String, _ draft: TemplateIncomeItemDraft) async throws(APIError) -> TemplateIncomeItem {
         TemplateIncomeItem(id: itemID, incomeSourceID: draft.incomeSourceID, dayOfMonth: draft.dayOfMonth,
                            grossCents: draft.grossCents, grossTaxableCents: draft.grossTaxableCents,
                            netCents: draft.netCents, note: draft.note, sortOrder: 0)
     }
 
+    /// Accepts the delete and changes nothing.
+    /// - Parameters:
+    ///   - templateID: Ignored.
+    ///   - itemID: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
     func deleteIncomeItem(templateID: String, itemID: String) async throws(APIError) {}
 
+    /// Answers as if five items were copied into an empty month.
+    /// - Parameters:
+    ///   - month: Echoed in the answer.
+    ///   - templateID: Echoed in the answer.
+    ///   - mode: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: Never; the protocol requires the declaration.
     func applyTemplate(month: String, templateID: String, mode: ApplyMode) async throws(APIError) -> TemplateApplyResult {
         TemplateApplyResult(apply: TemplateApply(id: "apply", templateID: templateID, templateName: "Typical month",
                                                  month: month, createdExpenseCount: 4, createdIncomeEntryCount: 1,
@@ -263,19 +443,38 @@ struct PreviewLedgerAPI: LedgerAPI {
                             removedExpenseCount: 0, removedIncomeEntryCount: 0)
     }
 
+    /// One made-up apply with two unconfirmed copies, so Undo shows.
+    /// - Parameter month: The `YYYY-MM` month to put it in.
+    /// - Returns: The apply.
+    /// - Throws: Never; the protocol requires the declaration.
     func templateApplies(month: String) async throws(APIError) -> [TemplateApply] {
         [TemplateApply(id: "apply", templateID: "t0", templateName: "Typical month", month: month,
                        createdExpenseCount: 1, createdIncomeEntryCount: 1, unconfirmedCount: 2)]
     }
 
+    /// Answers as if two copies were removed.
+    /// - Parameter id: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: Never; the protocol requires the declaration.
     func undoTemplateApply(id: String) async throws(APIError) -> TemplateUndoResult {
         TemplateUndoResult(removedExpenseCount: 1, removedIncomeEntryCount: 1)
     }
 
     // MARK: Summaries
 
+    /// A made-up month with income, spending in six categories and unconfirmed entries.
+    /// - Parameter month: Echoed in the answer.
+    /// - Returns: The summary.
+    /// - Throws: A network `APIError` when `failing` is set.
     func monthlySummary(month: String) async throws(APIError) -> MonthlySummary {
         if failing { throw failure }
+        /// Builds one category's line from the default categories.
+        /// - Parameters:
+        ///   - index: The category's place in the list.
+        ///   - total: This month's total in integer cents.
+        ///   - previous: Last month's total in integer cents.
+        ///   - count: How many expenses it has.
+        /// - Returns: The line, without refunds.
         func category(_ index: Int, _ total: Int, _ previous: Int, _ count: Int) -> MonthlySummary.Category {
             let source = categoryList[index]
             return MonthlySummary.Category(id: source.id, name: source.name, color: nil, isSaving: source.isSaving,
@@ -299,6 +498,10 @@ struct PreviewLedgerAPI: LedgerAPI {
             isEmpty: false)
     }
 
+    /// A made-up year with entries from January to October.
+    /// - Parameter year: The year to date the months in.
+    /// - Returns: The summary.
+    /// - Throws: A network `APIError` when `failing` is set.
     func yearlySummary(year: Int) async throws(APIError) -> YearlySummary {
         if failing { throw failure }
         let months = (1...12).map { index -> YearlySummary.Month in
@@ -309,6 +512,11 @@ struct PreviewLedgerAPI: LedgerAPI {
                                        grossTaxableCents: has ? 540_000 : 0, netCents: net, spentCents: spent,
                                        savingCents: has ? 60_000 : 0, leftOverCents: net - spent, hasEntries: has)
         }
+        /// Builds one category's line from the default categories.
+        /// - Parameters:
+        ///   - index: The category's place in the list.
+        ///   - total: The year's total in integer cents.
+        /// - Returns: The line, with its average over the ten months that have entries.
         func category(_ index: Int, _ total: Int) -> YearlySummary.Category {
             let source = categoryList[index]
             return YearlySummary.Category(id: source.id, name: source.name, color: nil, isSaving: source.isSaving,
@@ -341,17 +549,30 @@ struct PreviewLedgerAPI: LedgerAPI {
                     sinceDate: "2026-03-01", measure: .count, sortOrder: 5)]
     }
 
+    /// Six made-up trends, one for each kind of definition, or none when `emptyTrends` is set.
+    /// - Returns: The trends, with ids "tr0" to "tr5".
+    /// - Throws: A network `APIError` when `failing` is set.
     func savedTrends() async throws(APIError) -> [SavedTrend] {
         if failing { throw failure }
         return emptyTrends ? [] : trendList
     }
 
+    /// Answers as if the trend was saved.
+    /// - Parameter draft: The definition to echo.
+    /// - Returns: The trend, with id "new".
+    /// - Throws: Never; the protocol requires the declaration.
     func createSavedTrend(_ draft: SavedTrendDraft) async throws(APIError) -> SavedTrend {
         SavedTrend(id: "new", name: draft.name, matchType: draft.matchType, merchantID: draft.merchantID,
                    categoryID: draft.categoryID, matchText: draft.matchText, splitByCategory: draft.splitByCategory,
                    range: draft.range, sinceDate: draft.sinceDate, measure: draft.measure, sortOrder: 99)
     }
 
+    /// Answers as if the trend was changed.
+    /// - Parameters:
+    ///   - id: The trend; its place in the list is kept.
+    ///   - draft: The new definition.
+    /// - Returns: The changed trend.
+    /// - Throws: A network `APIError` when `failing` is set.
     func updateSavedTrend(id: String, _ draft: SavedTrendDraft) async throws(APIError) -> SavedTrend {
         if failing { throw failure }
         return SavedTrend(id: id, name: draft.name, matchType: draft.matchType, merchantID: draft.merchantID,
@@ -360,10 +581,18 @@ struct PreviewLedgerAPI: LedgerAPI {
                           sortOrder: trendList.first { $0.id == id }?.sortOrder ?? 99)
     }
 
+    /// Accepts the delete and changes nothing.
+    /// - Parameter id: Ignored.
+    /// - Throws: A network `APIError` when `failing` is set.
     func deleteSavedTrend(id: String) async throws(APIError) {
         if failing { throw failure }
     }
 
+    /// Makes up a month-by-month chart that is steady for each filter. The first two months are
+    /// empty.
+    /// - Parameter query: Its dates set the months, and its filter varies the figures.
+    /// - Returns: The chart, split into three categories when asked.
+    /// - Throws: A network `APIError` when `failing` is set.
     func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> CustomTrend {
         if failing { throw failure }
         let first = CalendarDate.month(of: query.from)
@@ -389,16 +618,26 @@ struct PreviewLedgerAPI: LedgerAPI {
         return CustomTrend(buckets: buckets, series: series, lastDate: lastDate)
     }
 
+    /// Makes up two years of monthly totals for each default category.
+    /// - Parameter year: Echoed in the answer.
+    /// - Returns: The totals, with all spending as their sum.
+    /// - Throws: A network `APIError` when `failing` is set.
     func categoryTrends(year: Int) async throws(APIError) -> CategoryTrends {
         if failing { throw failure }
         let series = categoryList.enumerated().map { index, category in
             let base = [40_000, 120_000, 13_000, 52_000, 18_000, 9_000, 0, 3_000][index]
+            /// Varies the category's usual amount from month to month.
+            /// - Parameter shift: Offsets the pattern, so the two years differ.
+            /// - Returns: Twelve monthly totals in integer cents.
             func values(_ shift: Int) -> [Int] {
                 (0..<12).map { month in base == 0 ? 0 : base + ((month + shift + index) % 5 - 2) * base / 10 }
             }
             return CategoryTrends.Series(categoryID: category.id, name: category.name, color: nil,
                                          isSaving: category.isSaving, thisYearCents: values(1), lastYearCents: values(3))
         }
+        /// Adds up one year over every category.
+        /// - Parameter path: This year's or last year's totals.
+        /// - Returns: Twelve monthly totals in integer cents.
         func total(_ path: KeyPath<CategoryTrends.Series, [Int]>) -> [Int] {
             (0..<12).map { month in series.reduce(0) { $0 + $1[keyPath: path][month] } }
         }
@@ -411,6 +650,10 @@ struct PreviewLedgerAPI: LedgerAPI {
 
     // MARK: Export
 
+    /// Answers with an empty file.
+    /// - Parameter format: Decides the file's name.
+    /// - Returns: The file.
+    /// - Throws: A network `APIError` when `failing` is set.
     func exportData(format: ExportFormat) async throws(APIError) -> ExportFile {
         if failing { throw failure }
         return ExportFile(data: Data(), fileName: format.fallbackFileName)
@@ -418,42 +661,123 @@ struct PreviewLedgerAPI: LedgerAPI {
 
     // MARK: Import
 
+    /// Answers with an empty workbook.
+    /// - Returns: The file.
+    /// - Throws: A network `APIError` when `failing` is set.
     func downloadImportTemplate() async throws(APIError) -> ImportFile {
         if failing { throw failure }
         return ImportFile(data: Data(), fileName: "penny-pincher-import.xlsx")
     }
 
+    /// Answers with the made-up import in review, whatever is sent.
+    /// - Parameters:
+    ///   - fileName: Ignored.
+    ///   - data: Ignored.
+    /// - Returns: The import.
+    /// - Throws: A network `APIError` when `failing` is set.
     func uploadImport(fileName: String, data: Data) async throws(APIError) -> ImportDetail {
         if failing { throw failure }
         return PreviewImports.review
     }
 
+    /// One made-up finished import.
+    /// - Parameter status: Ignored.
+    /// - Returns: The history.
+    /// - Throws: A network `APIError` when `failing` is set.
     func listImports(status: ImportStatus?) async throws(APIError) -> [ImportSummary] {
         if failing { throw failure }
         return PreviewImports.history
     }
 
+    /// Answers with the made-up import in review.
+    /// - Parameter id: Ignored.
+    /// - Returns: The import.
+    /// - Throws: Never; the protocol requires the declaration.
     func getImport(id: String) async throws(APIError) -> ImportDetail { PreviewImports.review }
+    /// Accepts the discard and changes nothing.
+    /// - Parameter id: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
     func discardImport(id: String) async throws(APIError) {}
+    /// Answers with an empty workbook.
+    /// - Parameter id: Ignored.
+    /// - Returns: The file.
+    /// - Throws: Never; the protocol requires the declaration.
     func downloadImportProblems(id: String) async throws(APIError) -> ImportFile {
         ImportFile(data: Data(), fileName: "problems.xlsx")
     }
+    /// Answers with the made-up running import.
+    /// - Parameter id: Ignored.
+    /// - Returns: The import.
+    /// - Throws: Never; the protocol requires the declaration.
     func startImport(id: String) async throws(APIError) -> ImportDetail { PreviewImports.running }
+    /// Answers with the made-up import still in review.
+    /// - Parameter id: Ignored.
+    /// - Returns: The import.
+    /// - Throws: Never; the protocol requires the declaration.
     func cancelImport(id: String) async throws(APIError) -> ImportDetail { PreviewImports.review }
+    /// Answers with the made-up import still in review.
+    /// - Parameter id: Ignored.
+    /// - Returns: The import.
+    /// - Throws: Never; the protocol requires the declaration.
     func undoImport(id: String) async throws(APIError) -> ImportDetail { PreviewImports.review }
 
+    /// Answers with the three made-up rows as the only page.
+    /// - Parameters:
+    ///   - id: Ignored.
+    ///   - filter: Ignored.
+    ///   - page: Ignored.
+    ///   - pageSize: Echoed in the answer.
+    /// - Returns: The page.
+    /// - Throws: A network `APIError` when `failing` is set.
     func listImportRows(id: String, filter: ImportRowFilter, page: Int, pageSize: Int) async throws(APIError) -> ImportRowPage {
         if failing { throw failure }
         return ImportRowPage(items: PreviewImports.rows, page: 1, pageSize: pageSize, total: PreviewImports.rows.count)
     }
+    /// Answers as if one row changed.
+    /// - Parameters:
+    ///   - id: Ignored.
+    ///   - target: Ignored.
+    ///   - changes: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: Never; the protocol requires the declaration.
     func editImportRows(id: String, target: ImportRowTarget, changes: ImportRowChanges) async throws(APIError) -> ImportEditResult {
         PreviewImports.result
     }
+    /// Answers as if one row was skipped.
+    /// - Parameters:
+    ///   - id: Ignored.
+    ///   - target: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: Never; the protocol requires the declaration.
     func skipImportRows(id: String, target: ImportRowTarget) async throws(APIError) -> ImportEditResult { PreviewImports.result }
+    /// Answers as if one row was restored.
+    /// - Parameters:
+    ///   - id: Ignored.
+    ///   - target: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: Never; the protocol requires the declaration.
     func restoreImportRows(id: String, target: ImportRowTarget) async throws(APIError) -> ImportEditResult { PreviewImports.result }
+    /// Answers as if one row was reverted.
+    /// - Parameters:
+    ///   - id: Ignored.
+    ///   - target: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: Never; the protocol requires the declaration.
     func revertImportRows(id: String, target: ImportRowTarget) async throws(APIError) -> ImportEditResult { PreviewImports.result }
+    /// Answers with an empty edit history.
+    /// - Parameter id: Ignored.
+    /// - Returns: The history.
+    /// - Throws: Never; the protocol requires the declaration.
     func listImportEdits(id: String) async throws(APIError) -> ImportEditHistory { .empty }
+    /// Answers as if one row was put back.
+    /// - Parameter id: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: Never; the protocol requires the declaration.
     func undoImportEdit(id: String) async throws(APIError) -> ImportEditResult { PreviewImports.result }
+    /// Answers as if one row was changed again.
+    /// - Parameter id: Ignored.
+    /// - Returns: The made-up result.
+    /// - Throws: Never; the protocol requires the declaration.
     func redoImportEdit(id: String) async throws(APIError) -> ImportEditResult { PreviewImports.result }
 }
 

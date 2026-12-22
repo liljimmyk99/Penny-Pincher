@@ -30,6 +30,12 @@ export { MERCHANT_MAX, NOTE_MAX };
 
 let nextKey = 1;
 
+/**
+ * A new row with nothing typed in it.
+ * @param date - Its date, `YYYY-MM-DD`.
+ * @param refund - Makes it a refund row.
+ * @returns The row, with a key no other row has.
+ */
 export function emptyRow(date: string, refund = false): ExpenseRow {
   return {
     key: nextKey++,
@@ -45,11 +51,21 @@ export function emptyRow(date: string, refund = false): ExpenseRow {
   };
 }
 
-/** Nothing typed yet; blank rows are skipped on save. */
+/**
+ * Nothing typed yet; blank rows are skipped on save.
+ * A refund row is never blank, even before anything is typed.
+ * @param row - The row.
+ * @returns True when it can be skipped. Its date and category don't count.
+ */
 export function isBlank(row: ExpenseRow): boolean {
   return !row.merchant.trim() && !row.amount.trim() && !row.note.trim() && !row.refund;
 }
 
+/**
+ * Whether a row is a refund: added as one, or typed with a negative amount.
+ * @param row - The row.
+ * @returns True for a refund.
+ */
 export function isRefund(row: ExpenseRow): boolean {
   return row.refund || (parseCents(row.amount) ?? 0) < 0;
 }
@@ -57,6 +73,8 @@ export function isRefund(row: ExpenseRow): boolean {
 /**
  * The signed amount to save: refunds are negative (root AGENTS.md §5), whether
  * the user typed "24.99" in a refund row or "-24.99" in any row.
+ * @param row - The row.
+ * @returns Integer cents, or null when the text isn't an amount.
  */
 export function rowCents(row: ExpenseRow): number | null {
   const cents = parseCents(row.amount);
@@ -65,6 +83,11 @@ export function rowCents(row: ExpenseRow): number | null {
   return isRefund(row) ? -abs : abs;
 }
 
+/**
+ * Checks a row before it is sent.
+ * @param row - The row.
+ * @returns An error text per field that needs one; empty when the row can be saved.
+ */
 export function validateRow(row: ExpenseRow): RowErrors {
   const errors: RowErrors = {};
   if (!isDate(row.date)) errors.date = "Pick a date.";
@@ -79,6 +102,12 @@ export function validateRow(row: ExpenseRow): RowErrors {
   return errors;
 }
 
+/**
+ * Turns a row into the API's create request. Only a refund keeps its link to the original. Throws
+ * when the amount isn't valid.
+ * @param row - A row that passed `validateRow`.
+ * @returns The request item, already confirmed.
+ */
 export function toCreate(row: ExpenseRow): Schemas["ExpenseCreate"] {
   const cents = rowCents(row);
   if (cents === null) throw new Error("toCreate needs a valid row");
@@ -106,6 +135,9 @@ const SERVER_FIELDS: Record<string, RowField> = {
 /**
  * Maps a batch error's `details` (`items[3].amount_cents`) back onto the rows
  * that were sent, by position. Issues on other fields come back in `other`.
+ * @param err - What the save threw.
+ * @param sent - The rows in the order they were sent.
+ * @returns The errors by row key, and the texts that belong to no field.
  */
 export function batchErrors(err: unknown, sent: ExpenseRow[]): { byRow: Map<number, RowErrors>; other: string[] } {
   const byRow = new Map<number, RowErrors>();

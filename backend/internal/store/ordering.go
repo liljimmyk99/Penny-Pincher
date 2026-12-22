@@ -12,7 +12,8 @@ import (
 
 // nextSortOrder returns the sort_order for a new row: after every unprotected
 // row. If the protected "Other" row is currently last, it is moved down so it
-// stays last.
+// stays last. table is the list and userID its owner; the caller inserts the new row in the same
+// tx.
 func nextSortOrder(ctx context.Context, tx *sql.Tx, table string, userID int64) (int, error) {
 	var maxSort int
 	if err := tx.QueryRowContext(ctx,
@@ -43,7 +44,8 @@ func nextSortOrder(ctx context.Context, tx *sql.Tx, table string, userID int64) 
 
 // applyOrder sets sort_order from ids, which must name every id in have
 // exactly once. Otherwise it returns a validation error on "ids" and changes
-// nothing. noun names the kind of row in that error.
+// nothing. noun names the kind of row in that error. table is the list, userID its owner and tx the
+// transaction to write in.
 func applyOrder(ctx context.Context, tx *sql.Tx, table string, userID int64, have, ids []int64, noun string) error {
 	bad := invalid("ids", "must list every "+noun+" exactly once")
 	if len(ids) != len(have) {
@@ -70,7 +72,8 @@ func applyOrder(ctx context.Context, tx *sql.Tx, table string, userID int64, hav
 }
 
 // checkNameFree returns ErrNameTaken when another of the user's rows in table
-// (other than exceptID) has this name, case-insensitively.
+// (other than exceptID) has this name, case-insensitively. exceptID is 0 for a new row. q is the
+// database or the transaction to look in, and userID the owner.
 func checkNameFree(ctx context.Context, q querier, table string, userID int64, name string, exceptID int64) error {
 	var taken bool
 	if err := q.QueryRowContext(ctx,

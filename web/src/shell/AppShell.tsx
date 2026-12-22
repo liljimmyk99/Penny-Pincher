@@ -19,6 +19,7 @@ import { useInMore } from "./useInMore";
 /**
  * The frame every signed-in screen lives in: the floating dock on desktop (#334),
  * the tab bar below 768px (#335), plus fluid main content.
+ * @returns The frame, with the current route's screen inside it.
  */
 export function AppShell() {
   const isMobile = useIsMobile();
@@ -72,6 +73,8 @@ export function AppShell() {
  * screens render, and remounts them when a format changes, so every amount
  * and date is redrawn (their data stays cached). Defaults until the
  * preferences load.
+ * @param props - The screens.
+ * @returns The screens, keyed by the current formats.
  */
 function FormatScope({ children }: { children: ReactNode }) {
   const prefs = usePreferences().data;
@@ -81,7 +84,10 @@ function FormatScope({ children }: { children: ReactNode }) {
   return <Fragment key={key}>{children}</Fragment>;
 }
 
-/** Below 768px: the brand (a back link to More on pages reached from it) and the account menu. */
+/**
+ * Below 768px: the brand (a back link to More on pages reached from it) and the account menu.
+ * @returns The bar.
+ */
 function PhoneTopBar() {
   const inMore = useInMore();
   const onMore = useLocation().pathname === MORE_PATH;
@@ -104,6 +110,7 @@ function PhoneTopBar() {
 /**
  * After moving to another page, focus its heading so keyboard and screen
  * reader users land on the new content. Not on first load.
+ * @returns A ref for the main element, which takes the focus when the page has no heading.
  */
 function useMainFocusOnNavigation() {
   const { pathname, state } = useLocation();
@@ -126,6 +133,10 @@ function useMainFocusOnNavigation() {
 function useSettingsShortcut() {
   const navigate = useNavigate();
   useEffect(() => {
+    /**
+     * Opens Settings on the shortcut. It works while typing too.
+     * @param event - The key press, anywhere in the window.
+     */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "," || event.altKey || event.shiftKey) return;
       if (!(event.metaKey || event.ctrlKey)) return;
@@ -137,7 +148,11 @@ function useSettingsShortcut() {
   }, [navigate]);
 }
 
-/** True while typing in a field or with a dialog open, where "/" is just a character. */
+/**
+ * True while typing in a field or with a dialog open, where "/" is just a character.
+ * @param target - What the key press went to.
+ * @returns Whether to leave the key alone.
+ */
 function typingOrModal(target: EventTarget | null): boolean {
   const el = target instanceof HTMLElement ? target : null;
   if (el?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return true;
@@ -148,6 +163,10 @@ function typingOrModal(target: EventTarget | null): boolean {
 function useSearchShortcut() {
   const navigate = useNavigate();
   useEffect(() => {
+    /**
+     * Goes to Search on "/", or focuses its box when Search is already open.
+     * @param event - The key press, anywhere in the window.
+     */
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       if (typingOrModal(event.target)) return;

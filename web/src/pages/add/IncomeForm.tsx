@@ -38,7 +38,11 @@ const SERVER_FIELDS: Record<string, Field> = {
 
 const count = { format: formatCount };
 
-/** A paycheck or one-off job: source, date, gross, gross taxable, net and a label (the note). */
+/**
+ * A paycheck or one-off job: source, date, gross, gross taxable, net and a label (the note).
+ * @param props - The month new entries are dated in, `YYYY-MM`.
+ * @returns The card with the form and the month's income so far.
+ */
 export function IncomeForm({ month }: { month: string }) {
   const sources = useIncomeSources();
   const { createIncome } = useEntryMutations();
@@ -53,6 +57,11 @@ export function IncomeForm({ month }: { month: string }) {
   const [seenMonth, setSeenMonth] = useState(month);
   const controls = useRef(new Map<Field, HTMLElement>());
   const radios = useRef(new Map<string, HTMLButtonElement>());
+  /**
+   * Makes the ref that keeps a field's control, for moving focus.
+   * @param f - The field.
+   * @returns A ref callback.
+   */
   const control = (f: Field) => (el: HTMLElement | null) => {
     if (el) controls.current.set(f, el);
     else controls.current.delete(f);
@@ -70,6 +79,10 @@ export function IncomeForm({ month }: { month: string }) {
     taxable: parseCents(money.taxable),
     net: parseCents(money.net),
   };
+  /**
+   * Drops the "Saved …" line and the given fields' errors.
+   * @param fs - The fields that changed.
+   */
   function clear(...fs: Field[]) {
     setSaved(null);
     if (fs.some((f) => errors[f])) {
@@ -81,6 +94,11 @@ export function IncomeForm({ month }: { month: string }) {
     }
   }
 
+  /**
+   * Checks every field. Amounts must be filled in, not negative, and gross taxable and net can't be
+   * more than gross.
+   * @returns The errors by field; empty when the entry can be saved.
+   */
   function validate(): Errors {
     const e: Errors = {};
     if (!selected) e.source = "Choose a source.";
@@ -98,6 +116,10 @@ export function IncomeForm({ month }: { month: string }) {
     return e;
   }
 
+  /**
+   * Saves the entry. On success the amounts and label are cleared, and the source and date stay for
+   * the next one. After a failure everything stays.
+   */
   async function save() {
     if (createIncome.isPending) return;
     setSaved(null);
@@ -138,6 +160,10 @@ export function IncomeForm({ month }: { month: string }) {
     }
   }
 
+  /**
+   * Focuses the first field with an error.
+   * @param e - The errors by field.
+   */
   function focusFirst(e: Errors) {
     const order: Field[] = ["source", "note", "date", "gross", "taxable", "net"];
     const f = order.find((k) => e[k]);
@@ -149,12 +175,22 @@ export function IncomeForm({ month }: { month: string }) {
     controls.current.get(f)?.focus();
   }
 
+  /**
+   * Chooses the income source.
+   * @param next - The source's id.
+   */
   const select = (next: string) => {
     if (next === selected?.id) return;
     setSourceId(next);
     clear("source");
   };
 
+  /**
+   * One of the three money fields. Changing gross also clears the errors that compare with it.
+   * @param f - Which amount it is.
+   * @param label - The field's label.
+   * @returns The labelled field.
+   */
   const moneyInput = (f: MoneyField, label: string) => (
     <FormField label={label} error={errors[f]}>
       {(props) => (
@@ -319,7 +355,11 @@ export function IncomeForm({ month }: { month: string }) {
   );
 }
 
-/** That month's income so far, net, per source. Display-only sums of integer cents. */
+/**
+ * That month's income so far, net, per source. Display-only sums of integer cents.
+ * @param props - The month, `YYYY-MM`, and the income sources in their order.
+ * @returns The section, with its own loading, error and empty states.
+ */
 function MonthSoFar({ month, sources }: { month: string; sources: Schemas["IncomeSource"][] }) {
   const entries = useMonthIncome(month);
   const heading = `${monthName(month)} so far · net`;

@@ -15,7 +15,8 @@ const (
 	msgTemplateNameTaken    = "A template with this name already exists."
 )
 
-// ListTemplates implements GET /v1/templates.
+// ListTemplates implements GET /v1/templates. It returns the user's templates with their item
+// counts.
 func (s *Server) ListTemplates(ctx context.Context, _ api.ListTemplatesRequestObject) (api.ListTemplatesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -40,7 +41,8 @@ func (s *Server) ListTemplates(ctx context.Context, _ api.ListTemplatesRequestOb
 	return api.ListTemplates200JSONResponse{Items: out}, nil
 }
 
-// CreateTemplate implements POST /v1/templates.
+// CreateTemplate implements POST /v1/templates. req holds the name. It returns 201 with the empty
+// template, 400 for a bad name, or 409 when it is taken.
 func (s *Server) CreateTemplate(ctx context.Context, req api.CreateTemplateRequestObject) (api.CreateTemplateResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -61,7 +63,8 @@ func (s *Server) CreateTemplate(ctx context.Context, req api.CreateTemplateReque
 	return api.CreateTemplate201JSONResponse(toAPITemplate(t)), nil
 }
 
-// GetTemplate implements GET /v1/templates/{id}.
+// GetTemplate implements GET /v1/templates/{id}. req names the template; one that isn't the user's
+// is a 404. It returns the template with its items.
 func (s *Server) GetTemplate(ctx context.Context, req api.GetTemplateRequestObject) (api.GetTemplateResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -83,7 +86,8 @@ func (s *Server) GetTemplate(ctx context.Context, req api.GetTemplateRequestObje
 	return api.GetTemplate200JSONResponse(toAPITemplate(t)), nil
 }
 
-// DuplicateTemplate implements POST /v1/templates/{id}/duplicate.
+// DuplicateTemplate implements POST /v1/templates/{id}/duplicate. req names the template; one that
+// isn't the user's is a 404. It returns 201 with the copy.
 func (s *Server) DuplicateTemplate(ctx context.Context, req api.DuplicateTemplateRequestObject) (api.DuplicateTemplateResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -106,7 +110,9 @@ func (s *Server) DuplicateTemplate(ctx context.Context, req api.DuplicateTemplat
 }
 
 // RenameTemplate implements PATCH /v1/templates/{id}: rename, make default,
-// or both.
+// or both. req names the template and holds the changes. It returns the updated template, 400 for a
+// bad name, for no change, or for is_default false, 404 when it isn't the user's, or 409 when the
+// name is taken.
 func (s *Server) RenameTemplate(ctx context.Context, req api.RenameTemplateRequestObject) (api.RenameTemplateResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -142,7 +148,8 @@ func (s *Server) RenameTemplate(ctx context.Context, req api.RenameTemplateReque
 	return api.RenameTemplate200JSONResponse(toAPITemplate(t)), nil
 }
 
-// DeleteTemplate implements DELETE /v1/templates/{id}.
+// DeleteTemplate implements DELETE /v1/templates/{id}. req names the template; one that isn't the
+// user's is a 404. It can be restored for a while.
 func (s *Server) DeleteTemplate(ctx context.Context, req api.DeleteTemplateRequestObject) (api.DeleteTemplateResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -165,7 +172,8 @@ func (s *Server) DeleteTemplate(ctx context.Context, req api.DeleteTemplateReque
 }
 
 // RestoreTemplate implements POST /v1/templates/{id}/restore: undo a delete
-// within its window.
+// within its window. req names the template. It returns the restored template, 404 when the user
+// deleted no such template, or 409 when the window has passed or the name has been taken since.
 func (s *Server) RestoreTemplate(ctx context.Context, req api.RestoreTemplateRequestObject) (api.RestoreTemplateResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -191,7 +199,9 @@ func (s *Server) RestoreTemplate(ctx context.Context, req api.RestoreTemplateReq
 	return api.RestoreTemplate200JSONResponse(toAPITemplate(t)), nil
 }
 
-// CreateTemplateExpenseItem implements POST /v1/templates/{id}/expense-items.
+// CreateTemplateExpenseItem implements POST /v1/templates/{id}/expense-items. req names the
+// template and holds the item. It returns 201 with the item, 400 for a bad field, or 404 when the
+// template isn't the user's.
 func (s *Server) CreateTemplateExpenseItem(ctx context.Context, req api.CreateTemplateExpenseItemRequestObject) (api.CreateTemplateExpenseItemResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -225,7 +235,9 @@ func (s *Server) CreateTemplateExpenseItem(ctx context.Context, req api.CreateTe
 	return api.CreateTemplateExpenseItem201JSONResponse(toAPITemplateExpenseItem(it)), nil
 }
 
-// UpdateTemplateExpenseItem implements PATCH /v1/templates/{id}/expense-items/{item_id}.
+// UpdateTemplateExpenseItem implements PATCH /v1/templates/{id}/expense-items/{item_id}. req names
+// the template and the item and holds the fields to change; a null note clears it. It returns the
+// updated item, 400 for a bad field, or 404 when either isn't the user's.
 func (s *Server) UpdateTemplateExpenseItem(ctx context.Context, req api.UpdateTemplateExpenseItemRequestObject) (api.UpdateTemplateExpenseItemResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -265,7 +277,8 @@ func (s *Server) UpdateTemplateExpenseItem(ctx context.Context, req api.UpdateTe
 	return api.UpdateTemplateExpenseItem200JSONResponse(toAPITemplateExpenseItem(it)), nil
 }
 
-// DeleteTemplateExpenseItem implements DELETE /v1/templates/{id}/expense-items/{item_id}.
+// DeleteTemplateExpenseItem implements DELETE /v1/templates/{id}/expense-items/{item_id}. req names
+// the template and the item; it is a 404 when either isn't the user's.
 func (s *Server) DeleteTemplateExpenseItem(ctx context.Context, req api.DeleteTemplateExpenseItemRequestObject) (api.DeleteTemplateExpenseItemResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -288,7 +301,9 @@ func (s *Server) DeleteTemplateExpenseItem(ctx context.Context, req api.DeleteTe
 	return api.DeleteTemplateExpenseItem204Response{}, nil
 }
 
-// CreateTemplateIncomeItem implements POST /v1/templates/{id}/income-items.
+// CreateTemplateIncomeItem implements POST /v1/templates/{id}/income-items. req names the template
+// and holds the item. It returns 201 with the item, 400 for a bad field, or 404 when the template
+// isn't the user's.
 func (s *Server) CreateTemplateIncomeItem(ctx context.Context, req api.CreateTemplateIncomeItemRequestObject) (api.CreateTemplateIncomeItemResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -323,7 +338,9 @@ func (s *Server) CreateTemplateIncomeItem(ctx context.Context, req api.CreateTem
 	return api.CreateTemplateIncomeItem201JSONResponse(toAPITemplateIncomeItem(it)), nil
 }
 
-// UpdateTemplateIncomeItem implements PATCH /v1/templates/{id}/income-items/{item_id}.
+// UpdateTemplateIncomeItem implements PATCH /v1/templates/{id}/income-items/{item_id}. req names
+// the template and the item and holds the fields to change; a null note clears it. It returns the
+// updated item, 400 for a bad field, or 404 when either isn't the user's.
 func (s *Server) UpdateTemplateIncomeItem(ctx context.Context, req api.UpdateTemplateIncomeItemRequestObject) (api.UpdateTemplateIncomeItemResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -364,7 +381,8 @@ func (s *Server) UpdateTemplateIncomeItem(ctx context.Context, req api.UpdateTem
 	return api.UpdateTemplateIncomeItem200JSONResponse(toAPITemplateIncomeItem(it)), nil
 }
 
-// DeleteTemplateIncomeItem implements DELETE /v1/templates/{id}/income-items/{item_id}.
+// DeleteTemplateIncomeItem implements DELETE /v1/templates/{id}/income-items/{item_id}. req names
+// the template and the item; it is a 404 when either isn't the user's.
 func (s *Server) DeleteTemplateIncomeItem(ctx context.Context, req api.DeleteTemplateIncomeItemRequestObject) (api.DeleteTemplateIncomeItemResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -389,7 +407,8 @@ func (s *Server) DeleteTemplateIncomeItem(ctx context.Context, req api.DeleteTem
 
 // templateError maps a store error to an HTTP status and error body.
 // notFound is the message for ErrNotFound (a missing template or item). ok is
-// false for nil and for unexpected errors, which become 500.
+// false for nil and for unexpected errors, which become 500. err is what the template or month
+// store returned.
 func templateError(err error, notFound string) (int, api.Error, bool) {
 	var ve *store.ValidationError
 	switch {
@@ -405,6 +424,7 @@ func templateError(err error, notFound string) (int, api.Error, bool) {
 	return 0, api.Error{}, false
 }
 
+// toAPITemplate converts t and its items to the response shape.
 func toAPITemplate(t store.Template) api.Template {
 	out := api.Template{
 		Id:           formatID(t.ID),
@@ -424,6 +444,7 @@ func toAPITemplate(t store.Template) api.Template {
 	return out
 }
 
+// toAPITemplateExpenseItem converts it to the response shape.
 func toAPITemplateExpenseItem(it store.TemplateExpenseItem) api.TemplateExpenseItem {
 	return api.TemplateExpenseItem{
 		Id:          formatID(it.ID),
@@ -436,6 +457,7 @@ func toAPITemplateExpenseItem(it store.TemplateExpenseItem) api.TemplateExpenseI
 	}
 }
 
+// toAPITemplateIncomeItem converts it to the response shape.
 func toAPITemplateIncomeItem(it store.TemplateIncomeItem) api.TemplateIncomeItem {
 	return api.TemplateIncomeItem{
 		Id:                formatID(it.ID),

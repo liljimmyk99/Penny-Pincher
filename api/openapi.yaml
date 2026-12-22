@@ -41,7 +41,8 @@ info:
         body with a bare `413` and no `Error` body.
       - Too many requests get `429 rate_limited` with a `Retry-After` header (whole seconds).
         Limits are per client IP (before the token is checked) and per user, with a tighter
-        per-user limit on expensive routes (back up now, import upload, export).
+        per-user limit on expensive routes (back up now, add a user, reset a password, import
+    upload, export).
     - **Lists** return `{ "items": [...] }`. Lists that can grow large are cursor-paginated and also
       return `next_cursor` (null on the last page).
 servers:

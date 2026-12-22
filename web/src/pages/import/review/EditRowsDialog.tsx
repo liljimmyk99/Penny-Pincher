@@ -38,6 +38,9 @@ export type EditField = "category" | "source" | "merchant" | "date";
  * Edit one row or many (#285). Fields stay unchanged unless filled. The API edits one
  * sheet at a time, so a mixed selection can only change Date and Note, sent as one
  * request per sheet.
+ * @param props - The import, the rows to edit, the field to focus and what to do afterwards.
+ *   `onDone` gets a sentence with the result.
+ * @returns The open dialog.
  */
 export function EditRowsDialog({
   importId,
@@ -77,12 +80,23 @@ export function EditRowsDialog({
   const [day, setDay] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  /**
+   * Reads a money field.
+   * @param text - The typed text.
+   * @param original - The row's value in integer cents, when a single row is edited.
+   * @returns Integer cents, undefined when it is empty or unchanged, or NaN when it isn't an
+   *   amount.
+   */
   const money = (text: string, original: number | null | undefined) => {
     if (!text.trim()) return undefined;
     const c = parseCents(text);
     return c !== null && c !== original ? c : c === null ? NaN : undefined;
   };
 
+  /**
+   * Collects the fields to change. For one row, only those that differ from it.
+   * @returns The changes, or what is wrong with the form.
+   */
   function build(): { changes?: ImportRowChanges; error?: string } {
     const changes: ImportRowChanges = {};
     const d = dateChange(mode, row && mode === "exact" && exact === row.date ? "" : exact, day);
@@ -113,6 +127,11 @@ export function EditRowsDialog({
     return { changes };
   }
 
+  /**
+   * Sends the changes, one request per sheet. If the second one fails, the first has already been
+   * applied.
+   * @param e - The form's submit event.
+   */
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);

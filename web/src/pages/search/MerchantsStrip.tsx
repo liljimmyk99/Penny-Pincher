@@ -2,7 +2,11 @@ import { Button } from "@/components/ui/button";
 import type { SearchResult } from "../../api";
 import { formatCents } from "../../lib/money";
 
-/** The stored merchants matching the text: entries and total each, with a Filter action. */
+/**
+ * The stored merchants matching the text: entries and total each, with a Filter action.
+ * @param props - The merchants, the current query, and what Filter does with a name.
+ * @returns The strip, or null when no merchant matches.
+ */
 export function MerchantsStrip({
   merchants,
   active,

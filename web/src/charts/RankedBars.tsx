@@ -22,6 +22,9 @@ export interface RankedBar {
 /**
  * Ranked horizontal bars (an approved chart type). Rows are buttons that only
  * highlight themselves; each row's accessible name carries its figures.
+ * @param props - The rows in the order to show them, the highlighted row's id, what a click does
+ *   and the list's accessible name.
+ * @returns A list with one button per row.
  */
 export function RankedBars({
   rows,

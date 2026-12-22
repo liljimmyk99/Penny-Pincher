@@ -11,7 +11,12 @@ export interface ExportInput {
   to?: string;
 }
 
-/** Fetches the export (with the bearer token) and hands it to the browser as a file. */
+/**
+ * Fetches the export (with the bearer token) and hands it to the browser as a file.
+ * It uses the server's file name, or a default (a zip for CSV). Failures throw `ApiError`.
+ * @returns The mutation; its input is the format and date range, and it resolves to the saved
+ *   file's name.
+ */
 export function useExportData() {
   const api = useApi();
   return useMutation<string, Error, ExportInput>({

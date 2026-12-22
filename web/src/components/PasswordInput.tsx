@@ -22,6 +22,9 @@ export interface PasswordInputProps extends InputProps {
  * A password field with a Show/Hide button inside it (#201): a real button with
  * visible text and `aria-pressed`. Showing or hiding keeps focus and the cursor in
  * the field. Spread a `FormField`'s control props onto it like any `Input`.
+ * @param props - The visibility options, and anything else `Input` takes. Without `visible` the
+ *   field keeps its own state.
+ * @returns The field with its button.
  */
 export function PasswordInput({
   autoComplete,
@@ -49,12 +52,20 @@ export function PasswordInput({
     if (el && saved && document.activeElement === el) el.setSelectionRange(saved[0], saved[1]);
   }, [visible]);
 
+  /**
+   * Keeps the element for the cursor handling and passes it on to the caller's ref.
+   * @param el - The input, or null when it unmounts.
+   */
   function setRef(el: HTMLInputElement | null) {
     inputRef.current = el;
     if (typeof ref === "function") ref(el);
     else if (ref) ref.current = el;
   }
 
+  /**
+   * Shows or hides the password. It notes the cursor position first, so the layout effect can put
+   * it back.
+   */
   function flip() {
     const el = inputRef.current;
     if (el && document.activeElement === el && el.selectionStart !== null && el.selectionEnd !== null) {

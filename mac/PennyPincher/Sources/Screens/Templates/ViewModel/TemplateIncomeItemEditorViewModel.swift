@@ -21,6 +21,13 @@ final class TemplateIncomeItemEditorViewModel: Identifiable {
 
     @ObservationIgnored private let commit: @MainActor (TemplateIncomeItemDraft) async throws(APIError) -> Void
 
+    /// Creates the form. A new item starts from the given source and day.
+    /// - Parameters:
+    ///   - item: The item to edit, or nil for a new one.
+    ///   - sources: The income sources to pick from.
+    ///   - sourceID: A new item's source.
+    ///   - day: A new item's day of month.
+    ///   - commit: Saves the draft; an error it throws keeps the sheet open.
     init(item: TemplateIncomeItem?, sources: [IncomeSource], sourceID: String = "", day: Int = 1,
          commit: @escaping @MainActor (TemplateIncomeItemDraft) async throws(APIError) -> Void) {
         isNew = item == nil
@@ -36,6 +43,9 @@ final class TemplateIncomeItemEditorViewModel: Identifiable {
 
     var title: LocalizedStringResource { isNew ? "templates.income.addTitle" : "templates.income.editTitle" }
 
+    /// Checks every field and sets a message on each with a problem. Taxable and net can't be more
+    /// than gross.
+    /// - Returns: The draft, or nil when a field has a problem.
     func validate() -> TemplateIncomeItemDraft? {
         var errors: [TemplateItemField: String] = [:]
         if sourceID.isEmpty { errors[.source] = String(localized: "income.error.source") }
@@ -56,6 +66,8 @@ final class TemplateIncomeItemEditorViewModel: Identifiable {
                                        note: label.trimmed.isEmpty ? nil : label.trimmed)
     }
 
+    /// Saves the item.
+    /// - Returns: True when it was saved and the sheet can close.
     func save() async -> Bool {
         guard !isSaving else { return false }
         errorMessage = nil
@@ -72,6 +84,11 @@ final class TemplateIncomeItemEditorViewModel: Identifiable {
     }
 
     /// One money field: required, not negative.
+    /// - Parameters:
+    ///   - text: The amount as typed.
+    ///   - field: The field to report a problem on.
+    ///   - errors: Gains a message when the amount can't be used.
+    /// - Returns: Integer cents, or nil when there is a problem.
     private func amount(_ text: String, _ field: TemplateItemField, _ errors: inout [TemplateItemField: String]) -> Int? {
         if text.trimmed.isEmpty {
             errors[field] = String(localized: "add.error.amount")

@@ -20,6 +20,11 @@ interface Props {
   onClose: () => void;
 }
 
+/**
+ * The admin's form for a user's new password, then the sign-in details, shown once.
+ * @param props - The user, and `onClose`.
+ * @returns The open dialog.
+ */
 export function ResetPasswordDialog({ user, onClose }: Props) {
   const reset = useResetUserPassword();
   const [password, setPassword] = useState("");
@@ -29,6 +34,10 @@ export function ResetPasswordDialog({ user, onClose }: Props) {
   const [done, setDone] = useState<{ password: string; mustChange: boolean } | null>(null);
   const who = user.display_name ? `${user.display_name} (${user.username})` : user.username;
 
+  /**
+   * Checks the length and sets the password, which signs the user out everywhere.
+   * @param e - The form's submit event.
+   */
   async function submit(e: FormEvent) {
     e.preventDefault();
     setAlert(null);

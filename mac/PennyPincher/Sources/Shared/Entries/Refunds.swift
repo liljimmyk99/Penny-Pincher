@@ -4,6 +4,10 @@ enum Refunds {
     /// "From <Month>" wins when the original is in an earlier month (with the
     /// year when it differs); otherwise the refund is full when it covers the
     /// original's whole amount. Nil while a linked original loads.
+    /// - Parameters:
+    ///   - refund: The refund to describe.
+    ///   - original: The expense it is linked to, or nil while that loads.
+    /// - Returns: The tag; `.unlinked` when the refund has no original.
     static func tag(_ refund: Expense, original: Expense?) -> RefundTag? {
         guard refund.refundedExpenseID != nil else { return .unlinked }
         guard let original else { return nil }
@@ -17,11 +21,16 @@ enum Refunds {
     }
 
     /// "Corner Store · Mar 12 · $50.00": what a refund's "Refund for" reads.
+    /// - Parameter original: The expense the refund belongs to.
+    /// - Returns: The merchant, short date and amount.
     static func describe(_ original: Expense) -> String {
         "\(original.merchant.name) · \(CalendarDate.shortDate(original.date)) · \(Money.format(original.amountCents))"
     }
 
     /// What happened to an expense that refunds point at; nil when none do.
+    /// - Parameter expense: The expense to describe.
+    /// - Returns: Whether it was refunded in full or in part, with its net in cents, or nil for a
+    ///   refund or an expense without linked refunds.
     static func status(_ expense: Expense) -> OriginalStatus? {
         guard !expense.isRefund, expense.refundedTotalCents != 0 else { return nil }
         let net = expense.netCents
@@ -38,6 +47,10 @@ enum Refunds {
         return OriginalStatus(full: false, text: text, netCents: net)
     }
 
+    /// Adds up a list for the refund tiles.
+    /// - Parameter expenses: A month's expenses and refunds.
+    /// - Returns: Refund and before-refund totals in integer cents (refunds are negative), and how
+    ///   many refunds there are and are linked.
     static func totals(_ expenses: [Expense]) -> RefundTotals {
         var totals = RefundTotals()
         for expense in expenses {
@@ -56,6 +69,10 @@ enum Refunds {
     /// dated on or before it, with enough left after earlier refunds to cover
     /// it; the closest one before the refund wins. Candidates arrive newest
     /// first, so ties keep the most recent.
+    /// - Parameters:
+    ///   - refund: The refund looking for its original.
+    ///   - candidates: The expenses to choose from, newest first.
+    /// - Returns: The best match, or nil when none fits.
     static func suggestion(for refund: Expense, among candidates: [Expense]) -> Expense? {
         var best: Expense?
         for candidate in candidates {

@@ -9,6 +9,13 @@ import { CategoriesSettings } from "./CategoriesSection";
 const YEAR = 2026;
 const stamp = "2026-01-01T00:00:00Z";
 
+/**
+ * A category as the API returns it.
+ * @param id - Its id; its sort order is ten times this.
+ * @param name - Its name.
+ * @param extra - Fields to change.
+ * @returns The category.
+ */
 function category(id: string, name: string, extra: Partial<Schemas["Category"]> = {}): Schemas["Category"] {
   return {
     id,
@@ -23,6 +30,13 @@ function category(id: string, name: string, extra: Partial<Schemas["Category"]> 
   };
 }
 
+/**
+ * An income source as the API returns it.
+ * @param id - Its id; its sort order is ten times this.
+ * @param name - Its name.
+ * @param extra - Fields to change.
+ * @returns The source.
+ */
 function source(id: string, name: string, extra: Partial<Schemas["IncomeSource"]> = {}): Schemas["IncomeSource"] {
   return {
     id,
@@ -36,7 +50,11 @@ function source(id: string, name: string, extra: Partial<Schemas["IncomeSource"]
   };
 }
 
-/** An in-memory backend for the routes this screen uses, with the delete rules applied. */
+/**
+ * An in-memory backend for the routes this screen uses, with the delete rules applied.
+ * @returns Its state, the calls so far, `failRestore` (makes every later restore a 409 with that
+ *   code and message) and the `fetch` to use.
+ */
 function fakeBackend() {
   const state = {
     categories: [
@@ -139,6 +157,10 @@ function fakeBackend() {
   return { state, calls, failRestore, fetch: vi.fn((req: Request) => handle(req)) };
 }
 
+/**
+ * Renders the categories and sources tables for the test year.
+ * @returns The fake API and a user to act with.
+ */
 function renderPage() {
   const backend = fakeBackend();
   const client = createApiClient({
@@ -155,16 +177,41 @@ function renderPage() {
   return { backend, user: userEvent.setup() };
 }
 
+/**
+ * The expense categories table.
+ * @returns The element.
+ */
 const categoriesTable = () => screen.getByRole("table", { name: "Expense categories" });
+/**
+ * The income sources table.
+ * @returns The element.
+ */
 const sourcesTable = () => screen.getByRole("table", { name: "Income sources" });
+/**
+ * A table's row by the start of its name.
+ * @param table - The table.
+ * @param name - How the row's name starts.
+ * @returns The row.
+ */
 const row = (table: HTMLElement, name: string) =>
   within(table).getByRole("rowheader", { name: new RegExp(`^${name}`) }).closest("tr")!;
+/**
+ * The text of a row's cells, without the name.
+ * @param tr - The row.
+ * @returns The texts, in column order.
+ */
 const cells = (tr: HTMLElement) => within(tr).getAllByRole("cell").map((c) => c.textContent);
+/**
+ * The names in a table, in order, with "All …" from the footer last.
+ * @param table - The table.
+ * @returns The texts, without badges.
+ */
 const rowNames = (table: HTMLElement) =>
   within(table)
     .getAllByRole("rowheader")
     .map((th) => th.firstChild?.firstChild?.textContent ?? th.textContent);
 
+/** Waits until both tables show their totals. */
 async function loaded() {
   await within(await screen.findByRole("table", { name: "Expense categories" })).findByText("$432.50");
   await within(sourcesTable()).findByText("$2,700.00", { selector: "tbody td" });
@@ -220,6 +267,10 @@ describe("Categories & sources", () => {
     await waitFor(() => expect(cells(row(categoriesTable(), "Other"))).toEqual(["", "", "4", "$32.50", "Can’t rename or delete"]));
   });
 
+  /**
+   * Deletes the "Food" category through its confirm and waits for the toast.
+   * @param user - The user to act as.
+   */
   async function deleteFood(user: ReturnType<typeof userEvent.setup>) {
     await user.click(within(row(categoriesTable(), "Food")).getByRole("button", { name: "Delete Food" }));
     await user.click(await screen.findByRole("button", { name: "Delete and move to Other" }));
@@ -228,6 +279,10 @@ describe("Categories & sources", () => {
 
   it("Undo restores a deleted category, even after leaving the screen", async () => {
     const backend = fakeBackend();
+    /**
+     * The section with a button that unmounts it, as leaving the screen does.
+     * @returns The two.
+     */
     function Screen() {
       const [open, setOpen] = useState(true);
       return (

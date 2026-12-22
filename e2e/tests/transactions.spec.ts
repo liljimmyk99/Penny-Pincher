@@ -5,15 +5,47 @@ import { formatMonth, monthOf, shiftMonth, todayIn } from "../support/dates";
 import { parseMoney } from "../support/money";
 import { pickOption } from "../support/select";
 
+/**
+ * This month on this machine.
+ * @returns `YYYY-MM`.
+ */
 const thisMonth = () => monthOf(todayIn(undefined));
+/**
+ * The month before this one.
+ * @returns `YYYY-MM`.
+ */
 const lastMonth = () => shiftMonth(thisMonth(), -1);
 
+/**
+ * The rows of the expenses table that contain a text.
+ * @param page - The page.
+ * @param merchant - The merchant's name.
+ * @returns The locator.
+ */
 const expenseRow = (page: Page, merchant: string) => page.getByRole("table", { name: "Expenses" }).locator("tbody tr").filter({ hasText: merchant });
+/**
+ * The expenses' count and total.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const footer = (page: Page) => page.getByRole("region", { name: /^Expenses/ }).getByRole("status");
+/**
+ * The category filter.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const categorySelect = (page: Page) => page.getByRole("combobox", { name: "Category" });
 
-/** Marks the document, so a later check can tell whether the page reloaded. */
+/**
+ * Marks the document, so a later check can tell whether the page reloaded.
+ * @param page - The page.
+ * @returns The mark, 1.
+ */
 const markDocument = (page: Page) => page.evaluate(() => ((window as unknown as { __e2e: number }).__e2e = 1));
+/**
+ * Checks that the marked document is still there, so the page never reloaded.
+ * @param page - The page.
+ */
 const notReloaded = async (page: Page) =>
   expect(await page.evaluate(() => (window as unknown as { __e2e?: number }).__e2e)).toBe(1);
 

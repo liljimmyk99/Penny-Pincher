@@ -33,8 +33,18 @@ const review: ImportRecord = {
   issues_truncated: false,
   failure_reason: null,
 };
+/**
+ * The test import as the history lists it.
+ * @param over - Fields to change.
+ * @returns The summary.
+ */
 const summary = (over: Partial<ImportSummary>): ImportSummary => ({ ...review, ...over });
 
+/**
+ * An event stream response that sends the frames and then closes.
+ * @param frames - The raw frames.
+ * @returns The response.
+ */
 function sse(...frames: string[]) {
   const enc = new TextEncoder();
   return new Response(
@@ -48,6 +58,11 @@ function sse(...frames: string[]) {
   );
 }
 
+/**
+ * Renders the Import page with a fake API.
+ * @param handler - Answers a request, or returns undefined for an empty list.
+ * @returns The calls so far, each as method and path, and a user to act with.
+ */
 function setup(handler: (req: Request, path: string) => Response | undefined) {
   const calls: string[] = [];
   const fetch = (async (req: Request) => {
@@ -66,6 +81,10 @@ function setup(handler: (req: Request, path: string) => Response | undefined) {
   return { calls, user: userEvent.setup() };
 }
 
+/**
+ * A file to upload. Its content doesn't matter to the fake API.
+ * @returns The file.
+ */
 const xlsx = () => new File(["x"], "data.xlsx");
 
 describe("ImportPage", () => {

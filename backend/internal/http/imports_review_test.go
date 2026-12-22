@@ -33,6 +33,7 @@ func reviewFile(t *testing.T) []byte {
 		[][]any{{"2020-01-31", "Other", "1000", "900", "700"}})
 }
 
+// storedMerchant stores a merchant called name for the member by adding an expense for it.
 func (a *testAPI) storedMerchant(name string) {
 	a.t.Helper()
 	uid := a.memberID()
@@ -52,6 +53,8 @@ type rowsPage struct {
 	Total    int                   `json:"total"`
 }
 
+// rows returns the page of import id's rows for query, which is empty or starts with "?", as
+// token's user.
 func (a *testAPI) rows(token, id, query string) rowsPage {
 	a.t.Helper()
 	rec := a.call("GET", "/v1/imports/"+id+"/rows"+query, token, "")
@@ -65,6 +68,7 @@ func (a *testAPI) rows(token, id, query string) rowsPage {
 	return p
 }
 
+// row returns row n of sheet in the member's import id, failing the test when there is none.
 func (a *testAPI) row(id string, sheet string, n int) api.ImportReviewRow {
 	a.t.Helper()
 	for _, r := range a.rows(tokMember, id, "?sheet="+sheet+"&page_size=200").Items {
@@ -76,6 +80,8 @@ func (a *testAPI) row(id string, sheet string, n int) api.ImportReviewRow {
 	return api.ImportReviewRow{}
 }
 
+// action posts body to path under the member's import id and returns the result, failing the test
+// unless it succeeds.
 func (a *testAPI) action(path, id, body string) api.ImportEditResult {
 	a.t.Helper()
 	rec := a.call("POST", "/v1/imports/"+id+path, tokMember, body)
@@ -89,6 +95,7 @@ func (a *testAPI) action(path, id, body string) api.ImportEditResult {
 	return r
 }
 
+// ref returns a JSON target naming these rows of sheet.
 func ref(sheet string, rows ...int) string {
 	s := ""
 	for i, r := range rows {
@@ -100,15 +107,18 @@ func ref(sheet string, rows ...int) string {
 	return `{"rows":[` + s + `]}`
 }
 
+// edit applies the JSON changes to the JSON target in the member's import id.
 func (a *testAPI) edit(id, target, changes string) api.ImportEditResult {
 	return a.action("/rows/edit", id, `{"target":`+target+`,"changes":`+changes+`}`)
 }
 
+// dateOf returns r's date as YYYY-MM-DD.
 func dateOf(r api.ImportReviewRow) string {
 	d, _ := r.Date.Get()
 	return d.Format("2006-01-02")
 }
 
+// nstr returns n's value, or "" when it is null.
 func nstr(n nullable.Nullable[string]) string { v, _ := n.Get(); return v }
 
 func TestImportReviewListFiltersPagingAndWarnings(t *testing.T) {

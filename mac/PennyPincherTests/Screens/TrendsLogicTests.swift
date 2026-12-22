@@ -5,6 +5,12 @@ import Testing
 
 @Suite("Trends: figures, changes and movers")
 struct TrendsLogicTests {
+    /// One month of a trend.
+    /// - Parameters:
+    ///   - period: `YYYY-MM`.
+    ///   - cents: The total in integer cents.
+    ///   - count: How many expenses matched.
+    /// - Returns: The bucket.
     static func bucket(_ period: String, _ cents: Int, _ count: Int) -> TrendBucket {
         TrendBucket(period: period, totalCents: cents, count: count)
     }
@@ -94,6 +100,14 @@ struct TrendsLogicTests {
 
     // MARK: By category
 
+    /// One category's two years.
+    /// - Parameters:
+    ///   - id: The category's id, or nil for all spending.
+    ///   - name: Its name.
+    ///   - saving: Whether it is Saving.
+    ///   - this: This year's twelve totals in integer cents.
+    ///   - last: Last year's twelve totals in integer cents.
+    /// - Returns: The series.
     static func series(_ id: String?, _ name: String, saving: Bool = false, this: [Int], last: [Int]) -> CategoryTrends.Series {
         CategoryTrends.Series(categoryID: id, name: name, color: nil, isSaving: saving, thisYearCents: this, lastYearCents: last)
     }
@@ -111,6 +125,9 @@ struct TrendsLogicTests {
 
     @Test("Biggest movers rank by size of change, skip unchanged categories and flip Saving")
     func movers() {
+        /// Twelve monthly totals with only January filled.
+        /// - Parameter january: Integer cents.
+        /// - Returns: Integer cents, January first.
         func months(_ january: Int) -> [Int] { [january] + Array(repeating: 0, count: 11) }
         let categories = [
             Self.series("a", "Food", this: months(500), last: months(200)),
@@ -130,6 +147,14 @@ struct TrendsLogicTests {
     func matching() {
         let expense = Fixture.expense("e1", "2026-03-02", 1_000, category: Fixture.food.id, merchant: Fixture.store,
                                       note: "Weekly shop")
+        /// A saved trend that matches one thing.
+        /// - Parameters:
+        ///   - type: What it matches on.
+        ///   - merchant: The merchant's id.
+        ///   - category: The category's id: what a category trend matches, or what narrows the
+        ///     others.
+        ///   - text: The note text.
+        /// - Returns: The trend.
         func trend(_ type: SavedTrend.MatchType, merchant: String? = nil, category: String? = nil, text: String? = nil) -> SavedTrend {
             SavedTrend(id: "t", name: "T", matchType: type, merchantID: merchant, categoryID: category, matchText: text,
                        measure: .amount, sortOrder: 0)

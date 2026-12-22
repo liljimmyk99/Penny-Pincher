@@ -10,6 +10,8 @@ struct TemplatesSettingsViewModelTests {
         state.defaultTemplateID = "t1"
     }
 
+    /// A loaded view model on the suite's API.
+    /// - Returns: The view model and a count of the changes it reported.
     private func loaded() async -> (TemplatesSettingsViewModel, Counter) {
         let viewModel = TemplatesSettingsViewModel(api: api, accountID: "u1")
         let changes = Counter()

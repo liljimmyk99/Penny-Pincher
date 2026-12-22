@@ -34,14 +34,32 @@ export interface TemplatePreview {
   previous: { netCents: number; spentCents: number; leftOverCents: number };
 }
 
+/**
+ * Whether two income labels are the same: trimmed, ignoring case, with no label equal to an empty
+ * one.
+ * @param a - One label.
+ * @param b - The other label.
+ * @returns True when they match.
+ */
 const sameLabel = (a: string | null, b: string | null) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
+/**
+ * Adds up amounts, keeping "nothing" apart from zero.
+ * @param values - Integer cents.
+ * @returns The sum, or null when there are none.
+ */
 const sumOrNull = (values: number[]) => (values.length === 0 ? null : values.reduce((t, v) => t + v, 0));
 
 /**
  * What "Start <Month> from your template?" shows: every paycheck and bill
  * the template would copy, in day order, beside last month's figures.
  * All sums are integer cents.
+ * @param template - The template with its items.
+ * @param categories - The user's categories.
+ * @param sources - The user's income sources.
+ * @param previousExpenses - Last month's expenses and refunds.
+ * @param previousIncome - Last month's income entries.
+ * @returns What to show. A category or source that isn't found is "—".
  */
 export function templatePreview(
   template: Schemas["Template"],
@@ -52,6 +70,11 @@ export function templatePreview(
 ): TemplatePreview {
   const category = new Map(categories.map((c) => [c.id, c]));
   const source = new Map(sources.map((s) => [s.id, s]));
+  /**
+   * Items by day of the month, then in the template's own order.
+   * @param items - The items; not changed.
+   * @returns A new array.
+   */
   const byDay = <T extends { day_of_month: number; sort_order: number }>(items: T[]) =>
     [...items].sort((a, b) => a.day_of_month - b.day_of_month || a.sort_order - b.sort_order);
 
@@ -85,17 +108,30 @@ export function templatePreview(
   };
 }
 
-/** How many of the month's entries are still unconfirmed. */
+/**
+ * How many of the month's entries are still unconfirmed.
+ * @param expenses - The month's expenses and refunds.
+ * @param income - The month's income entries.
+ * @returns How many, both together.
+ */
 export function unconfirmedCount(expenses: Expense[], income: IncomeEntry[]): number {
   return expenses.filter((e) => !e.confirmed).length + income.filter((e) => !e.confirmed).length;
 }
 
-/** The newest apply that Undo would still remove or restore something for (applies come newest first). */
+/**
+ * The newest apply that Undo would still remove or restore something for (applies come newest first).
+ * @param applies - The month's applies.
+ * @returns The apply, or null when there is nothing to undo.
+ */
 export function undoableApply(applies: Schemas["TemplateApply"][]): Schemas["TemplateApply"] | null {
   return applies.find((a) => a.unconfirmed_count > 0 || a.restorable) ?? null;
 }
 
-/** The template a new month offers first: the default one (#257), else the first with items, else the first. */
+/**
+ * The template a new month offers first: the default one (#257), else the first with items, else the first.
+ * @param templates - The user's templates.
+ * @returns The template, or null when there are none.
+ */
 export function defaultTemplate(templates: Schemas["TemplateSummary"][]): Schemas["TemplateSummary"] | null {
   return (
     templates.find((t) => t.is_default) ??
@@ -105,7 +141,12 @@ export function defaultTemplate(templates: Schemas["TemplateSummary"][]): Schema
   );
 }
 
-/** The toast after applying: what was added, what was already there, what a replace deleted. */
+/**
+ * The toast after applying: what was added, what was already there, what a replace deleted.
+ * @param r - The server's answer.
+ * @param month - The month's name, as it should read.
+ * @returns The parts that apply, joined with " · ".
+ */
 export function applyMessage(r: Schemas["TemplateApplyResult"], month: string): string {
   const added = r.created_expense_count + r.created_income_entry_count;
   const deleted = r.removed_expense_count + r.removed_income_entry_count;
@@ -119,4 +160,11 @@ export function applyMessage(r: Schemas["TemplateApplyResult"], month: string): 
 }
 
 const count = { format: formatCount };
+/**
+ * A count with the right noun.
+ * @param n - How many.
+ * @param one - The noun for one.
+ * @param many - The noun for any other number.
+ * @returns For example "3 items".
+ */
 export const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;

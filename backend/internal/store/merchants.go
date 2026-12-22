@@ -46,6 +46,7 @@ type Merchants struct {
 	Now func() time.Time // defaults to time.Now
 }
 
+// now returns the current time from m.Now, or the real clock when that is nil.
 func (m Merchants) now() time.Time {
 	if m.Now != nil {
 		return m.Now()
@@ -55,7 +56,8 @@ func (m Merchants) now() time.Time {
 
 // List returns the user's merchants sorted by name (case-insensitively),
 // filtered and counted as opts asks. It returns at most limit rows, and a
-// cursor for the next page ("" on the last one).
+// cursor for the next page ("" on the last one). page asks for a page and userID is whose merchants
+// to read.
 func (m Merchants) List(ctx context.Context, userID int64, opts ListOptions, page Page) ([]Merchant, string, error) {
 	limit, err := page.limit()
 	if err != nil {
@@ -119,7 +121,8 @@ func (m Merchants) List(ctx context.Context, userID int64, opts ListOptions, pag
 
 // Rename gives one of the user's merchants a new name. A name another of
 // their merchants has (case-insensitively) is ErrNameTaken: merge instead.
-// Changing only the case of its own name is allowed.
+// Changing only the case of its own name is allowed. ErrNotFound means userID has no merchant id.
+// The returned merchant has no counts.
 func (m Merchants) Rename(ctx context.Context, userID, id int64, name string) (Merchant, error) {
 	name, err := cleanMerchantName(name, "name")
 	if err != nil {
@@ -146,7 +149,7 @@ func (m Merchants) Rename(ctx context.Context, userID, id int64, name string) (M
 
 // Delete removes one of the user's merchants that no expense, refund or
 // template expense item uses (else ErrMerchantInUse). Saved trends matching it
-// are deleted with it (ON DELETE CASCADE).
+// are deleted with it (ON DELETE CASCADE). ErrNotFound means userID has no merchant id.
 func (m Merchants) Delete(ctx context.Context, userID, id int64) error {
 	tx, err := m.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -173,7 +176,8 @@ func (m Merchants) Delete(ctx context.Context, userID, id int64) error {
 }
 
 // DismissSuggestion records that two of the user's merchants are not the same,
-// so they aren't suggested for a merge again.
+// so they aren't suggested for a merge again. a and b are their ids, in either order; one that
+// isn't userID's is ErrNotFound. Dismissing a pair again changes nothing.
 func (m Merchants) DismissSuggestion(ctx context.Context, userID, a, b int64) error {
 	tx, err := m.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -191,7 +195,8 @@ func (m Merchants) DismissSuggestion(ctx context.Context, userID, a, b int64) er
 	return tx.Commit()
 }
 
-// DismissedSuggestions returns the user's dismissed pairs, lower id first.
+// DismissedSuggestions returns the user's dismissed pairs, lower id first. They are the keys of the
+// map, and userID is whose to read.
 func (m Merchants) DismissedSuggestions(ctx context.Context, userID int64) (map[[2]int64]bool, error) {
 	rows, err := m.DB.QueryContext(ctx,
 		`SELECT lower_id, higher_id FROM merchant_suggestion_dismissals WHERE user_id = ?`, userID)
@@ -223,7 +228,10 @@ type MergeResult struct {
 // of them moves to the kept merchant, which is renamed to name, and the
 // others are deleted. Totals are unchanged. name may be any of the merged
 // names (in any case) or a new one no other merchant has (else ErrNameTaken).
-// What changed is recorded so UndoMerge can put it back.
+// What changed is recorded so UndoMerge can put it back. Every id must belong to userID, else
+// ErrNotFound; repeated ids count once, and fewer than two distinct ones is ErrMergeNeedsTwo. The
+// result has the kept merchant, without counts, how many expenses, refunds and saved trends moved,
+// and the undo id.
 func (m Merchants) Merge(ctx context.Context, userID int64, ids []int64, name string) (MergeResult, error) {
 	seen := map[int64]bool{}
 	var uniq []int64
@@ -292,7 +300,7 @@ func (m Merchants) Merge(ctx context.Context, userID int64, ids []int64, name st
 }
 
 // checkMerchants returns ErrNotFound unless every id is one of the user's
-// merchants.
+// merchants. ids must not repeat. q is the database or a transaction and userID the owner.
 func checkMerchants(ctx context.Context, q querier, userID int64, ids []int64) error {
 	in, args := inList(ids)
 	var n int
@@ -307,7 +315,8 @@ func checkMerchants(ctx context.Context, q querier, userID int64, ids []int64) e
 }
 
 // nameFree returns ErrNameTaken when a merchant of the user other than those
-// in except already has name (case-insensitively).
+// in except already has name (case-insensitively). q is the database or a transaction and userID
+// the owner.
 func nameFree(ctx context.Context, q querier, userID int64, name string, except []int64) error {
 	in, args := inList(except)
 	var taken bool
@@ -322,7 +331,8 @@ func nameFree(ctx context.Context, q querier, userID int64, name string, except 
 	return nil
 }
 
-// inList returns "(?, ?, …)" and its arguments for ids.
+// inList returns "(?, ?, …)" and its arguments for ids. An empty ids gives "()", which matches
+// nothing.
 func inList(ids []int64) (string, []any) {
 	args := make([]any, len(ids))
 	for i, id := range ids {
@@ -332,7 +342,8 @@ func inList(ids []int64) (string, []any) {
 }
 
 // cleanMerchantName trims a merchant name and checks the spec's 1–100
-// character limit. field names the request field in errors.
+// character limit. field names the request field in errors. It returns s trimmed, or a validation
+// error.
 func cleanMerchantName(s, field string) (string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -346,7 +357,8 @@ func cleanMerchantName(s, field string) (string, error) {
 
 // resolveMerchant returns the user's merchant with this name, matched
 // case-insensitively, creating it (with this spelling) if there is none. name
-// must already be cleaned.
+// must already be cleaned. A new one is inserted in tx for userID, so it goes away if the
+// transaction is rolled back.
 func resolveMerchant(ctx context.Context, tx *sql.Tx, userID int64, name string) (Merchant, error) {
 	var mer Merchant
 	// merchants.name is COLLATE NOCASE, so = matches case-insensitively.
@@ -369,7 +381,8 @@ func resolveMerchant(ctx context.Context, tx *sql.Tx, userID int64, name string)
 	return Merchant{ID: id, Name: name}, nil
 }
 
-// escapeLike escapes LIKE wildcards so a prefix matches literally.
+// escapeLike escapes LIKE wildcards so a prefix matches literally. The query must say ESCAPE '\'.
+// It returns s without wildcards at either end.
 func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

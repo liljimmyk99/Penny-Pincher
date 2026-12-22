@@ -14,6 +14,12 @@ import { ServerSection } from "./ServerSection";
 type Handler = (req: Request, url: URL) => Response | Promise<Response | undefined> | undefined;
 type Call = { method: string; path: string; search: string; body?: unknown };
 
+/**
+ * Renders a section signed in as the test user, "Sam", with toasts. A request nobody answers fails.
+ * @param ui - The section.
+ * @param handler - Answers a request, or returns undefined.
+ * @returns The calls so far, the fake auth and a user to act with.
+ */
 function renderSection(ui: ReactElement, handler: Handler) {
   const calls: Call[] = [];
   const fetchMock = vi.fn(async (req: Request) => {
@@ -45,7 +51,19 @@ function renderSection(ui: ReactElement, handler: Handler) {
   return { calls, auth, user: userEvent.setup() };
 }
 
+/**
+ * A time in December 2026.
+ * @param day - The day of the month.
+ * @returns An ISO 8601 timestamp, 10:00 UTC.
+ */
 const stamp = (day: number) => `2026-12-${String(day).padStart(2, "0")}T10:00:00Z`;
+/**
+ * A session as the API returns it.
+ * @param id - Its id, also the day it was created.
+ * @param current - Whether it is this device.
+ * @param client - The client that signed in.
+ * @returns The session.
+ */
 const session = (id: string, current = false, client: Schemas["Session"]["client"] = "unknown"): Schemas["Session"] => ({
   id,
   client,
@@ -56,6 +74,11 @@ const session = (id: string, current = false, client: Schemas["Session"]["client
 });
 
 describe("Account", () => {
+  /**
+   * An in-memory API for the sessions and the profile.
+   * @param sessions - The sessions to start with.
+   * @returns A handler for `renderSection`.
+   */
   function accountBackend(sessions: Schemas["Session"][]) {
     let list = [...sessions];
     return (req: Request, url: URL) => {
@@ -148,6 +171,11 @@ describe("Account", () => {
 });
 
 describe("Preferences", () => {
+  /**
+   * An in-memory API for the preferences.
+   * @param start - Fields that differ from the defaults.
+   * @returns A handler for `renderSection`.
+   */
   function prefsBackend(start: Partial<Schemas["Preferences"]> = {}) {
     let prefs = { ...DEFAULT_PREFERENCES, ...start };
     return async (req: Request, url: URL) => {
@@ -156,6 +184,10 @@ describe("Preferences", () => {
       return Response.json(prefs);
     };
   }
+  /**
+   * The live preview of the formats.
+   * @returns The element.
+   */
   const preview = () => screen.getByTestId("format-preview");
 
   it("previews the chosen formats before saving", async () => {

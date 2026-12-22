@@ -9,6 +9,10 @@ final class LayoutSettingsViewModel {
     let accountID: String
     private(set) var errorMessage: String?
 
+    /// Creates the view model.
+    /// - Parameters:
+    ///   - accountID: The account it belongs to; another account gets a new one.
+    ///   - preferences: The account's saved preferences.
     init(accountID: String, preferences: PreferencesService) {
         self.accountID = accountID
         self.preferences = preferences
@@ -19,6 +23,7 @@ final class LayoutSettingsViewModel {
         set { Task { await setStartCollapsed(newValue) } }
     }
 
+    /// Loads the preferences, showing an error if that fails.
     func load() async {
         do throws(APIError) {
             try await preferences.load()
@@ -27,6 +32,8 @@ final class LayoutSettingsViewModel {
         }
     }
 
+    /// Saves the setting. A refused change is put back with an error.
+    /// - Parameter value: Whether the sidebar starts collapsed.
     func setStartCollapsed(_ value: Bool) async {
         errorMessage = nil
         do throws(APIError) {

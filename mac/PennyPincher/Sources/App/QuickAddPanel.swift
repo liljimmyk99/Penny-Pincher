@@ -11,10 +11,14 @@ final class QuickAddPanel {
     private let viewModel: QuickAddViewModel
     private var panel: NSPanel?
 
+    /// Creates the controller; the panel itself is made the first time it shows.
+    /// - Parameter viewModel: The quick add form's view model, shared with the menu bar.
     init(viewModel: QuickAddViewModel) {
         self.viewModel = viewModel
     }
 
+    /// Shows the panel and gives it the keyboard, centred if it wasn't already open, and refreshes
+    /// the form.
     func show() {
         let panel = panel ?? makePanel()
         self.panel = panel
@@ -23,10 +27,13 @@ final class QuickAddPanel {
         Task { await viewModel.appeared() }
     }
 
+    /// Closes the panel and keeps it for next time.
     func close() {
         panel?.close()
     }
 
+    /// Builds the floating panel that hosts `QuickAddView` and sizes itself to it.
+    /// - Returns: The panel, not yet shown.
     private func makePanel() -> NSPanel {
         let panel = QuickAddNSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 360, height: 320),
@@ -53,6 +60,8 @@ final class QuickAddPanel {
 private final class QuickAddNSPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
+    /// Closes the panel when Esc is pressed.
+    /// - Parameter sender: Unused.
     override func cancelOperation(_ sender: Any?) {
         close()
     }

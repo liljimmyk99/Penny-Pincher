@@ -39,6 +39,12 @@ final class AddEntriesViewModel {
     @ObservationIgnored private let searchDelay: Duration
     @ObservationIgnored private var searches: [UUID: Task<Void, Never>] = [:]
 
+    /// Starts with one blank row and an empty income form, both on the month's default date.
+    /// - Parameters:
+    ///   - api: Reads the pickers and saves the entries.
+    ///   - month: The month shared with Summary and Transactions.
+    ///   - today: Returns today as `YYYY-MM-DD`; tests fix it.
+    ///   - searchDelay: How long typing must pause before merchants are searched.
     init(api: LedgerAPI, month: MonthSelection, today: @escaping () -> String = { CalendarDate.today() },
          searchDelay: Duration = .milliseconds(200)) {
         self.api = api
@@ -52,6 +58,8 @@ final class AddEntriesViewModel {
 
     // MARK: Loading
 
+    /// Loads the categories, sources and the month's income. Picks the first source when none is
+    /// chosen. A failure shows the failed state.
     func load() async {
         if categories.isEmpty { phase = .loading }
         do throws(APIError) {
@@ -87,17 +95,24 @@ final class AddEntriesViewModel {
 
     /// Return in a row: focus moves to the next row, adding one at the end
     /// (it copies this row's date). Returns the row to focus.
+    /// - Parameter id: The row Return was pressed in.
+    /// - Returns: The row to focus; the last row when `id` is gone.
     func rowAfter(_ id: UUID) -> UUID {
         guard let index = rows.firstIndex(where: { $0.id == id }) else { return rows.last?.id ?? id }
         if index + 1 < rows.count { return rows[index + 1].id }
         return addRow(after: rows[index])
     }
 
+    /// Adds a row at the end, on the last row's date.
+    /// - Parameter refund: True for "Add refund".
+    /// - Returns: The new row's id.
     @discardableResult
     func addRow(refund: Bool = false) -> UUID {
         addRow(after: rows.last, refund: refund)
     }
 
+    /// Removes a row with its errors and suggestions. Removing the only row leaves a blank one.
+    /// - Parameter id: The row.
     func removeRow(_ id: UUID) {
         rows.removeAll { $0.id == id }
         rowErrors[id] = nil
@@ -110,14 +125,20 @@ final class AddEntriesViewModel {
     var canRemoveRows: Bool { rows.count > 1 }
 
     /// The first blank row (adding one if none is), for File ▸ New Expense.
+    /// - Returns: The row's id.
     func firstBlankRow() -> UUID {
         rows.first(where: \.isBlank)?.id ?? addRow()
     }
 
+    /// Asks the view to focus the first blank row.
     func requestFocus() {
         focusRequest += 1
     }
 
+    /// Sets the category the person chose, so a merchant's usual one won't replace it.
+    /// - Parameters:
+    ///   - id: The row.
+    ///   - categoryID: The category's id.
     func setCategory(_ id: UUID, _ categoryID: String) {
         update(id) {
             $0.categoryID = categoryID
@@ -128,6 +149,9 @@ final class AddEntriesViewModel {
 
     /// A refund row's "Refund for": linking is optional, and picking an
     /// original prefills its category.
+    /// - Parameters:
+    ///   - id: The refund row.
+    ///   - expenseID: The original expense, or nil to unlink.
     func setRefundLink(_ id: UUID, _ expenseID: String?) {
         let original = expenseID.flatMap { expenseID in refundCandidates[id]?.first { $0.id == expenseID } }
         update(id) {
@@ -136,18 +160,29 @@ final class AddEntriesViewModel {
         }
     }
 
+    /// Tells whether a row is a refund, by its flag or a negative amount.
+    /// - Parameter id: The row.
+    /// - Returns: False for a row that is gone.
     func isRefundRow(_ id: UUID) -> Bool {
         rows.first { $0.id == id }?.isRefund ?? false
     }
 
+    /// The messages to show on a row.
+    /// - Parameter id: The row.
+    /// - Returns: A message for each field with a problem.
     func errors(for id: UUID) -> [ExpenseField: String] { rowErrors[id] ?? [:] }
 
+    /// Drops a field's message once it is edited.
+    /// - Parameters:
+    ///   - id: The row.
+    ///   - field: The field.
     func clearError(_ id: UUID, _ field: ExpenseField) {
         rowErrors[id]?[field] = nil
     }
 
     /// The merchant text changed: search after a short pause, and once the name
     /// matches a known merchant, use its usual category (unless one was chosen).
+    /// - Parameter id: The row.
     func merchantChanged(_ id: UUID) {
         searches.removeValue(forKey: id)?.cancel()
         clearError(id, .merchant)
@@ -173,6 +208,9 @@ final class AddEntriesViewModel {
 
     // MARK: Save expenses
 
+    /// Saves the filled rows as one all-or-nothing batch. Any row with a problem stops it before it
+    /// is sent. Afterwards one blank row stays, on the last saved date. A refused batch keeps the
+    /// rows and marks their fields.
     func saveExpenses() async {
         guard canEdit, !isSavingExpenses else { return }
         statusMessage = nil
@@ -209,8 +247,13 @@ final class AddEntriesViewModel {
 
     // MARK: Income
 
+    /// The message to show on an income field.
+    /// - Parameter field: The field.
+    /// - Returns: The message, or nil.
     func incomeError(_ field: IncomeField) -> String? { incomeErrors[field] }
 
+    /// Saves the income form as one entry. Afterwards the amounts and label are cleared and the
+    /// source and date stay. An entry in the month on screen joins its list.
     func saveIncome() async {
         guard canEdit, !isSavingIncome else { return }
         statusMessage = nil
@@ -235,10 +278,14 @@ final class AddEntriesViewModel {
 
     var incomeTotalText: String { Money.format(incomeEntries.reduce(0) { $0 + $1.netCents }) }
 
+    /// An income source's name.
+    /// - Parameter id: The source.
+    /// - Returns: The name, or empty when the source is unknown.
     func sourceName(_ id: String) -> String {
         sources.first { $0.id == id }?.name ?? ""
     }
 
+    /// Clears the confirmation and the errors that belong to no field.
     func dismissStatus() {
         statusMessage = nil
         batchError = nil
@@ -247,6 +294,11 @@ final class AddEntriesViewModel {
 
     // MARK: Private
 
+    /// Adds a row at the end.
+    /// - Parameters:
+    ///   - previous: The row whose date it copies; nil uses the month's default date.
+    ///   - refund: True for a refund row.
+    /// - Returns: The new row's id.
     @discardableResult
     private func addRow(after previous: ExpenseRow?, refund: Bool = false) -> UUID {
         let row = ExpenseRow(date: previous?.date ?? defaultDate, refund: refund)
@@ -254,11 +306,20 @@ final class AddEntriesViewModel {
         return row.id
     }
 
+    /// Changes a row in place, if it is still there.
+    /// - Parameters:
+    ///   - id: The row.
+    ///   - change: Edits the row.
     private func update(_ id: UUID, _ change: (inout ExpenseRow) -> Void) {
         guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
         change(&rows[index])
     }
 
+    /// Fetches suggestions for a merchant field. Drops the answer if the text has changed since; a
+    /// failure leaves the old suggestions.
+    /// - Parameters:
+    ///   - id: The row.
+    ///   - text: The trimmed text to search for.
     private func search(_ id: UUID, _ text: String) async {
         let found: [Merchant]
         do throws(APIError) {
@@ -275,6 +336,9 @@ final class AddEntriesViewModel {
 
     /// The row names a known merchant: use its usual category, and for a
     /// refund, list its past expenses to link to.
+    /// - Parameters:
+    ///   - id: The row.
+    ///   - merchant: The merchant it names.
     private func resolve(_ id: UUID, _ merchant: Merchant) {
         update(id) { $0.merchantID = merchant.id }
         guard let row = rows.first(where: { $0.id == id }) else { return }
@@ -285,18 +349,27 @@ final class AddEntriesViewModel {
         if row.isRefund { Task { await loadRefundCandidates(id, merchant) } }
     }
 
+    /// Loads a refund row's possible originals once its merchant is known. Does nothing for other
+    /// rows or when they are loaded.
+    /// - Parameter id: The row.
     func loadRefundCandidates(_ id: UUID) async {
         guard let row = rows.first(where: { $0.id == id }), row.isRefund, let merchantID = row.merchantID,
               refundCandidates[id] == nil else { return }
         await loadRefundCandidates(id, Merchant(id: merchantID, name: row.merchant))
     }
 
+    /// Loads a merchant's past expenses for a refund row. A failure leaves the list empty.
+    /// - Parameters:
+    ///   - id: The row.
+    ///   - merchant: The merchant; the answer is dropped if the row names another one by then.
     private func loadRefundCandidates(_ id: UUID, _ merchant: Merchant) async {
         guard let past = try? await api.expenses(ExpenseQuery(merchantID: merchant.id, kind: .expense)),
               rows.first(where: { $0.id == id })?.merchantID == merchant.id else { return }
         refundCandidates[id] = past
     }
 
+    /// Loads the month's income entries. Drops the answer if the month changed meanwhile.
+    /// - Throws: `APIError` when they can't be read.
     private func loadIncome() async throws(APIError) {
         let current = month.month
         let entries = try await api.incomeEntries(month: current)
@@ -304,6 +377,9 @@ final class AddEntriesViewModel {
         incomeEntries = entries
     }
 
+    /// Puts a refused entry's `details` on the form's fields.
+    /// - Parameter error: The API's error.
+    /// - Returns: The first issue for each field; empty when none names a field of the form.
     private static func incomeErrors(from error: APIError) -> [IncomeField: String] {
         var errors: [IncomeField: String] = [:]
         for detail in error.details {

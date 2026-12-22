@@ -14,7 +14,11 @@ enum LoginItemStatus: Equatable, Sendable {
 @MainActor
 protocol LoginItemService {
     var status: LoginItemStatus { get }
+    /// Asks macOS to open the app at login.
+    /// - Throws: The system's error when it refuses.
     func register() throws
+    /// Stops the app from opening at login.
+    /// - Throws: The system's error when it refuses.
     func unregister() throws
     /// System Settings › General › Login Items.
     func openSystemSettings()

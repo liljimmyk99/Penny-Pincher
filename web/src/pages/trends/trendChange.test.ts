@@ -1,5 +1,13 @@
 import { biggestMovers, yearStats, defaultMonthIndex, monthFigures, seriesTone, type Series } from "./trendChange";
 
+/**
+ * A category's figures for two years.
+ * @param name - Its name, also used as its id.
+ * @param is_saving - Whether it is a saving category.
+ * @param thisYear - This year's months, from January; the rest are 0.
+ * @param lastYear - Last year's months, from January; the rest are 0.
+ * @returns The series.
+ */
 const mk = (name: string, is_saving: boolean, thisYear: number[], lastYear: number[]): Series => ({
   category_id: name, name, color: null, is_saving,
   this_year_cents: [...thisYear, ...Array(12 - thisYear.length).fill(0)],

@@ -31,8 +31,11 @@ if (!window.matchMedia) {
 // Browser APIs that Radix (and so shadcn/ui) components call but jsdom lacks.
 if (!window.ResizeObserver) {
   window.ResizeObserver = class {
+    /** Does nothing: jsdom has no layout, so nothing ever resizes. */
     observe() {}
+    /** Does nothing. */
     unobserve() {}
+    /** Does nothing. */
     disconnect() {}
   } as unknown as typeof ResizeObserver;
 }

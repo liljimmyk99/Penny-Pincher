@@ -17,7 +17,7 @@ const (
 	msgCategoryNameTaken = "A category with this name already exists."
 )
 
-// ListCategories implements GET /v1/categories.
+// ListCategories implements GET /v1/categories. It returns the user's categories in their order.
 func (s *Server) ListCategories(ctx context.Context, _ api.ListCategoriesRequestObject) (api.ListCategoriesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -30,7 +30,8 @@ func (s *Server) ListCategories(ctx context.Context, _ api.ListCategoriesRequest
 	return api.ListCategories200JSONResponse{Items: toAPICategories(cats)}, nil
 }
 
-// CreateCategory implements POST /v1/categories.
+// CreateCategory implements POST /v1/categories. req holds the new category. It returns 201 with
+// it, 400 for a bad field, or 409 when the name is taken.
 func (s *Server) CreateCategory(ctx context.Context, req api.CreateCategoryRequestObject) (api.CreateCategoryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -55,7 +56,9 @@ func (s *Server) CreateCategory(ctx context.Context, req api.CreateCategoryReque
 	return api.CreateCategory201JSONResponse(toAPICategory(cat)), nil
 }
 
-// UpdateCategory implements PATCH /v1/categories/{id}.
+// UpdateCategory implements PATCH /v1/categories/{id}. req names the category and holds the fields
+// to change; a null color clears it. It returns the updated category, 400 for a bad field, 404 when
+// it isn't the user's, or 409 for a taken name or a change "Other" doesn't allow.
 func (s *Server) UpdateCategory(ctx context.Context, req api.UpdateCategoryRequestObject) (api.UpdateCategoryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -88,7 +91,8 @@ func (s *Server) UpdateCategory(ctx context.Context, req api.UpdateCategoryReque
 	return api.UpdateCategory200JSONResponse(toAPICategory(cat)), nil
 }
 
-// ReorderCategories implements PUT /v1/categories/order.
+// ReorderCategories implements PUT /v1/categories/order. req lists every category id in the new
+// order; anything else is a 400. It returns the reordered list.
 func (s *Server) ReorderCategories(ctx context.Context, req api.ReorderCategoriesRequestObject) (api.ReorderCategoriesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -110,7 +114,8 @@ func (s *Server) ReorderCategories(ctx context.Context, req api.ReorderCategorie
 	return api.ReorderCategories200JSONResponse{Items: toAPICategories(cats)}, nil
 }
 
-// DeleteCategory implements DELETE /v1/categories/{id}.
+// DeleteCategory implements DELETE /v1/categories/{id}. req names the category. Its expenses move
+// to "Other". It returns 204, 404 when it isn't the user's, or 409 for "Other" itself.
 func (s *Server) DeleteCategory(ctx context.Context, req api.DeleteCategoryRequestObject) (api.DeleteCategoryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -137,7 +142,8 @@ func (s *Server) DeleteCategory(ctx context.Context, req api.DeleteCategoryReque
 }
 
 // RestoreCategory implements POST /v1/categories/{id}/restore: undo a delete
-// within its window.
+// within its window. req names the category. It returns the restored category, 404 when the user
+// deleted no such category, or 409 when the window has passed or the name has been taken since.
 func (s *Server) RestoreCategory(ctx context.Context, req api.RestoreCategoryRequestObject) (api.RestoreCategoryResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -164,7 +170,8 @@ func (s *Server) RestoreCategory(ctx context.Context, req api.RestoreCategoryReq
 }
 
 // categoryError maps a store error to an HTTP status and error body. ok is
-// false for nil and for unexpected errors, which become 500.
+// false for nil and for unexpected errors, which become 500. err is what the category store
+// returned.
 func categoryError(err error) (int, api.Error, bool) {
 	var ve *store.ValidationError
 	switch {
@@ -182,6 +189,7 @@ func categoryError(err error) (int, api.Error, bool) {
 	return 0, api.Error{}, false
 }
 
+// toAPICategories converts cats to the response shape, keeping the order.
 func toAPICategories(cats []store.Category) []api.Category {
 	out := make([]api.Category, len(cats))
 	for i, c := range cats {
@@ -190,6 +198,7 @@ func toAPICategories(cats []store.Category) []api.Category {
 	return out
 }
 
+// toAPICategory converts c to the response shape.
 func toAPICategory(c store.Category) api.Category {
 	return api.Category{
 		Id:          formatID(c.ID),

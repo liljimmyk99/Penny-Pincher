@@ -49,6 +49,11 @@ export const INCOME_API_FIELDS: Record<string, IncomeField> = {
   net_cents: "net",
 };
 
+/**
+ * An expense item as form text.
+ * @param item - The saved item.
+ * @returns The form.
+ */
 export function expenseForm(item: Schemas["TemplateExpenseItem"]): ExpenseForm {
   return {
     merchant: item.merchant.name,
@@ -59,6 +64,11 @@ export function expenseForm(item: Schemas["TemplateExpenseItem"]): ExpenseForm {
   };
 }
 
+/**
+ * An income item as form text. Its note is the form's label.
+ * @param item - The saved item.
+ * @returns The form.
+ */
 export function incomeForm(item: Schemas["TemplateIncomeItem"]): IncomeForm {
   return {
     sourceId: item.income_source_id,
@@ -70,7 +80,11 @@ export function incomeForm(item: Schemas["TemplateIncomeItem"]): IncomeForm {
   };
 }
 
-/** 1–31, whole numbers only. */
+/**
+ * 1–31, whole numbers only.
+ * @param input - The typed text; spaces around it are ignored.
+ * @returns The day, or null when it isn't one.
+ */
 export function parseDay(input: string): number | null {
   const text = input.trim();
   if (!/^\d{1,2}$/.test(text)) return null;
@@ -80,6 +94,12 @@ export function parseDay(input: string): number | null {
 
 const DAY_ERROR = "Enter a day from 1 to 31.";
 
+/**
+ * Checks an expense row and turns it into the API's body. The amount must be above zero, since
+ * templates hold no refunds.
+ * @param form - The form's text.
+ * @returns The body, or an error text per field that needs one.
+ */
 export function validateExpense(form: ExpenseForm):
   | { ok: true; value: Schemas["TemplateExpenseItemCreate"] }
   | { ok: false; errors: Errors<ExpenseField> } {
@@ -107,6 +127,12 @@ export function validateExpense(form: ExpenseForm):
   };
 }
 
+/**
+ * Checks an income row and turns it into the API's body. Gross taxable and net can't be more than
+ * gross.
+ * @param form - The form's text.
+ * @returns The body, or an error text per field that needs one.
+ */
 export function validateIncome(form: IncomeForm):
   | { ok: true; value: Schemas["TemplateIncomeItemCreate"] }
   | { ok: false; errors: Errors<IncomeField> } {
@@ -116,6 +142,11 @@ export function validateIncome(form: IncomeForm):
   if (label.length > NOTE_MAX) errors.label = `Use ${NOTE_MAX} characters or fewer.`;
   const day = parseDay(form.day);
   if (day === null) errors.day = DAY_ERROR;
+  /**
+   * Reads a money field.
+   * @param text - The typed text.
+   * @returns Integer cents, or null when it isn't an amount or is negative.
+   */
   const money = (text: string) => {
     const cents = parseCents(text);
     return cents === null || cents < 0 ? null : cents;
@@ -142,7 +173,12 @@ export function validateIncome(form: IncomeForm):
   };
 }
 
-/** Only the fields that differ from the saved item, so a PATCH sends just the edit. */
+/**
+ * Only the fields that differ from the saved item, so a PATCH sends just the edit.
+ * @param item - The newest server copy.
+ * @param value - The row's checked values.
+ * @returns The changes; empty when there are none.
+ */
 export function expensePatch(
   item: Schemas["TemplateExpenseItem"],
   value: Schemas["TemplateExpenseItemCreate"],
@@ -156,6 +192,12 @@ export function expensePatch(
   return patch;
 }
 
+/**
+ * Only the fields that differ from the saved item, like `expensePatch`.
+ * @param item - The newest server copy.
+ * @param value - The row's checked values.
+ * @returns The changes; empty when there are none.
+ */
 export function incomePatch(
   item: Schemas["TemplateIncomeItem"],
   value: Schemas["TemplateIncomeItemCreate"],

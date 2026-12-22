@@ -14,13 +14,15 @@ type entryFixture struct {
 	e IncomeEntries
 }
 
+// newEntryFixture returns an income source fixture with the income entry store.
 func newEntryFixture(t *testing.T) *entryFixture {
 	t.Helper()
 	sf := newSrcFixture(t)
 	return &entryFixture{srcFixture: sf, e: IncomeEntries{DB: sf.db}}
 }
 
-// add creates a confirmed entry with generic figures on date.
+// add creates a confirmed entry with generic figures on date. It belongs to user and comes from
+// source.
 func (f *entryFixture) add(user, source int64, date string) IncomeEntry {
 	f.t.Helper()
 	e, err := f.e.Create(context.Background(), user, NewIncomeEntry{
@@ -46,6 +48,7 @@ func (f *entryFixture) dates(user int64, flt IncomeEntryFilter) []string {
 	return out
 }
 
+// wantField fails the test unless err is a validation error on field.
 func wantField(t *testing.T, err error, field string) {
 	t.Helper()
 	var ve *ValidationError

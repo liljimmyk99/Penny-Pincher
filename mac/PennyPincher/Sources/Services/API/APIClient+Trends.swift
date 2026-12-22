@@ -1,24 +1,44 @@
 extension APIClient: TrendsAPI {
+    /// Lists the saved trends.
+    /// - Returns: The trends, in the user's order.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func savedTrends() async throws(APIError) -> [SavedTrend] {
         try await perform { try await client.listSavedTrends().ok.body.json.items.map(SavedTrend.init) }
     }
 
+    /// Saves a new trend.
+    /// - Parameter draft: The trend's definition.
+    /// - Returns: The saved trend.
+    /// - Throws: `APIError`, with `name_taken` for a name in use.
     func createSavedTrend(_ draft: SavedTrendDraft) async throws(APIError) -> SavedTrend {
         try await perform {
             SavedTrend(try await client.createSavedTrend(body: .json(draft.schema)).created.body.json)
         }
     }
 
+    /// Replaces a saved trend's whole definition; fields it no longer uses go out as `null`.
+    /// - Parameters:
+    ///   - id: The trend.
+    ///   - draft: The new definition.
+    /// - Returns: The updated trend.
+    /// - Throws: `APIError`, with `name_taken` for a name in use.
     func updateSavedTrend(id: String, _ draft: SavedTrendDraft) async throws(APIError) -> SavedTrend {
         try await perform {
             SavedTrend(try await client.updateSavedTrend(path: .init(id: id), body: .json(draft.updateSchema)).ok.body.json)
         }
     }
 
+    /// Deletes a saved trend. No entry changes.
+    /// - Parameter id: The trend.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func deleteSavedTrend(id: String) async throws(APIError) {
         try await perform { _ = try await client.deleteSavedTrend(path: .init(id: id)).noContent }
     }
 
+    /// Charts a trend's filter (`GET /v1/trends/custom`).
+    /// - Parameter query: The filter and date range.
+    /// - Returns: The zero-filled months, per category too when split.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> CustomTrend {
         try await perform {
             CustomTrend(try await client.getCustomTrend(query: .init(
@@ -32,6 +52,10 @@ extension APIClient: TrendsAPI {
         }
     }
 
+    /// Reads each category's monthly totals (`GET /v1/trends/by-category`).
+    /// - Parameter year: The year; the year before comes with it.
+    /// - Returns: The totals.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func categoryTrends(year: Int) async throws(APIError) -> CategoryTrends {
         try await perform {
             CategoryTrends(try await client.getCategoryTrends(query: .init(year: year)).ok.body.json)
@@ -40,6 +64,8 @@ extension APIClient: TrendsAPI {
 }
 
 extension TrendMeasure {
+    /// Maps a measure.
+    /// - Parameter schema: The API's measure.
     init(_ schema: Components.Schemas.TrendMeasure) {
         self = schema == .count ? .count : .amount
     }
@@ -48,6 +74,8 @@ extension TrendMeasure {
 }
 
 extension TrendRange {
+    /// Maps a time range.
+    /// - Parameter schema: The API's range.
     init(_ schema: Components.Schemas.TrendRange) {
         switch schema {
         case .last3: self = .last3
@@ -72,12 +100,16 @@ extension TrendRange {
 }
 
 extension TrendBucket {
+    /// Maps one month of a custom trend.
+    /// - Parameter schema: The API's bucket.
     init(_ schema: Components.Schemas.CustomTrendBucket) {
         self.init(period: schema.period, totalCents: Int(schema.totalCents), count: schema.count)
     }
 }
 
 extension CustomTrend {
+    /// Maps a custom trend. `series` is empty unless it was split by category.
+    /// - Parameter schema: The API's trend.
     init(_ schema: Components.Schemas.CustomTrend) {
         self.init(buckets: schema.buckets.map(TrendBucket.init),
                   series: (schema.series ?? []).map { series in
@@ -89,6 +121,8 @@ extension CustomTrend {
 }
 
 extension SavedTrend.MatchType {
+    /// Maps what a trend matches on.
+    /// - Parameter schema: The API's match type.
     init(_ schema: Components.Schemas.TrendMatchType) {
         switch schema {
         case .merchant: self = .merchant
@@ -107,6 +141,8 @@ extension SavedTrend.MatchType {
 }
 
 extension SavedTrend {
+    /// Maps a saved trend.
+    /// - Parameter schema: The API's saved trend.
     init(_ schema: Components.Schemas.SavedTrend) {
         self.init(id: schema.id, name: schema.name, matchType: MatchType(schema.matchType),
                   merchantID: schema.merchantId, categoryID: schema.categoryId, matchText: schema.matchText,
@@ -144,18 +180,24 @@ extension SavedTrendDraft {
 }
 
 extension CategoryTrends.Series {
+    /// Maps one category's totals, or all spending.
+    /// - Parameter schema: The API's series.
     init(_ schema: Components.Schemas.CategoryTrendSeries) {
         self.init(categoryID: schema.categoryId, name: schema.name, color: schema.color, isSaving: schema.isSaving,
                   thisYearCents: Self.twelve(schema.thisYearCents), lastYearCents: Self.twelve(schema.lastYearCents))
     }
 
     /// Exactly twelve months, so screens can index any month safely.
+    /// - Parameter values: The API's monthly totals in cents, January first.
+    /// - Returns: Twelve totals; missing months are zero and extra ones are dropped.
     private static func twelve(_ values: [Int64]) -> [Int] {
         (0..<12).map { $0 < values.count ? Int(values[$0]) : 0 }
     }
 }
 
 extension CategoryTrends {
+    /// Maps the per-category totals.
+    /// - Parameter schema: The API's trends.
     init(_ schema: Components.Schemas.CategoryTrends) {
         self.init(year: Int(schema.year), allSpending: Series(schema.allSpending),
                   categories: schema.categories.map(Series.init))

@@ -38,7 +38,9 @@ const maxIntDigits = 12
 // One exception to "no floats": Excel stores numeric cells as binary doubles,
 // so a typed 19.99 can be saved as 19.989999999999998. Values written with an
 // exponent, or with more than nine decimals, are first rounded to the 15
-// significant digits Excel itself shows, which restores what the user typed.
+// significant digits Excel itself shows, which restores what the user typed. Space around s is
+// ignored, and a number with more than 12 digits before the decimal point is CodeInvalidNumber. The
+// code is "" on success.
 func ParseCents(s string) (int64, string) {
 	s = strings.TrimSpace(s)
 	if !number.MatchString(s) {
@@ -83,6 +85,7 @@ func ParseCents(s string) (int64, string) {
 	return n, ""
 }
 
+// decimals returns how many characters follow the first "." in s, or 0 without one.
 func decimals(s string) int {
 	_, frac, ok := strings.Cut(s, ".")
 	if !ok {
@@ -92,7 +95,7 @@ func decimals(s string) int {
 }
 
 // FormatCents writes integer cents as dollars the way a cell holds them
-// ("12.50", "-0.05"), using integer arithmetic only. ParseCents reads it back.
+// ("12.50", "-0.05"), using integer arithmetic only. ParseCents reads it back. c may be negative.
 func FormatCents(c int64) string {
 	sign := ""
 	if c < 0 {

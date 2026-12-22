@@ -3,9 +3,29 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
 import { formatMonth, monthName, monthOf, shiftMonth, todayIn } from "../support/dates";
 
+/**
+ * This month on this machine.
+ * @returns `YYYY-MM`.
+ */
 const thisMonth = () => monthOf(todayIn(undefined));
+/**
+ * The month before this one.
+ * @returns `YYYY-MM`.
+ */
 const lastMonth = () => shiftMonth(thisMonth(), -1);
+/**
+ * The rows of the expenses table.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const rows = (page: Page) => page.getByRole("table", { name: "Expenses" }).locator("tbody tr");
+/**
+ * An entry's row.
+ * @param page - The page.
+ * @param merchant - How the merchant's name starts.
+ * @param kind - Whether it is the expense or the refund.
+ * @returns The locator.
+ */
 const row = (page: Page, merchant: string, kind: "expense" | "refund") =>
   rows(page).filter({ has: page.getByRole("button", { name: new RegExp(`^Edit ${kind} ${merchant}`) }) });
 
@@ -22,7 +42,12 @@ test("a refund looks different from an expense", async ({ signedIn: page, api })
   await expect(refund.locator("[data-col=amount]")).toHaveText("−$15.00");
   await expect(refund.locator("[data-tag]")).toHaveText("Not linked");
 
-  // Not only a class: the refund's amount is drawn in a different colour.
+  /**
+   * Not only a class: the refund's amount is drawn in a different colour.
+   * The computed colour of a row's amount.
+   * @param l - The row.
+   * @returns The CSS colour.
+   */
   const color = (l: ReturnType<typeof row>) => l.locator("[data-col=amount]").evaluate((el) => getComputedStyle(el).color);
   expect(await color(refund)).not.toBe(await color(expense));
 });

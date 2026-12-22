@@ -8,7 +8,8 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
 )
 
-// GetPreferences implements GET /v1/me/preferences.
+// GetPreferences implements GET /v1/me/preferences. It returns the user's preferences, with the
+// defaults for any never set.
 func (s *Server) GetPreferences(ctx context.Context, _ api.GetPreferencesRequestObject) (api.GetPreferencesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -22,7 +23,8 @@ func (s *Server) GetPreferences(ctx context.Context, _ api.GetPreferencesRequest
 }
 
 // UpdatePreferences implements PATCH /v1/me/preferences: only the fields sent
-// change, and `last_viewed_month: null` clears that one.
+// change, and `last_viewed_month: null` clears that one. req holds those fields; a bad value is a
+// 400. It returns all preferences.
 func (s *Server) UpdatePreferences(ctx context.Context, req api.UpdatePreferencesRequestObject) (api.UpdatePreferencesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -58,6 +60,7 @@ func (s *Server) UpdatePreferences(ctx context.Context, req api.UpdatePreference
 	return api.UpdatePreferences200JSONResponse(toAPIPreferences(p)), nil
 }
 
+// toAPIPreferences converts p to the response shape.
 func toAPIPreferences(p store.Preferences) api.Preferences {
 	return api.Preferences{
 		CurrencySymbol:  p.CurrencySymbol,

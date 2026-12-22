@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
  * type="single" (#170, #177): a radiogroup named by `label`. The V2 look is a
  * muted track with the chosen option on the card fill. Items stay 44px (our
  * touch target). Clicking the chosen option again keeps it chosen.
+ * @param props - The group's accessible name, the options and the chosen one.
+ * @returns The control.
  */
 export function Segmented<T extends string>({
   label,

@@ -17,6 +17,9 @@ struct SSEParser: Sendable {
     /// A CR ends a line; an LF straight after it belongs to the same break.
     private var skipLineFeed = false
 
+    /// Takes the next bytes of the stream.
+    /// - Parameter bytes: Any number of bytes; they may stop in the middle of a line or character.
+    /// - Returns: The messages these bytes completed, often none.
     mutating func feed(_ bytes: some Sequence<UInt8>) -> [SSEMessage] {
         var messages: [SSEMessage] = []
         for byte in bytes {
@@ -37,6 +40,8 @@ struct SSEParser: Sendable {
         return messages
     }
 
+    /// Handles the buffered line. A field adds to the message being built and a blank line ends it.
+    /// - Returns: The finished message, or nil when the line ended none or the message had no data.
     private mutating func endLine() -> SSEMessage? {
         let line = String(decoding: buffer, as: UTF8.self)
         buffer.removeAll(keepingCapacity: true)

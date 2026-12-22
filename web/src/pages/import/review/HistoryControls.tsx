@@ -7,7 +7,12 @@ import type { ImportEditHistory } from "../../../api";
 
 const ACTION: Record<string, string> = { edit: "Edit", skip: "Skip", restore: "Restore", revert: "Revert to file" };
 
-/** Undo and Redo, and a side sheet listing the steps (latest marked). Redo is enabled only after an undo. */
+/**
+ * Undo and Redo, and a side sheet listing the steps (latest marked). Redo is enabled only after an undo.
+ * @param props - The history (undefined until it loads), whether an action is running, and the two
+ *   actions.
+ * @returns The buttons and the sheet.
+ */
 export function HistoryControls({
   history,
   busy,

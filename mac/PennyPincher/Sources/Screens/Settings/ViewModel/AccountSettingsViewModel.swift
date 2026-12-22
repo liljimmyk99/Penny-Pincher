@@ -35,6 +35,10 @@ final class AccountSettingsViewModel {
         set { if !newValue { passwordChanger = nil } }
     }
 
+    /// Fills the profile from the signed-in account; the sessions load with `loadSessions()`.
+    /// - Parameters:
+    ///   - session: The sign-in state; signs out and takes over a saved profile.
+    ///   - api: Saves the profile and reads and ends sessions.
     init(session: SessionService, api: SettingsAPI) {
         self.session = session
         self.api = api
@@ -63,6 +67,8 @@ final class AccountSettingsViewModel {
 
     var canSaveProfile: Bool { !profileChanges.isEmpty && !isSavingProfile }
 
+    /// Saves the changed profile fields and shows the new name app-wide. A failure keeps what was
+    /// typed.
     func saveProfile() async {
         let changes = profileChanges
         guard !changes.isEmpty, !isSavingProfile else { return }
@@ -83,6 +89,7 @@ final class AccountSettingsViewModel {
         }
     }
 
+    /// Clears the "Saved" and error messages once a field is edited.
     func profileEdited() {
         profileSaved = false
         profileError = nil
@@ -90,6 +97,7 @@ final class AccountSettingsViewModel {
 
     // MARK: Sessions
 
+    /// Loads the active sessions. A failure replaces the list only when there is none yet.
     func loadSessions() async {
         if sessions.isEmpty { sessionsPhase = .loading }
         do throws(APIError) {
@@ -121,6 +129,7 @@ final class AccountSettingsViewModel {
     }
 
     /// Signing out this Mac's own session is the same as Sign out.
+    /// - Parameter id: The session; an unknown one does nothing.
     func revoke(id: String) async {
         guard let target = sessions.first(where: { $0.id == id }) else { return }
         if target.isCurrent {
@@ -138,11 +147,13 @@ final class AccountSettingsViewModel {
         }
     }
 
+    /// Opens the confirmation, if there are other sessions.
     func requestSignOutOthers() {
         guard hasOtherSessions else { return }
         confirmsSignOutOthers = true
     }
 
+    /// Ends every session but this Mac's.
     func signOutOthers() async {
         isRevoking = true
         sessionsError = nil
@@ -155,22 +166,28 @@ final class AccountSettingsViewModel {
         }
     }
 
+    /// Closes the sessions error.
     func dismissSessionsError() {
         sessionsError = nil
     }
 
     // MARK: Password and sign out
 
+    /// Opens the Change password sheet with a fresh form, which closes itself when done.
     func openChangePassword() {
         passwordChanger = ChangePasswordViewModel(session: session, mode: .sheet) { [weak self] in
             self?.passwordChanger = nil
         }
     }
 
+    /// Signs out at once.
     func signOut() {
         session.signOut()
     }
 
+    /// A session's time, in the person's formats.
+    /// - Parameter date: The time.
+    /// - Returns: The date and time as text.
     private static func format(_ date: Date) -> String {
         Formats.current.dateTime(date)
     }

@@ -16,7 +16,12 @@ const PHASE_LABEL: Record<Schemas["BackupPhase"], string> = {
   prune: "Removing old backups",
 };
 
-/** Seconds since `startedAt`, ticking once a second while `running`. */
+/**
+ * Seconds since `startedAt`, ticking once a second while `running`.
+ * @param startedAt - An ISO 8601 timestamp.
+ * @param running - False stops the clock.
+ * @returns Seconds, with a fraction; never below 0.
+ */
 function useElapsed(startedAt: string, running: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -27,7 +32,11 @@ function useElapsed(startedAt: string, running: boolean): number {
   return Math.max(0, (now - Date.parse(startedAt)) / 1000);
 }
 
-/** Live progress of one backup, then where it was saved (or why it failed). */
+/**
+ * Live progress of one backup, then where it was saved (or why it failed).
+ * @param props - The backup, as last streamed or listed.
+ * @returns The running, failed or finished view.
+ */
 export function BackupProgress({ backup }: { backup: Backup }) {
   const running = backup.status === "running";
   const elapsed = useElapsed(backup.started_at, running);
@@ -93,8 +102,15 @@ export function BackupProgress({ backup }: { backup: Backup }) {
   );
 }
 
+/**
+ * A labelled line of text with a copy button. It confirms with a toast, and says so when the
+ * browser refuses.
+ * @param props - The label, the text to copy and an optional note under it.
+ * @returns The line.
+ */
 function CopyLine({ label, text, note }: { label: string; text: string; note?: string }) {
   const [copied, setCopied] = useState(false);
+  /** Copies the text to the clipboard. */
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);

@@ -1,4 +1,8 @@
-/** "$1,234.56" / "−$4.50" (the app's typographic minus) -> integer cents. */
+/**
+ * "$1,234.56" / "−$4.50" (the app's typographic minus) -> integer cents.
+ * @param text - The amount in the default formats. Anything else throws.
+ * @returns Integer cents.
+ */
 export function parseMoney(text: string): number {
   const t = text.trim().replace(/\s/g, "");
   const negative = t.startsWith("−") || t.startsWith("-");

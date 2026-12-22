@@ -5,6 +5,9 @@ import Testing
 @MainActor
 @Suite("Settings › Preferences")
 struct PreferencesSettingsViewModelTests {
+    /// The Preferences section over a fresh API. Nothing is loaded yet.
+    /// - Parameter change: Sets up the API's data.
+    /// - Returns: The view model, the preferences behind it and the API.
     private func make(_ change: (inout FakeLedgerAPI.State) -> Void = { _ in })
         -> (PreferencesSettingsViewModel, PreferencesService, FakeLedgerAPI) {
         let api = FakeLedgerAPI()

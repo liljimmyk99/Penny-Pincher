@@ -34,6 +34,8 @@ struct Preferences: Equatable, Sendable {
     static let defaults = Preferences()
 
     /// Applies a change locally, the way the server will.
+    /// - Parameter update: The preferences to change; its nil fields are left as they are.
+    /// - Returns: A copy with the changes made.
     func applying(_ update: PreferencesUpdate) -> Preferences {
         var next = self
         if let value = update.currencySymbol { next.currencySymbol = value }

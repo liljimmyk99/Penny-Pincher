@@ -3,6 +3,12 @@ import { matchesRefundFilter, originalStatus, refundTag, refundTotals, suggestOr
 
 const stamp = "2020-01-01T00:00:00Z";
 
+/**
+ * An expense as the API returns it; a negative amount makes it a refund.
+ * @param id - Its id.
+ * @param extra - Fields to change.
+ * @returns The expense.
+ */
 function expense(id: string, extra: Partial<Schemas["Expense"]> = {}): Schemas["Expense"] {
   const amount = extra.amount_cents ?? 5000;
   return {

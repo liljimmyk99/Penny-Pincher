@@ -9,6 +9,12 @@ import Testing
 struct SummaryPreferencesTests {
     let defaults = makeTestDefaults()
 
+    /// A Summary that waits for its preferences, with figures for October and August 2026. Nothing
+    /// is loaded yet.
+    /// - Parameters:
+    ///   - today: Today as `YYYY-MM-DD`; its month is shown first.
+    ///   - change: Changes the API's data further.
+    /// - Returns: The view model, its preferences and API.
     private func make(today: String = "2026-10-15",
                       _ change: (inout FakeLedgerAPI.State) -> Void = { _ in })
         -> (SummaryViewModel, PreferencesService, FakeLedgerAPI) {

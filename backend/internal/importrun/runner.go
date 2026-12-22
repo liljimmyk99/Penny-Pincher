@@ -78,7 +78,8 @@ type Runner struct {
 
 // New returns a Runner. ctx is the process lifetime: when it ends, running
 // imports stop where they are, and RecoverRunning fails them at the next
-// start-up.
+// start-up. db is the database to write to and o the options; a batch size of 0 or less means
+// DefaultBatchSize.
 func New(ctx context.Context, db *sql.DB, o Options) *Runner {
 	if o.BatchSize <= 0 {
 		o.BatchSize = DefaultBatchSize
@@ -128,6 +129,8 @@ func (r *Run) Changed() <-chan struct{} {
 // stopped by process shutdown.
 func (r *Run) Done() <-chan struct{} { return r.done }
 
+// publish applies update to the run's progress under its lock and wakes everyone waiting on
+// Changed.
 func (r *Run) publish(update func(*Progress)) {
 	r.mu.Lock()
 	update(&r.prog)
@@ -136,7 +139,8 @@ func (r *Run) publish(update func(*Progress)) {
 	r.mu.Unlock()
 }
 
-// Find returns the user's active run for the import, or nil.
+// Find returns the user's active run for the import, or nil. id is the import's id. A run that
+// belongs to someone other than userID counts as not found, and so does one that has ended.
 func (rn *Runner) Find(userID, id int64) *Run {
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
@@ -150,12 +154,15 @@ func (rn *Runner) Find(userID, id int64) *Run {
 // background. The store's errors (ErrNotFound, ErrImportInProgress,
 // ErrImportWrongStatus) pass through. If the file no longer matches the
 // user's categories or income sources, the import ends failed, nothing is
-// written, and that failed import is returned.
+// written, and that failed import is returned. userID must own the import id. On success it returns
+// the import as running; ctx covers only this call, not the background run. Any other error also
+// ends the import as failed.
 func (rn *Runner) Start(ctx context.Context, userID, id int64) (store.Import, error) {
 	imp, err := rn.imports.Start(ctx, userID, id)
 	if err != nil {
 		return store.Import{}, err
 	}
+	// fail ends the import as failed with reason, even if the request has been abandoned.
 	fail := func(reason string) (store.Import, error) {
 		return rn.imports.Rollback(context.WithoutCancel(ctx), userID, id, store.ImportRunning, store.ImportFailed, &reason)
 	}
@@ -187,7 +194,9 @@ func (rn *Runner) Start(ctx context.Context, userID, id int64) (store.Import, er
 
 // Cancel stops a running import after its current batch, deletes everything it
 // added and returns the cancelled import. An import that is not running
-// (including one that finished meanwhile) is ErrImportWrongStatus.
+// (including one that finished meanwhile) is ErrImportWrongStatus. userID must own the import id,
+// else the error is ErrNotFound. If ctx ends first, its error is returned and the import is still
+// cancelled in the background.
 func (rn *Runner) Cancel(ctx context.Context, userID, id int64) (store.Import, error) {
 	imp, err := rn.imports.Get(ctx, userID, id)
 	if err != nil {
@@ -219,6 +228,9 @@ func (rn *Runner) Cancel(ctx context.Context, userID, id int64) (store.Import, e
 
 var errUnknownName = errors.New("unknown category or source")
 
+// resolve turns checked rows into rows ready to write, matching category and source names, ignoring
+// case, to the ids userID has now. The order is kept. It returns errUnknownName when a name is gone
+// or a row lacks a required value.
 func (rn *Runner) resolve(ctx context.Context, userID int64, rows []store.ImportRow) ([]store.ResolvedImportRow, error) {
 	cats, err := rn.categories.List(ctx, userID)
 	if err != nil {
@@ -266,11 +278,14 @@ func (rn *Runner) resolve(ctx context.Context, userID int64, rows []store.Import
 	return out, nil
 }
 
+// yearOf returns the year of date, which is YYYY-MM-DD.
 func yearOf(date string) int {
 	y, _ := strconv.Atoi(date[:4])
 	return y
 }
 
+// initialProgress returns the progress before anything is written: the total and the per-year
+// totals of rows, which must be oldest first.
 func initialProgress(rows []store.ResolvedImportRow) Progress {
 	p := Progress{RowsTotal: len(rows), Years: []YearProgress{}}
 	for _, r := range rows { // rows are oldest first, so years come out in order
@@ -283,6 +298,10 @@ func initialProgress(rows []store.ResolvedImportRow) Progress {
 	return p
 }
 
+// exec writes rows batch by batch, then marks the import completed. It checks for a cancel between
+// batches and rolls everything back on a cancel or a write error. On process shutdown it stops
+// without a rollback and leaves that to RecoverRunning. When it returns, run is no longer findable
+// and its Done channel is closed.
 func (rn *Runner) exec(run *Run, rows []store.ResolvedImportRow) {
 	defer func() {
 		rn.mu.Lock()
@@ -290,11 +309,13 @@ func (rn *Runner) exec(run *Run, rows []store.ResolvedImportRow) {
 		rn.mu.Unlock()
 		close(run.done)
 	}()
+	// fail deletes what was written and marks the import failed.
 	fail := func() {
 		reason := reasonWriteFailed
 		_, _ = rn.imports.Rollback(context.WithoutCancel(rn.ctx), run.userID, run.id,
 			store.ImportRunning, store.ImportFailed, &reason)
 	}
+	// cancelled reports whether a cancel was asked for, after rolling the import back if so.
 	cancelled := func() bool {
 		select {
 		case <-run.cancelCh:
@@ -351,6 +372,8 @@ func (rn *Runner) yield(run *Run, d time.Duration) {
 	}
 }
 
+// advance publishes run's progress after batch was written. done and total are row counts, with
+// batch included in done. The time left is estimated from the average time per row so far.
 func (rn *Runner) advance(run *Run, batch []store.ResolvedImportRow, done, total int) {
 	month := batch[len(batch)-1].Date[:7]
 	eta := int(time.Since(run.started).Seconds() / float64(done) * float64(total-done))

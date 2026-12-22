@@ -11,6 +11,8 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+// buildTemplate returns a workbook with Expenses and Income sheets, where the Category column has a
+// dropdown reading categories from a hidden Lists sheet.
 func buildTemplate(t *testing.T, categories []string) *bytes.Buffer {
 	t.Helper()
 	f := excelize.NewFile()

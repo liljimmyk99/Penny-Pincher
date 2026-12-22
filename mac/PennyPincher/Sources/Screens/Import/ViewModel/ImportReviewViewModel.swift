@@ -53,6 +53,10 @@ final class ImportReviewViewModel {
     private var draftTarget: ImportRowTarget?
     private var draftRows: [ImportReviewRow] = []
 
+    /// Creates the review of one checked import; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - api: Reads and edits the rows.
+    ///   - importID: The import, in `review`.
     init(api: ImportReviewAPI, importID: String) {
         self.api = api
         self.importID = importID
@@ -60,6 +64,8 @@ final class ImportReviewViewModel {
 
     // MARK: Loading
 
+    /// Loads the first page with the pickers' lists, then the edit history and the merchants to
+    /// check.
     func load() async {
         async let lists: Void = loadLists()
         await reload()
@@ -68,12 +74,16 @@ final class ImportReviewViewModel {
         await loadMerchantsToCheck()
     }
 
+    /// Loads the categories, sources and merchant names for the pickers. A list that fails keeps
+    /// its old value.
     private func loadLists() async {
         categories = (try? await api.categories()) ?? categories
         sources = (try? await api.incomeSources()) ?? sources
         if let merchants = try? await api.merchantList(search: "") { storedMerchants = merchants.map(\.name) }
     }
 
+    /// Loads the current page. When the page no longer exists, it moves to the last one. A failure
+    /// shows the failed state.
     func reload() async {
         isLoading = true
         defer { isLoading = false }
@@ -93,6 +103,7 @@ final class ImportReviewViewModel {
         }
     }
 
+    /// Loads the edit history. A failure keeps the old one.
     private func loadHistory() async {
         if let loaded = try? await api.listImportEdits(id: importID) { history = loaded }
     }
@@ -100,6 +111,7 @@ final class ImportReviewViewModel {
     // MARK: Filters and paging
 
     /// A new filter clears the selection and goes back to the first page.
+    /// - Parameter new: The filter to apply; the same one does nothing.
     func setFilter(_ new: ImportRowFilter) async {
         guard new != filter else { return }
         filter = new
@@ -108,6 +120,8 @@ final class ImportReviewViewModel {
         await reload()
     }
 
+    /// Narrows the rows to a search text, as a filter change.
+    /// - Parameter text: The text; empty shows every row.
     func setSearch(_ text: String) async {
         var next = filter
         next.query = text
@@ -116,6 +130,8 @@ final class ImportReviewViewModel {
 
     var pageCount: Int { max(1, (total + Self.pageSize - 1) / Self.pageSize) }
 
+    /// Shows a page. The selection is kept.
+    /// - Parameter new: The page number, from 1; kept within the pages there are.
     func goTo(page new: Int) async {
         let clamped = min(max(1, new), pageCount)
         guard clamped != page else { return }
@@ -133,8 +149,16 @@ final class ImportReviewViewModel {
     /// After the page is selected, offer all the rows the filters match.
     var offersSelectAllMatching: Bool { pageIsSelected && !selectsAllMatching && total > rows.count }
 
+    /// Tells whether a row is selected.
+    /// - Parameter row: The row.
+    /// - Returns: True when it is checked or all matching rows are selected.
     func isSelected(_ row: ImportReviewRow) -> Bool { selectsAllMatching || selection.contains(row.ref) }
 
+    /// Selects or unselects one row. Doing so ends "all matching" and keeps only this page's rows
+    /// selected.
+    /// - Parameters:
+    ///   - row: The row.
+    ///   - on: Whether to select it.
     func setSelected(_ row: ImportReviewRow, _ on: Bool) {
         if selectsAllMatching {
             // Unchecking one row leaves "all matching": fall back to the loaded page minus that row.
@@ -144,13 +168,18 @@ final class ImportReviewViewModel {
         if on { selection.insert(row.ref) } else { selection.remove(row.ref) }
     }
 
+    /// Selects or unselects the rows on this page. Rows selected on other pages stay, unless all
+    /// matching rows were selected.
+    /// - Parameter on: Whether to select them.
     func selectPage(_ on: Bool) {
         selectsAllMatching = false
         if on { selection.formUnion(rows.map(\.ref)) } else { selection.subtract(rows.map(\.ref)) }
     }
 
+    /// Selects every row the filters match, on every page.
     func selectAllMatching() { selectsAllMatching = true }
 
+    /// Selects nothing.
     func clearSelection() {
         selection = []
         selectsAllMatching = false
@@ -163,19 +192,35 @@ final class ImportReviewViewModel {
         selectsAllMatching ? .filter(filter) : .rows(selection.sorted(by: Self.fileOrder))
     }
 
+    /// Sorts rows as they are in the file: Expenses first, then by row number.
+    /// - Parameters:
+    ///   - a: A row.
+    ///   - b: Another row.
+    /// - Returns: True when `a` comes first.
     private static func fileOrder(_ a: ImportRowRef, _ b: ImportRowRef) -> Bool {
         a.sheet == b.sheet ? a.rowNumber < b.rowNumber : a.sheet.rawValue < b.sheet.rawValue
     }
 
     // MARK: Skip, restore, revert
 
+    /// Leaves the selected rows out of the import.
     func skip() async { await act(.skip, target: selectionTarget) }
+    /// Brings the selected rows back into the import.
     func restore() async { await act(.restore, target: selectionTarget) }
+    /// Puts the selected rows back to the file's values.
     func revert() async { await act(.revert, target: selectionTarget) }
 
+    /// Leaves one row out of the import.
+    /// - Parameter row: The row.
     func skip(row: ImportReviewRow) async { await act(.skip, target: .rows([row.ref])) }
+    /// Brings one row back into the import.
+    /// - Parameter row: The row.
     func restore(row: ImportReviewRow) async { await act(.restore, target: .rows([row.ref])) }
 
+    /// Runs skip, restore or revert and reports how many rows changed.
+    /// - Parameters:
+    ///   - action: What to do; `.edit` isn't handled here.
+    ///   - target: The rows.
     private func act(_ action: ImportEditStep.Action, target: ImportRowTarget) async {
         let results = await runRequests(target) { target in
             switch action {
@@ -196,12 +241,17 @@ final class ImportReviewViewModel {
 
     // MARK: Edit sheet
 
+    /// Opens the edit sheet for one row, prefilled with its values.
+    /// - Parameter row: The row.
     func edit(row: ImportReviewRow) {
         draftRows = [row]
         draftTarget = .rows([row.ref])
         draft = ImportEditDraft(row: row)
     }
 
+    /// Opens the edit sheet for the selection. A single row is prefilled; rows on both sheets offer
+    /// only Date and Note.
+    /// - Parameter focus: The field to focus, or nil.
     func editSelected(focus: ImportEditDraft.Field? = nil) {
         guard hasSelection else { return }
         let target = selectionTarget
@@ -222,6 +272,7 @@ final class ImportReviewViewModel {
                                 focus: focus)
     }
 
+    /// Closes the edit sheet without saving.
     func cancelEdit() {
         draft = nil
         draftTarget = nil
@@ -229,12 +280,17 @@ final class ImportReviewViewModel {
     }
 
     /// Whether a typed merchant name is not stored yet ("creates a new merchant").
+    /// - Parameter name: The name as typed.
+    /// - Returns: True when it isn't empty and no stored merchant has it, ignoring case.
     func createsMerchant(_ name: String) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespaces).lowercased()
         return !trimmed.isEmpty && !storedMerchants.contains { $0.lowercased() == trimmed }
     }
 
-    /// Stored merchants that contain the typed text, first.
+    /// Suggests stored merchants for a typed name: those that start with it first, then those that
+    /// contain it.
+    /// - Parameter text: The text as typed; empty suggests the first stored merchants.
+    /// - Returns: At most eight names.
     func merchantSuggestions(for text: String) -> [String] {
         let needle = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard !needle.isEmpty else { return Array(storedMerchants.prefix(8)) }
@@ -256,6 +312,8 @@ final class ImportReviewViewModel {
         }
     }
 
+    /// Sends the sheet's changed fields for its rows. Success closes the sheet; a failure keeps it
+    /// open with the message.
     func applyEdit() async {
         guard let draft, let target = draftTarget, draft.canApply else { return }
         let changes = draft.changes
@@ -268,6 +326,8 @@ final class ImportReviewViewModel {
     }
 
     /// Map to…: selects every row with that problem and opens the sheet on the field.
+    /// - Parameter code: The issue's code. `unknown_income_source` maps the source; anything else
+    ///   maps the category.
     func mapProblem(code: String) async {
         let field: ImportEditDraft.Field = code == "unknown_income_source" ? .source : .category
         let all = await loadAllRows(sheet: field == .source ? .income : .expenses, status: .problem)
@@ -283,6 +343,8 @@ final class ImportReviewViewModel {
 
     // MARK: Merchants to check
 
+    /// Groups the Expenses rows whose merchant no stored one matches exactly, by spelling, ignoring
+    /// case. Skipped rows are left out.
     func loadMerchantsToCheck() async {
         let all = await loadAllRows(sheet: .expenses, status: nil)
         var order: [String] = []
@@ -300,6 +362,10 @@ final class ImportReviewViewModel {
         merchantsToCheck = order.compactMap { groups[$0] }
     }
 
+    /// Gives every row of a spelling a stored merchant.
+    /// - Parameters:
+    ///   - merchant: The stored merchant's name.
+    ///   - item: The spelling and its rows.
     func useMerchant(_ merchant: String, for item: ImportMerchantToCheck) async {
         let results = await runRequests(.rows(item.rows), changes: ImportRowChanges(merchant: merchant)) { target in
             try await self.api.editImportRows(id: self.importID, target: target, changes: ImportRowChanges(merchant: merchant))
@@ -313,16 +379,20 @@ final class ImportReviewViewModel {
     var canUndo: Bool { history.canUndo && !isWorking }
     var canRedo: Bool { history.canRedo && !isWorking }
 
+    /// Takes back the review's last step.
     func undo() async {
         guard canUndo else { return }
         await step { try await self.api.undoImportEdit(id: self.importID) }
     }
 
+    /// Repeats the step undone last.
     func redo() async {
         guard canRedo else { return }
         await step { try await self.api.redoImportEdit(id: self.importID) }
     }
 
+    /// Runs an undo or redo and reports how many rows changed.
+    /// - Parameter call: The request.
     private func step(_ call: @escaping () async throws -> ImportEditResult) async {
         isWorking = true
         errorMessage = nil
@@ -340,6 +410,12 @@ final class ImportReviewViewModel {
     /// Sends the request(s) a target needs (an explicit list is split per sheet
     /// and into groups of 1,000; an all-matching edit needs a sheet) and adds
     /// up their results. Nil when one failed (its message is set).
+    /// - Parameters:
+    ///   - target: The rows, listed or by filter.
+    ///   - changes: The fields being set, or nil when no field is (skip, restore, revert).
+    ///   - send: Sends one request.
+    /// - Returns: The added-up result, with the last request's history and summary. After a
+    ///   failure, earlier requests stay applied.
     private func runRequests(
         _ target: ImportRowTarget, changes: ImportRowChanges? = nil,
         _ send: @escaping (ImportRowTarget) async throws -> ImportEditResult
@@ -389,11 +465,18 @@ final class ImportReviewViewModel {
         return combined
     }
 
+    /// Takes over the history and the import's new counts.
+    /// - Parameter result: What the server did.
     private func apply(_ result: ImportEditResult) {
         history = result.history
         onSummary(result.summary)
     }
 
+    /// Ends an action that worked: shows its result, clears the selection, and reloads the rows,
+    /// the import and the merchants to check.
+    /// - Parameters:
+    ///   - result: What the server did.
+    ///   - message: The localized result.
     private func finish(_ result: ImportEditResult, message: String) {
         apply(result)
         resultMessage = message
@@ -406,6 +489,11 @@ final class ImportReviewViewModel {
     }
 
     /// Reads every row of a sheet, `scanPageSize` at a time (the API has no aggregates).
+    /// Stops early, with what it has, when a page fails.
+    /// - Parameters:
+    ///   - sheet: The sheet to read.
+    ///   - status: Only rows in this status, or nil for all.
+    /// - Returns: The rows, in file order.
     private func loadAllRows(sheet: ImportSheet, status: ImportRowStatus?) async -> [ImportReviewRow] {
         var all: [ImportReviewRow] = []
         var scanFilter = ImportRowFilter()
@@ -421,6 +509,8 @@ final class ImportReviewViewModel {
         return all
     }
 
+    /// Shows an error. When the import has left review, the Import screen follows the server.
+    /// - Parameter error: What the request threw.
     private func handle(_ error: Error) async {
         guard let error = error as? APIError else {
             errorMessage = String(localized: "import.error.save")
@@ -430,6 +520,8 @@ final class ImportReviewViewModel {
         if error.code == "import_wrong_status" { await onWrongStatus() }
     }
 
+    /// Closes the error banner.
     func dismissError() { errorMessage = nil }
+    /// Clears the last action's result.
     func dismissResult() { resultMessage = nil }
 }

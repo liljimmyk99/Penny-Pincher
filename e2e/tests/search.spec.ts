@@ -3,6 +3,10 @@ import { expect, test } from "../support/fixtures";
 import { expectAccessible } from "../support/a11y";
 import { monthOf, shiftMonth, todayIn } from "../support/dates";
 
+/**
+ * This month on this machine.
+ * @returns `YYYY-MM`.
+ */
 const thisMonth = () => monthOf(todayIn(undefined));
 
 test("search, edit one entry, bulk edit with a preview and undo it", async ({ signedIn: page, api }, testInfo) => {

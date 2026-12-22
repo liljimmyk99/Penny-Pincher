@@ -10,13 +10,16 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 )
 
-// expenseBody is a create body in the token's "Food" category.
+// expenseBody is a create body in the token's "Food" category. date is YYYY-MM-DD, cents the amount
+// and merchant the merchant's name.
 func (a *testAPI) expenseBody(token, date string, cents int64, merchant string) string {
 	a.t.Helper()
 	return fmt.Sprintf(`{"date":%q,"amount_cents":%d,"category_id":%q,"merchant_name":%q}`,
 		date, cents, a.category(token, "Food").Id, merchant)
 }
 
+// createExpense posts body as token's user and returns the expense, failing the test unless it is
+// created.
 func (a *testAPI) createExpense(token, body string) api.Expense {
 	a.t.Helper()
 	rec := a.call("POST", "/v1/expenses", token, body)
@@ -30,6 +33,8 @@ func (a *testAPI) createExpense(token, body string) api.Expense {
 	return e
 }
 
+// listExpenses returns the page of expenses and the next cursor for query, which is empty or starts
+// with "?", as token's user.
 func (a *testAPI) listExpenses(token, query string) ([]api.Expense, *string) {
 	a.t.Helper()
 	rec := a.call("GET", "/v1/expenses"+query, token, "")

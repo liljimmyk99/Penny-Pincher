@@ -68,6 +68,10 @@ type Months struct{ DB *sql.DB }
 // income entry dated in the month, after storing them on the apply so Undo can
 // bring them back. Refunds in other months that pointed at deleted expenses are
 // unlinked by the foreign key.
+//
+// month is YYYY-MM and mode one of the two above; anything else is a validation
+// error. ErrNotFound means userID has no template templateID. The result is the
+// new apply with its counts.
 func (x Months) ApplyTemplate(ctx context.Context, userID int64, month string, templateID int64, mode string) (ApplyResult, error) {
 	from, to, lastDay, err := monthBounds(month)
 	if err != nil {
@@ -151,7 +155,8 @@ func (x Months) ApplyTemplate(ctx context.Context, userID int64, month string, t
 	return out, tx.Commit()
 }
 
-// ListApplies returns the user's applies for month, newest first.
+// ListApplies returns the user's applies for month, newest first. Undone ones are included. userID
+// is the owner and month is YYYY-MM.
 func (x Months) ListApplies(ctx context.Context, userID int64, month string) ([]TemplateApply, error) {
 	if _, _, _, err := monthBounds(month); err != nil {
 		return nil, err
@@ -179,7 +184,8 @@ func (x Months) ListApplies(ctx context.Context, userID int64, month string) ([]
 // With one (replace_month) it deletes every entry carrying the apply's id,
 // confirmed or edited too, and restores what the apply deleted; entries added
 // by hand since stay. That is ErrApplySuperseded while a later apply to the
-// month is in effect. The apply stays, so a second call removes nothing.
+// month is in effect. The apply stays, so a second call removes nothing. ErrNotFound means userID
+// has no apply applyID.
 func (x Months) Undo(ctx context.Context, userID, applyID int64) (UndoResult, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -229,7 +235,8 @@ func (x Months) Undo(ctx context.Context, userID, applyID int64) (UndoResult, er
 }
 
 // ConfirmAll confirms every unconfirmed expense and income entry dated in
-// month, as they are.
+// month, as they are. month is YYYY-MM and userID the owner. It returns how many of each it
+// confirmed.
 func (x Months) ConfirmAll(ctx context.Context, userID int64, month string) (expenses, income int, err error) {
 	from, to, _, err := monthBounds(month)
 	if err != nil {
@@ -254,7 +261,8 @@ func (x Months) ConfirmAll(ctx context.Context, userID int64, month string) (exp
 
 // SaveAsTemplate creates a template from the expenses and income entries
 // dated in month (confirmed or not), each item on the day of its entry's
-// date and in date order. Refunds are skipped. The month is unchanged.
+// date and in date order. Refunds are skipped. The month is unchanged. month is YYYY-MM and userID
+// the owner. It returns the new template; a name userID already uses is ErrNameTaken.
 func (x Months) SaveAsTemplate(ctx context.Context, userID int64, month, name string) (Template, error) {
 	from, to, _, err := monthBounds(month)
 	if err != nil {
@@ -308,7 +316,8 @@ func monthBounds(month string) (from, to string, lastDay int, err error) {
 	return t.Format(time.DateOnly), last.Format(time.DateOnly), last.Day(), nil
 }
 
-// execCount runs a statement and returns how many rows it changed.
+// execCount runs a statement and returns how many rows it changed. q is the SQL, args its arguments
+// and tx the transaction to run it in.
 func execCount(ctx context.Context, tx *sql.Tx, q string, args ...any) (int, error) {
 	res, err := tx.ExecContext(ctx, q, args...)
 	if err != nil {
@@ -339,6 +348,8 @@ const applyCols = `a.id, t.id, t.name, a.year_month, a.applied_at,
 const applyFrom = ` FROM template_applies a
 	LEFT JOIN templates t ON t.id = a.template_id AND t.user_id = a.user_id AND t.deleted_at IS NULL`
 
+// getApply returns userID's apply id with its counts, read through q, the database or a
+// transaction. Another user's apply is ErrNotFound.
 func getApply(ctx context.Context, q querier, userID, id int64) (TemplateApply, error) {
 	a, err := scanApply(q.QueryRowContext(ctx, `SELECT `+applyCols+applyFrom+` WHERE a.id = ? AND a.user_id = ?`, id, userID))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -347,6 +358,7 @@ func getApply(ctx context.Context, q querier, userID, id int64) (TemplateApply, 
 	return a, err
 }
 
+// scanApply reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads applyCols.
 func scanApply(s interface{ Scan(...any) error }) (TemplateApply, error) {
 	var (
 		a       TemplateApply

@@ -21,12 +21,14 @@ const (
 	msgReviewOnly         = "Rows can only be reviewed while the import is waiting to be started."
 )
 
+// wrongStatus returns the 409 body for an import that is no longer in review.
 func wrongStatus() api.ConflictJSONResponse {
 	return api.ConflictJSONResponse(newError(api.ErrorErrorCodeImportWrongStatus, msgReviewOnly))
 }
 
 // reviewStart expires stale imports and parses the id. ok is false when the id
-// cannot name an import (reported as not found).
+// cannot name an import (reported as not found). rawID is the id from the path and uid the user.
+// Whether the import exists is left to the store.
 func (s *Server) reviewStart(ctx context.Context, uid int64, rawID string) (int64, bool, error) {
 	id, ok := parseID(rawID)
 	if !ok {
@@ -38,6 +40,8 @@ func (s *Server) reviewStart(ctx context.Context, uid int64, rawID string) (int6
 	return id, true, nil
 }
 
+// revalidator returns the check that applies the upload's rules to one row, using uid's current
+// category and income source names.
 func (s *Server) revalidator(ctx context.Context, uid int64) (store.Revalidate, error) {
 	cats, srcs, err := s.importLookups(ctx, uid)
 	if err != nil {
@@ -47,6 +51,7 @@ func (s *Server) revalidator(ctx context.Context, uid int64) (store.Revalidate, 
 	return rv.Check, nil
 }
 
+// toFilter converts the request filter f to the store's, or returns nil when there is none.
 func toFilter(f *api.ImportRowFilter) *store.ReviewFilter {
 	if f == nil {
 		return nil
@@ -70,6 +75,7 @@ func toFilter(f *api.ImportRowFilter) *store.ReviewFilter {
 	return &out
 }
 
+// toTarget converts the request target t to the store's, which checks it.
 func toTarget(t api.ImportRowTarget) store.RowTarget {
 	out := store.RowTarget{Filter: toFilter(t.Filter)}
 	if t.Rows != nil {
@@ -80,6 +86,8 @@ func toTarget(t api.ImportRowTarget) store.RowTarget {
 	return out
 }
 
+// toChanges converts the request changes c to the store's. A date change without its value is left
+// empty, which the store rejects.
 func toChanges(c api.ImportRowChanges) store.RowChanges {
 	out := store.RowChanges{
 		Category: c.Category, Source: c.Source, Merchant: c.Merchant, Note: c.Note,
@@ -102,6 +110,7 @@ func toChanges(c api.ImportRowChanges) store.RowChanges {
 	return out
 }
 
+// historyView converts h to the response shape.
 func historyView(h store.EditHistory) api.ImportEditHistory {
 	out := api.ImportEditHistory{
 		CanRedo: h.CanRedo, CanUndo: h.CanUndo, Trimmed: h.Trimmed,
@@ -116,6 +125,7 @@ func historyView(h store.EditHistory) api.ImportEditHistory {
 	return out
 }
 
+// editResultView converts r to the response shape.
 func editResultView(r store.EditResult) api.ImportEditResult {
 	return api.ImportEditResult{
 		Matched: r.Matched, Changed: r.Changed, Unchanged: r.Unchanged,
@@ -124,6 +134,7 @@ func editResultView(r store.EditResult) api.ImportEditResult {
 	}
 }
 
+// rowStatus returns r's status. Skipped wins over ready and problem.
 func rowStatus(r store.ImportRow) api.ImportRowStatus {
 	switch {
 	case r.Skipped:
@@ -135,6 +146,8 @@ func rowStatus(r store.ImportRow) api.ImportRowStatus {
 	}
 }
 
+// reviewRowView converts r to the response shape. stored are the user's merchant names, which an
+// expense row's merchant is matched against.
 func reviewRowView(r store.ReviewRow, stored []string) api.ImportReviewRow {
 	out := api.ImportReviewRow{
 		Sheet: api.ImportSheet(r.Sheet), RowNumber: r.RowNumber, Status: rowStatus(r.ImportRow),
@@ -164,7 +177,9 @@ func reviewRowView(r store.ReviewRow, stored []string) api.ImportReviewRow {
 	return out
 }
 
-// ListImportRows implements GET /v1/imports/{id}/rows.
+// ListImportRows implements GET /v1/imports/{id}/rows. req names the import and holds the filters
+// and the 1-based page. It returns the rows and the total that match, 400 for a bad filter or page,
+// 404 when the import isn't the user's, or 409 when it isn't in review.
 func (s *Server) ListImportRows(ctx context.Context, req api.ListImportRowsRequestObject) (api.ListImportRowsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -225,7 +240,9 @@ func (s *Server) ListImportRows(ctx context.Context, req api.ListImportRowsReque
 	return api.ListImportRows200JSONResponse{Items: items, Page: page, PageSize: size, Total: total}, nil
 }
 
-// EditImportRows implements POST /v1/imports/{id}/rows/edit.
+// EditImportRows implements POST /v1/imports/{id}/rows/edit. req names the import and holds the
+// target rows and the changes. It returns what changed and the new history, 400 for a bad target or
+// change, 404 when the import isn't the user's, or 409 when it isn't in review.
 func (s *Server) EditImportRows(ctx context.Context, req api.EditImportRowsRequestObject) (api.EditImportRowsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -262,7 +279,8 @@ func (s *Server) EditImportRows(ctx context.Context, req api.EditImportRowsReque
 	return api.EditImportRows200JSONResponse(editResultView(res)), nil
 }
 
-// SkipImportRows implements POST /v1/imports/{id}/rows/skip.
+// SkipImportRows implements POST /v1/imports/{id}/rows/skip. req names the import and holds the
+// target rows. The answers are those of EditImportRows.
 func (s *Server) SkipImportRows(ctx context.Context, req api.SkipImportRowsRequestObject) (api.SkipImportRowsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -295,7 +313,8 @@ func (s *Server) SkipImportRows(ctx context.Context, req api.SkipImportRowsReque
 	return api.SkipImportRows200JSONResponse(editResultView(res)), nil
 }
 
-// RestoreImportRows implements POST /v1/imports/{id}/rows/restore.
+// RestoreImportRows implements POST /v1/imports/{id}/rows/restore. req names the import and holds
+// the target rows. The answers are those of EditImportRows.
 func (s *Server) RestoreImportRows(ctx context.Context, req api.RestoreImportRowsRequestObject) (api.RestoreImportRowsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -328,7 +347,8 @@ func (s *Server) RestoreImportRows(ctx context.Context, req api.RestoreImportRow
 	return api.RestoreImportRows200JSONResponse(editResultView(res)), nil
 }
 
-// RevertImportRows implements POST /v1/imports/{id}/rows/revert.
+// RevertImportRows implements POST /v1/imports/{id}/rows/revert. req names the import and holds the
+// target rows. The answers are those of EditImportRows.
 func (s *Server) RevertImportRows(ctx context.Context, req api.RevertImportRowsRequestObject) (api.RevertImportRowsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -365,7 +385,9 @@ func (s *Server) RevertImportRows(ctx context.Context, req api.RevertImportRowsR
 	return api.RevertImportRows200JSONResponse(editResultView(res)), nil
 }
 
-// ListImportEdits implements GET /v1/imports/{id}/edits.
+// ListImportEdits implements GET /v1/imports/{id}/edits. req names the import. It returns the
+// review's steps, newest first, 404 when the import isn't the user's, or 409 when it isn't in
+// review.
 func (s *Server) ListImportEdits(ctx context.Context, req api.ListImportEditsRequestObject) (api.ListImportEditsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -391,11 +413,14 @@ func (s *Server) ListImportEdits(ctx context.Context, req api.ListImportEditsReq
 	return api.ListImportEdits200JSONResponse(historyView(h)), nil
 }
 
+// nothingTo returns the 400 body for an empty history; what is "undo" or "redo".
 func nothingTo(what string) api.BadRequestJSONResponse {
 	return api.BadRequestJSONResponse(validationError(&store.ValidationError{Field: "history", Issue: "has nothing to " + what}))
 }
 
-// UndoImportEdit implements POST /v1/imports/{id}/edits/undo.
+// UndoImportEdit implements POST /v1/imports/{id}/edits/undo. req names the import. It undoes the
+// latest step and returns what changed, 400 when there is no step to undo, 404 when the import
+// isn't the user's, or 409 when it isn't in review.
 func (s *Server) UndoImportEdit(ctx context.Context, req api.UndoImportEditRequestObject) (api.UndoImportEditResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -423,7 +448,9 @@ func (s *Server) UndoImportEdit(ctx context.Context, req api.UndoImportEditReque
 	return api.UndoImportEdit200JSONResponse(editResultView(res)), nil
 }
 
-// RedoImportEdit implements POST /v1/imports/{id}/edits/redo.
+// RedoImportEdit implements POST /v1/imports/{id}/edits/redo. req names the import. It redoes the
+// step undone last and returns what changed, 400 when there is none, 404 when the import isn't the
+// user's, or 409 when it isn't in review.
 func (s *Server) RedoImportEdit(ctx context.Context, req api.RedoImportEditRequestObject) (api.RedoImportEditResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {

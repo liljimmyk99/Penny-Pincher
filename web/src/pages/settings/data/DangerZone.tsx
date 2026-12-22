@@ -22,7 +22,11 @@ import { toast } from "../../../lib/toast";
 
 const WORD = "DELETE";
 
-/** "12 expenses, 3 income entries and 1 template". */
+/**
+ * "12 expenses, 3 income entries and 1 template".
+ * @param r - How many of each the server deleted.
+ * @returns The toast's sentence. Kinds with none are left out.
+ */
 function summary(r: Schemas["DeleteAllDataResult"]) {
   const parts = [
     [r.expenses, "expense", "expenses"],
@@ -41,6 +45,7 @@ function summary(r: Schemas["DeleteAllDataResult"]) {
  * Settings › Data › Danger zone (root §6.15): "Delete all data" behind a
  * confirm that needs the word DELETE typed. Login, categories, income
  * sources and settings stay.
+ * @returns The card and its confirm.
  */
 export function DangerZone() {
   const [open, setOpen] = useState(false);
@@ -49,6 +54,7 @@ export function DangerZone() {
   const fieldId = useId();
   const ready = typed === WORD;
 
+  /** Closes the confirm and clears the typed word and any error. */
   function close() {
     setOpen(false);
     setTyped("");
@@ -131,6 +137,7 @@ export function DangerZone() {
     </SectionCard>
   );
 
+  /** Deletes everything, then closes and says what was removed. A failure shows in the dialog. */
   function submit() {
     del.mutate(typed, {
       onSuccess: (result) => {

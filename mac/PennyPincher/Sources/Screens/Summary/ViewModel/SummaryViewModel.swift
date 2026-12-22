@@ -48,6 +48,13 @@ final class SummaryViewModel {
     @ObservationIgnored private let startMonth: String
     @ObservationIgnored private var starting: Task<Void, Never>?
 
+    /// Creates the view model; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - api: Reads the summary, entries and templates.
+    ///   - month: The month shared with Add entries and Transactions.
+    ///   - preferences: The saved preferences; nil uses the defaults without waiting.
+    ///   - defaults: Remembers the welcome checklist on this Mac.
+    ///   - today: Returns today as `YYYY-MM-DD`; tests fix it.
     init(api: LedgerAPI, month: MonthSelection, preferences: PreferencesService? = nil,
          defaults: UserDefaults = .standard, today: @escaping @MainActor () -> String = { CalendarDate.today() }) {
         self.api = api
@@ -65,6 +72,7 @@ final class SummaryViewModel {
 
     // MARK: Loading
 
+    /// Loads the landing month's figures, then its templates. A failure shows the failed state.
     func load() async {
         if summary == nil { phase = .loading }
         await start()
@@ -88,6 +96,8 @@ final class SummaryViewModel {
         await starting?.value
     }
 
+    /// Loads the preferences and moves to the last viewed month when they ask for it. A failure
+    /// keeps the current month.
     private func applyStartPreferences() async {
         defer { hasStarted = true }
         guard let preferences else { return }
@@ -100,6 +110,8 @@ final class SummaryViewModel {
         }
     }
 
+    /// Loads the new month and closes what belonged to the old one. A failure keeps the old figures
+    /// and shows an error.
     func monthChanged() async {
         highlightedCategoryID = nil
         incomeDetail = nil
@@ -113,6 +125,7 @@ final class SummaryViewModel {
         await templates.monthChanged()
     }
 
+    /// Loads the month's figures again after a change elsewhere.
     func reload() async {
         do throws(APIError) {
             try await loadMonth()
@@ -128,6 +141,9 @@ final class SummaryViewModel {
     var tiles: [SummaryTile] {
         guard let summary else { return [] }
         let muted = summary.isEmpty
+        /// Greys a tile in an empty month.
+        /// - Parameter color: The tile's own colour.
+        /// - Returns: That colour, or secondary when the month is empty.
         func tint(_ color: Color) -> Color { muted ? .secondary : color }
         return [
             SummaryTile(id: "income", title: Self.incomeTileTitle(incomeView),
@@ -147,6 +163,10 @@ final class SummaryViewModel {
     // MARK: Income
 
     /// The chosen figure of an income total.
+    /// - Parameters:
+    ///   - totals: The income totals.
+    ///   - view: Gross, taxable or net.
+    /// - Returns: Integer cents.
     static func income(_ totals: IncomeTotals, _ view: Preferences.IncomeView) -> Int {
         switch view {
         case .gross: totals.grossCents
@@ -155,6 +175,9 @@ final class SummaryViewModel {
         }
     }
 
+    /// The income tile's title.
+    /// - Parameter view: Gross, taxable or net.
+    /// - Returns: The localized title.
     private static func incomeTileTitle(_ view: Preferences.IncomeView) -> LocalizedStringResource {
         switch view {
         case .gross: "summary.tile.gross"
@@ -184,6 +207,7 @@ final class SummaryViewModel {
     }
 
     /// Opens the sheet with that source's entries for the month.
+    /// - Parameter sourceID: The source; one that isn't in the month does nothing.
     func showIncome(_ sourceID: String) async {
         guard let summary, let source = summary.sources.first(where: { $0.id == sourceID }) else { return }
         let current = month.month
@@ -203,14 +227,23 @@ final class SummaryViewModel {
         }
     }
 
+    /// Closes the income sheet.
     func closeIncome() {
         incomeDetail = nil
     }
 
+    /// The tax rate of an income total.
+    /// - Parameter totals: The income totals.
+    /// - Returns: The rate as text, as `TaxRate.format` writes it.
     private static func taxRate(_ totals: IncomeTotals) -> String {
         TaxRate.format(grossTaxableCents: totals.grossTaxableCents, netCents: totals.netCents)
     }
 
+    /// One entry's row in the income sheet.
+    /// - Parameters:
+    ///   - entry: The entry.
+    ///   - source: Its source's name.
+    /// - Returns: The row, with amounts as text.
     private static func row(_ entry: IncomeEntry, source: String) -> IncomeRow {
         IncomeRow(id: entry.id, date: entry.date, dateText: CalendarDate.shortDate(entry.date), source: source,
                   label: entry.note ?? "", grossText: Money.format(entry.grossCents),
@@ -219,6 +252,11 @@ final class SummaryViewModel {
                   isUnconfirmed: !entry.confirmed)
     }
 
+    /// A total's row in the income sheet, without a date.
+    /// - Parameters:
+    ///   - title: The row's title, also its id.
+    ///   - totals: The totals to show.
+    /// - Returns: The row, with amounts as text.
     private static func totalRow(_ title: String, _ totals: IncomeTotals) -> IncomeRow {
         IncomeRow(id: title, date: "", dateText: "", source: title, label: "",
                   grossText: Money.format(totals.grossCents), taxableText: Money.format(totals.grossTaxableCents),
@@ -254,6 +292,8 @@ final class SummaryViewModel {
 
     var spendingTotalText: String { Money.format(summary?.totalCents ?? 0) }
 
+    /// Highlights a category, or stops when it already is.
+    /// - Parameter id: The category.
     func toggleHighlight(_ id: String) {
         highlightedCategoryID = highlightedCategoryID == id ? nil : id
     }
@@ -266,10 +306,12 @@ final class SummaryViewModel {
 
     var bannerText: String { templates.bannerText(unconfirmed: unconfirmedCount) }
 
+    /// Opens Transactions narrowed to the unconfirmed entries.
     func reviewUnconfirmed() {
         review()
     }
 
+    /// Confirms every entry in the month, then reloads its figures and template applies.
     func confirmAll() async {
         guard !isWorking else { return }
         isWorking = true
@@ -288,6 +330,7 @@ final class SummaryViewModel {
     var noticeMessage: String? { errorMessage ?? templates.errorMessage ?? statusMessage ?? templates.statusMessage }
     var noticeIsError: Bool { errorMessage != nil || templates.errorMessage != nil }
 
+    /// Clears this screen's and the templates' messages.
     func dismissMessages() {
         errorMessage = nil
         statusMessage = nil
@@ -323,12 +366,15 @@ final class SummaryViewModel {
         String(localized: "summary.welcome.progress \(welcomeSteps.count { $0.isDone }) \(welcomeSteps.count)")
     }
 
+    /// Hides the welcome checklist for good on this Mac.
     func hideWelcome() {
         welcomeHidden = true
         defaults.set(true, forKey: Self.welcomeHiddenKey)
     }
 
     /// Step 1 is remembered once the person has gone to look.
+    /// Every step opens its screen.
+    /// - Parameter kind: The step.
     func openWelcomeStep(_ kind: WelcomeStep.Kind) {
         switch kind {
         case .categories:
@@ -342,11 +388,15 @@ final class SummaryViewModel {
         }
     }
 
+    /// Opens Add entries.
     func addIncome() { navigate(.addEntries) }
+    /// Opens Add entries.
     func addExpenses() { navigate(.addEntries) }
 
     // MARK: Private
 
+    /// Reads the month's figures. Drops the answer if the month changed meanwhile.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     private func loadMonth() async throws(APIError) {
         let current = month.month
         let found = try await api.monthlySummary(month: current)

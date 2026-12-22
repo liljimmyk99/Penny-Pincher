@@ -21,6 +21,7 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
 )
 
+// main runs the command and exits with status 1, printing the error to standard error, if it fails.
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
@@ -28,6 +29,11 @@ func main() {
 	}
 }
 
+// run loads the configuration from the environment and dispatches on the first command-line
+// argument: healthcheck, user, backup or migrate run once and return. With any other or no argument
+// it starts the API server: it migrates the database, fails imports a previous process left
+// running, starts the background sweeps and the backup schedule, and serves until SIGINT or
+// SIGTERM. It returns nil after a clean shutdown and otherwise the error that stopped it.
 func run() error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -127,7 +133,8 @@ func run() error {
 }
 
 // healthcheck probes the local /healthz; used by the container HEALTHCHECK
-// because the distroless image has no wget or curl.
+// because the distroless image has no wget or curl. port is the port the API listens on. It returns
+// an error if the request fails, takes over 3 seconds or answers anything but 200.
 func healthcheck(port int) error {
 	c := http.Client{Timeout: 3 * time.Second}
 	resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", port))
@@ -141,7 +148,9 @@ func healthcheck(port int) error {
 	return nil
 }
 
-// limits are the default rate limits with any overrides from the environment.
+// limits are the default rate limits with any overrides from the environment. An override in cfg
+// counts only when its rate is above zero. The defaults themselves are not changed; the result is a
+// copy.
 func limits(cfg config.Config) *apihttp.Limits {
 	l := apihttp.DefaultLimits
 	if cfg.RateLimitPerIP.Rate > 0 {
@@ -157,7 +166,9 @@ func limits(cfg config.Config) *apihttp.Limits {
 }
 
 // sweepImports expires imports left in review for more than 24 hours, deleting
-// their checked rows. Requests also expire the caller's own imports lazily.
+// their checked rows. Requests also expire the caller's own imports lazily. It runs once at start
+// and then once per every, until ctx is cancelled. Failures are written to log by error type only
+// and retried on the next pass.
 func sweepImports(ctx context.Context, imports store.Imports, every time.Duration, log *slog.Logger) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -175,7 +186,8 @@ func sweepImports(ctx context.Context, imports store.Imports, every time.Duratio
 
 // sweepTemplates removes deleted templates whose undo window has passed, with
 // their items, and expired undo records. Until then they are hidden; a restore after the window and
-// before the sweep answers restore_expired.
+// before the sweep answers restore_expired. It runs once at start and then once per every, until
+// ctx is cancelled. Failures are written to log by error type only.
 func sweepTemplates(ctx context.Context, templates store.Templates, every time.Duration, log *slog.Logger) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -195,7 +207,8 @@ func sweepTemplates(ctx context.Context, templates store.Templates, every time.D
 }
 
 // sweepSessions deletes sessions past their 30-day life. Lookups already refuse
-// them; this only keeps the table small.
+// them; this only keeps the table small. It runs once at start and then once per every, until ctx
+// is cancelled. Failures are written to log by error type only.
 func sweepSessions(ctx context.Context, sessions store.Sessions, every time.Duration, log *slog.Logger) {
 	t := time.NewTicker(every)
 	defer t.Stop()

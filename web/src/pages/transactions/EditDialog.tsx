@@ -28,6 +28,8 @@ interface Props {
 /**
  * The modal frame shared by the expense and income editors: focus trapped,
  * Esc and Cancel close it (unless a save is in flight), labelled by its heading.
+ * @param props - The texts, the save's state and error, the actions and the fields.
+ * @returns The dialog with its form.
  */
 export function EditDialog({
   open,
@@ -73,12 +75,19 @@ export function EditDialog({
   );
 }
 
-/** The two-column grid of an editor's fields (one column at phone width). */
+/**
+ * The two-column grid of an editor's fields (one column at phone width).
+ * @param props - The fields.
+ * @returns The grid.
+ */
 export function FieldGrid({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">{children}</div>;
 }
 
-/** "optional" after a field label. */
+/**
+ * "optional" after a field label.
+ * @returns The text.
+ */
 export function Optional() {
   return <span className="font-normal text-muted-foreground">optional</span>;
 }
@@ -87,6 +96,9 @@ export function Optional() {
  * A labelled form field with its error (shadcn Field parts, #176). The caller
  * gives the control `id` and wires it with `invalidProps(id, error)`, so the
  * error is `${id}-err` and the editors can focus the first invalid field by id.
+ * @param props - The control's id, the label, its error, whether it takes the full width, and the
+ *   control.
+ * @returns The field.
  */
 export function FormField({
   id,

@@ -8,15 +8,24 @@ Read the root `AGENTS.md` first. This file adds rules specific to the Go API.
 - REST/JSON implementing the spec in `/api`. The spec is the contract; change it first.
 - Runs in Docker; the SQLite file lives on a mounted volume
 
-## Suggested layout
+## Layout
 
 ```
-cmd/api/          main.go (wiring only)
-internal/auth/    token verification middleware
-internal/http/    handlers, routing, request/response types
-internal/store/   all SQL; the only package that touches the database
-internal/domain/  core types and rules (no HTTP, no SQL)
-migrations/       numbered SQL migrations
+cmd/api/              main.go (wiring only) and the CLI: user, backup, migrate, healthcheck
+internal/api/         code generated from /api/openapi.yaml (never edited)
+internal/auth/        password hashing and the session token middleware
+internal/backup/      snapshots: take, encrypt, store, verify, prune, restore
+internal/clientip/    the client's address behind the proxy
+internal/config/      settings from environment variables
+internal/domain/      reserved for core types and rules (no HTTP, no SQL); only a package comment today
+internal/http/        handlers, routing, request limits
+internal/importrun/   background import runner and its progress
+internal/imports/     Excel template, upload checks, problem rows, merchant matching
+internal/logging/     redacting log handler
+internal/ratelimit/   token buckets and the sign-in lock-out
+internal/store/       all SQL on user data
+internal/xlsxspike/   tests that pin the Excel library's behaviour
+migrations/           numbered SQL migrations
 ```
 
 ## Rules
@@ -25,7 +34,7 @@ migrations/       numbered SQL migrations
 - **Dates** are calendar dates stored as `YYYY-MM-DD` text, with no time zone. Months are derived from them.
 - **Tenancy:** every query in `internal/store` takes the authenticated `user_id` and filters on it. A handler must never be able to read or write another user's rows. Add a test for this on every new query.
 - **Auth:** username and password sign-in (§10, #182). `POST /v1/auth/login` checks the password (argon2id, `internal/auth/password.go`) and issues an opaque session token; `internal/auth.Middleware` looks it up in the `sessions` table on every route except `/healthz` and login (401 `unauthenticated` / `session_expired`; 403 `password_change_required` while the user must change their password). Only the token's SHA-256 is stored. Never log or return a password, hash or token.
-- **Roles:** users are `admin` or `member`. Admin routes (`/v1/admin/...`) require `admin` and return 403 otherwise. Provide an admin-only way outside the HTTP API to add a user row (for example a `cmd/` CLI subcommand), since v1 has no in-app account management.
+- **Roles:** users are `admin` or `member`. Admin routes (`/v1/admin/...`) require `admin` and return 403 otherwise. Accounts come from the admin routes or the `api user add` CLI, which also creates the first admin.
 - **Schema:** `migrations/0001_init.sql` defines every table, index, trigger and view. Read its header comment before writing store code.
   - Composite foreign keys `(x_id, user_id)` stop a row from referencing another user's category, merchant, income source or template. The store must still filter every query on `user_id`.
   - Triggers enforce the protected "Other" rows, reassignment on delete, the income-source delete rule, and refund links. The store should check these rules first and return a clear API error; the triggers are the safety net. Trigger failures arrive as SQLite `RAISE(ABORT, ...)` errors.
@@ -112,14 +121,19 @@ migrations/       numbered SQL migrations
   - summaries, trend filters, and month-over-month and year-over-year totals across a year boundary
 - Run `go vet ./...` and `go test ./...` before finishing.
 
-## Endpoints to implement (v1)
+## Endpoints
 
-- Income sources and categories, including reorder and their per-year stats
+`/api/openapi.yaml` is the full list. In short:
+
+- Auth, the signed-in user, preferences, sessions and delete all data
+- Income sources and categories, including reorder, their per-year stats, and undoing a category delete
+- Merchants: autocomplete, rename, delete, merge with undo, similar names and merge suggestions
 - Income entries
 - Expenses, including refund linking and "confirm all" for a month
 - Templates:
-  - "start month from template", with undo
+  - "start month from template" (add missing or replace the month), with undo
   - "save month as template"
+  - duplicate, set default, and restore after a delete
 - Monthly and yearly summaries
 - Trends:
   - custom trend queries
@@ -127,13 +141,14 @@ migrations/       numbered SQL migrations
   - by-category monthly totals for this year and last
 - `/healthz`
 - **Admin (admins only):**
-  - status: version, uptime, database size and last write, backup schedule and last run, sign-in provider connectivity
+  - status: version, uptime, database size and last write, backup schedule and last run
   - list backup snapshots
-  - start a backup now
+  - start a backup now, and its progress stream
   - download an encrypted snapshot
-- Search and bulk edit: `GET /v1/search`, `POST /v1/bulk-edits` (preview or apply), `GET /v1/bulk-edits`, undo and redo
-- Import (last, with export): template download, upload and check, start, progress stream, cancel, undo, problem rows, history
-- Export (last)
+  - list users, add one, reset a password
+- Search, bulk edit and bulk delete: `GET /v1/search`, `POST /v1/bulk-edits` (preview or apply), `GET /v1/bulk-edits`, undo and redo
+- Import: template download, upload and check, review edits, start, progress stream, cancel, undo, problem rows, history
+- Export
 
 **Not in v1:** invites and email, disable/enable, editing or removing users. Admins add users and reset passwords (`POST /v1/admin/users`, `POST /v1/admin/users/{id}/password`) or use `api user add|set-password|revoke`.
 
@@ -146,7 +161,7 @@ migrations/       numbered SQL migrations
 
 ## Backups
 
-- `internal/backup` takes `VACUUM INTO` snapshots, encrypts them to the age public key in `BACKUP_AGE_RECIPIENT`, and uploads to the S3 bucket (`BACKUP_S3_*`). The API never decrypts; only `api backup restore` does, with a private key file.
-- The admin API (`internal/http/admin.go`) uses `Service.Start` (background manual run, `ErrBusy` → 409 `backup_in_progress`), `Runs` (stored snapshots of every kind plus this process's running or failed run), `LastRun` (status tile) and `Open` (streams the still-encrypted object; only keys the listing shows). Snapshot ids are the base64url of the bucket key; running/failed runs have `run-` ids and answer download with 409 `backup_not_ready`. Failed runs show a fixed message, never error text. Without backup config the list is empty and "Back up now" answers 501.
+- `internal/backup` takes `VACUUM INTO` snapshots, encrypts them to the age public key in `BACKUP_AGE_RECIPIENT`, and saves them to the folder in `BACKUP_DIR` (`LocalDir`, #308). With `BACKUP_S3_*` set as well, S3 gets an extra copy; with S3 alone, it is the only destination. Each run is checked before and after saving (#354). The API never decrypts; only `api backup restore` does, with a private key file.
+- The admin API (`internal/http/admin.go`) uses `Service.Start` (background manual run, `ErrBusy` → 409 `backup_in_progress`), `Runs` (stored snapshots of every kind plus this process's running or failed run), `LastRun` (status tile) and `Open` (streams the still-encrypted object; only keys the listing shows). `Service` also feeds the progress stream (`GET /v1/admin/backups/{id}/events`). Snapshot ids are the base64url of the storage key (`<kind>/<name>`); running/failed runs have `run-` ids and answer download with 409 `backup_not_ready`. Failed runs show a fixed message, never error text. Without backup config the list is empty and "Back up now" answers 501.
 - Never log snapshot contents or error text; log the error type only. Runbook: `/docs/backups.md`.
-- The plaintext snapshot is written under `os.TempDir()`, which Compose mounts as `tmpfs` so it never touches disk; don't move it to `/data` or another disk path. `BACKUP_S3_INSECURE=1` (plain HTTP to the bucket) is refused unless `APP_TEST_MODE=1`. See `/docs/encryption.md`.
+- The plaintext snapshot is written under `os.TempDir()`, which Compose mounts as `tmpfs` so it never touches disk; don't move it to `/data` or another disk path. `BACKUP_S3_INSECURE=1` (plain HTTP to an S3 bucket) is refused unless `APP_TEST_MODE=1`. See `/docs/encryption.md`.

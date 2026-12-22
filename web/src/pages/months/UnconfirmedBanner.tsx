@@ -23,6 +23,8 @@ import { requestUndo } from "./UndoApplyHost";
  * remove or restore, and (outside Transactions) "Review in Transactions".
  * Once every entry is confirmed it renders nothing, unless a replace can still
  * be undone: then only that Undo stays.
+ * @param props - The month, `YYYY-MM`, and whether to link to its Transactions.
+ * @returns The banner, or null. It is also null until the month's entries have loaded.
  */
 export function UnconfirmedBanner({
   month,
@@ -45,6 +47,7 @@ export function UnconfirmedBanner({
   const busy = confirmAll.isPending;
   const from = undoable?.template_name ? ` from “${undoable.template_name}”` : " from a template";
 
+  /** Confirms every unconfirmed entry in the month and says how many in a toast. */
   async function confirm() {
     setError(null);
     try {

@@ -22,6 +22,9 @@ import {
  * "Apply a template…" for a month that may already have data: pick a
  * template, then copy. A month with entries goes through the mode choice in
  * `useApplyTemplate`.
+ * @param props - The month (`YYYY-MM`), whether it is open, and what to do when it is closed or
+ *   done.
+ * @returns The dialog, which steps aside while the mode choice is open.
  */
 export function ApplyTemplateDialog({
   month,
@@ -40,6 +43,11 @@ export function ApplyTemplateDialog({
   const chosen = list.find((t) => t.id === picked) ?? defaultTemplate(list);
   const flow = useApplyTemplate(month, onApplied);
   const name = monthName(month);
+  /**
+   * How many items a template would copy.
+   * @param t - The template.
+   * @returns Expense and income items together.
+   */
   const items = (t: Schemas["TemplateSummary"]) => t.expense_item_count + t.income_item_count;
 
   return (

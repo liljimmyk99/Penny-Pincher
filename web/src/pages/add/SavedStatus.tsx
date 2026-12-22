@@ -3,6 +3,8 @@ import { Check } from "lucide-react";
  * The "Saved …" line: always in the page as a polite status, empty until something
  * saves. It is never display:none while empty, so screen readers keep the live
  * region and announce the text when it arrives.
+ * @param props - The line to show, or null for none.
+ * @returns The live region.
  */
 export function SavedStatus({ text }: { text: string | null }) {
   return (

@@ -14,11 +14,13 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/ratelimit"
 )
 
+// loginBody returns a sign-in body for user and pass.
 func loginBody(user, pass string) string {
 	b, _ := json.Marshal(map[string]string{"username": user, "password": pass})
 	return string(b)
 }
 
+// login signs in with user and pass through a, failing the test unless it succeeds.
 func login(t *testing.T, a *testAPI, user, pass string) api.LoginResult {
 	t.Helper()
 	rec := a.call("POST", "/v1/auth/login", "", loginBody(user, pass))
@@ -214,6 +216,7 @@ func TestNoSecretsInResponsesOrLogs(t *testing.T) {
 	a := newTestAPI(t)
 	const secret = "a secret nobody may see"
 	var all strings.Builder
+	// record adds a response's body to all.
 	record := func(rec interface{ String() string }) { all.WriteString(rec.String()) }
 
 	res := login(t, a, "member", testPassword)
@@ -247,6 +250,7 @@ func TestNoSecretsInResponsesOrLogs(t *testing.T) {
 	}
 }
 
+// bigLimits returns limits no test reaches, except a lock-out after three failures.
 func bigLimits() Limits {
 	big := ratelimit.Rule{Rate: 1000, Burst: 1000}
 	return Limits{PerIP: big, PerUser: big, Expensive: big, Login: big,

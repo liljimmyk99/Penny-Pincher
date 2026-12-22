@@ -5,6 +5,11 @@ import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
+/**
+ * Two digits, with a leading zero when needed.
+ * @param n - A month number.
+ * @returns For example "03".
+ */
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /**
@@ -12,16 +17,26 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * Add entries, Transactions). The name opens a picker to jump to any month:
  * a year with previous / next, then its twelve months. `month` and `onChange`
  * are `YYYY-MM` strings; callers keep them in the URL (`useMonthParam`).
+ * @param props - The month shown and what to do when another is picked.
+ * @returns The two arrows with the picker button between them.
  */
 export function MonthSwitcher({ month, onChange }: { month: string; onChange: (month: string) => void }) {
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(() => Number(month.slice(0, 4)));
 
+  /**
+   * Opens or closes the picker. It always opens on the shown month's year.
+   * @param next - Whether it should be open.
+   */
   function openChange(next: boolean) {
     if (next) setYear(Number(month.slice(0, 4)));
     setOpen(next);
   }
 
+  /**
+   * Closes the picker and reports the month, unless it is the one already shown.
+   * @param m - `YYYY-MM`.
+   */
   function pick(m: string) {
     setOpen(false);
     if (m !== month) onChange(m);

@@ -24,7 +24,8 @@ const (
 	maxFileNameLen  = 200
 )
 
-// DownloadImportTemplate implements GET /v1/imports/template.
+// DownloadImportTemplate implements GET /v1/imports/template. It returns an .xlsx whose dropdowns
+// list the user's current categories and income sources.
 func (s *Server) DownloadImportTemplate(ctx context.Context, _ api.DownloadImportTemplateRequestObject) (api.DownloadImportTemplateResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -46,7 +47,7 @@ func (s *Server) DownloadImportTemplate(ctx context.Context, _ api.DownloadImpor
 	}, nil
 }
 
-// importLookups returns the user's current category and income source names.
+// importLookups returns the user's current category and income source names. uid is the user.
 func (s *Server) importLookups(ctx context.Context, uid int64) (cats, srcs []string, err error) {
 	cs, err := s.categories.List(ctx, uid)
 	if err != nil {
@@ -66,7 +67,9 @@ func (s *Server) importLookups(ctx context.Context, uid int64) (cats, srcs []str
 }
 
 // UploadImport implements POST /v1/imports: it checks the file and stores the
-// result for review. It never writes expenses, income entries or merchants.
+// result for review. It never writes expenses, income entries or merchants. req is a multipart body
+// with the workbook in the "file" field. It returns 201 with the import in review, 400 when the
+// file is missing or can't be read as the template, or 413 when it is over 10 MB.
 func (s *Server) UploadImport(ctx context.Context, req api.UploadImportRequestObject) (api.UploadImportResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -74,6 +77,7 @@ func (s *Server) UploadImport(ctx context.Context, req api.UploadImportRequestOb
 	}
 	tooLarge := api.UploadImport413JSONResponse{PayloadTooLargeJSONResponse: api.PayloadTooLargeJSONResponse(
 		newError(api.ErrorErrorCodeFileTooLarge, "The file is larger than 10 MB."))}
+	// badFile returns the 400 invalid_import_file answer with msg.
 	badFile := func(msg string) api.UploadImportResponseObject {
 		return api.UploadImport400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(
 			newError(api.ErrorErrorCodeInvalidImportFile, msg))}
@@ -137,7 +141,8 @@ func (s *Server) UploadImport(ctx context.Context, req api.UploadImportRequestOb
 }
 
 // cleanFileName keeps the uploaded name for the history list: no directories,
-// no control characters, bounded length.
+// no control characters, bounded length. n is the name the client sent. A name with nothing left
+// becomes "import.xlsx".
 func cleanFileName(n string) string {
 	n = strings.ReplaceAll(n, `\`, "/")
 	n = filepath.Base(n)
@@ -157,7 +162,8 @@ func cleanFileName(n string) string {
 	return n
 }
 
-// ListImports implements GET /v1/imports.
+// ListImports implements GET /v1/imports. req may name a status to list; an unknown one is a 400.
+// It returns the user's imports, newest first, after expiring stale ones.
 func (s *Server) ListImports(ctx context.Context, req api.ListImportsRequestObject) (api.ListImportsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -185,7 +191,8 @@ func (s *Server) ListImports(ctx context.Context, req api.ListImportsRequestObje
 	return api.ListImports200JSONResponse{Items: items}, nil
 }
 
-// GetImport implements GET /v1/imports/{id}.
+// GetImport implements GET /v1/imports/{id}. req names the import; one that isn't the user's is a
+// 404. A running import comes with its progress.
 func (s *Server) GetImport(ctx context.Context, req api.GetImportRequestObject) (api.GetImportResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -214,7 +221,8 @@ func (s *Server) GetImport(ctx context.Context, req api.GetImportRequestObject) 
 	return api.GetImport200JSONResponse(out), nil
 }
 
-// DiscardImport implements DELETE /v1/imports/{id}.
+// DiscardImport implements DELETE /v1/imports/{id}. req names the import. It returns 204, 404 when
+// it isn't the user's, or 409 when it is no longer in review.
 func (s *Server) DiscardImport(ctx context.Context, req api.DiscardImportRequestObject) (api.DiscardImportResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -242,7 +250,9 @@ func (s *Server) DiscardImport(ctx context.Context, req api.DiscardImportRequest
 	return nil, err
 }
 
-// DownloadImportProblems implements GET /v1/imports/{id}/problems.
+// DownloadImportProblems implements GET /v1/imports/{id}/problems. req names the import; one that
+// isn't the user's is a 404. It returns an .xlsx of the rows with problems and what is wrong with
+// each.
 func (s *Server) DownloadImportProblems(ctx context.Context, req api.DownloadImportProblemsRequestObject) (api.DownloadImportProblemsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -285,7 +295,7 @@ func (s *Server) DownloadImportProblems(ctx context.Context, req api.DownloadImp
 }
 
 // problemsFileName turns "my-history.xlsx" into "my-history-problems.xlsx",
-// keeping only characters that are safe in a header.
+// keeping only characters that are safe in a header. upload is the import's stored file name.
 func problemsFileName(upload string) string {
 	base := strings.TrimSuffix(upload, filepath.Ext(upload))
 	base = strings.Map(func(r rune) rune {
@@ -303,6 +313,7 @@ func problemsFileName(upload string) string {
 	return base + "-problems.xlsx"
 }
 
+// importSummary converts imp to the shape used in lists.
 func importSummary(imp store.Import) api.ImportSummary {
 	return api.ImportSummary{
 		CreatedAt:        &imp.CreatedAt,
@@ -320,7 +331,8 @@ func importSummary(imp store.Import) api.ImportSummary {
 }
 
 // importResponse builds the full Import: the summary figures plus the review
-// tables and the first 500 issues.
+// tables and the first 500 issues. uid is the owner and imp the import. A running import also gets
+// its progress.
 func (s *Server) importResponse(ctx context.Context, uid int64, imp store.Import) (api.Import, error) {
 	years, err := s.imports.Years(ctx, uid, imp.ID)
 	if err != nil {
@@ -384,6 +396,7 @@ func (s *Server) importResponse(ctx context.Context, uid int64, imp store.Import
 	return out, nil
 }
 
+// nonNil returns s, or an empty slice when it is nil, so it marshals as [] rather than null.
 func nonNil[T any](s []T) []T {
 	if s == nil {
 		return []T{}

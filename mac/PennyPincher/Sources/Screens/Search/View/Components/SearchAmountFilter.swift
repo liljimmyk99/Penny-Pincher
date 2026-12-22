@@ -21,10 +21,14 @@ struct SearchAmountFilter: View {
         }
     }
 
+    /// Tells whether a field can be applied.
+    /// - Parameter text: The amount as typed.
+    /// - Returns: True for an empty field or an amount of zero or more.
     private func valid(_ text: String) -> Bool {
         text.trimmingCharacters(in: .whitespaces).isEmpty || (Money.parse(text).map { $0 >= 0 } ?? false)
     }
 
+    /// Apply: sends the filter with this range. An empty field leaves that side open.
     private func apply() {
         var next = filter
         next.minAmountCents = Money.parse(minimum)

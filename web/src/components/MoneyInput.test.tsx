@@ -6,6 +6,11 @@ import { FormField } from "@/components/FormField";
 import { MoneyInput } from "@/components/MoneyInput";
 import { centsToInput } from "@/lib/money";
 
+/**
+ * A labelled money field that keeps its own text.
+ * @param props - The first text, a callback for the parsed cents and an optional error.
+ * @returns The field.
+ */
 function Amount({ initial, onCents, error }: { initial: string; onCents: (c: number | null) => void; error?: string }) {
   const [text, setText] = useState(initial);
   return (

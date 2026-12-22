@@ -39,6 +39,10 @@ final class CategoriesViewModel {
     let year: Int
     @ObservationIgnored private let api: CategoriesAPI
 
+    /// Creates the view model; the year of the figures is fixed here.
+    /// - Parameters:
+    ///   - api: Reads and changes the categories and sources.
+    ///   - today: Today as `YYYY-MM-DD`; its year is the one the money columns cover.
     init(api: CategoriesAPI, today: String = CalendarDate.today()) {
         self.api = api
         year = CalendarDate.year(of: today)
@@ -46,6 +50,8 @@ final class CategoriesViewModel {
 
     // MARK: Loading
 
+    /// Loads both lists and their figures. Everything changes together or, on a failure, nothing
+    /// does and the failed state shows.
     func load() async {
         if categories.isEmpty { phase = .loading }
         do throws(APIError) {
@@ -117,12 +123,21 @@ final class CategoriesViewModel {
         }
     }
 
+    /// Tells whether a row shows its rename field.
+    /// - Parameters:
+    ///   - kind: Category or income source.
+    ///   - id: The row's id.
+    /// - Returns: True for the row being renamed.
     func isRenaming(_ kind: ManagedKind, _ id: String) -> Bool {
         renaming == ManagedItemID(kind: kind, id: id)
     }
 
     // MARK: Rename
 
+    /// Opens the rename field with the current name. Does nothing for "Other".
+    /// - Parameters:
+    ///   - kind: Category or income source.
+    ///   - id: The row's id.
     func beginRename(_ kind: ManagedKind, _ id: String) {
         guard let name = name(kind, id), !isLocked(kind, id) else { return }
         renaming = ManagedItemID(kind: kind, id: id)
@@ -130,11 +145,14 @@ final class CategoriesViewModel {
         renameError = nil
     }
 
+    /// Closes the rename field without saving.
     func cancelRename() {
         renaming = nil
         renameError = nil
     }
 
+    /// Saves the typed name. An unchanged name just closes the field; a refused one keeps it open
+    /// with the reason.
     func commitRename() async {
         guard let target = renaming, !isSaving else { return }
         let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -166,6 +184,8 @@ final class CategoriesViewModel {
 
     // MARK: Colour
 
+    /// Opens a category's palette. Saving has none.
+    /// - Parameter id: The category.
     func openColorPicker(_ id: String) {
         guard let category = categories.first(where: { $0.id == id }), !category.isSaving else { return }
         colorPickerFor = id
@@ -173,6 +193,9 @@ final class CategoriesViewModel {
 
     /// Saves a palette colour, or nil (automatic), at once; a failure puts the old one back.
     /// "Other" may be recoloured; Saving always keeps its own colour.
+    /// - Parameters:
+    ///   - id: The category.
+    ///   - color: `#RRGGBB`, or nil for automatic.
     func recolor(_ id: String, to color: String?) async {
         colorPickerFor = nil
         guard let index = categories.firstIndex(where: { $0.id == id }), !categories[index].isSaving,
@@ -189,15 +212,23 @@ final class CategoriesViewModel {
         }
     }
 
+    /// The swatch's accessibility label: the category and its colour.
+    /// - Parameter id: The category.
+    /// - Returns: The localized label.
     func colorLabel(_ id: String) -> String {
         let category = categories.first { $0.id == id }
         return String(localized: "categories.color.accessibility \(category?.name ?? "") \(CategoryColor.name(of: category?.color))")
     }
 
+    /// Tells whether a category's palette is open.
+    /// - Parameter id: The category.
+    /// - Returns: True when it is.
     func colorPickerPresented(_ id: String) -> Bool { colorPickerFor == id }
 
     // MARK: Add
 
+    /// Adds a category with the typed name and reloads. A problem shows under the field and keeps
+    /// the text.
     func addCategory() async {
         let name = newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines)
         if let problem = nameProblem(name) {
@@ -216,6 +247,8 @@ final class CategoriesViewModel {
         }
     }
 
+    /// Adds an income source with the typed name and reloads. A problem shows under the field and
+    /// keeps the text.
     func addSource() async {
         let name = newSourceName.trimmingCharacters(in: .whitespacesAndNewlines)
         if let problem = nameProblem(name) {
@@ -237,6 +270,10 @@ final class CategoriesViewModel {
     // MARK: Delete
 
     /// Opens the confirmation. "Other" and sources with entries can't be deleted.
+    /// A category's dialog says how many entries and how much money move to "Other".
+    /// - Parameters:
+    ///   - kind: Category or income source.
+    ///   - id: The row's id.
     func requestDelete(_ kind: ManagedKind, _ id: String) {
         switch kind {
         case .category:
@@ -267,6 +304,8 @@ final class CategoriesViewModel {
     }
 
     /// Takes what the dialog showed: it clears the pending value as it closes, before a task runs this.
+    /// Deletes it and reloads; a category then offers Undo. A failure sets `errorMessage`.
+    /// - Parameter request: What the dialog asked about; nil uses `pendingDelete`.
     func confirmDelete(_ request: DeleteRequest? = nil) async {
         guard let request = request ?? pendingDelete else { return }
         pendingDelete = nil
@@ -326,6 +365,7 @@ final class CategoriesViewModel {
         }
     }
 
+    /// Drops the Undo offer. The category stays deleted.
     func dismissDeleted() {
         deleted = nil
     }
@@ -333,12 +373,20 @@ final class CategoriesViewModel {
     // MARK: Reorder
 
     /// A drag in the list (`onMove`). "Other" keeps its place.
+    /// - Parameters:
+    ///   - kind: Category or income source.
+    ///   - source: The dragged rows' places.
+    ///   - destination: Where they were dropped, as `onMove` counts it.
     func move(_ kind: ManagedKind, from source: IndexSet, to destination: Int) async {
         guard let order = Reorder.applying(items(kind), from: source, to: destination) else { return }
         await save(kind, order: order)
     }
 
     /// Move Up / Move Down, for the keyboard and VoiceOver.
+    /// - Parameters:
+    ///   - kind: Category or income source.
+    ///   - id: The row to move.
+    ///   - offset: -1 for up, 1 for down, counted among the rows that can move.
     func move(_ kind: ManagedKind, _ id: String, by offset: Int) async {
         let movable = items(kind).filter { !$0.locked }
         guard let index = movable.firstIndex(where: { $0.id == id }),
@@ -346,6 +394,7 @@ final class CategoriesViewModel {
         await save(kind, order: order)
     }
 
+    /// Clears the error and the confirmation.
     func dismissMessages() {
         errorMessage = nil
         statusMessage = nil
@@ -353,6 +402,9 @@ final class CategoriesViewModel {
 
     // MARK: Private
 
+    /// A list's rows for `Reorder`. Only the "Other" income source is locked in place.
+    /// - Parameter kind: Category or income source.
+    /// - Returns: The rows, in order.
     private func items(_ kind: ManagedKind) -> [Reorder.Item] {
         switch kind {
         case .category: categories.map { Reorder.Item(id: $0.id, locked: false) }
@@ -361,6 +413,9 @@ final class CategoriesViewModel {
     }
 
     /// Shows the new order at once, then saves it; a failure puts the old one back.
+    /// - Parameters:
+    ///   - kind: Category or income source.
+    ///   - order: Every id in the new order.
     private func save(_ kind: ManagedKind, order: [String]) async {
         switch kind {
         case .category:
@@ -386,6 +441,11 @@ final class CategoriesViewModel {
         }
     }
 
+    /// A row's name.
+    /// - Parameters:
+    ///   - kind: Category or income source.
+    ///   - id: The row's id.
+    /// - Returns: The name, or nil when the row is gone.
     private func name(_ kind: ManagedKind, _ id: String) -> String? {
         switch kind {
         case .category: categories.first { $0.id == id }?.name
@@ -393,6 +453,11 @@ final class CategoriesViewModel {
         }
     }
 
+    /// Tells whether a row is the protected "Other".
+    /// - Parameters:
+    ///   - kind: Category or income source.
+    ///   - id: The row's id.
+    /// - Returns: True for "Other" and for a row that is gone.
     private func isLocked(_ kind: ManagedKind, _ id: String) -> Bool {
         switch kind {
         case .category: categories.first { $0.id == id }?.isProtected ?? true
@@ -400,6 +465,9 @@ final class CategoriesViewModel {
         }
     }
 
+    /// Checks a name before it is sent.
+    /// - Parameter name: The trimmed name.
+    /// - Returns: A localized message for an empty or too long name, or nil when it is fine.
     private func nameProblem(_ name: String) -> String? {
         if name.isEmpty { return String(localized: "categories.error.nameRequired") }
         if name.count > FieldLimits.name { return String(localized: "categories.error.nameTooLong \(FieldLimits.name)") }

@@ -14,7 +14,7 @@ MODE=native
 for arg in "$@"; do
   case "$arg" in
     --docker)   MODE=docker ;;
-    -h|--help)  sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $arg (see --help)" ;;
   esac
 done

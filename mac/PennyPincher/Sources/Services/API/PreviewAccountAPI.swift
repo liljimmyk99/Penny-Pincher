@@ -10,6 +10,9 @@ struct PreviewAccountAPI: AccountAPI {
 
     let answer: Answer
 
+    /// Answers as scripted. `.never` waits for as long as the preview runs.
+    /// - Returns: The scripted account.
+    /// - Throws: The scripted `APIError`.
     func me() async throws(APIError) -> Account {
         switch answer {
         case .account(let account):

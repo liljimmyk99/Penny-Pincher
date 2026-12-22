@@ -6,9 +6,19 @@ import { monthName } from "../../lib/dates";
 
 const ANY = "__any__";
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+/**
+ * A month's full name.
+ * @param m - The month, 1 to 12.
+ * @returns For example "March".
+ */
 const name = (m: number) => monthName(`2000-${String(m).padStart(2, "0")}`);
 
-/** "Any time", "2026", "December 2026" or "December, any year". */
+/**
+ * "Any time", "2026", "December 2026" or "December, any year".
+ * @param year - The year, if one is chosen.
+ * @param month - The month, 1 to 12, if one is chosen.
+ * @returns The label.
+ */
 function periodLabel(year?: number, month?: number): string {
   if (year && month) return `${name(month)} ${year}`;
   if (year) return String(year);
@@ -16,7 +26,13 @@ function periodLabel(year?: number, month?: number): string {
   return "Any time";
 }
 
-/** One control for the search's year and month: a year, then optionally one of its months. */
+/**
+ * One control for the search's year and month: a year, then optionally one of its months.
+ * @param props - The chosen year and month (1 to 12), and `onChange`, which gets both; undefined
+ *   means any.
+ * @returns The button and its popover. It lists the last 12 years, plus the chosen one if it is
+ *   older.
+ */
 export function PeriodPicker({
   year,
   month,

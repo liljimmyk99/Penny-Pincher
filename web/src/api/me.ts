@@ -5,7 +5,10 @@ import type { Schemas } from "./types";
 
 export const meQueryKey = ["me"] as const;
 
-/** The signed-in user and their role (`GET /v1/me`). */
+/**
+ * The signed-in user and their role (`GET /v1/me`).
+ * @returns The user query. Data-wide refetches leave it alone.
+ */
 export function useMe() {
   const api = useApi();
   return useQuery<Schemas["Me"]>({

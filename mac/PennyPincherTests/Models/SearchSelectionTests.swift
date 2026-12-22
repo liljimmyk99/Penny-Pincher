@@ -3,6 +3,11 @@ import Testing
 
 @Suite("Search selection")
 struct SearchSelectionTests {
+    /// Names an entry.
+    /// - Parameters:
+    ///   - kind: Expense or income.
+    ///   - id: The number used as its id.
+    /// - Returns: The reference.
     private func ref(_ kind: SearchKind, _ id: Int) -> SearchRef { SearchRef(kind: kind, id: "\(id)") }
 
     @Test("Toggling picks and unpicks, and entries of both kinds are mixed")

@@ -8,12 +8,21 @@ import * as React from "react"
 const MOBILE_BREAKPOINT = 768
 const QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`
 
+/**
+ * Listens for the window crossing the phone breakpoint.
+ * @param onChange - Called on each crossing, in either direction.
+ * @returns A function that stops listening.
+ */
 function subscribe(onChange: () => void) {
   const mql = window.matchMedia(QUERY)
   mql.addEventListener("change", onChange)
   return () => mql.removeEventListener("change", onChange)
 }
 
+/**
+ * Whether the window is narrower than 768px. Re-renders when that changes.
+ * @returns True at phone width; false where there is no window.
+ */
 export function useIsMobile() {
   return React.useSyncExternalStore(
     subscribe,

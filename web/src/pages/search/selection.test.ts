@@ -11,6 +11,12 @@ import {
   toTarget,
 } from "./selection";
 
+/**
+ * A search entry with only what a selection reads.
+ * @param type - Its kind.
+ * @param id - Its id.
+ * @returns The entry.
+ */
 const e = (type: "expense" | "income", id: string) => ({ type, id }) as SearchEntry;
 
 describe("selection", () => {

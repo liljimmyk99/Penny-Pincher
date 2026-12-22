@@ -52,8 +52,18 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 
 export const PHONE_GROUPS = ["You", "Your lists", "Data & server", "Admin"] as const;
 
+/**
+ * Finds a section by the id in the address.
+ * @param id - The id, if there is one.
+ * @returns The section, or undefined when no section has it.
+ */
 export function findSection(id: string | undefined): SettingsSection | undefined {
   return SETTINGS_SECTIONS.find((s) => s.id === id);
 }
 
+/**
+ * A section's address.
+ * @param id - The section's id.
+ * @returns The path.
+ */
 export const settingsPath = (id: SettingsSectionId) => `/settings/${id}`;

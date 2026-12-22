@@ -21,6 +21,9 @@ interface Props {
 /**
  * "Refund for …" under a refund row's merchant: optionally links the refund to
  * one of that merchant's past expenses. Linking is optional (web/AGENTS.md).
+ * @param props - The refund's merchant and current link, and what to do with a new one. `onChange`
+ *   gets null for "Not linked".
+ * @returns The select, or a hint while the merchant isn't a stored one.
  */
 export function RefundLink({ id, rowLabel, merchantId, merchantName, value, categoryName, error, onChange }: Props) {
   const originals = useMerchantExpenses(merchantId);
@@ -75,6 +78,12 @@ export function RefundLink({ id, rowLabel, merchantId, merchantName, value, cate
   );
 }
 
+/**
+ * An expense as an option: date, amount and category, and what is left of it after earlier refunds.
+ * @param e - The expense.
+ * @param categoryName - Looks up a category's name.
+ * @returns The option's text.
+ */
 function describe(e: Schemas["Expense"], categoryName: (id: string) => string): string {
   const base = `${formatShortDate(e.date)}, ${e.date.slice(0, 4)} · ${formatCents(e.amount_cents)} · ${categoryName(e.category_id)}`;
   if (e.refunded_total_cents === 0) return base;
