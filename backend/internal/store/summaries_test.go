@@ -10,6 +10,7 @@ type sumFixture struct {
 	s Summaries
 }
 
+// cat returns the row of category id in c, failing the test when it is missing.
 func (f *sumFixture) cat(c []CategoryMonth, id int64) CategoryMonth {
 	for _, x := range c {
 		if x.CategoryID == id {

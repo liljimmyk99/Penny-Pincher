@@ -62,12 +62,14 @@ var yearMonthRe = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
 // trigger creates it with the defaults when the user is added (0004).
 type UserPreferences struct{ DB *sql.DB }
 
-// Get returns the user's preferences.
+// Get returns the user's preferences. ErrNotFound means there is no user userID.
 func (p UserPreferences) Get(ctx context.Context, userID int64) (Preferences, error) {
 	return getPreferences(ctx, p.DB, userID)
 }
 
-// Update changes the given fields and returns every preference.
+// Update changes the given fields and returns every preference. patch holds the changes for userID.
+// A value that isn't allowed, or a patch that changes nothing, is a validation error and nothing is
+// written. ErrNotFound means there is no such user.
 func (p UserPreferences) Update(ctx context.Context, userID int64, patch PreferencesPatch) (Preferences, error) {
 	sets := []string{}
 	args := []any{}
@@ -143,6 +145,8 @@ func (p UserPreferences) Update(ctx context.Context, userID int64, patch Prefere
 	return out, tx.Commit()
 }
 
+// getPreferences reads userID's preferences through q, the database or a transaction. It returns
+// ErrNotFound when there is no row.
 func getPreferences(ctx context.Context, q querier, userID int64) (Preferences, error) {
 	var (
 		p    Preferences
@@ -168,6 +172,7 @@ func getPreferences(ctx context.Context, q querier, userID int64) (Preferences, 
 	return p, nil
 }
 
+// oneOf reports whether s is exactly one of allowed.
 func oneOf(s string, allowed []string) bool {
 	for _, a := range allowed {
 		if s == a {

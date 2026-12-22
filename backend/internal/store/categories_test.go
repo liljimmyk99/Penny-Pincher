@@ -16,6 +16,7 @@ type catFixture struct {
 	a, b int64
 }
 
+// newCatFixture returns a test database with two seeded members, a and b, and the category store.
 func newCatFixture(t *testing.T) *catFixture {
 	t.Helper()
 	db := NewTestDB(t)
@@ -46,6 +47,7 @@ func (f *catFixture) byName(user int64, name string) Category {
 	return Category{}
 }
 
+// names returns user's category names in list order, joined by commas.
 func (f *catFixture) names(user int64) string {
 	f.t.Helper()
 	cats, err := f.c.List(context.Background(), user)
@@ -59,6 +61,7 @@ func (f *catFixture) names(user int64) string {
 	return strings.Join(n, ",")
 }
 
+// exec runs q with args and returns the last inserted id, failing the test on an error.
 func (f *catFixture) exec(q string, args ...any) int64 {
 	f.t.Helper()
 	res, err := f.db.Exec(q, args...)
@@ -69,6 +72,7 @@ func (f *catFixture) exec(q string, args ...any) int64 {
 	return id
 }
 
+// count returns the single number that q with args selects, failing the test on an error.
 func (f *catFixture) count(q string, args ...any) int {
 	f.t.Helper()
 	var n int
@@ -78,8 +82,10 @@ func (f *catFixture) count(q string, args ...any) int {
 	return n
 }
 
+// ptr returns a pointer to a copy of v.
 func ptr[T any](v T) *T { return &v }
 
+// wantValidation fails the test unless err is a validation error on field.
 func wantValidation(t *testing.T, err error, field string) {
 	t.Helper()
 	var ve *ValidationError

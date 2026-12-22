@@ -23,7 +23,7 @@ type IncomeSourceStat struct {
 	YearNetCents          int64
 }
 
-// checkYear enforces the spec's Year range.
+// checkYear enforces the spec's Year range. A year outside 2000 to 2100 is a validation error.
 func checkYear(year int) error {
 	if year < 2000 || year > 2100 {
 		return invalid("year", "must be between 2000 and 2100")
@@ -31,10 +31,11 @@ func checkYear(year int) error {
 	return nil
 }
 
+// yearPrefix returns "YYYY-" for year, the first five characters of its dates and months.
 func yearPrefix(year int) string { return fmt.Sprintf("%04d-", year) }
 
 // Stats returns one row per category (zero-filled, in sort order) with its
-// all-time entry count and total, and its total for year.
+// all-time entry count and total, and its total for year. userID is whose categories to read.
 func (c Categories) Stats(ctx context.Context, userID int64, year int) ([]CategoryStat, error) {
 	if err := checkYear(year); err != nil {
 		return nil, err
@@ -65,7 +66,8 @@ func (c Categories) Stats(ctx context.Context, userID int64, year int) ([]Catego
 }
 
 // Stats returns one row per income source (zero-filled, in sort order) with
-// its all-time entry count and its gross, gross taxable and net for year.
+// its all-time entry count and its gross, gross taxable and net for year. userID is whose sources
+// to read.
 func (s IncomeSources) Stats(ctx context.Context, userID int64, year int) ([]IncomeSourceStat, error) {
 	if err := checkYear(year); err != nil {
 		return nil, err

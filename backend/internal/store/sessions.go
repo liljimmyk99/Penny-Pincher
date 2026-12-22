@@ -15,8 +15,11 @@ import (
 
 const tsLayout = "2006-01-02T15:04:05.000Z"
 
+// formatTS returns t in UTC with milliseconds, the format the database stores. The text sorts by
+// time.
 func formatTS(t time.Time) string { return t.UTC().Format(tsLayout) }
 
+// hashToken returns the SHA-256 of token, which is what the sessions table stores.
 func hashToken(token string) []byte {
 	h := sha256.Sum256([]byte(token))
 	return h[:]
@@ -29,6 +32,7 @@ type Sessions struct {
 	Now func() time.Time // defaults to time.Now
 }
 
+// now returns the current time from s.Now, or the real clock when that is nil.
 func (s Sessions) now() time.Time {
 	if s.Now != nil {
 		return s.Now()
@@ -37,15 +41,18 @@ func (s Sessions) now() time.Time {
 }
 
 // Create starts a session for the user and returns its token (256 random bits,
-// shown once) and its expiry. client is "web", "mac" or "unknown".
+// shown once) and its expiry. client is "web", "mac" or "unknown". userID must be an existing user.
 func (s Sessions) Create(ctx context.Context, userID int64, client string) (token string, expires time.Time, err error) {
 	return createSession(ctx, s.DB, userID, client, s.now())
 }
 
 type execer interface {
+	// ExecContext runs query with args; see database/sql.
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
+// createSession inserts a session for userID that starts at now and returns its token and expiry.
+// db is the database or a transaction; client is "web", "mac" or "unknown".
 func createSession(ctx context.Context, db execer, userID int64, client string, now time.Time) (string, time.Time, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -62,7 +69,8 @@ func createSession(ctx context.Context, db execer, userID int64, client string, 
 }
 
 // Lookup implements auth.SessionLookup: it finds the session and its user,
-// refuses a session older than auth.MaxSessionAge, and records the use.
+// refuses a session older than auth.MaxSessionAge, and records the use. token is the raw bearer
+// token. No such session is auth.ErrUnknownSession and one past its age auth.ErrSessionExpired.
 func (s Sessions) Lookup(ctx context.Context, token string) (auth.Identity, error) {
 	var (
 		sid, uid    int64
@@ -104,13 +112,15 @@ func (s Sessions) Lookup(ctx context.Context, token string) (auth.Identity, erro
 	return id, nil
 }
 
-// Revoke signs out one session (this device).
+// Revoke signs out one session (this device). It isn't scoped to a user, so sessionID must come
+// from the authenticated request. A session that is already gone is not an error.
 func (s Sessions) Revoke(ctx context.Context, sessionID int64) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, sessionID)
 	return err
 }
 
-// RevokeAllForUser signs the user out everywhere.
+// RevokeAllForUser signs the user out everywhere. It deletes every session of userID, the current
+// one included.
 func (s Sessions) RevokeAllForUser(ctx context.Context, userID int64) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
 	return err
@@ -135,7 +145,8 @@ type SessionRow struct {
 	Client     string
 }
 
-// List returns the user's sessions that have not expired, newest first.
+// List returns the user's sessions that have not expired, newest first. userID is whose sessions to
+// return; none is an empty slice.
 func (s Sessions) List(ctx context.Context, userID int64) ([]SessionRow, error) {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT id, created_at, last_used_at, client FROM sessions
@@ -168,7 +179,7 @@ func (s Sessions) List(ctx context.Context, userID int64) ([]SessionRow, error) 
 }
 
 // RevokeForUser signs out one of the user's sessions. Another user's session,
-// or one that doesn't exist, is ErrNotFound.
+// or one that doesn't exist, is ErrNotFound. userID is the caller and sessionID the session to end.
 func (s Sessions) RevokeForUser(ctx context.Context, userID, sessionID int64) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE id = ? AND user_id = ?`, sessionID, userID)
 	if err != nil {
@@ -183,7 +194,7 @@ func (s Sessions) RevokeForUser(ctx context.Context, userID, sessionID int64) er
 }
 
 // RevokeOthers signs out every session of the user except keep, and returns
-// how many were signed out.
+// how many were signed out. userID is the caller and keep the id of the session making the request.
 func (s Sessions) RevokeOthers(ctx context.Context, userID, keep int64) (int64, error) {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id <> ?`, userID, keep)
 	if err != nil {

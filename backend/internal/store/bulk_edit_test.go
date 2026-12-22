@@ -7,7 +7,8 @@ import (
 )
 
 // fakeReval flags any cell equal to "BAD", so the store's use of the checks is
-// tested here; the real rules are tested through the HTTP API.
+// tested here; the real rules are tested through the HTTP API. It returns one issue when cells
+// holds such a cell, and none otherwise.
 func fakeReval(_ string, cells []string) (ImportRow, []ImportIssue) {
 	for _, c := range cells {
 		if c == "BAD" {
@@ -19,12 +20,15 @@ func fakeReval(_ string, cells []string) (ImportRow, []ImportIssue) {
 
 type bulkFixture struct{ *searchFixture }
 
+// newBulkFixture returns a search fixture with the bulk edit helpers.
 func newBulkFixture(t *testing.T) *bulkFixture {
 	return &bulkFixture{searchFixture: newSearchFixture(t)}
 }
 
+// edits returns the store under test.
 func (f *bulkFixture) edits() BulkEdits { return BulkEdits{DB: f.db} }
 
+// apply runs Apply with ch on t as user (a preview when dry is set), failing the test on an error.
 func (f *bulkFixture) apply(user int64, t BulkTarget, ch BulkChanges, dry bool) BulkResult {
 	f.t.Helper()
 	res, err := f.edits().Apply(context.Background(), user, t, ch, dry, fakeReval)
@@ -34,6 +38,7 @@ func (f *bulkFixture) apply(user int64, t BulkTarget, ch BulkChanges, dry bool) 
 	return res
 }
 
+// expense reads user's expense id, failing the test when it is missing.
 func (f *bulkFixture) expense(user, id int64) Expense {
 	f.t.Helper()
 	x, err := f.x.Get(context.Background(), user, id)
@@ -43,6 +48,7 @@ func (f *bulkFixture) expense(user, id int64) Expense {
 	return x
 }
 
+// incomeEntry reads user a's income entry id, failing the test when it is missing.
 func (f *bulkFixture) incomeEntry(id int64) IncomeEntry {
 	f.t.Helper()
 	e, err := f.inc.Get(context.Background(), f.a, id)
@@ -52,6 +58,7 @@ func (f *bulkFixture) incomeEntry(id int64) IncomeEntry {
 	return e
 }
 
+// expIDs returns a target naming the expenses xs.
 func expIDs(xs ...Expense) BulkTarget {
 	t := BulkTarget{}
 	for _, x := range xs {
@@ -60,6 +67,7 @@ func expIDs(xs ...Expense) BulkTarget {
 	return t
 }
 
+// wantInvalid fails the test unless err is a validation error.
 func wantInvalid(t *testing.T, err error) {
 	t.Helper()
 	var ve *ValidationError

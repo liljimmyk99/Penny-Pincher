@@ -16,9 +16,12 @@ type searchFixture struct {
 	eB                 Expense
 }
 
+// newSearchFixture returns a month fixture with user a's entries e1 to e6, i1 and i2 across 2024
+// and 2025, and user b's one expense, eB.
 func newSearchFixture(t *testing.T) *searchFixture {
 	t.Helper()
 	f := &searchFixture{monthFixture: newMonthFixture(t)}
+	// mk creates a confirmed expense of cents for user, with cat naming the category.
 	mk := func(user int64, date string, cents int64, cat, merchant string, note *string) Expense {
 		x, err := f.x.Create(context.Background(), user, NewExpense{
 			Date: date, AmountCents: cents, CategoryID: f.byName(user, cat).ID, MerchantName: merchant,
@@ -29,6 +32,7 @@ func newSearchFixture(t *testing.T) *searchFixture {
 		}
 		return x
 	}
+	// inc creates a confirmed income entry for user a from "Other", with generic figures.
 	inc := func(date string, note *string) IncomeEntry {
 		e, err := f.inc.Create(context.Background(), f.a, NewIncomeEntry{
 			SourceID: f.src(f.a, "Other").ID, Date: date, GrossCents: 10000, GrossTaxableCents: 9000,
@@ -50,6 +54,7 @@ func newSearchFixture(t *testing.T) *searchFixture {
 	return f
 }
 
+// run searches as user with flt and returns that page, failing the test on an error.
 func (f *searchFixture) run(user int64, flt SearchFilter, page Page) SearchResult {
 	f.t.Helper()
 	res, err := Search{DB: f.db}.Run(context.Background(), user, flt, page)

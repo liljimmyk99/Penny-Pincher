@@ -179,7 +179,8 @@ var (
 	}
 )
 
-// where builds the conditions for one branch, starting with the user scope.
+// where builds the conditions for one branch, starting with the user scope. b is the branch, userID
+// the owner, and withQ adds the text match. It returns the condition and its arguments.
 func (f SearchFilter) where(b searchBranch, userID int64, withQ bool) (string, []any) {
 	conds, args := f.conds(b, withQ)
 	return strings.Join(append([]string{b.user + " = ?"}, conds...), " AND "), append([]any{userID}, args...)
@@ -237,6 +238,7 @@ func (f SearchFilter) conds(b searchBranch, withQ bool) ([]string, []any) {
 	return conds, args
 }
 
+// twoDigits returns n, 0 to 99, padded to two digits.
 func twoDigits(n int) string {
 	if n < 10 {
 		return "0" + strconv.Itoa(n)
@@ -244,7 +246,8 @@ func twoDigits(n int) string {
 	return strconv.Itoa(n)
 }
 
-// searchRows returns up to limit rows after skipping offset, in the filter's order.
+// searchRows returns up to limit rows after skipping offset, in the filter's order. f must be valid
+// and userID is whose entries to read. q is the database or a transaction.
 func searchRows(ctx context.Context, q querier, userID int64, f SearchFilter, offset, limit int) ([]SearchEntry, error) {
 	var (
 		parts []string
@@ -304,7 +307,9 @@ func searchRows(ctx context.Context, q querier, userID int64, f SearchFilter, of
 	return out, rows.Err()
 }
 
-// Run returns one page of matches, the counts and the merchants group.
+// Run returns one page of matches, the counts and the merchants group. f is the filter over
+// userID's entries and page the cursor and size. The merchants group is empty without a text query,
+// and lists at most maxSearchMerchants. A bad filter, cursor or size is a validation error.
 func (s Search) Run(ctx context.Context, userID int64, f SearchFilter, page Page) (SearchResult, error) {
 	if err := f.Validate(); err != nil {
 		return SearchResult{}, err

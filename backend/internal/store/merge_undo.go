@@ -37,7 +37,9 @@ type mergedRow struct {
 	MerchantID int64  `json:"merchant_id"`
 }
 
-// recordMerge saves, before a merge writes anything, what UndoMerge needs.
+// recordMerge saves, before a merge writes anything, what UndoMerge needs. keep is the merchant
+// that stays, merged the ones folded into it, and name the kept one's new name; all belong to
+// userID. It writes in the merge's own tx and returns the undo record's id.
 func (m Merchants) recordMerge(ctx context.Context, tx *sql.Tx, userID, keep int64, merged []int64, name string) (int64, error) {
 	rec := mergedRecord{KeepID: keep, NewName: name}
 	if err := tx.QueryRowContext(ctx, `SELECT name, created_at FROM merchants WHERE id = ? AND user_id = ?`,
@@ -87,7 +89,8 @@ func (m Merchants) recordMerge(ctx context.Context, tx *sql.Tx, userID, keep int
 // merged ones return, and rows still on the kept merchant move back. Nothing is
 // removed. ErrNotFound if there is no such merge, ErrNotLatestBatch if a newer
 // one is in effect, ErrRestoreExpired after the window, ErrNameTaken if one of
-// the old names is in use again.
+// the old names is in use again. undoID is what Merge returned to userID. The result counts the
+// expenses, refunds and saved trends that moved back.
 func (m Merchants) UndoMerge(ctx context.Context, userID, undoID int64) (MergeResult, error) {
 	tx, err := m.DB.BeginTx(ctx, nil)
 	if err != nil {

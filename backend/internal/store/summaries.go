@@ -90,7 +90,8 @@ type Summaries struct{ DB *sql.DB }
 
 // Monthly returns the summary for month (YYYY-MM): every income source and
 // category zero-filled in sort order, with the previous month's category
-// totals for comparison. Refunds count in the month of their own date.
+// totals for comparison. Refunds count in the month of their own date. userID is whose data to
+// total. A month in another format is a validation error.
 func (s Summaries) Monthly(ctx context.Context, userID int64, month string) (MonthlySummary, error) {
 	from, to, _, err := monthBounds(month)
 	if err != nil {
@@ -197,7 +198,8 @@ func (s Summaries) Monthly(ctx context.Context, userID int64, month string) (Mon
 
 // Yearly returns the summary for year: all twelve months zero-filled,
 // category totals, and monthly averages. Averages divide by the number of
-// months that have any entries, so a year in progress is not pulled down.
+// months that have any entries, so a year in progress is not pulled down. userID is whose data to
+// total. A year outside 2000 to 2100 is a validation error.
 func (s Summaries) Yearly(ctx context.Context, userID int64, year int) (YearlySummary, error) {
 	if err := checkYear(year); err != nil {
 		return YearlySummary{}, err
@@ -279,6 +281,7 @@ func divRound(n, d int64) int64 {
 	return (n*2 + d) / (2 * d)
 }
 
+// closeRows closes rows and returns the first error of reading or closing them.
 func closeRows(rows *sql.Rows) error {
 	err := rows.Err()
 	if cerr := rows.Close(); err == nil {

@@ -36,6 +36,7 @@ func (f *monthFixture) dump(user int64) []string {
 	return out
 }
 
+// undo undoes user's template apply with id apply, failing the test on an error.
 func (f *monthFixture) undo(user, apply int64) UndoResult {
 	f.t.Helper()
 	u, err := f.mo.Undo(context.Background(), user, apply)
