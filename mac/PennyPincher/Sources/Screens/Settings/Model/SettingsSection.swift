@@ -4,6 +4,7 @@ import Foundation
 enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Sendable {
     case account
     case preferences
+    case shortcuts
     case categories
     case merchants
     case templates
@@ -19,6 +20,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .account: "settings.section.account"
         case .preferences: "settings.section.preferences"
+        case .shortcuts: "settings.section.shortcuts"
         case .categories: "settings.section.categories"
         case .merchants: "settings.section.merchants"
         case .templates: "settings.section.templates"
@@ -33,6 +35,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .account: "person.crop.circle"
         case .preferences: "textformat"
+        case .shortcuts: "keyboard"
         case .categories: "tag"
         case .merchants: "storefront"
         case .templates: "doc.on.doc"
@@ -43,6 +46,6 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Server and Mac app work signed out; the rest read the signed-in person's data.
-    var needsSignIn: Bool { self != .server && self != .macApp }
+    /// Server, Mac app and Keyboard shortcuts work signed out; the rest read the signed-in person's data.
+    var needsSignIn: Bool { self != .server && self != .macApp && self != .shortcuts }
 }

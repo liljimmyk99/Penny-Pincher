@@ -61,4 +61,10 @@ extension MainView {
     @Sendable func resumeImport() async {
         await viewModel.resumeImport()
     }
+
+    /// A template picked in the ⇧⌘T dialog: applies it to the shown month.
+    /// - Parameter id: The template.
+    func applyTemplate(_ id: String) {
+        Task { await viewModel.applyTemplate(id) }
+    }
 }

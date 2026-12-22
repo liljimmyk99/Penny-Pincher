@@ -5,6 +5,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { monthName } from "../../../lib/dates";
+import type { AddEntryOptions } from "./AddEntryContext";
 import { ExpenseEntryForm } from "./ExpenseEntryForm";
 import { IncomeEntryForm } from "./IncomeEntryForm";
 
@@ -13,12 +14,17 @@ type Kind = "expense" | "income";
 /**
  * Add one expense, refund or income entry from any screen (#338): a dialog on
  * desktop, a bottom sheet below 768px. The `/add` page stays for batches.
- * @param props - The month new entries are dated in, `YYYY-MM`, and `onClose`.
+ * @param props - The month new entries are dated in, `YYYY-MM`, `onClose`, and what it opens on.
  * @returns The open dialog or sheet.
  */
-export function AddEntryDialog({ month, onClose }: { month: string; onClose: () => void }) {
+export function AddEntryDialog({
+  month,
+  onClose,
+  kind: initialKind = "expense",
+  refund = false,
+}: { month: string; onClose: () => void } & AddEntryOptions) {
   const isMobile = useIsMobile();
-  const [kind, setKind] = useState<Kind>("expense");
+  const [kind, setKind] = useState<Kind>(initialKind);
   const title = "Add entry";
   const description = `Logged in ${monthName(month)}.`;
 
@@ -32,7 +38,7 @@ export function AddEntryDialog({ month, onClose }: { month: string; onClose: () 
           Income
         </ToggleGroupItem>
       </ToggleGroup>
-      {kind === "expense" ? <ExpenseEntryForm month={month} onClose={onClose} /> : <IncomeEntryForm month={month} onClose={onClose} />}
+      {kind === "expense" ? <ExpenseEntryForm month={month} refund={refund} onClose={onClose} /> : <IncomeEntryForm month={month} onClose={onClose} />}
       <Link to={`/add?month=${month}`} onClick={onClose} className="text-sm text-link underline">
         Add several at once
       </Link>

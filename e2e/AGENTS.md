@@ -1,6 +1,6 @@
 # AGENTS.md — /e2e
 
-Read the root `AGENTS.md` first. This folder is the end-to-end suite: Playwright driving the real Docker stack. It automates the **M1 testing gate**'s smoke checklist, the **M2 acceptance tests** (AT-1 to AT-24), the **M3 acceptance tests** (MS, RB, YS, ED) the M6 security headers (#105) and request limits (#106), the **M8 import gate** (#100), the admin panel's **Users tab** (#157, #190), **username and password sign-in** (#182, #192), the **accessibility pass** after the shadcn/ui migration (#179), the **Settings** screens with the dark-only theme (#247, #263), **Back up now** (#308), **Search** (#292) and **Trends** (#403).
+Read the root `AGENTS.md` first. This folder is the end-to-end suite: Playwright driving the real Docker stack. It automates the **M1 testing gate**'s smoke checklist, the **M2 acceptance tests** (AT-1 to AT-24), the **M3 acceptance tests** (MS, RB, YS, ED) the M6 security headers (#105) and request limits (#106), the **M8 import gate** (#100), the admin panel's **Users tab** (#157, #190), **username and password sign-in** (#182, #192), the **accessibility pass** after the shadcn/ui migration (#179), the **Settings** screens with the dark-only theme (#247, #263), **Back up now** (#308), **Search** (#292), **Trends** (#403) and **Keyboard shortcuts** (#419, `shortcuts.spec.ts`).
 
 ## Running it
 

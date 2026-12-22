@@ -1,6 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Toaster } from "@/components/ui/sonner";
@@ -9,7 +9,8 @@ import { AddEntryProvider } from "../pages/add/dialog/AddEntryContext";
 import { usePreferences } from "../api";
 import { Brand } from "../components/Brand";
 import { formatsFrom, formatsKey, getFormats, setFormats } from "../lib/format";
-import { MORE_PATH, SETTINGS_PATH } from "./navigation";
+import { ShortcutsHost } from "../shortcuts/ShortcutsHost";
+import { MORE_PATH } from "./navigation";
 import { ImportBanner } from "./importBanner/ImportBanner";
 import { AccountMenu } from "./AccountMenu";
 import { Dock } from "./Dock";
@@ -24,8 +25,6 @@ import { useInMore } from "./useInMore";
 export function AppShell() {
   const isMobile = useIsMobile();
   const mainRef = useMainFocusOnNavigation();
-  useSettingsShortcut();
-  useSearchShortcut();
 
   return (
     <AddEntryProvider>
@@ -61,6 +60,7 @@ export function AppShell() {
       </div>
       <Toaster />
       <UndoApplyHost />
+      <ShortcutsHost />
     </div>
     </TooltipProvider>
     </AddEntryProvider>
@@ -127,55 +127,4 @@ function useMainFocusOnNavigation() {
   }, [pathname, state]);
 
   return mainRef;
-}
-
-/** ⌘, (Ctrl+, elsewhere) opens Settings, as the account menu advertises. */
-function useSettingsShortcut() {
-  const navigate = useNavigate();
-  useEffect(() => {
-    /**
-     * Opens Settings on the shortcut. It works while typing too.
-     * @param event - The key press, anywhere in the window.
-     */
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "," || event.altKey || event.shiftKey) return;
-      if (!(event.metaKey || event.ctrlKey)) return;
-      event.preventDefault();
-      navigate(SETTINGS_PATH);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate]);
-}
-
-/**
- * True while typing in a field or with a dialog open, where "/" is just a character.
- * @param target - What the key press went to.
- * @returns Whether to leave the key alone.
- */
-function typingOrModal(target: EventTarget | null): boolean {
-  const el = target instanceof HTMLElement ? target : null;
-  if (el?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return true;
-  return document.querySelector("[role='dialog'], [role='alertdialog']") !== null;
-}
-
-/** "/" jumps to Search with the box focused (#295). */
-function useSearchShortcut() {
-  const navigate = useNavigate();
-  useEffect(() => {
-    /**
-     * Goes to Search on "/", or focuses its box when Search is already open.
-     * @param event - The key press, anywhere in the window.
-     */
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (typingOrModal(event.target)) return;
-      event.preventDefault();
-      const box = document.getElementById("search-q");
-      if (box) box.focus();
-      else navigate("/search", { state: { focus: true } });
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate]);
 }

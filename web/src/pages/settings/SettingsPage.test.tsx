@@ -47,7 +47,7 @@ const heading = () => screen.getByRole("heading", { level: 1 });
  * @returns The element.
  */
 const sectionsNav = () => screen.getByRole("navigation", { name: "Settings sections" });
-const SECTIONS = ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Server"];
+const SECTIONS = ["Account", "Preferences", "Keyboard shortcuts", "Categories & income", "Merchants", "Templates", "Data", "Server"];
 const SECTION_LINKS = SECTIONS.length;
 
 describe("Settings on a desktop", () => {
@@ -55,7 +55,7 @@ describe("Settings on a desktop", () => {
     renderAt("/settings");
     expect(heading()).toHaveTextContent("Settings");
     const links = within(sectionsNav()).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual([...SECTIONS.slice(0, 6), `Server · ${window.location.host} (read-only)`]);
+    expect(links.map((l) => l.textContent)).toEqual([...SECTIONS.slice(0, 7), `Server · ${window.location.host} (read-only)`]);
     expect(within(sectionsNav()).getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page");
     expect(screen.getAllByRole("region", { name: "Account" })[0]).toHaveAttribute("data-section", "account");
   });

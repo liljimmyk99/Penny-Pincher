@@ -27,9 +27,9 @@ extension AddEntriesView {
         viewModel.month.next()
     }
 
-    /// Puts the focus in the merchant field of the first blank row, adding one if none is.
+    /// Puts the focus where the new entry starts: a blank row's merchant, or the income form.
     func focusFirstBlankRow() {
-        focus = .merchant(viewModel.firstBlankRow())
+        focus = viewModel.takeFocus()
     }
 
     /// Return in a row: on to the next row's merchant, adding a row at the end.

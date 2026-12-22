@@ -23,16 +23,17 @@ import { EntryFooter, focusInvalid } from "./EntryFooter";
 
 /**
  * One expense or refund (web/AGENTS.md "Add entry dialog", #338). Amount first.
- * @param props - The month the entry is dated in, `YYYY-MM`, and `onClose`.
+ * @param props - The month the entry is dated in, `YYYY-MM`, `onClose`, and
+ *   whether it starts as a refund.
  * @returns The form.
  */
-export function ExpenseEntryForm({ month, onClose }: { month: string; onClose: () => void }) {
+export function ExpenseEntryForm({ month, onClose, refund = false }: { month: string; onClose: () => void; refund?: boolean }) {
   const uid = useId();
   const api = useApi();
   const qc = useQueryClient();
   const categories = useCategories();
   const { createExpenses } = useEntryMutations();
-  const [row, setRow] = useState<ExpenseRow>(() => emptyRow(defaultDateFor(month)));
+  const [row, setRow] = useState<ExpenseRow>(() => ({ ...emptyRow(defaultDateFor(month)), refund }));
   const [errors, setErrors] = useState<RowErrors>({});
   const [alert, setAlert] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);

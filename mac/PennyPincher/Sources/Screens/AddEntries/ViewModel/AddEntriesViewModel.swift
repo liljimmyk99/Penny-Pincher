@@ -31,8 +31,10 @@ final class AddEntriesViewModel {
 
     /// A brief confirmation after a save.
     private(set) var statusMessage: String?
-    /// Bumped by File ▸ New Expense so the view focuses the first blank row.
+    /// Bumped by File ▸ New Expense, Income and Refund so the view moves the focus.
     private(set) var focusRequest = 0
+    /// What the next focus request (or appearance) goes to.
+    @ObservationIgnored private var focusKind = NewEntryKind.expense
 
     @ObservationIgnored private let api: LedgerAPI
     @ObservationIgnored private let today: () -> String
@@ -130,9 +132,24 @@ final class AddEntriesViewModel {
         rows.first(where: \.isBlank)?.id ?? addRow()
     }
 
-    /// Asks the view to focus the first blank row.
-    func requestFocus() {
+    /// Asks the view to focus where the new entry starts.
+    /// - Parameter kind: What is being added.
+    func requestFocus(_ kind: NewEntryKind = .expense) {
+        focusKind = kind
         focusRequest += 1
+    }
+
+    /// Where the focus goes, once: the income form, a blank refund row (adding one if none is) or
+    /// the first blank row.
+    /// - Returns: The field to focus.
+    func takeFocus() -> EntryFocus {
+        let kind = focusKind
+        focusKind = .expense
+        switch kind {
+        case .expense: return .merchant(firstBlankRow())
+        case .income: return .incomeGross
+        case .refund: return .merchant(rows.first { $0.isBlank && $0.isRefund }?.id ?? addRow(refund: true))
+        }
     }
 
     /// Sets the category the person chose, so a merchant's usual one won't replace it.
