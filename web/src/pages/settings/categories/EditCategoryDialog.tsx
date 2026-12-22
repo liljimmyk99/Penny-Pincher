@@ -20,13 +20,22 @@ interface Props {
   onClose: () => void;
 }
 
-/** Edit category: name, colour, entries and year total, and Delete. "Other" is colour only. */
+/**
+ * Edit category: name, colour, entries and year total, and Delete. "Other" is colour only.
+ * @param props - The category, its stats once loaded, the year they cover, and the actions. A
+ *   colour is saved as soon as it is picked; `onRename` runs on Save.
+ * @returns The open dialog.
+ */
 export function EditCategoryDialog({ category, stats, year, onRename, onRecolor, onDelete, onClose }: Props) {
   const locked = category.is_protected === true;
   const [name, setName] = useState(category.name);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  /**
+   * Renames the category and closes. An unchanged name just closes; a refused one shows under the
+   * field.
+   */
   async function save() {
     const next = name.trim();
     if (!next) return setError("Enter a name.");

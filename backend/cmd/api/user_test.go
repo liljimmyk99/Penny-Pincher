@@ -14,6 +14,8 @@ import (
 
 const cliPassword = "a long enough password"
 
+// runCLI runs `api user` with args against the database file at path, with stdin as its standard
+// input. It returns what was printed and the error.
 func runCLI(t *testing.T, path, stdin string, args ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer

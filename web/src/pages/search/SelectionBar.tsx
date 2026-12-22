@@ -14,6 +14,8 @@ const ACTIONS: { focus: EditFocus; label: string }[] = [
  * "N entries selected" with the edit actions, Delete and Clear. The edit actions open the bulk edit dialog, at
  * the field they name; a phone gets one Edit button. A polite live region. On a phone it is a bar
  * fixed to the bottom of the screen.
+ * @param props - The number of entries selected and the actions. `onEdit` gets no field on a phone.
+ * @returns The bar.
  */
 export function SelectionBar({
   count,

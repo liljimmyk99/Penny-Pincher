@@ -33,8 +33,12 @@ struct TemplateRowActions: View {
         .disabled(isBusy)
     }
 
+    /// Set default: passes the template's id on.
     private func setDefault() { onSetDefault(row.id) }
+    /// Rename: passes the template's id on.
     private func rename() { onRename(row.id) }
+    /// Duplicate: passes the template's id on.
     private func duplicate() { onDuplicate(row.id) }
+    /// Delete: passes the template's id on; it is deleted at once.
     private func delete() { onDelete(row.id) }
 }

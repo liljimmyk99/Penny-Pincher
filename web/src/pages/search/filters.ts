@@ -1,8 +1,19 @@
 import type { SearchFilter, SearchSort } from "../../api";
 import type { SortColumn } from "../../lib/sort";
 
-/** The search and its filters live in the URL, so reloads, back and shared links keep them. */
+/**
+ * The search and its filters live in the URL, so reloads, back and shared links keep them.
+ * @param p - The URL's query parameters. Values that aren't valid are ignored.
+ * @returns The filter. Amounts are integer cents.
+ */
 export function filterFromParams(p: URLSearchParams): SearchFilter {
+  /**
+   * Reads a whole-number parameter.
+   * @param key - The parameter's name.
+   * @param min - The smallest value allowed.
+   * @param max - The largest value allowed.
+   * @returns The number, or undefined when it is missing, not a number or out of range.
+   */
   const int = (key: string, min: number, max: number) => {
     const raw = p.get(key);
     if (raw === null || !/^\d+$/.test(raw)) return undefined;
@@ -31,7 +42,12 @@ export function filterFromParams(p: URLSearchParams): SearchFilter {
   return withType(filter, filter.type ?? (filter.category_id || filter.refunds_only ? "expense" : filter.source_id ? "income" : undefined));
 }
 
-/** The filter on another tab, without the filters that tab doesn't offer. */
+/**
+ * The filter on another tab, without the filters that tab doesn't offer.
+ * @param f - The filter; not changed.
+ * @param type - The new tab's type; undefined for All.
+ * @returns The new filter.
+ */
 export function withType(f: SearchFilter, type: SearchFilter["type"]): SearchFilter {
   const next = { ...f, type };
   if (type !== "expense") {
@@ -43,6 +59,11 @@ export function withType(f: SearchFilter, type: SearchFilter["type"]): SearchFil
   return next;
 }
 
+/**
+ * The reverse of `filterFromParams`.
+ * @param f - The filter.
+ * @returns The query parameters, without the sort order.
+ */
 export function paramsFromFilter(f: SearchFilter): URLSearchParams {
   const p = new URLSearchParams();
   if (f.q) p.set("q", f.q);
@@ -57,7 +78,11 @@ export function paramsFromFilter(f: SearchFilter): URLSearchParams {
   return p;
 }
 
-/** True when anything narrows the search beyond the text and the tab. */
+/**
+ * True when anything narrows the search beyond the text and the tab.
+ * @param f - The filter.
+ * @returns True when there is something for "Clear filters" to clear.
+ */
 export function hasFilters(f: SearchFilter): boolean {
   return Object.keys(f).some((k) => k !== "q" && k !== "type");
 }

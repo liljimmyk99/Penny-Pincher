@@ -21,13 +21,17 @@ type fakeClock struct {
 	t  time.Time
 }
 
+// Now returns the clock's time.
 func (c *fakeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+
+// Add moves the clock forward by d.
 func (c *fakeClock) Add(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.t = c.t.Add(d)
 }
 
+// newLimitedAPI returns a test API with the limits l and the clock it reads the time from.
 func newLimitedAPI(t *testing.T, l Limits) (*testAPI, *fakeClock) {
 	clock := &fakeClock{t: time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)}
 	a := newTestAPIWith(t, func(_ *sql.DB, d *Deps) {
@@ -37,7 +41,9 @@ func newLimitedAPI(t *testing.T, l Limits) (*testAPI, *fakeClock) {
 	return a, clock
 }
 
-// send is call with a client IP (as Caddy sets it) and an optional body reader.
+// send is call with a client IP (as Caddy sets it) and an optional body reader. method, path and
+// token are as for call. An empty ip sends no address, and size is the declared Content-Length, -1
+// for unknown.
 func (a *testAPI) send(method, path, token, ip string, body io.Reader, size int64) *httptest.ResponseRecorder {
 	a.t.Helper()
 	rec := httptest.NewRecorder()
@@ -90,6 +96,8 @@ func TestNormalBodyPassesTheCap(t *testing.T) {
 	}
 }
 
+// wantRateLimited fails the test unless rec is a 429 rate_limited with this Retry-After, in
+// seconds. retryAfter is that header's exact value.
 func wantRateLimited(t *testing.T, rec *httptest.ResponseRecorder, retryAfter string) {
 	t.Helper()
 	wantError(t, rec, http.StatusTooManyRequests, api.ErrorErrorCodeRateLimited)
@@ -156,6 +164,7 @@ func TestExpensiveRoutesHaveATighterLimit(t *testing.T) {
 	wantOK(t, a.send("GET", "/v1/export?format=csv", tokMember, "", nil, 0))
 }
 
+// wantOK fails the test unless rec is a 200.
 func wantOK(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	if rec.Code != http.StatusOK {

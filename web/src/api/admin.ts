@@ -18,6 +18,10 @@ export const adminUsersQueryKey = ["admin", "users"] as const;
  */
 const RUNNING_POLL_MS = 5000;
 
+/**
+ * API version, database size and the backup schedule (`GET /v1/admin/status`).
+ * @returns The status query.
+ */
 export function useAdminStatus() {
   const api = useApi();
   return useQuery<Schemas["AdminStatus"]>({
@@ -26,7 +30,10 @@ export function useAdminStatus() {
   });
 }
 
-/** Newest first. Polls slowly while any backup is still running. */
+/**
+ * Newest first. Polls slowly while any backup is still running.
+ * @returns The backups query, holding the list.
+ */
 export function useBackups() {
   const api = useApi();
   return useQuery<Schemas["Backup"][]>({
@@ -37,7 +44,11 @@ export function useBackups() {
   });
 }
 
-/** "Back up now": starts a manual backup; the list then shows it running. */
+/**
+ * "Back up now": starts a manual backup; the list then shows it running.
+ * Refetches the backups list and the admin status whether it worked or not.
+ * @returns The mutation; it takes no input and resolves to the started backup.
+ */
 export function useStartBackup() {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -50,7 +61,12 @@ export function useStartBackup() {
   });
 }
 
-/** Fetches the encrypted archive (with the bearer token) and hands it to the browser as a file. */
+/**
+ * Fetches the encrypted archive (with the bearer token) and hands it to the browser as a file.
+ * The archive stays encrypted. It uses the server's file name, or one made from the backup's kind
+ * and id. Failures throw `ApiError`.
+ * @returns The mutation; its input is the backup to download.
+ */
 export function useDownloadBackup() {
   const api = useApi();
   return useMutation<void, Error, Schemas["Backup"]>({
@@ -75,7 +91,10 @@ export function useDownloadBackup() {
   });
 }
 
-/** The app's users (database only; account details, never entries). */
+/**
+ * The app's users (database only; account details, never entries).
+ * @returns The users query, holding the list.
+ */
 export function useAdminUsers() {
   const api = useApi();
   return useQuery<Schemas["AdminUser"][]>({
@@ -84,7 +103,11 @@ export function useAdminUsers() {
   });
 }
 
-/** Adds a user with a username and initial password. */
+/**
+ * Adds a user with a username and initial password.
+ * Refetches the users list on success.
+ * @returns The mutation; its input is the new account, and it resolves to the added user.
+ */
 export function useAddUser() {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -94,7 +117,12 @@ export function useAddUser() {
   });
 }
 
-/** Sets a user's password and signs them out everywhere (204, no body). */
+/**
+ * Sets a user's password and signs them out everywhere (204, no body).
+ * Refetches the users list on success.
+ * @returns The mutation; its input is the user's id and the new password with its "must change"
+ *   flag.
+ */
 export function useResetUserPassword() {
   const api = useApi();
   const queryClient = useQueryClient();

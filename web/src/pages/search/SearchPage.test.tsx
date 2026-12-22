@@ -4,6 +4,13 @@ import { Route, Routes } from "react-router";
 import { renderSection, type Call } from "../../test/renderSection";
 import { SearchPage } from "./SearchPage";
 
+/**
+ * A confirmed expense as the search returns it.
+ * @param id - Its id.
+ * @param merchant - Its merchant's name.
+ * @param over - Fields to change.
+ * @returns The entry.
+ */
 const expense = (id: string, merchant: string, over = {}) => ({
   type: "expense",
   id,
@@ -30,6 +37,13 @@ const noHistory = { items: [], can_undo: false, can_redo: false };
 const batch = { id: "b1", action: "edit", created_at: "2026-03-11T10:00:00Z", fields: ["note"], entries_changed: 2, undone: false };
 const history = { items: [batch], can_undo: true, can_redo: false };
 
+/**
+ * Renders the search page with a fake API that answers every search with the same entries.
+ * @param items - The entries found.
+ * @param total - How many match in all, when more than were returned.
+ * @param extra - Answers requests the defaults don't cover.
+ * @returns The calls so far and a user to act with.
+ */
 function setup(items: unknown[], total = items.length, extra?: (call: Call, url: URL, req: { body: unknown }) => Response | undefined) {
   const out = renderSection(
     <Routes>
@@ -90,6 +104,10 @@ describe("SearchPage", () => {
   it("sorts every match on the server from the column headings, keeping the filters", async () => {
     const { user, calls } = setup([expense("1", "Corner Coffee"), income]);
     await screen.findByText(/2 results/);
+    /**
+     * The query string of the latest search.
+     * @returns The text, starting with "?".
+     */
     const searched = () => calls.filter((c) => c.path === "/v1/search").at(-1)!.search;
     expect(searched()).toContain("sort=date&order=desc");
 

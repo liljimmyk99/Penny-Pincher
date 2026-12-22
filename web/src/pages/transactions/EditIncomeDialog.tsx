@@ -26,15 +26,18 @@ const SERVER_FIELDS: Record<string, Field> = {
 const ORDER: Field[] = ["source", "date", "note", "gross", "taxable", "net"];
 const LABELS: Record<MoneyField, string> = { gross: "gross", taxable: "gross taxable", net: "net" };
 
-/**
- * Edits one income entry. Only changed fields are sent (PATCH); saving an
- * unconfirmed template copy also confirms it. Taxable and net can't exceed gross.
- */
+/** What the editor needs to know about an income entry, so search results can open it too. */
 export type EditableIncome = Pick<
   Schemas["IncomeEntry"],
   "id" | "income_source_id" | "date" | "note" | "gross_cents" | "gross_taxable_cents" | "net_cents"
 >;
 
+/**
+ * Edits one income entry. Only changed fields are sent (PATCH); saving an unconfirmed template copy
+ * also confirms it. Taxable and net can't exceed gross.
+ * @param props - The entry, and `onClose`, called after saving too.
+ * @returns The open dialog.
+ */
 export function EditIncomeDialog({ entry, onClose }: { entry: EditableIncome; onClose: () => void }) {
   const uid = useId();
   const sources = useIncomeSources();
@@ -49,9 +52,18 @@ export function EditIncomeDialog({ entry, onClose }: { entry: EditableIncome; on
   });
   const [errors, setErrors] = useState<Errors>({});
   const [alert, setAlert] = useState<string | null>(null);
+  /**
+   * An id that is unique to this dialog.
+   * @param f - The field.
+   * @returns The id.
+   */
   const id = (f: Field) => `${uid}-${f}`;
   const cents = { gross: parseCents(money.gross), taxable: parseCents(money.taxable), net: parseCents(money.net) };
 
+  /**
+   * Drops the given fields' errors.
+   * @param fs - The fields that changed.
+   */
   function clear(...fs: Field[]) {
     if (fs.some((f) => errors[f])) {
       setErrors((prev) => {
@@ -62,6 +74,10 @@ export function EditIncomeDialog({ entry, onClose }: { entry: EditableIncome; on
     }
   }
 
+  /**
+   * Checks every field.
+   * @returns The errors by field; empty when the entry can be saved.
+   */
   function validate(): Errors {
     const e: Errors = {};
     if (!sourceId) e.source = "Choose a source.";
@@ -78,6 +94,10 @@ export function EditIncomeDialog({ entry, onClose }: { entry: EditableIncome; on
     return e;
   }
 
+  /**
+   * Only what changed.
+   * @returns The request body; empty when nothing changed.
+   */
   function changes(): Schemas["IncomeEntryUpdate"] {
     const body: Schemas["IncomeEntryUpdate"] = {};
     const nextNote = note.trim() || null;
@@ -90,6 +110,10 @@ export function EditIncomeDialog({ entry, onClose }: { entry: EditableIncome; on
     return body;
   }
 
+  /**
+   * Checks and saves the changes, then closes. With no changes it just closes. After a failure it
+   * stays open, with the errors on the fields.
+   */
   async function save() {
     if (updateIncome.isPending) return;
     const e = validate();
@@ -116,6 +140,10 @@ export function EditIncomeDialog({ entry, onClose }: { entry: EditableIncome; on
     }
   }
 
+  /**
+   * Focuses the first field with an error.
+   * @param e - The errors by field.
+   */
   function focusFirst(e: Errors) {
     const f = ORDER.find((k) => e[k]);
     if (f) document.getElementById(id(f))?.focus();
@@ -124,6 +152,12 @@ export function EditIncomeDialog({ entry, onClose }: { entry: EditableIncome; on
   const sourceName = sources.data?.find((s) => s.id === entry.income_source_id)?.name ?? "Income";
   const rate = cents.taxable !== null && cents.net !== null && cents.taxable >= 0 ? formatTaxRate(cents.taxable, cents.net) : "—";
 
+  /**
+   * One of the three money fields. Changing gross also clears the errors that compare with it.
+   * @param f - Which amount it is.
+   * @param label - The field's label.
+   * @returns The labelled field.
+   */
   const moneyInput = (f: MoneyField, label: string) => (
     <FormField id={id(f)} label={label} error={errors[f]}>
       <MoneyInput

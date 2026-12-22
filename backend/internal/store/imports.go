@@ -118,7 +118,9 @@ const importCols = `i.id, i.file_name, i.status, i.expense_rows, i.income_rows,
 	  AND r.skipped = 1)`
 
 // Create stores a checked file in status review: the import, all its rows and
-// all its issues, in one transaction. Nothing is added to the user's entries.
+// all its issues, in one transaction. Nothing is added to the user's entries. in is the checked
+// file for userID. A missing file name, a repeated row, or an issue without its row is a validation
+// error.
 func (x Imports) Create(ctx context.Context, userID int64, in NewImport) (Import, error) {
 	if in.FileName == "" {
 		return Import{}, invalid("file_name", "must not be empty")
@@ -206,12 +208,13 @@ func (x Imports) Create(ctx context.Context, userID int64, in NewImport) (Import
 	return imp, tx.Commit()
 }
 
-// Get returns one of the user's imports.
+// Get returns one of the user's imports. ErrNotFound means userID has no import id.
 func (x Imports) Get(ctx context.Context, userID, id int64) (Import, error) {
 	return getImport(ctx, x.DB, userID, id)
 }
 
-// List returns the user's imports, newest first, optionally of one status.
+// List returns the user's imports, newest first, optionally of one status. f picks the status and
+// userID is whose imports to read. An unknown status is a validation error.
 func (x Imports) List(ctx context.Context, userID int64, f ImportFilter) ([]Import, error) {
 	q := `SELECT ` + importCols + ` FROM imports i WHERE i.user_id = ?`
 	args := []any{userID}
@@ -241,7 +244,7 @@ func (x Imports) List(ctx context.Context, userID int64, f ImportFilter) ([]Impo
 }
 
 // Issues returns up to limit of the import's issues in sheet and row order
-// (limit <= 0 means all), and whether more exist.
+// (limit <= 0 means all), and whether more exist. ErrNotFound means userID has no import id.
 func (x Imports) Issues(ctx context.Context, userID, id int64, limit int) ([]ImportIssue, bool, error) {
 	if _, err := getImport(ctx, x.DB, userID, id); err != nil {
 		return nil, false, err
@@ -278,7 +281,8 @@ func (x Imports) Issues(ctx context.Context, userID, id int64, limit int) ([]Imp
 
 // Rows returns the import's checked rows that are ready (the ones that will
 // be imported, oldest first) or, with ready false, the rows with problems in
-// sheet and row order.
+// sheet and row order. Ready rows the user skipped are left out; rows with problems come back even
+// when skipped. ErrNotFound means userID has no import id.
 func (x Imports) Rows(ctx context.Context, userID, id int64, ready bool) ([]ImportRow, error) {
 	if _, err := getImport(ctx, x.DB, userID, id); err != nil {
 		return nil, err
@@ -313,7 +317,8 @@ func (x Imports) Rows(ctx context.Context, userID, id int64, ready bool) ([]Impo
 	return out, rows.Err()
 }
 
-// Discard deletes an import still in review, with its rows and issues.
+// Discard deletes an import still in review, with its rows and issues. ErrNotFound means userID has
+// no import id, and any other status is ErrImportNotInReview.
 func (x Imports) Discard(ctx context.Context, userID, id int64) error {
 	res, err := x.DB.ExecContext(ctx,
 		`DELETE FROM imports WHERE id = ? AND user_id = ? AND status = ?`, id, userID, ImportReview)
@@ -332,17 +337,21 @@ func (x Imports) Discard(ctx context.Context, userID, id int64) error {
 }
 
 // ExpireStale marks the user's review imports created before now-ReviewTTL as
-// expired and drops their rows and issues. It returns how many it expired.
+// expired and drops their rows and issues. It returns how many it expired. userID is whose imports
+// to check.
 func (x Imports) ExpireStale(ctx context.Context, userID int64, now time.Time) (int, error) {
 	return expireStale(ctx, x.DB, &userID, now)
 }
 
 // ExpireAllStale does the same for every user. It is for the background
-// sweep, not for request handlers.
+// sweep, not for request handlers. now is the current time, and the result counts the imports it
+// expired.
 func (x Imports) ExpireAllStale(ctx context.Context, now time.Time) (int, error) {
 	return expireStale(ctx, x.DB, nil, now)
 }
 
+// expireStale expires review imports older than ReviewTTL at now, in one transaction on db, and
+// returns how many. A nil userID means every user's.
 func expireStale(ctx context.Context, db *sql.DB, userID *int64, now time.Time) (int, error) {
 	cutoff := now.Add(-ReviewTTL).UTC().Format("2006-01-02T15:04:05.000Z")
 	tx, err := db.BeginTx(ctx, nil)
@@ -377,7 +386,7 @@ func expireStale(ctx context.Context, db *sql.DB, userID *int64, now time.Time) 
 // one transaction, edited or not, and returns how many it deleted. Refunds
 // that pointed at a deleted expense are unlinked (not deleted), as when
 // deleting an expense by hand. Entries without the import_id are never
-// touched. The caller sets the import's status.
+// touched. The caller sets the import's status. ErrNotFound means userID has no import id.
 func (x Imports) DeleteEntries(ctx context.Context, userID, id int64) (int, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -392,7 +401,8 @@ func (x Imports) DeleteEntries(ctx context.Context, userID, id int64) (int, erro
 	return n, tx.Commit()
 }
 
-// deleteImportEntries is DeleteEntries inside the caller's transaction.
+// deleteImportEntries is DeleteEntries inside the caller's transaction. userID, id and the result
+// are the same; it writes in tx.
 func deleteImportEntries(ctx context.Context, tx *sql.Tx, userID, id int64) (int, error) {
 	if _, err := getImport(ctx, tx, userID, id); err != nil {
 		return 0, err
@@ -418,6 +428,8 @@ func deleteImportEntries(ctx context.Context, tx *sql.Tx, userID, id int64) (int
 	return total, nil
 }
 
+// getImport returns userID's import id with its derived figures, read through q, the database or a
+// transaction. Another user's import is ErrNotFound.
 func getImport(ctx context.Context, q querier, userID, id int64) (Import, error) {
 	imp, err := scanImport(q.QueryRowContext(ctx,
 		`SELECT `+importCols+` FROM imports i WHERE i.id = ? AND i.user_id = ?`, id, userID))
@@ -427,6 +439,7 @@ func getImport(ctx context.Context, q querier, userID, id int64) (Import, error)
 	return imp, err
 }
 
+// scanImport reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads importCols.
 func scanImport(s interface{ Scan(...any) error }) (Import, error) {
 	var (
 		imp         Import
@@ -454,6 +467,7 @@ func scanImport(s interface{ Scan(...any) error }) (Import, error) {
 	return imp, nil
 }
 
+// strPtr returns a pointer to s's text, or nil for NULL.
 func strPtr(s sql.NullString) *string {
 	if !s.Valid {
 		return nil
@@ -461,6 +475,7 @@ func strPtr(s sql.NullString) *string {
 	return &s.String
 }
 
+// intPtr returns a pointer to n's value, or nil for NULL.
 func intPtr(n sql.NullInt64) *int64 {
 	if !n.Valid {
 		return nil
@@ -487,7 +502,7 @@ type ImportMonth struct {
 	FileEntries     int    // ready rows in the file for this month
 }
 
-// Years returns the per-year review table, oldest first.
+// Years returns the per-year review table, oldest first. ErrNotFound means userID has no import id.
 func (x Imports) Years(ctx context.Context, userID, id int64) ([]ImportYear, error) {
 	if _, err := getImport(ctx, x.DB, userID, id); err != nil {
 		return nil, err
@@ -517,7 +532,7 @@ func (x Imports) Years(ctx context.Context, userID, id int64) ([]ImportYear, err
 
 // ExistingMonths returns the months of the file's ready rows that already have
 // expenses or income entries (not counting entries this import added),
-// oldest first.
+// oldest first. ErrNotFound means userID has no import id.
 func (x Imports) ExistingMonths(ctx context.Context, userID, id int64) ([]ImportMonth, error) {
 	if _, err := getImport(ctx, x.DB, userID, id); err != nil {
 		return nil, err

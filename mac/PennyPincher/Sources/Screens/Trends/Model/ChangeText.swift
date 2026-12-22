@@ -12,18 +12,32 @@ struct ChangeText: Equatable {
     var words: String
 
     /// A change in cents, with its percent (By category).
+    /// - Parameters:
+    ///   - change: The change.
+    ///   - suffix: What it is compared with, such as "vs. last month".
     init(change: Change, suffix: String) {
         let amount = [change.amountText, change.percentText.map { "(\($0))" }].compactMap { $0 }.joined(separator: " ")
         self.init(tone: change.tone, arrow: change.arrow, amount: amount, suffix: suffix)
     }
 
     /// A custom trend's change in its measure, never flipped and without a percent.
+    /// - Parameters:
+    ///   - current: The value now, in cents or as a count.
+    ///   - previous: The value it is compared with.
+    ///   - measure: How to write the values.
+    ///   - suffix: What it is compared with.
     init(current: Int, previous: Int, measure: TrendMeasure, suffix: String) {
         let delta = current - previous
         self.init(tone: ChangeTone.of(deltaCents: delta, isSaving: false), arrow: delta == 0 ? "" : (delta > 0 ? "▲" : "▼"),
                   amount: measure.formatSigned(delta), suffix: suffix)
     }
 
+    /// Builds the text and words from the parts.
+    /// - Parameters:
+    ///   - tone: Worse, better or none.
+    ///   - arrow: "▲" or "▼"; unused when nothing changed.
+    ///   - amount: The signed amount.
+    ///   - suffix: What it is compared with.
     private init(tone: ChangeTone, arrow: String, amount: String, suffix: String) {
         self.tone = tone
         self.suffix = suffix

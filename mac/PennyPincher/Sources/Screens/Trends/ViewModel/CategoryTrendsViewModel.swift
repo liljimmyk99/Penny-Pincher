@@ -24,6 +24,10 @@ final class CategoryTrendsViewModel {
     @ObservationIgnored private let api: TrendsAPI
     @ObservationIgnored private let today: @MainActor () -> String
 
+    /// Starts on all spending in the current year and month.
+    /// - Parameters:
+    ///   - api: Reads the category trends.
+    ///   - today: Returns today as `YYYY-MM-DD`; tests fix it.
     init(api: TrendsAPI, today: @escaping @MainActor () -> String = { CalendarDate.today() }) {
         self.api = api
         self.today = today
@@ -33,6 +37,10 @@ final class CategoryTrendsViewModel {
     }
 
     /// The current month in the current year, else December.
+    /// - Parameters:
+    ///   - year: The year on screen.
+    ///   - today: Today as `YYYY-MM-DD`.
+    /// - Returns: The month's index, 0 to 11.
     static func defaultMonthIndex(year: Int, today: String) -> Int {
         CalendarDate.year(of: today) == year ? (Int(today.dropFirst(5).prefix(2)) ?? 1) - 1 : 11
     }
@@ -74,10 +82,12 @@ final class CategoryTrendsViewModel {
     var canGoToPreviousYear: Bool { year > Self.minYear }
     var canGoToNextYear: Bool { year < Self.maxYear }
 
+    /// Shows the year before, down to 2000.
     func previousYear() {
         if canGoToPreviousYear { year -= 1 }
     }
 
+    /// Shows the year after, up to 2100.
     func nextYear() {
         if canGoToNextYear { year += 1 }
     }
@@ -113,10 +123,13 @@ final class CategoryTrendsViewModel {
     }
 
     /// Clicking a mover charts it; clicking it again goes back to all spending.
+    /// - Parameter id: The category.
     func toggleCategory(_ id: String) {
         selectedCategoryID = selectedCategoryID == id ? nil : id
     }
 
+    /// Selects a month; one outside the year does nothing.
+    /// - Parameter index: 0 to 11.
     func selectMonth(_ index: Int) {
         if (0..<12).contains(index) { monthIndex = index }
     }
@@ -127,10 +140,16 @@ final class CategoryTrendsViewModel {
         set { if let index = newValue.flatMap({ Int($0) }) { selectMonth(index) } }
     }
 
+    /// A month's full name.
+    /// - Parameter index: 0 to 11.
+    /// - Returns: The localized name.
     static func fullMonthName(_ index: Int) -> String {
         CalendarDate.monthName("2000-\(index < 9 ? "0" : "")\(index + 1)")
     }
 
+    /// A month's short name.
+    /// - Parameter index: 0 to 11.
+    /// - Returns: The localized name.
     static func shortMonthName(_ index: Int) -> String {
         CalendarDate.shortMonthName("2000-\(index < 9 ? "0" : "")\(index + 1)")
     }
@@ -142,14 +161,26 @@ final class CategoryTrendsViewModel {
     private var figures: TrendMonthFigures? { series.map { TrendMonthFigures(series: $0, index: monthIndex) } }
     private var isSaving: Bool { series?.isSaving ?? false }
 
+    /// A change in the chosen series, coloured the other way round for Saving.
+    /// - Parameters:
+    ///   - current: Integer cents.
+    ///   - previous: Integer cents.
+    ///   - suffix: What it is compared with.
+    /// - Returns: The change as text.
     private func change(_ current: Int, _ previous: Int, suffix: String) -> ChangeText {
         ChangeText(change: Change(current: current, previous: previous, isSaving: isSaving), suffix: suffix)
     }
 
+    /// What a month is compared with month over month.
+    /// - Parameter index: 0 to 11; January compares with December.
+    /// - Returns: The localized text.
     private func previousMonthSuffix(_ index: Int) -> String {
         index == 0 ? String(localized: "trends.vsLastDecember") : String(localized: "trends.vsLastMonth")
     }
 
+    /// What a month is compared with year over year: the same month last year.
+    /// - Parameter index: 0 to 11.
+    /// - Returns: The localized text.
     private func lastYearSuffix(_ index: Int) -> String {
         String(localized: "trends.vsMonthYear \(Self.fullMonthName(index)) \(lastYearTitle)")
     }

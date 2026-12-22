@@ -3,9 +3,20 @@ import { daysInMonth, isDate } from "../../../lib/dates";
 
 export type DateMode = "exact" | "day_of_month";
 
+/**
+ * The sheet a row comes from, in words.
+ * @param r - The row.
+ * @returns "Expenses" or "Income".
+ */
 export const sheetLabel = (r: Pick<ImportReviewRow, "sheet">) => (r.sheet === "expenses" ? "Expenses" : "Income");
 
-/** Builds the date part of a request, or an error text. Exported for tests. */
+/**
+ * Builds the date part of a request, or an error text.
+ * @param mode - Whether to set one date, or only the day in each row's own month.
+ * @param exact - The date for "exact", `YYYY-MM-DD`.
+ * @param day - The typed day for "day_of_month", 1 to 31.
+ * @returns The change, an error text, or neither when the field is empty.
+ */
 export function dateChange(
   mode: DateMode,
   exact: string,
@@ -22,7 +33,13 @@ export function dateChange(
   return { change: { mode: "day_of_month", day: n } };
 }
 
-/** The line under the date fields: what will happen. */
+/**
+ * The line under the date fields: what will happen.
+ * @param mode - Whether to set one date, or only the day in each row's own month.
+ * @param exact - The date for "exact", `YYYY-MM-DD`.
+ * @param day - The typed day for "day_of_month".
+ * @returns The sentence to show.
+ */
 export function datePreview(mode: DateMode, exact: string, day: string): string {
   if (mode === "exact") return exact ? `Moves every selected row to ${exact}.` : "Leave empty to keep each row's date.";
   const n = Number(day);
@@ -37,7 +54,12 @@ export interface MerchantGroup {
   closest: string | null;
 }
 
-/** One group per distinct spelling that no stored merchant matches exactly (skipped rows left out). */
+/**
+ * One group per distinct spelling that no stored merchant matches exactly (skipped rows left out).
+ * @param rows - The review rows. Income rows are ignored.
+ * @returns The groups, most rows first. Case doesn't separate spellings; `closest` is null when
+ *   nothing stored is close.
+ */
 export function groupMerchants(rows: readonly ImportReviewRow[]): MerchantGroup[] {
   const groups = new Map<string, MerchantGroup>();
   for (const r of rows) {
@@ -55,7 +77,14 @@ export function groupMerchants(rows: readonly ImportReviewRow[]): MerchantGroup[
 /** The review list's quick views. Only `problem` and `skipped` exist on the server; the others are cut client-side. */
 export type ReviewView = "all" | "problem" | "duplicates" | "edited" | "skipped";
 
-/** The sheet, year, month and search filters, applied to rows already fetched. */
+/**
+ * The sheet, year, month and search filters, applied to rows already fetched.
+ * The "problem" and "skipped" views are not applied here; the server filters those.
+ * @param rows - The rows; not changed.
+ * @param view - The quick view. Only "duplicates" and "edited" have an effect.
+ * @param f - The filters. Its `status` is ignored.
+ * @returns The rows that match.
+ */
 export function filterRows(rows: readonly ImportReviewRow[], view: ReviewView, f: ImportRowFilter): ImportReviewRow[] {
   const q = f.q?.toLowerCase();
   return rows.filter((r) => {

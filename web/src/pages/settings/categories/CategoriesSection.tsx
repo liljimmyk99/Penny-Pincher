@@ -36,6 +36,8 @@ const noteClass = "m-0 flex items-start gap-2 px-6 text-[13px] text-muted-foregr
 /**
  * Settings › Categories & income: manage expense categories and income sources
  * (web/AGENTS.md "Categories & sources"). Money columns are year to date.
+ * @param props - The year the money columns cover; this year by default.
+ * @returns Both tables and the delete confirm.
  */
 export function CategoriesSettings({ year = new Date().getFullYear() }: { year?: number }) {
   const [target, setTarget] = useState<DeleteTarget | null>(null);
@@ -44,12 +46,20 @@ export function CategoriesSettings({ year = new Date().getFullYear() }: { year?:
   const sourceMutations = useIncomeSourceMutations();
   const removing = target?.kind === "source" ? sourceMutations.remove : categoryMutations.remove;
 
+  /**
+   * Opens the delete confirm, without errors from an earlier one.
+   * @param next - The category or source to delete.
+   */
   function askDelete(next: DeleteTarget) {
     setDeleteError(null);
     removing.reset();
     setTarget(next);
   }
 
+  /**
+   * Deletes the chosen category or source. A failure shows in the dialog. Only a category offers
+   * Undo.
+   */
   async function confirmDelete() {
     if (!target) return;
     setDeleteError(null);
@@ -62,8 +72,16 @@ export function CategoriesSettings({ year = new Date().getFullYear() }: { year?:
     }
   }
 
+  /**
+   * Says a category was deleted, with Undo in the toast.
+   * @param row - The deleted category; its `id` is what gets restored.
+   */
   function offerUndo({ id, name }: CategoryRow) {
-    // mutateAsync, not mutate's callbacks: the toast outlives this screen, and those don't run once it unmounts.
+    /**
+     * mutateAsync, not mutate's callbacks: the toast outlives this screen, and those don't run once it unmounts.
+     * Restores the category and says so. A refusal (too late, or the name is taken) is an error
+     * toast.
+     */
     const undo = async () => {
       try {
         const restored = await categoryMutations.restore.mutateAsync(id);
@@ -98,6 +116,11 @@ export function CategoriesSettings({ year = new Date().getFullYear() }: { year?:
   );
 }
 
+/**
+ * The confirm's texts for a category or a source.
+ * @param target - What would be deleted.
+ * @returns The title, what happens to its entries, and what happens to templates.
+ */
 function deleteCopy(target: DeleteTarget): { title: string; body: string; extra: string } {
   const { name } = target.row;
   const title = `Delete “${name}”?`;
@@ -116,6 +139,11 @@ function deleteCopy(target: DeleteTarget): { title: string; body: string; extra:
   };
 }
 
+/**
+ * The expense categories table, its edit dialog and the "Add category" field.
+ * @param props - The year of the "Spent" column, and what Delete does with a row.
+ * @returns The card.
+ */
 function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: CategoryRow) => void }) {
   const list = useCategories();
   const stats = useCategoryStats(year);
@@ -133,6 +161,11 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
     { header: "Entries", cell: (r) => (r.stats ? count.format(r.stats.entry_count) : PENDING) },
     { header: "Spent · YTD", cell: (r) => (r.stats ? formatCents(r.stats.year_total_cents) : PENDING) },
   ];
+  /**
+   * Adds up one figure over every category.
+   * @param pick - Reads the figure from a category's stats.
+   * @returns The total.
+   */
   const sum = (pick: (s: Schemas["CategoryStats"]) => number) =>
     (stats.data ?? []).reduce((total, s) => total + pick(s), 0);
 
@@ -219,6 +252,11 @@ function CategoriesSection({ year, onDelete }: { year: number; onDelete: (row: C
   );
 }
 
+/**
+ * The income sources table and the "Add source" field.
+ * @param props - The year of the money columns, and what Delete does with a row.
+ * @returns The card.
+ */
 function SourcesSection({ year, onDelete }: { year: number; onDelete: (row: SourceRow) => void }) {
   const list = useIncomeSources();
   const stats = useIncomeSourceStats(year);
@@ -230,6 +268,11 @@ function SourcesSection({ year, onDelete }: { year: number; onDelete: (row: Sour
     locked: s.is_protected === true,
     stats: byId.get(s.id),
   }));
+  /**
+   * Makes a money column's cell.
+   * @param pick - Reads the figure, in integer cents, from a source's stats.
+   * @returns A function that gives a row's text, "—" until the stats have loaded.
+   */
   const money = (pick: (s: Schemas["IncomeSourceStats"]) => number) => (r: SourceRow) =>
     r.stats ? formatCents(pick(r.stats)) : PENDING;
   const columns: Column<SourceRow>[] = [
@@ -241,6 +284,11 @@ function SourcesSection({ year, onDelete }: { year: number; onDelete: (row: Sour
       cell: (r) => (r.stats ? formatTaxRate(r.stats.year_gross_taxable_cents, r.stats.year_net_cents) : PENDING),
     },
   ];
+  /**
+   * Adds up one figure over every source.
+   * @param pick - Reads the figure from a source's stats.
+   * @returns The total.
+   */
   const sum = (pick: (s: Schemas["IncomeSourceStats"]) => number) =>
     (stats.data ?? []).reduce((total, s) => total + pick(s), 0);
 
@@ -301,18 +349,32 @@ interface QueryState {
   refetch: () => unknown;
 }
 
-/** Shows loading and error states for a section's list. */
+/**
+ * Shows loading and error states for a section's list.
+ * @param props - The list's query, what it loads (for the texts) and what to show once it has.
+ * @returns The children, or the loading or error line.
+ */
 function Loadable({ query, what, children }: { query: QueryState; what: string; children: ReactNode }) {
   if (query.isPending) return <p className="m-0 px-6 text-muted-foreground">Loading {what}…</p>;
   if (query.isError) return <LoadError className="mx-5 w-auto" message={`Couldn’t load ${what}. ${errorMessage(query.error)}`} onRetry={() => void query.refetch()} />;
   return <>{children}</>;
 }
 
+/**
+ * The error line for the totals. The table still works without them.
+ * @param props - The stats query.
+ * @returns The alert, or null.
+ */
 function StatsError({ query }: { query: QueryState }) {
   if (!query.isError) return null;
   return <LoadError className="mx-5 w-auto" message={`Couldn’t load totals. ${errorMessage(query.error)}`} onRetry={() => void query.refetch()} />;
 }
 
+/**
+ * The error line for an order that couldn't be saved.
+ * @param props - What the save threw, if anything.
+ * @returns The alert, or null.
+ */
 function ReorderError({ error }: { error: unknown }) {
   if (!error) return null;
   return <ErrorAlert className="mx-5 w-auto">Couldn’t save the new order. {errorMessage(error)}</ErrorAlert>;

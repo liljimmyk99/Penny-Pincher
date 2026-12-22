@@ -31,6 +31,11 @@ struct BrandColorTests {
         #expect(hex(named, in: .aqua) == Self.expected[color])
     }
 
+    /// The sRGB value a colour has in an appearance.
+    /// - Parameters:
+    ///   - color: The colour.
+    ///   - appearance: Light or dark.
+    /// - Returns: `#RRGGBB`, or nil when it has no sRGB value.
     private func hex(_ color: NSColor, in appearance: NSAppearance.Name) -> String? {
         var result: String?
         NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {

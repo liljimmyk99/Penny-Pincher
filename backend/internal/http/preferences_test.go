@@ -8,6 +8,7 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 )
 
+// decodePreferences decodes body as Preferences, failing the test on an error.
 func decodePreferences(t *testing.T, body []byte) api.Preferences {
 	t.Helper()
 	var p api.Preferences

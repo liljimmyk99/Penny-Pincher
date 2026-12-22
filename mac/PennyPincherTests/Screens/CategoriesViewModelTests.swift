@@ -15,6 +15,8 @@ struct CategoriesViewModelTests {
         ]
     }
 
+    /// A loaded view model on the suite's API.
+    /// - Returns: The view model.
     private func loaded() async -> CategoriesViewModel {
         let viewModel = CategoriesViewModel(api: api, today: "2026-10-14")
         await viewModel.load()

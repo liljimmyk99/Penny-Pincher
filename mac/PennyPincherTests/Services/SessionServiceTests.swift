@@ -8,6 +8,7 @@ struct SessionServiceTests {
     let api = FakeAccountAPI(.success(.member))
     let session: SessionService
 
+    /// Creates a session over the suite's fakes; it isn't started.
     init() {
         session = SessionService(auth: auth, api: api)
     }

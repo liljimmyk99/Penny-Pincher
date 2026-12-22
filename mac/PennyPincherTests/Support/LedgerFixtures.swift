@@ -17,6 +17,19 @@ enum Fixture {
     static let store = Merchant(id: "m-store", name: "Corner Store")
     static let cafe = Merchant(id: "m-cafe", name: "Cafe")
 
+    /// An expense or, with a negative amount, a refund.
+    /// - Parameters:
+    ///   - id: Its id.
+    ///   - date: `YYYY-MM-DD`.
+    ///   - cents: Integer cents.
+    ///   - category: The category's id.
+    ///   - merchant: The merchant.
+    ///   - note: The note, or nil.
+    ///   - refunds: The original expense's id, for a linked refund.
+    ///   - refundedTotal: What refunds linked to it add up to, in integer cents.
+    ///   - lastRefund: The latest linked refund's date, `YYYY-MM-DD`.
+    ///   - confirmed: False makes it a template copy still to confirm.
+    /// - Returns: The expense.
     static func expense(_ id: String, _ date: String, _ cents: Int, category: String = food.id,
                         merchant: Merchant = store, note: String? = nil, refunds: String? = nil,
                         refundedTotal: Int = 0, lastRefund: String? = nil, confirmed: Bool = true) -> Expense {
@@ -25,12 +38,26 @@ enum Fixture {
                 confirmed: confirmed, templateApplyID: confirmed ? nil : "apply")
     }
 
+    /// An income entry.
+    /// - Parameters:
+    ///   - id: Its id.
+    ///   - date: `YYYY-MM-DD`.
+    ///   - gross: Integer cents.
+    ///   - taxable: Gross taxable, in integer cents.
+    ///   - net: Integer cents.
+    ///   - source: The income source's id.
+    ///   - note: The note, or nil.
+    ///   - confirmed: Whether it is confirmed.
+    /// - Returns: The entry.
     static func income(_ id: String, _ date: String, gross: Int = 100_000, taxable: Int = 90_000, net: Int = 70_000,
                        source: String = job.id, note: String? = nil, confirmed: Bool = true) -> IncomeEntry {
         IncomeEntry(id: id, date: date, incomeSourceID: source, grossCents: gross, grossTaxableCents: taxable,
                     netCents: net, note: note, confirmed: confirmed, templateApplyID: nil)
     }
 
+    /// A fake API with the fixture's categories and sources and no entries.
+    /// - Parameter change: Adds or changes its data.
+    /// - Returns: The API.
     static func ledger(_ change: (inout FakeLedgerAPI.State) -> Void = { _ in }) -> FakeLedgerAPI {
         let api = FakeLedgerAPI()
         api.with { state in
@@ -43,6 +70,12 @@ enum Fixture {
 }
 
 extension Fixture {
+    /// A template with one expense item per day and one paycheck on the 15th.
+    /// - Parameters:
+    ///   - id: Its id.
+    ///   - name: Its name.
+    ///   - days: The expense items' days of month.
+    /// - Returns: The template.
     static func template(_ id: String = "t1", name: String = "Typical", days: [Int] = [1, 31]) -> Template {
         Template(
             id: id, name: name,

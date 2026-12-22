@@ -16,6 +16,7 @@ const DESCRIPTION = "Your account, how numbers and dates look, and the lists beh
  * Settings (root AGENTS.md §6.15, #254). Desktop: a secondary nav beside one
  * section at a time (`/settings/<section>`). Phone: `/settings` is the list of
  * sections and each opens on its own page with a way back.
+ * @returns The page. An unknown section, or an admin one for a member, is "Page not found".
  */
 export function SettingsPage() {
   const { section: sectionId } = useParams();
@@ -61,6 +62,11 @@ export function SettingsPage() {
   );
 }
 
+/**
+ * One section's content as a labelled region.
+ * @param props - The section.
+ * @returns The region.
+ */
 function SectionPanel({ section }: { section: SettingsSection }) {
   return (
     <section aria-label={section.label} className="flex min-w-0 flex-col gap-6" data-section={section.id}>
@@ -69,7 +75,11 @@ function SectionPanel({ section }: { section: SettingsSection }) {
   );
 }
 
-/** The tab bar (desktop): one tab per section, the current one marked, and the read-only server on the right. */
+/**
+ * The tab bar (desktop): one tab per section, the current one marked, and the read-only server on the right.
+ * @param props - The current section's id, and whether to show the admin tabs.
+ * @returns The navigation.
+ */
 function DesktopNav({ current, admin }: { current: string; admin: boolean }) {
   const host = window.location.host;
   return (
@@ -104,7 +114,10 @@ function DesktopNav({ current, admin }: { current: string; admin: boolean }) {
   );
 }
 
-/** The phone's first row: who is signed in and how many sessions they have. */
+/**
+ * The phone's first row: who is signed in and how many sessions they have.
+ * @returns The link to Account, or null until the user has loaded.
+ */
 function ProfileRow() {
   const me = useMe().data;
   const count = useSessions().data?.length;
@@ -126,7 +139,11 @@ function ProfileRow() {
   );
 }
 
-/** The phone's section list, grouped as on the mobile board. */
+/**
+ * The phone's section list, grouped as on the mobile board.
+ * @param props - Whether to show the admin group.
+ * @returns The navigation.
+ */
 function PhoneList({ admin }: { admin: boolean }) {
   return (
     <nav aria-label="Settings sections" className="flex flex-col gap-5">

@@ -17,7 +17,13 @@ export interface FormatOptions {
   formats?: Formats;
 }
 
-/** 123456 -> "$1,234.56" (or "€1.234,56"; "$1,235" with cents hidden), -500 -> "−$5.00". Throws on non-integer input. */
+/**
+ * 123456 -> "$1,234.56" (or "€1.234,56"; "$1,235" with cents hidden), -500 -> "−$5.00". Throws on non-integer input.
+ * @param cents - The amount in integer cents; negative for a refund or a loss.
+ * @param options - Sign, symbol and format overrides.
+ * @returns The display string. With cents hidden it is rounded to the nearest whole unit, halves
+ *   away from zero.
+ */
 export function formatCents(cents: number, options: FormatOptions = {}): string {
   if (!Number.isSafeInteger(cents)) {
     throw new RangeError(`formatCents expects integer cents, got ${cents}`);
@@ -34,7 +40,13 @@ export function formatCents(cents: number, options: FormatOptions = {}): string 
   return `${sign}${symbol}${whole}${fraction}`;
 }
 
-/** Puts typed text into the canonical form the parser reads: "," groups, "." decimals. */
+/**
+ * Puts typed text into the canonical form the parser reads: "," groups, "." decimals.
+ * @param text - The trimmed text, already without a currency symbol.
+ * @param f - The formats that say which character marks decimals.
+ * @returns The rewritten text, or "invalid" (which the parser rejects) when the commas can't be
+ *   read as one decimal mark.
+ */
 function canonical(text: string, f: Formats): string {
   const { decimal } = separators(f.numberFormat);
   if (decimal === ".") return text;
@@ -55,6 +67,9 @@ const MAX_CENTS = Number.MAX_SAFE_INTEGER;
  * Parses what a user typed into a money field into integer cents, without
  * floating-point arithmetic: "12", "12.5", "$1,234.56", ".99", "−24.99".
  * Returns null for anything else (empty, letters, more than two decimals).
+ * @param input - The typed text, in the user's number format. The currency symbol is optional.
+ * @param f - The formats to read it with; the user's current ones by default.
+ * @returns Integer cents, negative with a leading minus, or null when it isn't an amount.
  */
 export function parseCents(input: string, f: Formats = getFormats()): number | null {
   let text = input.trim().replace(/^[−–]/, "-");
@@ -77,7 +92,13 @@ export function parseCents(input: string, f: Formats = getFormats()): number | n
   return sign === "-" && cents !== 0 ? -cents : cents;
 }
 
-/** Integer cents back to an editable field value: 123456 -> "1234.56" (or "1234,56"), -500 -> "-5.00". */
+/**
+ * Integer cents back to an editable field value: 123456 -> "1234.56" (or "1234,56"), -500 -> "-5.00".
+ * Always shows two decimals, even when the user hides cents. Throws on non-integer input.
+ * @param cents - The amount in integer cents.
+ * @param f - The formats to use; the user's current ones by default.
+ * @returns Text that `parseCents` reads back to the same amount: no symbol and no grouping.
+ */
 export function centsToInput(cents: number, f: Formats = getFormats()): string {
   if (!Number.isSafeInteger(cents)) {
     throw new RangeError(`centsToInput expects integer cents, got ${cents}`);

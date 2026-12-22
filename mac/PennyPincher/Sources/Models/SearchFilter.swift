@@ -24,6 +24,8 @@ struct SearchFilter: Equatable, Sendable {
 
     /// The filter on another tab, without what that tab doesn't offer: a category and refunds only
     /// belong to Transactions, a source to Incomes.
+    /// - Parameter kind: The tab to move to; nil is All, which offers none of the three.
+    /// - Returns: A copy for that tab; the text, period and amount range are kept.
     func withKind(_ kind: SearchKind?) -> SearchFilter {
         var next = self
         next.kind = kind

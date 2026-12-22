@@ -20,12 +20,19 @@ struct TransactionsViewModelTests {
     }
     let month = MonthSelection(month: "2026-10")
 
+    /// A loaded view model on the suite's API and month.
+    /// - Returns: The view model.
     private func loaded() async -> TransactionsViewModel {
         let viewModel = TransactionsViewModel(api: api, month: month)
         await viewModel.load()
         return viewModel
     }
 
+    /// Finds a row on screen.
+    /// - Parameters:
+    ///   - viewModel: The view model.
+    ///   - id: The expense's id.
+    /// - Returns: The row, or nil when it is filtered out or gone.
     private func row(_ viewModel: TransactionsViewModel, _ id: String) -> TransactionRow? {
         viewModel.rows.first { $0.id == id }
     }

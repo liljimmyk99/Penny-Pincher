@@ -11,6 +11,8 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 )
 
+// openBackupEvents opens the event stream of backup id on srv with the token tok. The body is
+// closed when the test ends.
 func openBackupEvents(t *testing.T, srv *httptest.Server, id, tok string) *http.Response {
 	t.Helper()
 	req, _ := http.NewRequest("GET", srv.URL+"/v1/admin/backups/"+id+"/events", nil)

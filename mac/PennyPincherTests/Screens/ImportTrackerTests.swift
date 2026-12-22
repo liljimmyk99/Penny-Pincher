@@ -7,6 +7,12 @@ import Testing
 struct ImportTrackerTests {
     private final class Notes: @unchecked Sendable { var titles: [String] = []; var asked = 0 }
 
+    /// A tracker that reconnects after 1 ms.
+    /// - Parameters:
+    ///   - api: The API it checks the import with.
+    ///   - events: The scripted progress.
+    ///   - notes: Collects the notifications it sends.
+    /// - Returns: The tracker.
     private func tracker(_ api: FakeLedgerAPI, _ events: ScriptedEvents, notes: Notes = Notes()) -> ImportTracker {
         let notifier = FinishNotifier(requestAuthorization: { notes.asked += 1 }, notify: { title, _ in notes.titles.append(title) })
         return ImportTracker(api: api, source: events, notifier: notifier, retryDelay: .milliseconds(1))

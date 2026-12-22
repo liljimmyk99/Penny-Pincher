@@ -14,6 +14,12 @@ const rows = [
   { id: "c", date: "2020-03-05", merchant: "Cafe", note: "Alpha", cents: 900 },
   { id: "d", date: "2020-03-07", merchant: "Deli", note: null, cents: 500 },
 ];
+/**
+ * The row ids after sorting by one field.
+ * @param key - The field to sort by.
+ * @param order - The direction.
+ * @returns The ids in sorted order.
+ */
 const ids = (key: keyof (typeof rows)[number], order: "asc" | "desc") => sortRows(rows, { order }, (r) => r[key]).map((r) => r.id);
 
 describe("sortRows", () => {

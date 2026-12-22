@@ -44,6 +44,10 @@ final class TransactionsViewModel {
     /// Selected once the month it is in has loaded ("Refund for …" in another month).
     @ObservationIgnored private var pendingSelection: String?
 
+    /// Creates the view model; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - api: Reads and changes the entries and templates.
+    ///   - month: The month shared with Summary and Add entries.
     init(api: LedgerAPI, month: MonthSelection) {
         self.api = api
         self.month = month
@@ -53,6 +57,8 @@ final class TransactionsViewModel {
 
     // MARK: Loading
 
+    /// Loads the pickers and the month's entries, then its templates. A failure shows the failed
+    /// state.
     func load() async {
         if categories.isEmpty { phase = .loading }
         do throws(APIError) {
@@ -67,6 +73,8 @@ final class TransactionsViewModel {
         await templates.load()
     }
 
+    /// Loads the new month and clears the selection, unless "Refund for …" is about to select an
+    /// expense there. A failure keeps the old entries and shows an error.
     func monthChanged() async {
         if pendingSelection == nil {
             selection = []
@@ -107,6 +115,12 @@ final class TransactionsViewModel {
     }
 
     /// Sorted by the table's column (§6.5): ties newest first, and empty notes always last, in either order.
+    /// - Parameters:
+    ///   - rows: The rows.
+    ///   - order: The table's sort order.
+    ///   - date: The row's date, `YYYY-MM-DD`.
+    ///   - note: The row's note.
+    /// - Returns: The sorted rows.
     static func sorted<Row>(_ rows: [Row], by order: [KeyPathComparator<Row>], date: any KeyPath<Row, String> & Sendable,
                             note: any KeyPath<Row, String> & Sendable) -> [Row] {
         let sorted = rows.sorted(using: order + [KeyPathComparator(date, order: .reverse)])
@@ -122,6 +136,8 @@ final class TransactionsViewModel {
         return expenses.isEmpty || query.isEmpty || !rows.isEmpty ? nil : query
     }
 
+    /// Opens Search with the filter text. Does nothing unless the text matches nothing in this
+    /// month.
     func searchAllMonths() {
         guard let query = searchAllMonthsText else { return }
         openSearch(query)
@@ -135,6 +151,10 @@ final class TransactionsViewModel {
     }
 
     /// Case-insensitive match on the merchant name or the note; an empty query matches everything.
+    /// - Parameters:
+    ///   - expense: The expense.
+    ///   - search: The query as typed.
+    /// - Returns: True when it matches.
     static func matches(_ expense: Expense, search: String) -> Bool {
         let query = search.trimmed
         guard !query.isEmpty else { return true }
@@ -142,6 +162,9 @@ final class TransactionsViewModel {
             || (expense.note ?? "").localizedCaseInsensitiveContains(query)
     }
 
+    /// One expense's table row, with its category's name and refund tags.
+    /// - Parameter expense: The expense.
+    /// - Returns: The row, with amounts and dates as text.
     func row(_ expense: Expense) -> TransactionRow {
         let category = categories.first { $0.id == expense.categoryID }
         let original = expense.refundedExpenseID.flatMap(original)
@@ -164,6 +187,9 @@ final class TransactionsViewModel {
         )
     }
 
+    /// Finds a refund's original, in this month or among those fetched from others.
+    /// - Parameter id: The original's id.
+    /// - Returns: The expense, or nil when it isn't loaded.
     private func original(_ id: String) -> Expense? {
         expenses.first { $0.id == id } ?? originals[id]
     }
@@ -196,11 +222,16 @@ final class TransactionsViewModel {
     }
 
     /// "34%", or "—" when nothing was spent. Whole percent, rounded half up.
+    /// - Parameters:
+    ///   - part: Integer cents.
+    ///   - total: Integer cents.
+    /// - Returns: The text.
     static func share(_ part: Int, of total: Int) -> String {
         Percent.share(part, of: total)
     }
 
     /// Clicking a category here filters the list (Summary only highlights).
+    /// - Parameter id: The category; the one already chosen shows all again.
     func toggleCategory(_ id: String) {
         categoryFilter = categoryFilter == id ? nil : id
     }
@@ -266,6 +297,7 @@ final class TransactionsViewModel {
         showUnconfirmedOnly.toggle()
     }
 
+    /// Confirms every entry in the month.
     func confirmAll() async {
         await work { () async throws(APIError) in
             try await api.confirmAll(month: month.month)
@@ -274,6 +306,8 @@ final class TransactionsViewModel {
         }
     }
 
+    /// Confirms one expense unchanged.
+    /// - Parameter id: The expense.
     func confirmExpense(_ id: String) async {
         await work { () async throws(APIError) in
             _ = try await api.updateExpense(id: id, ExpenseChanges(confirmed: true))
@@ -281,6 +315,8 @@ final class TransactionsViewModel {
         }
     }
 
+    /// Confirms one income entry unchanged.
+    /// - Parameter id: The entry.
     func confirmIncome(_ id: String) async {
         await work { () async throws(APIError) in
             _ = try await api.updateIncomeEntry(id: id, IncomeEntryChanges(confirmed: true))
@@ -290,6 +326,8 @@ final class TransactionsViewModel {
 
     // MARK: Edit, delete, link
 
+    /// Opens the editor for an expense.
+    /// - Parameter id: The expense.
     func editExpense(_ id: String) {
         guard canEdit, let expense = expenses.first(where: { $0.id == id }) else { return }
         expenseEditor = ExpenseEditorViewModel(expense: expense, categories: categories, api: api) { [weak self] in
@@ -298,6 +336,8 @@ final class TransactionsViewModel {
         }
     }
 
+    /// Opens the editor for an income entry.
+    /// - Parameter id: The entry.
     func editIncome(_ id: String) {
         guard canEdit, let entry = incomeEntries.first(where: { $0.id == id }) else { return }
         incomeEditor = IncomeEditorViewModel(entry: entry, sources: sources, api: api) { [weak self] in
@@ -306,6 +346,8 @@ final class TransactionsViewModel {
         }
     }
 
+    /// Opens the delete confirmation. It says so when refunds linked to the expense will stay.
+    /// - Parameter id: The expense or refund.
     func requestDeleteExpense(_ id: String) {
         guard canEdit, let expense = expenses.first(where: { $0.id == id }) else { return }
         let title = expense.isRefund ? String(localized: "transactions.delete.refundTitle \(expense.merchant.name)")
@@ -315,6 +357,8 @@ final class TransactionsViewModel {
         pendingDelete = TransactionDelete(kind: .expense, entryID: id, title: title, message: message)
     }
 
+    /// Opens the delete confirmation for an income entry.
+    /// - Parameter id: The entry.
     func requestDeleteIncome(_ id: String) {
         guard canEdit, let entry = incomeEntries.first(where: { $0.id == id }) else { return }
         let source = sources.first { $0.id == entry.incomeSourceID }?.name ?? ""
@@ -324,6 +368,7 @@ final class TransactionsViewModel {
     }
 
     /// Takes what the dialog showed: it clears the pending value as it closes, before a task runs this.
+    /// - Parameter request: What the dialog asked about; nil uses `pendingDelete`.
     func confirmDelete(_ request: TransactionDelete? = nil) async {
         guard let request = request ?? pendingDelete else { return }
         pendingDelete = nil
@@ -339,6 +384,8 @@ final class TransactionsViewModel {
         }
     }
 
+    /// Opens the Link… sheet for a refund.
+    /// - Parameter id: The refund; an ordinary expense does nothing.
     func linkRefund(_ id: String) {
         guard canEdit, let refund = expenses.first(where: { $0.id == id }), refund.isRefund else { return }
         linker = LinkRefundViewModel(refund: refund, api: api) { [weak self] in
@@ -348,6 +395,8 @@ final class TransactionsViewModel {
     }
 
     /// "Refund for …": select the original, switching month when it is in another.
+    /// Clears the filters so it shows.
+    /// - Parameter refundID: The refund.
     func showOriginal(_ refundID: String) {
         guard let refund = expenses.first(where: { $0.id == refundID }),
               let originalID = refund.refundedExpenseID, let original = original(originalID) else { return }
@@ -367,6 +416,7 @@ final class TransactionsViewModel {
     var noticeMessage: String? { errorMessage ?? templates.errorMessage ?? statusMessage ?? templates.statusMessage }
     var noticeIsError: Bool { errorMessage != nil || templates.errorMessage != nil }
 
+    /// Clears this screen's and the templates' messages.
     func dismissMessages() {
         errorMessage = nil
         statusMessage = nil
@@ -413,6 +463,8 @@ final class TransactionsViewModel {
         await templates.refreshApplies()
     }
 
+    /// Runs one action at a time and shows its error. Does nothing while another is running.
+    /// - Parameter action: The action.
     private func work(_ action: () async throws(APIError) -> Void) async {
         guard !isWorking else { return }
         isWorking = true

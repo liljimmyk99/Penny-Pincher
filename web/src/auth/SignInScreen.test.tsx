@@ -6,6 +6,12 @@ import { createSession, type SessionNotice } from "./session";
 import { SessionProvider } from "./SessionProvider";
 import { SignInScreen } from "./SignInScreen";
 
+/**
+ * Renders the sign-in screen on its own.
+ * @param auth - The fake auth service; signed out by default.
+ * @param notice - The sign-out notice to show, if any.
+ * @returns The auth service, the session store and a user to act with.
+ */
 function renderScreen(auth: FakeAuth = fakeAuth(null), notice: SessionNotice | null = null) {
   const session = createSession(auth);
   render(
@@ -16,6 +22,12 @@ function renderScreen(auth: FakeAuth = fakeAuth(null), notice: SessionNotice | n
   return { auth, session, user: userEvent.setup() };
 }
 
+/**
+ * Fills in the form and presses Sign in.
+ * @param user - The user to act as.
+ * @param name - The username to type.
+ * @param pw - The password to type.
+ */
 async function submit(user: ReturnType<typeof userEvent.setup>, name = "sam", pw = "correct horse") {
   await user.type(screen.getByLabelText("Username"), name);
   await user.type(screen.getByLabelText("Password"), pw);

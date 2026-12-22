@@ -45,10 +45,14 @@ struct AppCommands: Commands {
 
     private static var isEditingText: Bool { NSApp.keyWindow?.firstResponder is NSText }
 
+    /// Edit ▸ Undo: steps back the import review or Search's edit history when one of them is
+    /// active, else sends the standard `undo:`.
     private func undo() {
         if reviewUndoActive { main?.undoImportReview() } else if searchUndoActive { main?.undoBulkEdit() } else { NSApp.sendAction(Selector(("undo:")), to: nil, from: nil) }
     }
 
+    /// Edit ▸ Redo: steps forward the import review or Search's edit history when one of them is
+    /// active, else sends the standard `redo:`.
     private func redo() {
         if reviewUndoActive { main?.redoImportReview() } else if searchUndoActive { main?.redoBulkEdit() } else { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
     }

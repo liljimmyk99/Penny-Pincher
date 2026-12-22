@@ -28,6 +28,9 @@ struct SearchSelection: Equatable, Sendable {
     var isEmpty: Bool { count == 0 }
     var isAllMatching: Bool { if case .matching = mode { true } else { false } }
 
+    /// Tells whether an entry is picked.
+    /// - Parameter ref: The entry.
+    /// - Returns: Always true while every matching entry is selected.
     func contains(_ ref: SearchRef) -> Bool {
         switch mode {
         case .entries(let refs): refs.contains(ref)
@@ -52,12 +55,17 @@ struct SearchSelection: Equatable, Sendable {
         return refs.sorted { $0.kind == $1.kind ? $0.id < $1.id : $0.kind.rawValue < $1.kind.rawValue }
     }
 
+    /// Counts the chosen entries of one kind.
+    /// - Parameter kind: Expense or income.
+    /// - Returns: The number chosen; 0 while every matching entry is selected.
     private func perKind(_ kind: SearchKind) -> Int {
         guard case .entries(let refs) = mode else { return 0 }
         return refs.filter { $0.kind == kind }.count
     }
 
     /// Picks or unpicks one entry. Returns false when a pick is refused because 1,000 of that kind are already chosen.
+    /// - Parameter ref: The entry. Nothing changes while every matching entry is selected.
+    /// - Returns: False when the pick was refused.
     @discardableResult
     mutating func toggle(_ ref: SearchRef) -> Bool {
         guard case .entries(var refs) = mode else { return true }
@@ -73,6 +81,8 @@ struct SearchSelection: Equatable, Sendable {
 
     /// Picks every entry on the page, or unpicks them when all are picked already.
     /// Returns false when some could not be picked because of the 1,000 limit.
+    /// - Parameter page: The entries on the page.
+    /// - Returns: False when some were left out.
     @discardableResult
     mutating func togglePage(_ page: [SearchRef]) -> Bool {
         var refs: Set<SearchRef>
@@ -91,6 +101,7 @@ struct SearchSelection: Equatable, Sendable {
     }
 
     /// Unchecking one entry leaves "all matching": fall back to the loaded entries minus that one.
+    /// - Parameter loaded: The loaded entries; at most 1,000 of each kind are kept.
     mutating func leaveAllMatching(keeping loaded: [SearchRef]) {
         guard isAllMatching else { return }
         var refs = Set<SearchRef>()
@@ -98,10 +109,16 @@ struct SearchSelection: Equatable, Sendable {
         mode = .entries(refs)
     }
 
+    /// Selects every entry the search matches, on every page.
+    /// - Parameters:
+    ///   - filter: The search.
+    ///   - count: How many entries it matches.
+    ///   - kinds: The kinds of entry it can match.
     mutating func selectAllMatching(filter: SearchFilter, count: Int, kinds: [SearchKind]) {
         mode = .matching(filter: filter, count: count, kinds: kinds)
     }
 
+    /// Selects nothing.
     mutating func clear() { mode = .entries([]) }
 
     /// The `target` of a bulk edit request.

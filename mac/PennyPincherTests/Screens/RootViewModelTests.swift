@@ -11,6 +11,7 @@ struct RootViewModelTests {
     let main: MainViewModel
     let root: RootViewModel
 
+    /// Builds the app's root over fakes with a stored sign-in; the session isn't started.
     init() {
         session = SessionService(auth: auth, api: api)
         auth.hasStoredSession = true
@@ -87,5 +88,7 @@ struct RootViewModelTests {
 
 private struct Unexpected: Error, CustomStringConvertible {
     let description: String
+    /// Describes content the test didn't expect.
+    /// - Parameter content: What the root showed.
     @MainActor init(_ content: RootContent) { description = "unexpected content: \(content)" }
 }

@@ -13,16 +13,23 @@ import (
 
 type importFixture struct{ *monthFixture }
 
+// newImportFixture returns a month fixture with the import helpers.
 func newImportFixture(t *testing.T) *importFixture {
 	t.Helper()
 	return &importFixture{newMonthFixture(t)}
 }
 
+// imports returns the store under test.
 func (f *importFixture) imports() Imports { return Imports{DB: f.db} }
 
+// sp returns a pointer to a copy of s.
 func sp(s string) *string { return &s }
-func ip(n int64) *int64   { return &n }
 
+// ip returns a pointer to a copy of n.
+func ip(n int64) *int64 { return &n }
+
+// sampleImport returns a checked file with a ready expense, a ready income entry, and an expense
+// row with two problems.
 func sampleImport() NewImport {
 	return NewImport{
 		FileName: "old.xlsx",
@@ -38,6 +45,7 @@ func sampleImport() NewImport {
 	}
 }
 
+// create stores sampleImport for user, failing the test on an error.
 func (f *importFixture) create(user int64) Import {
 	f.t.Helper()
 	imp, err := f.imports().Create(context.Background(), user, sampleImport())

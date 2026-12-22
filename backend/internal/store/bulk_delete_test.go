@@ -11,6 +11,7 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/migrations"
 )
 
+// delete runs Delete on t as user (a preview when dry is set), failing the test on an error.
 func (f *bulkFixture) delete(user int64, t BulkTarget, dry bool) BulkResult {
 	f.t.Helper()
 	res, err := f.edits().Delete(context.Background(), user, t, dry)
@@ -20,6 +21,7 @@ func (f *bulkFixture) delete(user int64, t BulkTarget, dry bool) BulkResult {
 	return res
 }
 
+// undoBatch undoes user's batch id, failing the test on an error.
 func (f *bulkFixture) undoBatch(user, id int64) BulkUndoResult {
 	f.t.Helper()
 	r, err := f.edits().Undo(context.Background(), user, id)
@@ -29,7 +31,8 @@ func (f *bulkFixture) undoBatch(user, id int64) BulkUndoResult {
 	return r
 }
 
-// row is every column of one entry, as text.
+// row is every column of one entry, as text. id is looked up in table, whoever owns it; a missing
+// entry gives "".
 func (f *bulkFixture) row(table string, id int64) string {
 	f.t.Helper()
 	cols := `json_array(user_id, category_id, merchant_id, occurred_on, amount_cents, note, refunded_expense_id,
@@ -45,6 +48,7 @@ func (f *bulkFixture) row(table string, id int64) string {
 	return s
 }
 
+// sql runs query with args and returns the last inserted id, failing the test on an error.
 func (f *bulkFixture) sql(query string, args ...any) int64 {
 	f.t.Helper()
 	res, err := f.db.Exec(query, args...)
@@ -55,6 +59,8 @@ func (f *bulkFixture) sql(query string, args ...any) int64 {
 	return id
 }
 
+// refund creates an expense for user a dated 2025-04-01. amount is in cents, negative for a refund,
+// and of is the expense it refunds, or nil.
 func (f *bulkFixture) refund(amount int64, of *int64) Expense {
 	f.t.Helper()
 	x, err := f.x.Create(context.Background(), f.a, NewExpense{Date: "2025-04-01", AmountCents: amount,

@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+// resolved returns three rows ready to write with user's category and source ids: an expense, a
+// refund at the same merchant spelled in another case, and an income entry.
 func (f *importFixture) resolved(user int64) []ResolvedImportRow {
 	return []ResolvedImportRow{
 		{Sheet: SheetExpenses, Date: "2019-03-05", CategoryID: f.byName(user, "Food").ID, Merchant: "Corner Shop", Amount: 1250},

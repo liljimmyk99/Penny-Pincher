@@ -20,7 +20,10 @@ const backupUsage = `usage:
   api backup restore --in <file.sqlite.age> --identity <age-key-file> --out <new.db>`
 
 // newBackupService builds the snapshot service, or nil when backups are not
-// configured.
+// configured. cfg names the public key and the destinations: the local folder is the main one and
+// S3 a copy of it, or S3 alone when no folder is set. db is the database to snapshot. tempDir is
+// where the plaintext snapshot is written, "" for the system temp directory. A bad key, a bad S3
+// setting or a folder that isn't writable is returned as an error.
 func newBackupService(cfg config.Backup, db *sql.DB, tempDir string) (*backup.Service, error) {
 	if !cfg.Enabled() {
 		return nil, nil
@@ -52,7 +55,9 @@ func newBackupService(cfg config.Backup, db *sql.DB, tempDir string) (*backup.Se
 }
 
 // runBackup handles `api backup ...`. "restore" needs the private key and no
-// server settings, so it works on any machine.
+// server settings, so it works on any machine. args starts with the subcommand, "now" or "restore".
+// "now" takes a manual snapshot of db with the settings in cfg; "restore" uses neither, so db may
+// be nil. The result is written to out. Anything else in args returns the usage text as an error.
 func runBackup(ctx context.Context, cfg config.Config, db *sql.DB, args []string, out io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(backupUsage)
@@ -78,6 +83,10 @@ func runBackup(ctx context.Context, cfg config.Config, db *sql.DB, args []string
 	return errors.New(backupUsage)
 }
 
+// runRestore decrypts a downloaded snapshot into a new database file and checks it. args holds the
+// --in, --identity and --out flags, all required; the --out file must not exist yet. A line is
+// written to out on success. A restored file that fails verification is removed and the error
+// returned.
 func runRestore(ctx context.Context, args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("backup restore", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)

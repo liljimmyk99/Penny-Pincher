@@ -1,10 +1,18 @@
 extension APIClient: SummariesAPI {
+    /// Reads a month's summary (`GET /v1/summaries/monthly/{month}`).
+    /// - Parameter month: `YYYY-MM`.
+    /// - Returns: The summary.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func monthlySummary(month: String) async throws(APIError) -> MonthlySummary {
         try await perform {
             MonthlySummary(try await client.getMonthlySummary(path: .init(month: month)).ok.body.json)
         }
     }
 
+    /// Reads a year's summary (`GET /v1/summaries/yearly/{year}`).
+    /// - Parameter year: The year.
+    /// - Returns: The summary.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func yearlySummary(year: Int) async throws(APIError) -> YearlySummary {
         try await perform {
             YearlySummary(try await client.getYearlySummary(path: .init(year: year)).ok.body.json)
@@ -13,6 +21,8 @@ extension APIClient: SummariesAPI {
 }
 
 extension IncomeTotals {
+    /// Maps income totals.
+    /// - Parameter schema: The API's totals.
     init(_ schema: Components.Schemas.IncomeTotals) {
         self.init(grossCents: Int(schema.grossCents), grossTaxableCents: Int(schema.grossTaxableCents),
                   netCents: Int(schema.netCents), entryCount: schema.entryCount)
@@ -20,6 +30,8 @@ extension IncomeTotals {
 }
 
 extension MonthlySummary {
+    /// Maps a month's summary.
+    /// - Parameter schema: The API's summary.
     init(_ schema: Components.Schemas.MonthlySummary) {
         self.init(
             month: schema.month,
@@ -48,6 +60,8 @@ extension MonthlySummary {
 }
 
 extension YearlySummary {
+    /// Maps a year's summary.
+    /// - Parameter schema: The API's summary.
     init(_ schema: Components.Schemas.YearlySummary) {
         self.init(
             year: Int(schema.year),

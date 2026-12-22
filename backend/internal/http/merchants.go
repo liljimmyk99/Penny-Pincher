@@ -21,7 +21,8 @@ const (
 )
 
 // ListMerchants implements GET /v1/merchants: autocomplete (a prefix q) and
-// the Settings list (match=contains, include_counts=true).
+// the Settings list (match=contains, include_counts=true). req holds the text, the options and the
+// page. It returns the merchants and the next cursor, or 400 for a bad option or cursor.
 func (s *Server) ListMerchants(ctx context.Context, req api.ListMerchantsRequestObject) (api.ListMerchantsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -59,7 +60,9 @@ func (s *Server) ListMerchants(ctx context.Context, req api.ListMerchantsRequest
 	return api.ListMerchants200JSONResponse{Items: out, NextCursor: cursorOf(next)}, nil
 }
 
-// RenameMerchant implements PATCH /v1/merchants/{id}.
+// RenameMerchant implements PATCH /v1/merchants/{id}. req names the merchant and holds the new
+// name. It returns the renamed merchant, 400 for a bad name, 404 when it isn't the user's, or 409
+// when another merchant has the name.
 func (s *Server) RenameMerchant(ctx context.Context, req api.RenameMerchantRequestObject) (api.RenameMerchantResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -86,7 +89,8 @@ func (s *Server) RenameMerchant(ctx context.Context, req api.RenameMerchantReque
 	return api.RenameMerchant200JSONResponse(toAPIMerchant(m)), nil
 }
 
-// DeleteMerchant implements DELETE /v1/merchants/{id}.
+// DeleteMerchant implements DELETE /v1/merchants/{id}. req names the merchant. It returns 204, 404
+// when it isn't the user's, or 409 when entries or template items use it.
 func (s *Server) DeleteMerchant(ctx context.Context, req api.DeleteMerchantRequestObject) (api.DeleteMerchantResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -109,7 +113,10 @@ func (s *Server) DeleteMerchant(ctx context.Context, req api.DeleteMerchantReque
 	return api.DeleteMerchant204Response{}, nil
 }
 
-// MergeMerchants implements POST /v1/merchants/merge.
+// MergeMerchants implements POST /v1/merchants/merge. req holds the ids to merge and the name to
+// keep. It returns the merged merchant, what changed and the id to undo it with, 400 for a bad name
+// or fewer than two merchants, 404 when one isn't the user's, or 409 when a merchant outside the
+// merge has the name.
 func (s *Server) MergeMerchants(ctx context.Context, req api.MergeMerchantsRequestObject) (api.MergeMerchantsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -143,7 +150,9 @@ func (s *Server) MergeMerchants(ctx context.Context, req api.MergeMerchantsReque
 	}, nil
 }
 
-// UndoMerchantMerge implements POST /v1/merchants/merges/{id}/undo.
+// UndoMerchantMerge implements POST /v1/merchants/merges/{id}/undo. req names the merge. It returns
+// what changed back, 404 when the user has no such merge, or 409 when it isn't the latest one, its
+// window has passed, or an old name has been taken since.
 func (s *Server) UndoMerchantMerge(ctx context.Context, req api.UndoMerchantMergeRequestObject) (api.UndoMerchantMergeResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -176,7 +185,9 @@ func (s *Server) UndoMerchantMerge(ctx context.Context, req api.UndoMerchantMerg
 }
 
 // SimilarMerchants implements GET /v1/merchants/similar: the stored merchants
-// close to a typed name, by the import review's rules.
+// close to a typed name, by the import review's rules. req holds the name, 1 to 100 characters,
+// else it is a 400. It returns whether the name is stored, close to stored ones or new, and the
+// close ones.
 func (s *Server) SimilarMerchants(ctx context.Context, req api.SimilarMerchantsRequestObject) (api.SimilarMerchantsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -197,7 +208,9 @@ func (s *Server) SimilarMerchants(ctx context.Context, req api.SimilarMerchantsR
 
 const maxSuggestions = 50
 
-// ListMerchantSuggestions implements GET /v1/merchants/suggestions.
+// ListMerchantSuggestions implements GET /v1/merchants/suggestions. It returns at most
+// maxSuggestions pairs of merchants that look like the same one, most entries first, leaving out
+// dismissed pairs. In each pair the merchant with more entries comes first.
 func (s *Server) ListMerchantSuggestions(ctx context.Context, _ api.ListMerchantSuggestionsRequestObject) (api.ListMerchantSuggestionsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -250,7 +263,9 @@ func (s *Server) ListMerchantSuggestions(ctx context.Context, _ api.ListMerchant
 	return api.ListMerchantSuggestions200JSONResponse{Items: out}, nil
 }
 
-// DismissMerchantSuggestion implements POST /v1/merchants/suggestions/dismiss.
+// DismissMerchantSuggestion implements POST /v1/merchants/suggestions/dismiss. req holds the two
+// merchant ids, in any order. It returns 204, 400 unless there are two different ids, or 404 when
+// one isn't the user's.
 func (s *Server) DismissMerchantSuggestion(ctx context.Context, req api.DismissMerchantSuggestionRequestObject) (api.DismissMerchantSuggestionResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -271,6 +286,8 @@ func (s *Server) DismissMerchantSuggestion(ctx context.Context, req api.DismissM
 	return api.DismissMerchantSuggestion204Response{}, nil
 }
 
+// toAPIMerchantWithCounts converts m to the response shape with its usage counts and usual
+// category.
 func toAPIMerchantWithCounts(m store.Merchant) api.Merchant {
 	out := toAPIMerchant(m)
 	n, t, st := m.EntryCount, m.TemplateItemCount, m.SavedTrendCount
@@ -282,6 +299,7 @@ func toAPIMerchantWithCounts(m store.Merchant) api.Merchant {
 	return out
 }
 
+// toAPIMerchant converts m to the response shape, with only its id and name.
 func toAPIMerchant(m store.Merchant) api.Merchant {
 	return api.Merchant{Id: formatID(m.ID), Name: m.Name}
 }

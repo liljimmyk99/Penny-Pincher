@@ -90,7 +90,9 @@ const expenseCols = `e.id, e.occurred_on, e.amount_cents, e.type, e.category_id,
 
 const expenseFrom = ` FROM expenses e JOIN merchants m ON m.id = e.merchant_id AND m.user_id = e.user_id`
 
-// Create adds one expense or refund.
+// Create adds one expense or refund. in is the new entry for userID, and the stored row is
+// returned. A bad field, or a category that isn't the user's, is a validation error; a bad refund
+// link is ErrInvalidRefundLink.
 func (x Expenses) Create(ctx context.Context, userID int64, in NewExpense) (Expense, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -111,7 +113,7 @@ func (x Expenses) Create(ctx context.Context, userID int64, in NewExpense) (Expe
 
 // CreateBatch adds every item in one transaction, all or nothing. A failing
 // item is reported as a *BatchItemError wrapping the item's error. The result
-// is in input order.
+// is in input order. items are the new entries for userID, with the same rules as Create.
 func (x Expenses) CreateBatch(ctx context.Context, userID int64, items []NewExpense) ([]Expense, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -132,13 +134,16 @@ func (x Expenses) CreateBatch(ctx context.Context, userID int64, items []NewExpe
 	return out, tx.Commit()
 }
 
-// Get returns one expense.
+// Get returns one expense. ErrNotFound means userID has no expense id.
 func (x Expenses) Get(ctx context.Context, userID, id int64) (Expense, error) {
 	return getExpense(ctx, x.DB, userID, id)
 }
 
 // Update applies a partial update. Any edit confirms the expense unless the
-// patch sets Confirmed to false.
+// patch sets Confirmed to false. p holds the changes and the updated row is returned. ErrNotFound
+// means userID has no expense id. Making the amount negative while refunds point at the expense is
+// ErrHasLinkedRefunds, and a refund link that doesn't fit the resulting amount is
+// ErrInvalidRefundLink. An empty patch or a bad value is a validation error.
 func (x Expenses) Update(ctx context.Context, userID, id int64, p ExpensePatch) (Expense, error) {
 	if p.Date == nil && p.AmountCents == nil && p.CategoryID == nil && p.MerchantName == nil &&
 		!p.SetNote && !p.SetRefundedExpenseID && p.Confirmed == nil {
@@ -238,7 +243,7 @@ func (x Expenses) Update(ctx context.Context, userID, id int64, p ExpensePatch) 
 }
 
 // Delete removes an expense. Refunds that pointed at it are unlinked, never
-// deleted.
+// deleted. ErrNotFound means userID has no expense id.
 func (x Expenses) Delete(ctx context.Context, userID, id int64) error {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -265,7 +270,8 @@ func (x Expenses) Delete(ctx context.Context, userID, id int64) error {
 
 // List returns the user's expenses matching f, sorted by date descending and
 // then newest first, one page at a time. The second result is the cursor for
-// the next page ("" on the last one).
+// the next page ("" on the last one). page asks for a page and userID is whose expenses to read. A
+// bad filter or cursor is a validation error.
 func (x Expenses) List(ctx context.Context, userID int64, f ExpenseFilter, page Page) ([]Expense, string, error) {
 	limit, err := page.limit()
 	if err != nil {
@@ -346,7 +352,8 @@ func (x Expenses) List(ctx context.Context, userID int64, f ExpenseFilter, page 
 	return out, next, nil
 }
 
-// insertExpense validates in and inserts it, creating its merchant if needed.
+// insertExpense validates in and inserts it, creating its merchant if needed. It writes in tx for
+// userID and returns the new row's id. The errors are those of Create.
 func insertExpense(ctx context.Context, tx *sql.Tx, userID int64, in NewExpense) (int64, error) {
 	if err := checkDate(in.Date, "date"); err != nil {
 		return 0, err
@@ -383,7 +390,9 @@ func insertExpense(ctx context.Context, tx *sql.Tx, userID int64, in NewExpense)
 }
 
 // checkRefundLink allows a link only on a negative amount, and only to one of
-// the user's positive expenses other than self (0 when creating).
+// the user's positive expenses other than self (0 when creating). amount is the refund's amount in
+// cents and link the id it points at, nil for none. Anything else is ErrInvalidRefundLink. q is the
+// database or a transaction and userID the owner.
 func checkRefundLink(ctx context.Context, q querier, userID, self, amount int64, link *int64) error {
 	if link == nil {
 		return nil
@@ -403,7 +412,9 @@ func checkRefundLink(ctx context.Context, q querier, userID, self, amount int64,
 	return nil
 }
 
-// checkCategory rejects a category id that is not one of the user's.
+// checkCategory rejects a category id that is not one of the user's. id is the category and userID
+// the owner; the rejection is a validation error on "category_id". q is the database or a
+// transaction.
 func checkCategory(ctx context.Context, q querier, userID, id int64) error {
 	var ok bool
 	if err := q.QueryRowContext(ctx,
@@ -416,7 +427,8 @@ func checkCategory(ctx context.Context, q querier, userID, id int64) error {
 	return nil
 }
 
-// checkDate requires a real calendar date written as YYYY-MM-DD.
+// checkDate requires a real calendar date written as YYYY-MM-DD. Any other s is a validation error
+// on field, the request field's name.
 func checkDate(s, field string) error {
 	if _, err := time.Parse(time.DateOnly, s); err != nil || len(s) != len(time.DateOnly) {
 		return invalid(field, "must be a date as YYYY-MM-DD")
@@ -424,7 +436,8 @@ func checkDate(s, field string) error {
 	return nil
 }
 
-// cleanNote trims a note; an empty note is stored as NULL.
+// cleanNote trims a note; an empty note is stored as NULL. n may be nil. It returns nil for no
+// note, and a validation error past maxNoteLen characters.
 func cleanNote(n *string) (*string, error) {
 	if n == nil {
 		return nil, nil
@@ -439,6 +452,8 @@ func cleanNote(n *string) (*string, error) {
 	return &s, nil
 }
 
+// getExpense returns userID's expense id with its merchant and refund totals, read through q, the
+// database or a transaction. Another user's expense is ErrNotFound.
 func getExpense(ctx context.Context, q querier, userID, id int64) (Expense, error) {
 	exp, err := scanExpense(q.QueryRowContext(ctx,
 		`SELECT `+expenseCols+expenseFrom+` WHERE e.id = ? AND e.user_id = ?`, id, userID))
@@ -448,6 +463,7 @@ func getExpense(ctx context.Context, q querier, userID, id int64) (Expense, erro
 	return exp, err
 }
 
+// scanExpense reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads expenseCols.
 func scanExpense(s interface{ Scan(...any) error }) (Expense, error) {
 	var (
 		exp              Expense

@@ -20,6 +20,12 @@ final class ServerSettingsViewModel {
     private(set) var pendingURL: URL?
     let appVersion: String
 
+    /// Creates the view model; the server isn't checked until `check()`.
+    /// - Parameters:
+    ///   - serverURL: The server in use, or nil when the build config has none.
+    ///   - health: Asks a server for its status.
+    ///   - appVersion: The app's version text.
+    ///   - onChange: Signs out and switches the app to a new server.
     init(serverURL: URL?, health: HealthChecking, appVersion: String,
          onChange: @escaping @MainActor (URL) async -> Void = { _ in }) {
         self.serverURL = serverURL
@@ -30,6 +36,8 @@ final class ServerSettingsViewModel {
     }
 
     /// `0.1.0 (42)` from the bundle, or "dev".
+    /// - Parameter bundle: The app's bundle.
+    /// - Returns: The version, with the build number when it differs.
     static func appVersion(bundle: Bundle = .main) -> String {
         let info = bundle.infoDictionary ?? [:]
         guard let version = info["CFBundleShortVersionString"] as? String, !version.isEmpty else {
@@ -78,6 +86,7 @@ final class ServerSettingsViewModel {
         }
     }
 
+    /// Clears the address error once the field is edited.
     func addressEdited() {
         addressError = nil
     }
@@ -95,6 +104,7 @@ final class ServerSettingsViewModel {
         }
     }
 
+    /// Signs out and switches to the confirmed address, then checks the new server.
     func confirmSave() async {
         guard let url = pendingURL else { return }
         isSaving = true
@@ -106,15 +116,23 @@ final class ServerSettingsViewModel {
         await check()
     }
 
+    /// Drops the new address; the typed one stays in the field.
     func cancelChange() {
         pendingURL = nil
     }
 
+    /// Puts the address in use back in the field.
     func revert() {
         address = serverURL?.absoluteString ?? ""
         addressError = nil
     }
 
+    /// Asks a server how it is.
+    /// - Parameters:
+    ///   - url: The server.
+    ///   - health: Asks it.
+    /// - Returns: Connected or degraded with the API's version, or unreachable when it didn't
+    ///   answer.
     private static func status(of url: URL, health: HealthChecking) async -> ServerStatus {
         do throws(APIError) {
             let answer = try await health.health(serverURL: url)
@@ -124,6 +142,9 @@ final class ServerSettingsViewModel {
         }
     }
 
+    /// Words an address problem.
+    /// - Parameter problem: Why the address can't be used.
+    /// - Returns: The localized message.
     private static func message(for problem: AppConfig.Problem) -> String {
         switch problem {
         case .missing, .invalidServerURL: String(localized: "settings.server.error.invalid")

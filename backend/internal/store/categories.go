@@ -22,7 +22,7 @@ type Category struct {
 	UpdatedAt   time.Time
 }
 
-// NewCategory is the input for CreateCategory.
+// NewCategory is the input for Categories.Create.
 type NewCategory struct {
 	Name     string
 	Color    *string
@@ -45,6 +45,7 @@ type Categories struct {
 	Now func() time.Time // defaults to time.Now
 }
 
+// now returns the current time from c.Now, or the real clock when that is nil.
 func (c Categories) now() time.Time {
 	if c.Now != nil {
 		return c.Now()
@@ -102,17 +103,21 @@ const sortStep = 10
 var colorRE = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 
 type querier interface {
+	// QueryContext runs query with args and returns its rows; see database/sql.
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	// QueryRowContext runs query with args and returns at most one row; see database/sql.
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// List returns every category for the user, in sort order.
+// List returns every category for the user, in sort order. userID's list is never empty, since
+// "Other" always exists.
 func (c Categories) List(ctx context.Context, userID int64) ([]Category, error) {
 	return listCategories(ctx, c.DB, userID)
 }
 
 // Create adds a category at the end of the list, or just before "Other" when
-// "Other" is last.
+// "Other" is last. in is the new category for userID, and the stored row is returned. A bad name or
+// color is a validation error; a name userID already uses, ignoring case, is ErrNameTaken.
 func (c Categories) Create(ctx context.Context, userID int64, in NewCategory) (Category, error) {
 	name, err := cleanName(in.Name)
 	if err != nil {
@@ -154,7 +159,9 @@ func (c Categories) Create(ctx context.Context, userID int64, in NewCategory) (C
 }
 
 // Update applies a partial update. On the protected "Other" category only the
-// colour may change; anything else returns ErrProtected.
+// colour may change; anything else returns ErrProtected. p holds the changes and the updated row is
+// returned. ErrNotFound means userID has no category id, and ErrNameTaken that another category has
+// the name. An empty patch or a bad value is a validation error.
 func (c Categories) Update(ctx context.Context, userID, id int64, p CategoryPatch) (Category, error) {
 	if p.Name == nil && !p.SetColor && p.IsSaving == nil {
 		return Category{}, invalid("body", "must set at least one of name, color, is_saving")
@@ -216,7 +223,8 @@ func (c Categories) Update(ctx context.Context, userID, id int64, p CategoryPatc
 }
 
 // Reorder sets sort_order for the whole list. ids must name every one of the
-// user's categories exactly once ("Other" included).
+// user's categories exactly once ("Other" included). Otherwise it returns a validation error and
+// changes nothing. It returns userID's list in the new order.
 func (c Categories) Reorder(ctx context.Context, userID int64, ids []int64) ([]Category, error) {
 	tx, err := c.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -245,7 +253,7 @@ func (c Categories) Reorder(ctx context.Context, userID int64, ids []int64) ([]C
 // Delete removes a category in one transaction: its expenses and template
 // items move to "Other", saved trends matching or narrowed by it are removed, then the row
 // is deleted. What changed is recorded so Restore can undo it for UndoWindow.
-// Deleting "Other" returns ErrProtected.
+// Deleting "Other" returns ErrProtected. ErrNotFound means userID has no category id.
 func (c Categories) Delete(ctx context.Context, userID, id int64) error {
 	tx, err := c.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -332,7 +340,8 @@ func (c Categories) Delete(ctx context.Context, userID, id int64) error {
 // narrowed by it) return unless their name has been taken or their merchant
 // has been deleted. Nothing is removed. ErrNotFound if there is
 // nothing to restore, ErrRestoreExpired after the window, ErrNameTaken if
-// another category has the name.
+// another category has the name. id is the deleted category's id and userID its owner. The restored
+// row is returned; use its id, which may differ.
 func (c Categories) Restore(ctx context.Context, userID, id int64) (Category, error) {
 	tx, err := c.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -409,6 +418,8 @@ func (c Categories) Restore(ctx context.Context, userID, id int64) (Category, er
 
 const nowSQL = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
+// listCategories returns userID's categories in sort order, read through q, the database or a
+// transaction.
 func listCategories(ctx context.Context, q querier, userID int64) ([]Category, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT `+categoryCols+` FROM categories WHERE user_id = ? ORDER BY sort_order, id`, userID)
@@ -427,6 +438,7 @@ func listCategories(ctx context.Context, q querier, userID int64) ([]Category, e
 	return out, rows.Err()
 }
 
+// getCategory returns userID's category id, read through q. Another user's category is ErrNotFound.
 func getCategory(ctx context.Context, q querier, userID, id int64) (Category, error) {
 	cat, err := scanCategory(q.QueryRowContext(ctx,
 		`SELECT `+categoryCols+` FROM categories WHERE id = ? AND user_id = ?`, id, userID))
@@ -436,6 +448,7 @@ func getCategory(ctx context.Context, q querier, userID, id int64) (Category, er
 	return cat, err
 }
 
+// scanCategory reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads categoryCols.
 func scanCategory(s interface{ Scan(...any) error }) (Category, error) {
 	var (
 		cat              Category
@@ -458,7 +471,8 @@ func scanCategory(s interface{ Scan(...any) error }) (Category, error) {
 	return cat, nil
 }
 
-// cleanName trims a name and checks the spec's 1–100 character limit.
+// cleanName trims a name and checks the spec's 1–100 character limit. It returns s trimmed, or a
+// validation error on "name".
 func cleanName(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -470,6 +484,7 @@ func cleanName(s string) (string, error) {
 	return s, nil
 }
 
+// checkColor returns a validation error when c is neither nil nor "#RRGGBB".
 func checkColor(c *string) error {
 	if c != nil && !colorRE.MatchString(*c) {
 		return invalid("color", "must look like #RRGGBB")
@@ -477,4 +492,5 @@ func checkColor(c *string) error {
 	return nil
 }
 
+// parseTS parses a stored timestamp s, such as created_at.
 func parseTS(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }

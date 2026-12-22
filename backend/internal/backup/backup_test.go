@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -22,8 +23,10 @@ type memBucket struct {
 	objs map[string][]byte
 }
 
+// newMem returns an empty in-memory bucket.
 func newMem() *memBucket { return &memBucket{objs: map[string][]byte{}} }
 
+// Put keeps a copy of everything in r under key.
 func (m *memBucket) Put(_ context.Context, key string, r io.Reader, _ int64) error {
 	b, err := io.ReadAll(r)
 	m.mu.Lock()
@@ -31,6 +34,8 @@ func (m *memBucket) Put(_ context.Context, key string, r io.Reader, _ int64) err
 	m.mu.Unlock()
 	return err
 }
+
+// List returns the objects whose key starts with prefix, sorted by key.
 func (m *memBucket) List(_ context.Context, prefix string) ([]Object, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -43,11 +48,15 @@ func (m *memBucket) List(_ context.Context, prefix string) ([]Object, error) {
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out, nil
 }
+
+// Get returns the object at key, or an empty reader when there is none.
 func (m *memBucket) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return io.NopCloser(strings.NewReader(string(m.objs[key]))), nil
 }
+
+// Delete removes the object at key, if there is one.
 func (m *memBucket) Delete(_ context.Context, key string) error {
 	m.mu.Lock()
 	delete(m.objs, key)
@@ -55,6 +64,9 @@ func (m *memBucket) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+// newService returns a Service on a migrated database with one user, its in-memory bucket, the
+// private key that opens its snapshots, and the clock it reads, which a test can move. The clock
+// starts at 03:00 UTC on 2026-11-01, a Sunday and the 1st.
 func newService(t *testing.T) (*Service, *memBucket, *age.X25519Identity, *time.Time) {
 	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "live.db"))
@@ -189,6 +201,92 @@ func TestDue(t *testing.T) {
 	check(at(2026, 11, 15, 3), Weekly)
 }
 
+// TestDueRetriesFailedCheck: a snapshot that failed its check isn't that day's
+// snapshot, retries leave one failed file, and a good one ends them.
+func TestDueRetriesFailedCheck(t *testing.T) {
+	ctx := context.Background()
+	s, b, _, now := newService(t)
+	*now = time.Date(2026, 11, 8, 3, 0, 0, 0, time.UTC) // Sunday
+	isDue := func() bool {
+		t.Helper()
+		kinds, err := s.due(ctx, *now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(kinds) == 1 && kinds[0] == Weekly
+	}
+
+	s.Bucket = corruptBucket{b}
+	manual, err := s.Run(ctx, Manual)
+	if err == nil {
+		t.Fatal("manual: want a failed check")
+	}
+	var bad Result
+	for i := 0; i < 3; i++ {
+		if !isDue() {
+			t.Fatalf("after %d failed checks: want weekly due", i)
+		}
+		if bad, err = s.Run(ctx, Weekly); err == nil {
+			t.Fatal("want a failed check")
+		}
+		*now = now.Add(15 * time.Minute)
+	}
+	checks, err := store.BackupVerifications(ctx, s.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.objs) != 2 || len(checks) != 2 || b.objs[bad.Key] == nil || b.objs[manual.Key] == nil {
+		t.Fatalf("want the manual and the newest weekly file: %d objects, checks %v", len(b.objs), checks)
+	}
+
+	s.Bucket = b
+	if !isDue() {
+		t.Fatal("want weekly due until a check passes")
+	}
+	if _, err := s.Run(ctx, Weekly); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(15 * time.Minute)
+	if isDue() {
+		t.Fatal("a good snapshot must not be repeated")
+	}
+	if b.objs[bad.Key] == nil {
+		t.Fatal("the last failed file stays for inspection")
+	}
+}
+
+// TestDueCountsGoodFileOfFailedRun: when only the upload or prune step failed,
+// the stored file is good, so the schedule doesn't take another.
+func TestDueCountsGoodFileOfFailedRun(t *testing.T) {
+	ctx := context.Background()
+	for name, breakRun := range map[string]func(*Service, *memBucket){
+		"upload":        func(s *Service, _ *memBucket) { s.Mirror = &failPut{memBucket: *newMem()} },
+		"upload verify": func(s *Service, _ *memBucket) { s.Mirror = corruptBucket{newMem()} },
+		"prune":         func(s *Service, b *memBucket) { s.Bucket = failList{b} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, b, _, now := newService(t)
+			*now = time.Date(2026, 11, 8, 3, 0, 0, 0, time.UTC) // Sunday
+			breakRun(s, b)
+			if _, err := s.Run(ctx, Weekly); err == nil {
+				t.Fatal("want a failed run")
+			}
+			s.Bucket = b
+			if kinds, err := s.due(ctx, *now); err != nil || len(kinds) != 0 {
+				t.Fatalf("due = %v, %v; want none", kinds, err)
+			}
+		})
+	}
+}
+
+// failList can't be listed, so pruning fails.
+type failList struct{ *memBucket }
+
+// List always fails.
+func (failList) List(context.Context, string) ([]Object, error) {
+	return nil, errors.New("list failed")
+}
+
 func TestBusy(t *testing.T) {
 	ctx := context.Background()
 	s, _, _, _ := newService(t)
@@ -220,6 +318,7 @@ func TestNextRunTimes(t *testing.T) {
 // corruptBucket returns different bytes than were stored.
 type corruptBucket struct{ *memBucket }
 
+// Get returns bytes that never match what was stored.
 func (c corruptBucket) Get(context.Context, string) (io.ReadCloser, error) {
 	return io.NopCloser(strings.NewReader("garbage")), nil
 }

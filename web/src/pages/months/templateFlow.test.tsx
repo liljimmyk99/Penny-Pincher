@@ -17,6 +17,13 @@ const MONTH = "2020-04";
 const PREVIOUS = "2020-03";
 const stamp = "2020-01-01T00:00:00Z";
 
+/**
+ * A category as the API returns it. Id "9" is protected.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @param is_saving - Makes it a saving category.
+ * @returns The category.
+ */
 const category = (id: string, name: string, is_saving = false): Schemas["Category"] => ({
   id,
   name,
@@ -27,6 +34,12 @@ const category = (id: string, name: string, is_saving = false): Schemas["Categor
   created_at: stamp,
   updated_at: stamp,
 });
+/**
+ * An income source as the API returns it. Id "9" is protected.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @returns The source.
+ */
 const source = (id: string, name: string): Schemas["IncomeSource"] => ({
   id,
   name,
@@ -37,6 +50,10 @@ const source = (id: string, name: string): Schemas["IncomeSource"] => ({
   updated_at: stamp,
 });
 
+/**
+ * The template most tests use: one paycheck and two bills, one of them on day 31.
+ * @returns A fresh copy.
+ */
 function standardMonth(): Schemas["Template"] {
   return {
     id: "t1",
@@ -54,6 +71,15 @@ function standardMonth(): Schemas["Template"] {
   };
 }
 
+/**
+ * A confirmed expense as the API returns it; a negative amount makes it a refund.
+ * @param id - Its id.
+ * @param date - `YYYY-MM-DD`.
+ * @param merchant - Its merchant.
+ * @param amount - Integer cents.
+ * @param extra - Fields to change.
+ * @returns The expense.
+ */
 function expense(id: string, date: string, merchant: Schemas["Merchant"], amount: number, extra: Partial<Schemas["Expense"]> = {}): Schemas["Expense"] {
   return {
     id,
@@ -75,6 +101,14 @@ function expense(id: string, date: string, merchant: Schemas["Merchant"], amount
   };
 }
 
+/**
+ * A confirmed paycheck as the API returns it.
+ * @param id - Its id.
+ * @param date - `YYYY-MM-DD`.
+ * @param net - Net in integer cents.
+ * @param extra - Fields to change.
+ * @returns The entry.
+ */
 function income(id: string, date: string, net: number, extra: Partial<Schemas["IncomeEntry"]> = {}): Schemas["IncomeEntry"] {
   return {
     id,
@@ -95,7 +129,11 @@ function income(id: string, date: string, net: number, extra: Partial<Schemas["I
 
 type State = ReturnType<typeof fakeBackend>["state"];
 
-/** Enough of the API for the flow; template copies are made the way the backend makes them. */
+/**
+ * Enough of the API for the flow; template copies are made the way the backend makes them.
+ * @param setup - Changes the starting state.
+ * @returns Its state, the calls that changed something, and the `fetch` to use.
+ */
 function fakeBackend(setup?: (state: State) => void) {
   const state = {
     categories: [category("1", "Saving", true), category("2", "Housing"), category("9", "Other")],
@@ -272,6 +310,12 @@ function fakeBackend(setup?: (state: State) => void) {
   return { state, calls, fetch: vi.fn((req: Request) => handle(req)) };
 }
 
+/**
+ * Renders Transactions with a fake API, the toasts and the undo host.
+ * @param setup - Changes the starting state.
+ * @param month - The month to open, `YYYY-MM`.
+ * @returns The fake API and a user to act with.
+ */
 function renderPage(setup?: (state: State) => void, month = MONTH) {
   const backend = fakeBackend(setup);
   const client = createApiClient({
@@ -294,12 +338,38 @@ function renderPage(setup?: (state: State) => void, month = MONTH) {
   return { backend, user: userEvent.setup() };
 }
 
+/**
+ * The POST calls to some path.
+ * @param backend - The fake API.
+ * @param re - Matches the path.
+ * @returns The calls, in order.
+ */
 const posts = (backend: ReturnType<typeof fakeBackend>, re: RegExp) => backend.calls.filter((c) => c.method === "POST" && re.test(c.path));
+/**
+ * Waits for the new-month offer.
+ * @returns The element.
+ */
 const offer = () => screen.findByRole("region", { name: "Start April from your template?" });
+/**
+ * Waits for the unconfirmed banner.
+ * @returns The element.
+ */
 const banner = () => screen.findByRole("region", { name: "Unconfirmed items" });
+/**
+ * The rows of the expenses table, without its heading.
+ * @returns The elements.
+ */
 const expenseRows = () => within(within(screen.getByRole("region", { name: /^Expenses/ })).getByRole("table")).getAllByRole("row").slice(1);
+/**
+ * The rows of the income table, without its heading.
+ * @returns The elements.
+ */
 const incomeRows = () => within(within(screen.getByRole("region", { name: /^Income/ })).getByRole("table")).getAllByRole("row").slice(1);
 
+/**
+ * Accepts the new-month offer and waits for the copies.
+ * @param user - The user to act as.
+ */
 async function copyTemplate(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(await offer()).getByRole("button", { name: "Copy into April" }));
   await banner();
@@ -412,12 +482,20 @@ describe("new month: start from a template", () => {
 });
 
 describe("applying to a month that has data", () => {
+  /**
+   * Puts two expenses and a paycheck in the month.
+   * @param s - The fake API's state.
+   */
   const withData = (s: State) => {
     s.expenses.push(expense("x1", `${MONTH}-03`, { id: "m3", name: "Grocer" }, 4500));
     s.expenses.push(expense("x2", `${MONTH}-04`, { id: "m3", name: "Grocer" }, 2500));
     s.income.push(income("x3", `${MONTH}-15`, 200000));
   };
 
+  /**
+   * Applies the standard template from the toolbar of a month with entries.
+   * @param user - The user to act as.
+   */
   async function openApply(user: ReturnType<typeof userEvent.setup>) {
     await screen.findAllByText("Grocer");
     await user.click(screen.getByRole("button", { name: "Apply template…" }));
@@ -426,7 +504,16 @@ describe("applying to a month that has data", () => {
     await user.click(within(dialog).getByRole("button", { name: "Copy into April" }));
   }
 
+  /**
+   * Waits for the "already has entries" dialog.
+   * @returns The element.
+   */
   const choice = () => screen.findByRole("dialog", { name: "April already has entries" });
+  /**
+   * The ids of everything in the month.
+   * @param state - The fake API's state.
+   * @returns The ids, sorted.
+   */
   const monthIds = (state: State) => [...state.expenses, ...state.income].filter((e) => e.date.startsWith(MONTH)).map((e) => e.id).sort();
 
   it("offers to add the missing items by default, then undoes them", async () => {

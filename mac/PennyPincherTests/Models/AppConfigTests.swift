@@ -6,6 +6,9 @@ import Testing
 struct AppConfigTests {
     private let valid: [String: Any] = ["PPServerURL": "https://spend.example.test"]
 
+    /// Loads the config from valid build values with some of them replaced.
+    /// - Parameter changes: The values to replace, by Info.plist key.
+    /// - Returns: The config, or what is wrong with it.
     private func load(_ changes: [String: Any] = [:]) -> Result<AppConfig, AppConfig.Problem> {
         AppConfig.load(from: valid.merging(changes) { $1 })
     }

@@ -13,12 +13,14 @@ type srcFixture struct {
 	s IncomeSources
 }
 
+// newSrcFixture returns a category fixture with the income source store.
 func newSrcFixture(t *testing.T) *srcFixture {
 	t.Helper()
 	cf := newCatFixture(t)
 	return &srcFixture{catFixture: cf, s: IncomeSources{DB: cf.db}}
 }
 
+// src returns user's income source called name, failing the test when there is none.
 func (f *srcFixture) src(user int64, name string) IncomeSource {
 	f.t.Helper()
 	srcs, err := f.s.List(context.Background(), user)
@@ -34,6 +36,7 @@ func (f *srcFixture) src(user int64, name string) IncomeSource {
 	return IncomeSource{}
 }
 
+// srcNames returns user's income source names in list order, joined by commas.
 func (f *srcFixture) srcNames(user int64) string {
 	f.t.Helper()
 	srcs, err := f.s.List(context.Background(), user)
@@ -47,6 +50,7 @@ func (f *srcFixture) srcNames(user int64) string {
 	return strings.Join(n, ",")
 }
 
+// create adds an income source called name for user, failing the test on an error.
 func (f *srcFixture) create(user int64, name string) IncomeSource {
 	f.t.Helper()
 	s, err := f.s.Create(context.Background(), user, name)
@@ -56,12 +60,14 @@ func (f *srcFixture) create(user int64, name string) IncomeSource {
 	return s
 }
 
+// addEntry inserts an income entry for user from source with generic figures and returns its id.
 func (f *srcFixture) addEntry(user, source int64) int64 {
 	f.t.Helper()
 	return f.exec(`INSERT INTO income_entries (user_id, income_source_id, received_on, gross_cents, gross_taxable_cents, net_cents)
 		VALUES (?, ?, '2026-01-15', 10000, 9000, 7000)`, user, source)
 }
 
+// addTemplateItem inserts an income item from source into user's template and returns its id.
 func (f *srcFixture) addTemplateItem(user, source int64) int64 {
 	f.t.Helper()
 	tmpl := f.count(`SELECT id FROM templates WHERE user_id = ?`, user)

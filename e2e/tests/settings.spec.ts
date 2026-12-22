@@ -5,6 +5,10 @@ import { monthOf, todayIn } from "../support/dates";
 import { Api } from "../support/stack";
 import { asFile, overlapping, workbook } from "../support/workbooks";
 
+/**
+ * Today on this machine.
+ * @returns `YYYY-MM-DD`.
+ */
 const today = () => todayIn(undefined);
 
 test("opens from the account menu, and the old addresses redirect", async ({ signedIn: page }) => {

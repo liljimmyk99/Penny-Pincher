@@ -24,7 +24,11 @@ const SERVER_FIELDS: Record<string, Field> = {
 const LABELS: Record<MoneyField, string> = { gross: "Gross", taxable: "Gross taxable", net: "Net" };
 const BLANK = { gross: "", taxable: "", net: "" };
 
-/** One paycheck or one-off job; same rules as the Add entries page's income card. */
+/**
+ * One paycheck or one-off job; same rules as the Add entries page's income card.
+ * @param props - The month the entry is dated in, `YYYY-MM`, and `onClose`.
+ * @returns The form.
+ */
 export function IncomeEntryForm({ month, onClose }: { month: string; onClose: () => void }) {
   const sources = useIncomeSources();
   const { createIncome } = useEntryMutations();
@@ -40,11 +44,21 @@ export function IncomeEntryForm({ month, onClose }: { month: string; onClose: ()
 
   const list = sources.data ?? [];
   const selected = list.find((s) => s.id === sourceId) ?? list[0];
+  /**
+   * Drops the "Saved …" line and the given fields' errors.
+   * @param fs - The fields that changed.
+   */
   const clear = (...fs: Field[]) => {
     setSaved(null);
     setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !fs.includes(k as Field))));
   };
 
+  /**
+   * Checks every field. Amounts must be filled in, not negative, and gross taxable and net can't be
+   * more than gross.
+   * @param c - The amounts in integer cents, null where the text isn't an amount.
+   * @returns The errors by field; empty when the entry can be saved.
+   */
   function validate(c: Record<MoneyField, number | null>): Errors {
     const e: Errors = {};
     if (!selected) e.source = "Choose a source.";
@@ -60,6 +74,11 @@ export function IncomeEntryForm({ month, onClose }: { month: string; onClose: ()
     return e;
   }
 
+  /**
+   * Checks and saves the entry. After a failure everything stays, with the errors on the fields.
+   * @param another - Keep the dialog open for the next entry, with the same source and date,
+   *   instead of closing it.
+   */
   async function save(another: boolean) {
     if (createIncome.isPending) return;
     const c = { gross: parseCents(money.gross), taxable: parseCents(money.taxable), net: parseCents(money.net) };
@@ -101,6 +120,11 @@ export function IncomeEntryForm({ month, onClose }: { month: string; onClose: ()
     grossRef.current?.focus();
   }
 
+  /**
+   * One of the three money fields.
+   * @param f - Which amount it is.
+   * @returns The labelled field.
+   */
   const money3 = (f: MoneyField) => (
     <FormField label={LABELS[f]} error={errors[f]}>
       {(props) => (

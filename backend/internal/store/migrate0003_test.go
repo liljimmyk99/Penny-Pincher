@@ -132,4 +132,5 @@ func TestMigrate0003KeepsDataAndSeeding(t *testing.T) {
 	}
 }
 
+// formatInt returns n in decimal.
 func formatInt(n int64) string { return strconv.FormatInt(n, 10) }

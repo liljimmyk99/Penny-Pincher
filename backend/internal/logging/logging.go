@@ -12,6 +12,7 @@ import (
 
 var sensitive = []string{"amount", "cents", "gross", "net", "merchant", "note", "token", "authorization", "password", "secret"}
 
+// isSensitive reports whether key contains one of the sensitive words, ignoring case.
 func isSensitive(key string) bool {
 	k := strings.ToLower(key)
 	for _, s := range sensitive {
@@ -24,6 +25,7 @@ func isSensitive(key string) bool {
 
 type redactHandler struct{ slog.Handler }
 
+// Handle passes r on with its sensitive attributes redacted.
 func (h redactHandler) Handle(ctx context.Context, r slog.Record) error {
 	nr := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
 	r.Attrs(func(a slog.Attr) bool {
@@ -33,6 +35,7 @@ func (h redactHandler) Handle(ctx context.Context, r slog.Record) error {
 	return h.Handler.Handle(ctx, nr)
 }
 
+// WithAttrs returns a handler that adds as to every record, with the sensitive ones redacted.
 func (h redactHandler) WithAttrs(as []slog.Attr) slog.Handler {
 	out := make([]slog.Attr, len(as))
 	for i, a := range as {
@@ -41,8 +44,11 @@ func (h redactHandler) WithAttrs(as []slog.Attr) slog.Handler {
 	return redactHandler{h.Handler.WithAttrs(out)}
 }
 
+// WithGroup returns a handler that puts later attributes in the group n and still redacts them.
 func (h redactHandler) WithGroup(n string) slog.Handler { return redactHandler{h.Handler.WithGroup(n)} }
 
+// redact returns a with its value replaced by "[redacted]" when its key is sensitive. The
+// attributes inside a group value are not looked at.
 func redact(a slog.Attr) slog.Attr {
 	if isSensitive(a.Key) {
 		return slog.String(a.Key, "[redacted]")
@@ -50,7 +56,8 @@ func redact(a slog.Attr) slog.Attr {
 	return a
 }
 
-// New returns a JSON logger at the given level (debug|info|warn|error).
+// New returns a JSON logger at the given level (debug|info|warn|error). It writes to w. An unknown
+// level means info.
 func New(w io.Writer, level string) *slog.Logger {
 	var l slog.Level
 	_ = l.UnmarshalText([]byte(level))

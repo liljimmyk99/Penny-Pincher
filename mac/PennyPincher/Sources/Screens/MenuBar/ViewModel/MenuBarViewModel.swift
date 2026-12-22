@@ -22,6 +22,12 @@ final class MenuBarViewModel {
     private(set) var summary: MonthlySummary?
     private(set) var errorMessage: String?
 
+    /// Creates the view model; nothing loads until `start()` or `refresh()`.
+    /// - Parameters:
+    ///   - target: Returns the signed-in account and its API, or nil when signed out.
+    ///   - today: Returns today as `YYYY-MM-DD`; tests fix it.
+    ///   - activateApp: Brings the app forward; tests pass a fake.
+    ///   - terminate: Quits the app; tests pass a fake.
     init(target: @escaping @MainActor () -> QuickAddTarget?,
          today: @escaping () -> String = { CalendarDate.today() },
          activateApp: @escaping @MainActor () -> Void = { NSApp.activate() },
@@ -79,10 +85,12 @@ final class MenuBarViewModel {
         }
     }
 
+    /// Opens the quick add panel.
     func addEntry() { onAddEntry() }
 
     /// Brings the app forward before the view opens the main or Settings window.
     func activate() { activateApp() }
 
+    /// Quits the app.
     func quit() { terminate() }
 }

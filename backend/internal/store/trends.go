@@ -81,7 +81,9 @@ type TrendSeries struct {
 type Trends struct{ DB *sql.DB }
 
 // Custom returns the trend for the filter. Refunds are netted into the period
-// of their own date.
+// of their own date. f says which expenses of userID to match and how to group them. A bad filter,
+// or a range of more than maxTrendBuckets periods, is a validation error. A category or merchant
+// that isn't the user's matches nothing.
 func (t Trends) Custom(ctx context.Context, userID int64, f TrendFilter) (Trend, error) {
 	if f.GroupBy == "" {
 		f.GroupBy = GroupByMonth
@@ -153,6 +155,7 @@ func (t Trends) Custom(ctx context.Context, userID int64, f TrendFilter) (Trend,
 	for i, p := range periods {
 		index[p] = i
 	}
+	// zero returns one empty bucket per period, oldest first.
 	zero := func() []TrendBucket {
 		b := make([]TrendBucket, len(periods))
 		for i, p := range periods {
@@ -220,7 +223,8 @@ func (t Trends) Custom(ctx context.Context, userID int64, f TrendFilter) (Trend,
 }
 
 // trendPeriods lists every period from the one containing from to the one
-// containing to, oldest first. Both dates are already validated.
+// containing to, oldest first. Both dates are already validated. groupBy is GroupByMonth, which
+// gives YYYY-MM, or GroupByYear, which gives YYYY.
 func trendPeriods(from, to, groupBy string) []string {
 	if groupBy == GroupByYear {
 		a, _ := strconv.Atoi(from[:4])
@@ -294,7 +298,7 @@ type SavedTrends struct{ DB *sql.DB }
 
 const savedTrendCols = `id, name, match_type, merchant_id, category_id, match_text, split_by_category, range_kind, since_date, measure, sort_order, created_at, updated_at`
 
-// List returns the user's saved trends in sort order.
+// List returns the user's saved trends in sort order. userID is whose trends to read.
 func (s SavedTrends) List(ctx context.Context, userID int64) ([]SavedTrend, error) {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT `+savedTrendCols+` FROM saved_trends WHERE user_id = ? ORDER BY sort_order, id`, userID)
@@ -313,12 +317,14 @@ func (s SavedTrends) List(ctx context.Context, userID int64) ([]SavedTrend, erro
 	return out, rows.Err()
 }
 
-// Get returns one saved trend, or ErrNotFound.
+// Get returns one saved trend, or ErrNotFound. userID is the owner and id the trend.
 func (s SavedTrends) Get(ctx context.Context, userID, id int64) (SavedTrend, error) {
 	return getSavedTrend(ctx, s.DB, userID, id)
 }
 
-// Create saves a trend.
+// Create saves a trend. in is the new trend for userID, and the stored row is returned. Fields that
+// don't fit together, or a merchant or category that isn't the user's, are validation errors; a
+// name userID already uses is ErrNameTaken.
 func (s SavedTrends) Create(ctx context.Context, userID int64, in NewSavedTrend) (SavedTrend, error) {
 	name, err := cleanName(in.Name)
 	if err != nil {
@@ -378,7 +384,9 @@ func (s SavedTrends) Create(ctx context.Context, userID int64, in NewSavedTrend)
 // Update applies a partial update. Changing the match type requires the
 // matching field for the new type; the other match fields are cleared (send
 // CategoryID again to keep a narrowing category). Changing Range away from
-// since clears SinceDate.
+// since clears SinceDate. p holds the changes and the updated row is returned. ErrNotFound means
+// userID has no saved trend id, and ErrNameTaken that another one has the name. An empty patch, or
+// a result that breaks the rules of Create, is a validation error.
 func (s SavedTrends) Update(ctx context.Context, userID, id int64, p SavedTrendPatch) (SavedTrend, error) {
 	if p.Name == nil && p.MatchType == nil && !p.SetMerchant && !p.SetCategory && !p.SetText &&
 		p.SplitByCategory == nil && p.Range == nil && !p.SetSince && p.Measure == nil && p.SortOrder == nil {
@@ -462,7 +470,8 @@ func (s SavedTrends) Update(ctx context.Context, userID, id int64, p SavedTrendP
 	return out, tx.Commit()
 }
 
-// Delete removes a saved trend, or returns ErrNotFound.
+// Delete removes a saved trend, or returns ErrNotFound. userID is the owner and id the trend. No
+// entry is touched.
 func (s SavedTrends) Delete(ctx context.Context, userID, id int64) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM saved_trends WHERE id = ? AND user_id = ?`, id, userID)
 	if err != nil {
@@ -478,7 +487,8 @@ func (s SavedTrends) Delete(ctx context.Context, userID, id int64) error {
 
 // normalizeSavedTrend validates the vocabularies, requires the match field
 // that goes with MatchType (CategoryID may also narrow a merchant or note
-// trend), and the split and range rules.
+// trend), and the split and range rules. It trims st's match text in place and returns a validation
+// error for the first rule st breaks.
 func normalizeSavedTrend(st *SavedTrend) error {
 	if st.Measure != MeasureAmount && st.Measure != MeasureCount {
 		return invalid("measure", "must be amount or count")
@@ -528,6 +538,8 @@ func normalizeSavedTrend(st *SavedTrend) error {
 	return nil
 }
 
+// checkSavedTrendRefs returns a validation error when st names a merchant or category that isn't
+// one of userID's. q is the database or a transaction.
 func checkSavedTrendRefs(ctx context.Context, q querier, userID int64, st SavedTrend) error {
 	if st.MerchantID != nil {
 		var ok bool
@@ -545,6 +557,7 @@ func checkSavedTrendRefs(ctx context.Context, q querier, userID int64, st SavedT
 	return nil
 }
 
+// getSavedTrend returns userID's saved trend id, read through q, or ErrNotFound.
 func getSavedTrend(ctx context.Context, q querier, userID, id int64) (SavedTrend, error) {
 	st, err := scanSavedTrend(q.QueryRowContext(ctx,
 		`SELECT `+savedTrendCols+` FROM saved_trends WHERE id = ? AND user_id = ?`, id, userID))
@@ -554,6 +567,8 @@ func getSavedTrend(ctx context.Context, q querier, userID, id int64) (SavedTrend
 	return st, err
 }
 
+// scanSavedTrend reads the current row of r, a *sql.Row or *sql.Rows whose Scan reads
+// savedTrendCols.
 func scanSavedTrend(r interface{ Scan(...any) error }) (SavedTrend, error) {
 	var st SavedTrend
 	var created, updated string
@@ -590,7 +605,8 @@ type CategoryTrends struct {
 
 // ByCategory returns monthly totals for year and year-1 for every category
 // plus an "all spending" series (Saving included). Refunds are netted into the
-// month of their own date. Zero-filled; clients derive changes and colours.
+// month of their own date. Zero-filled; clients derive changes and colours. userID is whose
+// spending to total. A year outside 2000 to 2100 is a validation error.
 func (t Trends) ByCategory(ctx context.Context, userID int64, year int) (CategoryTrends, error) {
 	if err := checkYear(year); err != nil {
 		return CategoryTrends{}, err
@@ -642,4 +658,5 @@ func (t Trends) ByCategory(ctx context.Context, userID int64, year int) (Categor
 	return out, rows.Err()
 }
 
+// ptrTo returns a pointer to a copy of v.
 func ptrTo[T any](v T) *T { return &v }

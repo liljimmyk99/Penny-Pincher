@@ -21,6 +21,11 @@ final class DataSettingsViewModel {
     private(set) var isDeleting = false
     private(set) var deleteError: String?
 
+    /// Creates the view model.
+    /// - Parameters:
+    ///   - api: Deletes the data.
+    ///   - accountID: The account it belongs to; another account gets a new one.
+    ///   - exporter: Fetches and saves the export.
     init(api: SettingsAPI, accountID: String, exporter: ExportViewModel) {
         self.api = api
         self.accountID = accountID
@@ -29,11 +34,13 @@ final class DataSettingsViewModel {
 
     // MARK: Export
 
+    /// Exports the entries; shows a message only when the file was written.
     func export() async {
         statusMessage = nil
         if await exporter.export() { statusMessage = String(localized: "settings.data.exported") }
     }
 
+    /// Clears the last action's message.
     func dismissMessages() {
         statusMessage = nil
     }
@@ -43,12 +50,14 @@ final class DataSettingsViewModel {
     /// Only exactly `DELETE` (case and spaces count) enables the button.
     var canDeleteAll: Bool { deleteConfirmText == Self.confirmWord && !isDeleting }
 
+    /// Opens the confirmation with an empty field.
     func requestDeleteAll() {
         deleteConfirmText = ""
         deleteError = nil
         showsDeleteAll = true
     }
 
+    /// Closes the confirmation, unless the delete is already running.
     func cancelDeleteAll() {
         guard !isDeleting else { return }
         showsDeleteAll = false
@@ -56,10 +65,13 @@ final class DataSettingsViewModel {
         deleteError = nil
     }
 
+    /// Clears the confirmation's error once the field is edited.
     func confirmEdited() {
         deleteError = nil
     }
 
+    /// Deletes every entry, template, merchant and import, then reloads the other screens. Does
+    /// nothing until `DELETE` is typed; refused while an import is running.
     func deleteAll() async {
         guard canDeleteAll else { return }
         isDeleting = true
@@ -78,6 +90,8 @@ final class DataSettingsViewModel {
     }
 
     /// "Deleted 12 expenses, 3 income entries and 1 template."
+    /// - Parameter result: How many of each were deleted.
+    /// - Returns: The localized text, without the zeros; says so when nothing was deleted.
     static func summary(_ result: DeleteAllDataResult) -> String {
         let parts: [String] = [
             result.expenses > 0 ? String(localized: "settings.data.count.expenses \(result.expenses)") : nil,

@@ -9,6 +9,11 @@ struct APIAuthServiceTests {
     private let server = URL(string: "https://spend.example.test")!
     private let result = #"{"token":"new-token","expires_at":"2026-12-24T10:00:00Z","must_change_password":false,"user":{"id":"u1","username":"member","email":null,"display_name":null,"role":"member","must_change_password":false}}"#
 
+    /// An auth service over scripted answers and an in-memory token store.
+    /// - Parameters:
+    ///   - replies: The answers, one per request.
+    ///   - token: The token stored to begin with, or nil for none.
+    /// - Returns: The service, its transport and its store.
     private func service(_ replies: [ScriptedTransport.Reply], token: String? = nil)
         -> (APIAuthService, ScriptedTransport, SessionTokenStore) {
         let transport = ScriptedTransport(replies)

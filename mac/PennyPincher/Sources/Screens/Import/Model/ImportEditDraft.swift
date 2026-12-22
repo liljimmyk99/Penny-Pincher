@@ -38,6 +38,12 @@ struct ImportEditDraft: Equatable {
         var category = "", source = "", merchant = "", amount = "", gross = "", grossTaxable = "", net = "", note = ""
     }
 
+    /// Creates an empty draft for several rows; nothing is prefilled.
+    /// - Parameters:
+    ///   - scope: Which sheets the rows are on.
+    ///   - rowCount: How many rows it edits.
+    ///   - maySpanMonths: Whether the rows may fall in different months.
+    ///   - focus: The field to focus, for Map to….
     init(scope: Scope, rowCount: Int = 1, maySpanMonths: Bool = false, focus: Field? = nil) {
         self.scope = scope
         self.rowCount = rowCount
@@ -46,6 +52,8 @@ struct ImportEditDraft: Equatable {
     }
 
     /// Prefills from one row.
+    /// Only what differs from the row is sent.
+    /// - Parameter row: The row to edit.
     init(row: ImportReviewRow) {
         self.init(scope: row.sheet == .expenses ? .expenses : .income)
         var values = Values()
@@ -69,6 +77,11 @@ struct ImportEditDraft: Equatable {
     /// Amount fields that don't parse (an empty field is fine: it stays unchanged).
     var invalidFields: Set<String> {
         var bad = Set<String>()
+        /// Marks an amount field that can't be sent.
+        /// - Parameters:
+        ///   - name: The field's name in the result; a zero "amount" is refused too.
+        ///   - text: The amount as typed; an empty one is fine.
+        ///   - allowNegative: True for an expense amount, where a refund is negative.
         func check(_ name: String, _ text: String, allowNegative: Bool) {
             guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
             guard let cents = Money.parse(text), cents != 0 || name != "amount", allowNegative || cents >= 0 else {
@@ -101,10 +114,20 @@ struct ImportEditDraft: Equatable {
         }
         guard allowsRowFields else { return changes }
         let base = original ?? Values()
+        /// A text field's change.
+        /// - Parameters:
+        ///   - value: The text in the field.
+        ///   - was: What was prefilled.
+        /// - Returns: The trimmed text, or nil when it is empty or unchanged.
         func text(_ value: String, _ was: String) -> String? {
             let trimmed = value.trimmingCharacters(in: .whitespaces)
             return trimmed.isEmpty || trimmed == was ? nil : trimmed
         }
+        /// An amount field's change.
+        /// - Parameters:
+        ///   - value: The text in the field.
+        ///   - was: What was prefilled.
+        /// - Returns: Integer cents, or nil when it is empty, unchanged or not an amount.
         func cents(_ value: String, _ was: String) -> Int? {
             text(value, was).flatMap { Money.parse($0) }
         }

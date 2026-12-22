@@ -8,6 +8,8 @@ struct Merchant: Identifiable, Equatable, Hashable, Sendable {
     var topCategoryID: String?
 
     /// "Merchant · Category · N entries", leaving out what isn't known.
+    /// - Parameter categories: The user's categories, to name the usual one.
+    /// - Returns: The label; just the name when the count and usual category are unknown.
     func suggestionLabel(categories: [ExpenseCategory]) -> String {
         [name, categories.first { $0.id == topCategoryID }?.name,
          entryCount.map { String(localized: "merchant.suggestion.entries \($0)") }]

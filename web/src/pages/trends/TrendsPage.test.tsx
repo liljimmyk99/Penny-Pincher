@@ -9,14 +9,30 @@ import { TrendsPage } from "./TrendsPage";
 const month = todayISO().slice(0, 7);
 const saved = { id: "s1", name: "Coffee", match_type: "merchant", merchant_id: "m1", category_id: null, match_text: null, split_by_category: false, range: "last_12", since_date: null, measure: "amount", sort_order: 0, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" };
 
+/**
+ * Shows the current address, so a test can read it.
+ * @returns A line of text.
+ */
 function Where() {
   const l = useLocation();
   return <p data-testid="where">{l.pathname + l.search}</p>;
 }
 
+/**
+ * Twelve monthly buckets ending this month, all empty but the last.
+ * @param cents - The last month's total in integer cents.
+ * @param n - The last month's number of entries.
+ * @returns The buckets.
+ */
 const monthBuckets = (cents: number, n: number) =>
   Array.from({ length: 12 }, (_, i) => ({ period: shiftMonth(month, i - 11), total_cents: i === 11 ? cents : 0, count: i === 11 ? n : 0 }));
 
+/**
+ * Renders Trends with a fake API.
+ * @param list - The saved trends.
+ * @param lastDate - The latest matching expense's date, `YYYY-MM-DD`.
+ * @returns The bodies posted and patched, the ids deleted, and the custom trend requests' URLs.
+ */
 function renderPage(list: unknown[] = [saved], lastDate: string | null = null) {
   const posted: unknown[] = [];
   const patched: unknown[] = [];
@@ -80,6 +96,10 @@ function renderPage(list: unknown[] = [saved], lastDate: string | null = null) {
   return { posted, patched, deleted, customUrls };
 }
 
+/**
+ * Opens New trend and fills it in to match notes with "gas". It isn't saved.
+ * @param name - The trend's name.
+ */
 async function openDialog(name: string) {
   await userEvent.click(await screen.findByRole("button", { name: "New trend" }));
   await userEvent.type(screen.getByLabelText("Name"), name);

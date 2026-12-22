@@ -69,14 +69,15 @@ type IncomeEntries struct{ DB *sql.DB }
 const incomeEntryCols = `id, income_source_id, received_on, gross_cents, gross_taxable_cents, net_cents,
 	note, confirmed, template_apply_id, import_id, created_at, updated_at`
 
-// Get returns one of the user's entries.
+// Get returns one of the user's entries. ErrNotFound means userID has no entry id.
 func (s IncomeEntries) Get(ctx context.Context, userID, id int64) (IncomeEntry, error) {
 	return getIncomeEntry(ctx, s.DB, userID, id)
 }
 
 // List returns the user's entries matching f, sorted by date descending and
 // then newest first, one page at a time. The second result is the cursor for
-// the next page ("" on the last one).
+// the next page ("" on the last one). page asks for a page and userID is whose entries to read. A
+// bad filter or cursor is a validation error.
 func (s IncomeEntries) List(ctx context.Context, userID int64, f IncomeEntryFilter, page Page) ([]IncomeEntry, string, error) {
 	limit, err := page.limit()
 	if err != nil {
@@ -145,7 +146,9 @@ func (s IncomeEntries) List(ctx context.Context, userID int64, f IncomeEntryFilt
 	return out, next, nil
 }
 
-// Create adds an entry. The source must be one of the user's.
+// Create adds an entry. The source must be one of the user's. n is the new entry for userID, and
+// the stored row is returned. Bad figures, dates or notes, and a source that isn't the user's, are
+// validation errors.
 func (s IncomeEntries) Create(ctx context.Context, userID int64, n NewIncomeEntry) (IncomeEntry, error) {
 	note, err := cleanNote(n.Note)
 	if err != nil {
@@ -187,7 +190,8 @@ func (s IncomeEntries) Create(ctx context.Context, userID int64, n NewIncomeEntr
 
 // Update applies a partial update. The resulting entry must still have
 // taxable <= gross and net <= gross. It also confirms the entry unless the
-// patch sets Confirmed to false.
+// patch sets Confirmed to false. p holds the changes and the updated row is returned. ErrNotFound
+// means userID has no entry id; an empty patch or a bad value is a validation error.
 func (s IncomeEntries) Update(ctx context.Context, userID, id int64, p IncomeEntryPatch) (IncomeEntry, error) {
 	if p.SourceID == nil && p.Date == nil && p.GrossCents == nil && p.GrossTaxableCents == nil &&
 		p.NetCents == nil && !p.SetNote && p.Confirmed == nil {
@@ -253,7 +257,7 @@ func (s IncomeEntries) Update(ctx context.Context, userID, id int64, p IncomeEnt
 	return out, tx.Commit()
 }
 
-// Delete removes one of the user's entries.
+// Delete removes one of the user's entries. ErrNotFound means userID has no entry id.
 func (s IncomeEntries) Delete(ctx context.Context, userID, id int64) error {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM income_entries WHERE id = ? AND user_id = ?`, id, userID)
 	if err != nil {
@@ -269,6 +273,8 @@ func (s IncomeEntries) Delete(ctx context.Context, userID, id int64) error {
 	return nil
 }
 
+// getIncomeEntry returns userID's entry id, read through q, the database or a transaction. Another
+// user's entry is ErrNotFound.
 func getIncomeEntry(ctx context.Context, q querier, userID, id int64) (IncomeEntry, error) {
 	e, err := scanIncomeEntry(q.QueryRowContext(ctx,
 		`SELECT `+incomeEntryCols+` FROM income_entries WHERE id = ? AND user_id = ?`, id, userID))
@@ -278,6 +284,8 @@ func getIncomeEntry(ctx context.Context, q querier, userID, id int64) (IncomeEnt
 	return e, err
 }
 
+// scanIncomeEntry reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads
+// incomeEntryCols.
 func scanIncomeEntry(s interface{ Scan(...any) error }) (IncomeEntry, error) {
 	var (
 		e                IncomeEntry
@@ -309,7 +317,8 @@ func scanIncomeEntry(s interface{ Scan(...any) error }) (IncomeEntry, error) {
 }
 
 // checkSourceOwned reports a source that is not one of the user's as an
-// invalid field, so another user's source looks like one that does not exist.
+// invalid field, so another user's source looks like one that does not exist. sourceID is the
+// source and userID the owner. q is the database or a transaction.
 func checkSourceOwned(ctx context.Context, q querier, userID, sourceID int64) error {
 	var one int
 	err := q.QueryRowContext(ctx,
@@ -320,6 +329,8 @@ func checkSourceOwned(ctx context.Context, q querier, userID, sourceID int64) er
 	return err
 }
 
+// checkIncomeFigures returns a validation error on the first bad figure: gross, taxable and net are
+// cents, none may be negative, and neither taxable nor net may be more than gross.
 func checkIncomeFigures(gross, taxable, net int64) error {
 	switch {
 	case gross < 0:

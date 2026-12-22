@@ -5,6 +5,13 @@ import { TemplatesSection } from "./TemplatesSection";
 
 type Summary = Schemas["TemplateSummary"];
 
+/**
+ * A template as the list returns it, not the default.
+ * @param id - Its id.
+ * @param name - Its name.
+ * @param extra - Fields to change.
+ * @returns The template.
+ */
 const template = (id: string, name: string, extra: Partial<Summary> = {}): Summary => ({
   id,
   name,
@@ -16,6 +23,12 @@ const template = (id: string, name: string, extra: Partial<Summary> = {}): Summa
   ...extra,
 });
 
+/**
+ * An in-memory API for the template routes.
+ * @param start - The templates to start with.
+ * @param options - `restore: "expired"` refuses every restore.
+ * @returns A handler for `renderSection`.
+ */
 function templatesBackend(start: Summary[], { restore = "ok" }: { restore?: "ok" | "expired" } = {}) {
   let list = [...start];
   const deleted = new Map<string, Summary>();
@@ -54,7 +67,16 @@ function templatesBackend(start: Summary[], { restore = "ok" }: { restore?: "ok"
   };
 }
 
+/**
+ * The templates table.
+ * @returns The element.
+ */
 const table = () => screen.getByRole("table", { name: "Month templates" });
+/**
+ * A template's row by the start of its name.
+ * @param name - How the name starts.
+ * @returns The row.
+ */
 const row = (name: string) => within(table()).getByRole("rowheader", { name: new RegExp(`^${name}`) }).closest("tr")!;
 
 describe("Settings › Templates", () => {

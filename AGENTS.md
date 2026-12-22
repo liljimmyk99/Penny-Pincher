@@ -15,7 +15,9 @@ A manual-entry personal spend tracker. The user records monthly income by source
 /mac        SwiftUI macOS app
 /api        OpenAPI spec — the contract all clients build against
 /e2e        Playwright end-to-end suite on the Docker stack (milestone testing gates)
-/docs       supporting notes
+/deploy     Caddyfile and the server's hourly security alert script
+/scripts    build and run the app locally (docs/running-locally.md)
+/docs       runbooks and supporting notes
 AGENTS.md   this file (each folder may add a short AGENTS.md with local rules)
 docker-compose.yml
 ```
@@ -142,7 +144,7 @@ Rules:
 12. **Admin panel** (admins only, web only), limited in v1 to app status and backups. Since the redesign (#331) it is a tab inside **Settings** on desktop and an item under **More** on phones; it has no page of its own in the navigation:
     - Status: API health and version (from `/healthz`), database size and last write, backup schedule and last run.
     - Backups: a list of snapshots, "Back up now", and download of the encrypted snapshot. While a backup runs the panel shows live progress (step, a bar where it can be measured, elapsed time). When it finishes it shows where the file was saved on the server and a ready-to-run `scp` line, each with a copy button (#308).
-    - **Backup verification** (#354): each snapshot is checked with SQLite's `integrity_check` before it is encrypted (a failure saves nothing), and the saved file is read back and compared by SHA-256. Either failure fails the run before anything is pruned. The list shows **Verified**, **Check failed** (also listed as Failed, with no download; it doesn't count toward retention) or **Not checked** (older backups).
+    - **Backup verification** (#354): each snapshot is checked with SQLite's `integrity_check` before it is encrypted (a failure saves nothing), and the saved file is read back and compared by SHA-256. Either failure fails the run before any good backup is pruned; a scheduled one is retried the same day, keeping only that day's newest failed file. The list shows **Verified**, **Check failed** (also listed as Failed, with no download; it doesn't count toward retention) or **Not checked** (older backups).
     - **Users (add users and reset passwords):** a list of the app's users (name, username, email, role, whether they must change their password, added date, last active: the last time any of their sessions was used, kept after sign-out, "Never" if they haven't signed in; #355), an **Add user** form and a **Reset password** action on each row.
       - **Add user:** username (unique, case-insensitive), optional display name and email, a role (`admin` | `member`) and an **initial password** (at least 12 characters, with a Generate button). A checkbox, on by default, makes the person choose their own at first sign-in. Seeding is the same as for the CLI (default categories, "Other" category and income source, empty template). A taken username is refused (`user_exists`).
       - **Reset password:** the admin sets a new password (same rules and checkbox). All of that user's sessions are revoked. A confirmation shows the new sign-in details **once**, with a copy button; the admin passes them on, since there is no email.
@@ -170,7 +172,7 @@ Rules:
     - **Merchants:** a searchable list with entry counts. Rename one, or select two or more and **merge** them into one name; the confirm says how many entries change. Merging updates every matching entry and any saved trend that uses the merged merchants, then offers **Undo** (10 minutes, latest merge first, #351): the old names return and whatever still uses the kept merchant moves back. **Delete** a merchant that nothing uses (no expenses, refunds or template expense items); the confirm names it and says how many saved trends that match it are removed with it. A merchant with entries can't be deleted (`409 merchant_in_use`): its Delete is disabled with the reason and points to Merge or Rename (decided #309; no reassign-on-delete and no protected "Unknown" merchant). **Merge suggestions** (#352): pairs of stored merchants that look like the same one, by the import review's rules (the same ignoring case, spaces and punctuation, or a small typo apart), at most 50, most entries first. A pair can be dismissed and then stays dismissed; merging one is the normal merge, with its confirm.
     - **Templates:** list with item count and last edited date; rename, set default, delete, and the template editor (templates have no navigation item since the redesign; `/templates` redirects here, #331). **Deleting a template does not ask first:** it shows a message with **Undo**. **Duplicate** (#358) copies a template and its items as "<name> copy" (then "copy 2", …); the copy is not the default.
     - **Data:** export (CSV or Excel, 13), an "Open Import" link (import and its history are on the Import screen, 14), and a **Danger zone** with "Delete all data", which needs the user to type `DELETE`. It deletes every entry, template, merchant and import of that user; the login, categories, income sources and settings stay.
-    - There is no Layout section: "Start with nav collapsed" was removed with the sidebar (#331), and there is no theme choice since the app is always dark (section 10).
+    - There is no Layout section on the web: "Start with nav collapsed" was removed with the sidebar (#331). The Mac app still has its sidebar and a Layout section for this setting (`mac/AGENTS.md`). On both, there is no theme choice since the app is always dark (section 10).
     - **Mac app (Mac only, stored on the Mac):** launch at login, and a menu bar quick add (log an expense without opening the window) with a keyboard shortcut recorder.
     - **Server:** server URL, connection status (Connected or Unreachable) and app and API versions. Only the Mac app can change the URL (changing it signs you out); on the web it is read-only, since it is the address the page was opened from.
     - Destructive actions (category delete, merchant merge, merchant delete, saved trend delete (§6.11), bulk delete, session sign-out, undo import, delete all data) use a confirm dialog that says what happens. Every list (categories, merchants, sessions, and the Import screen's history) has loading, empty and error states.
@@ -228,6 +230,7 @@ Rules:
 - Use integer cents everywhere, including in clients and exports.
 - Every schema change is a migration, with tests where behavior changes.
 - Prefer small, reviewable changes. Run the relevant tests before finishing.
+- Every named function has a doc comment saying what it does, what its parameters mean and what it returns: godoc prose in Go, TSDoc `@param` / `@returns` in TypeScript, `- Parameters:` / `- Returns:` / `- Throws:` in Swift. Test cases, generated code and `web/src/components/ui/` are exempt.
 - Do not hard-code personal data (names, amounts, employers) in code, seeds, or tests; use generic fixtures.
 - When requirements are ambiguous, ask rather than guess, then record the answer here.
 - A change that adds, removes or weakens a security measure updates `docs/security.md` in the same change.

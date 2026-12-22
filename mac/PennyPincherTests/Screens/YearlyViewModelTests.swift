@@ -5,6 +5,14 @@ import Testing
 @MainActor
 @Suite("Yearly view model")
 struct YearlyViewModelTests {
+    /// One month of 2026, where gross and taxable equal net.
+    /// - Parameters:
+    ///   - index: 1 for January.
+    ///   - net: Integer cents.
+    ///   - spent: Integer cents.
+    ///   - saving: Integer cents.
+    ///   - entries: Whether the month has entries.
+    /// - Returns: The month.
     static func month(_ index: Int, net: Int, spent: Int, saving: Int = 0, entries: Bool = true) -> YearlySummary.Month {
         YearlySummary.Month(month: "2026-\(index < 10 ? "0" : "")\(index)", grossCents: net, grossTaxableCents: net,
                             netCents: net, spentCents: spent, savingCents: saving, leftOverCents: net - spent,
@@ -31,6 +39,9 @@ struct YearlyViewModelTests {
             averageMonthCount: 3)
     }
 
+    /// A Yearly screen in 2026. Nothing is loaded yet.
+    /// - Parameter summary: The figures its API returns for 2026.
+    /// - Returns: The view model and its API.
     private func make(_ summary: YearlySummary = Self.summary) -> (YearlyViewModel, FakeLedgerAPI) {
         let api = Fixture.ledger { $0.yearly[2026] = summary }
         return (YearlyViewModel(api: api, today: "2026-10-15"), api)

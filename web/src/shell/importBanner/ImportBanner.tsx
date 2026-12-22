@@ -7,12 +7,22 @@ import { Progress } from "@/components/ui/progress";
 import { IMPORT_PATH } from "../navigation";
 import { useImportBanner } from "./useImportBanner";
 
+/**
+ * The import's time left, in words.
+ * @param seconds - The server's estimate, or null while it has none.
+ * @returns The text, or null when there is no estimate.
+ */
 function timeLeft(seconds: number | null | undefined): string | null {
   if (seconds === null || seconds === undefined) return null;
   if (seconds < 60) return "less than a minute left";
   return `about ${Math.round(seconds / 60)} min left`;
 }
 
+/**
+ * A count with its noun.
+ * @param n - How many entries.
+ * @returns For example "1 entry" or "1,200 entries".
+ */
 const entries = (n: number) => `${formatCount(n)} ${n === 1 ? "entry" : "entries"}`;
 
 /** One row: icon, text, then the actions; the Alert's grid becomes a wrapping flex row. */
@@ -22,6 +32,7 @@ const action = "text-inherit hover:bg-black/5 dark:hover:bg-white/10";
 /**
  * Shows an import's progress on every screen (web/AGENTS.md "Progress banner"):
  * blue while running, green when finished, red when it stopped.
+ * @returns The banner, or null when no import is running and no outcome is waiting to be dismissed.
  */
 export function ImportBanner() {
   const { state, dismiss } = useImportBanner();

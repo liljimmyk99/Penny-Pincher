@@ -9,6 +9,8 @@ struct TemplatesViewModelTests {
         state.templates = [Fixture.template("b", name: "Beta"), Fixture.template("a", name: "Alpha", days: [5])]
     }
 
+    /// A loaded view model on the suite's API, applying to November 2026.
+    /// - Returns: The view model.
     private func loaded() async -> TemplatesViewModel {
         let viewModel = TemplatesViewModel(api: api, month: "2026-11")
         await viewModel.load()

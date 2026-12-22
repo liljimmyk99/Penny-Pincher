@@ -11,7 +11,11 @@ type Sheet = Schemas["ImportSheet"];
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-/** Sheet, year, month, status and search for the review list. Search is debounced. */
+/**
+ * Sheet, year, month, status and search for the review list. Search is debounced.
+ * @param props - The filters and view in effect, the file's years, and what to do with new ones.
+ * @returns The controls.
+ */
 export function RowFilters({
   filter,
   view,
@@ -34,6 +38,10 @@ export function RowFilters({
     return () => clearTimeout(t);
   }, [text, filter, onChange]);
 
+  /**
+   * Changes some of the filters.
+   * @param patch - The filters to change; undefined removes one.
+   */
   const set = (patch: Partial<ImportRowFilter>) => onChange({ ...filter, ...patch });
 
   return (

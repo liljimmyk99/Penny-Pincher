@@ -20,6 +20,15 @@ final class Workspace {
     let importTracker: ImportTracker
     let importer: ImportViewModel
 
+    /// Builds every screen for one account and ties them together: a bulk edit or a finished import
+    /// reloads the screens it changed.
+    /// - Parameters:
+    ///   - accountID: The signed-in account.
+    ///   - api: The API every screen uses.
+    ///   - importEvents: Streams an import's progress.
+    ///   - notifier: Tells the person an import ended while the app was in the background.
+    ///   - today: Today as `YYYY-MM-DD`; the shared month starts on it.
+    ///   - defaults: Where per-Mac conveniences are kept.
     init(
         accountID: String,
         api: LedgerAPI,
@@ -48,6 +57,8 @@ final class Workspace {
 
     /// Entries were added outside these screens (an import, the menu bar quick
     /// add): Summary and Transactions reload.
+    /// - Parameter includingSearch: False when Search made the change and has already reloaded
+    ///   itself.
     func entriesChanged(includingSearch: Bool = true) {
         Task { [summary, transactions, search] in
             await summary.reload()

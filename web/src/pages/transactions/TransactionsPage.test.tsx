@@ -9,6 +9,13 @@ import { Toaster } from "../../components/ui/sonner";
 const MONTH = "2020-03";
 const stamp = "2020-01-01T00:00:00Z";
 
+/**
+ * A category as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @param extra - Fields to change.
+ * @returns The category.
+ */
 const category = (id: string, name: string, extra: Partial<Schemas["Category"]> = {}): Schemas["Category"] => ({
   id,
   name,
@@ -21,6 +28,12 @@ const category = (id: string, name: string, extra: Partial<Schemas["Category"]> 
   ...extra,
 });
 
+/**
+ * An income source as the API returns it. Id "9" is protected.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @returns The source.
+ */
 const source = (id: string, name: string): Schemas["IncomeSource"] => ({
   id,
   name,
@@ -35,6 +48,13 @@ const coffee = { id: "m1", name: "Corner Coffee" };
 const store = { id: "m2", name: "Corner Store" };
 const bank = { id: "m3", name: "Brokerage" };
 
+/**
+ * A confirmed expense as the API returns it; a negative amount makes it a refund.
+ * @param id - Its id.
+ * @param merchant - Its merchant.
+ * @param extra - Fields to change.
+ * @returns The expense.
+ */
 function expense(id: string, merchant: Schemas["Merchant"], extra: Partial<Schemas["Expense"]>): Schemas["Expense"] {
   const amount = extra.amount_cents ?? 1000;
   return {
@@ -57,6 +77,12 @@ function expense(id: string, merchant: Schemas["Merchant"], extra: Partial<Schem
   };
 }
 
+/**
+ * A confirmed paycheck as the API returns it.
+ * @param id - Its id.
+ * @param extra - Fields to change.
+ * @returns The entry.
+ */
 function income(id: string, extra: Partial<Schemas["IncomeEntry"]>): Schemas["IncomeEntry"] {
   return {
     id,
@@ -77,6 +103,11 @@ function income(id: string, extra: Partial<Schemas["IncomeEntry"]>): Schemas["In
 
 type State = ReturnType<typeof fakeBackend>["state"];
 
+/**
+ * An in-memory API for the routes this screen uses. Set `state.patchError` to make every edit fail.
+ * @param setup - Changes the starting state.
+ * @returns Its state, the calls that changed something, and the `fetch` to use.
+ */
 function fakeBackend(setup?: (state: State) => void) {
   const state = {
     categories: [category("1", "Saving", { is_saving: true }), category("2", "Food"), category("3", "Household"), category("9", "Other", { is_protected: true })],
@@ -162,11 +193,21 @@ function fakeBackend(setup?: (state: State) => void) {
   return { state, calls, fetch: vi.fn((req: Request) => handle(req)) };
 }
 
+/**
+ * Shows the current address, so a test can read it.
+ * @returns A line of text.
+ */
 function LocationProbe() {
   const loc = useLocation();
   return <p data-testid="location">{loc.pathname + loc.search + loc.hash}</p>;
 }
 
+/**
+ * Renders Transactions on a fresh fake API, with toasts.
+ * @param path - The address to open.
+ * @param setup - Changes the starting state.
+ * @returns The fake API and a user to act with.
+ */
 function renderPage(path = `/transactions?month=${MONTH}`, setup?: (state: State) => void) {
   const backend = fakeBackend(setup);
   const client = createApiClient({
@@ -197,21 +238,51 @@ function renderPage(path = `/transactions?month=${MONTH}`, setup?: (state: State
 }
 
 const INCOME = `/transactions?month=${MONTH}&tab=income`;
+/**
+ * The income table.
+ * @returns The element.
+ */
 const incomeTable = () => within(screen.getByRole("region", { name: /^Income/ })).getByRole("table");
+/**
+ * The expenses table.
+ * @returns The element.
+ */
 const expenseTable = () => within(screen.getByRole("region", { name: /^Expenses/ })).getByRole("table");
+/**
+ * The expenses table's rows, without its heading.
+ * @returns The elements.
+ */
 const expenseRows = () => within(expenseTable()).getAllByRole("row").slice(1);
+/**
+ * The text of each row's merchant cell, badges included.
+ * @returns The texts, in order.
+ */
 const merchantsShown = () => expenseRows().map((r) => within(r).getAllByRole("cell")[1].textContent);
-/** Picks a category (or "All categories") in the page's category select. */
+/**
+ * Picks a category (or "All categories") in the page's category select.
+ * @param user - The user to act as.
+ * @param option - The option's name.
+ */
 async function pickCategory(user: ReturnType<typeof userEvent.setup>, option: string | RegExp) {
   await user.click(screen.getByRole("combobox", { name: "Category" }));
   await user.click(await screen.findByRole("option", { name: option }));
 }
+/**
+ * The expenses' count and total.
+ * @returns The element.
+ */
 const footer = () => within(screen.getByRole("region", { name: /^Expenses/ })).getByRole("status");
+/**
+ * The income entries' count and total.
+ * @returns The element.
+ */
 const incomeCount = () => within(screen.getByRole("region", { name: /^Income/ })).getByRole("status");
 
+/** Waits until the expenses have loaded. */
 async function ready() {
   await screen.findAllByRole("cell", { name: /Corner Coffee/ });
 }
+/** Waits until the income entries have loaded. */
 async function readyIncome() {
   await screen.findByRole("cell", { name: "Paycheck" });
 }
@@ -344,6 +415,11 @@ describe("TransactionsPage: spending", () => {
     expect(merchantsShown()[0]).toBe("Corner Coffee"); // newest first: Mar 20
 
     expect(screen.queryByRole("combobox", { name: "Sort" })).not.toBeInTheDocument(); // desktop sorts from the headings
+    /**
+     * A column's sort button.
+     * @param name - The column's name.
+     * @returns The element.
+     */
     const heading = (name: string) => within(screen.getByRole("table", { name: "Expenses" })).getByRole("button", { name });
 
     await user.click(heading("Date"));
@@ -555,13 +631,21 @@ describe("TransactionsPage: edit and delete", () => {
 });
 
 describe("TransactionsPage: refunds", () => {
-  /** A full refund in March of February's coffee, and an unlinked refund. */
+  /**
+   * A full refund in March of February's coffee, and an unlinked refund.
+   * @param state - The fake API's state.
+   */
   const withMoreRefunds = (state: State) => {
     state.expenses.push(
       expense("e6", coffee, { date: "2020-03-08", amount_cents: -700, refunded_expense_id: "e5", note: "Wrong order" }),
       expense("e7", store, { date: "2020-03-25", category_id: "3", amount_cents: -1000, note: "Price match" }),
     );
   };
+  /**
+   * The first row that contains a text.
+   * @param text - The text.
+   * @returns The row.
+   */
   const rowFor = (text: string) => expenseRows().find((r) => r.textContent?.includes(text))!;
 
   it("tags refunds and links each to its original, even in an earlier month", async () => {

@@ -11,7 +11,11 @@ import { Brand } from "../components/Brand";
 import { useSession } from "./context";
 import type { SessionNotice } from "./session";
 
-/** The one line shown under a failed sign-in. It never says which half was wrong. */
+/**
+ * The one line shown under a failed sign-in. It never says which half was wrong.
+ * @param err - What the sign-in threw.
+ * @returns The message to show.
+ */
 function signInError(err: unknown): string {
   if (err instanceof ApiError && err.code === "rate_limited") {
     return "Too many attempts. Try again in a minute.";
@@ -22,6 +26,8 @@ function signInError(err: unknown): string {
 /**
  * Sign in with a username and password. There is no sign-up, no Google and no
  * reset email: an admin creates accounts and resets forgotten passwords.
+ * @param props - Why the user was signed out, or null. It shows until an attempt fails.
+ * @returns The full page.
  */
 export function SignInScreen({ notice }: { notice: SessionNotice | null }) {
   const session = useSession();
@@ -33,6 +39,11 @@ export function SignInScreen({ notice }: { notice: SessionNotice | null }) {
   const ids = useId();
   const errorId = `${ids}-error`;
 
+  /**
+   * Signs in with the trimmed username. On success the session store swaps this screen out, so the
+   * button stays busy.
+   * @param e - The form's submit event.
+   */
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -102,7 +113,11 @@ export function SignInScreen({ notice }: { notice: SessionNotice | null }) {
   );
 }
 
-/** The title and lead line at the top of the auth card. */
+/**
+ * The title and lead line at the top of the auth card.
+ * @param props - The title, and the lead line as children.
+ * @returns The page's `h1` and a paragraph.
+ */
 export function AuthHeading({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -112,6 +127,11 @@ export function AuthHeading({ title, children }: { title: string; children: Reac
   );
 }
 
+/**
+ * The error above the form.
+ * @param props - The message, and an id for fields to point at.
+ * @returns A destructive alert, announced when it appears.
+ */
 function ErrorAlert({ id, children }: { id?: string; children: ReactNode }) {
   return (
     <Alert id={id} variant="destructive">
@@ -121,7 +141,11 @@ function ErrorAlert({ id, children }: { id?: string; children: ReactNode }) {
   );
 }
 
-/** The centered auth card: the brand above it, the server host below it (dark only). */
+/**
+ * The centered auth card: the brand above it, the server host below it (dark only).
+ * @param props - The card's content, and whether to show the server's host.
+ * @returns The page.
+ */
 export function AuthLayout({ children, footer }: { children: ReactNode; footer?: boolean }) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-4 py-8">

@@ -48,6 +48,7 @@ const MAX_MATCHING = 20000;
 /**
  * Global search (#295, root §6.16): the text and filters are in the URL; results can be selected,
  * edited or deleted in bulk with a preview, and that undone from a toast or the edit history.
+ * @returns The page; a full-screen layer on a phone.
  */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -67,6 +68,11 @@ export function SearchPage() {
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState<SearchEntry | null>(null);
 
+  /**
+   * Puts a filter in the URL, keeping the sort order.
+   * @param next - The filter.
+   * @param replace - Replace the history entry (the default) instead of adding one.
+   */
   const update = useCallback(
     (next: SearchFilter, replace = true) =>
       setParams(
@@ -82,6 +88,10 @@ export function SearchPage() {
       ),
     [setParams],
   );
+  /**
+   * Puts the sort order in the URL. The default order is left out.
+   * @param next - The column and direction.
+   */
   const setSort = (next: SortState<SearchSort>) =>
     setParams(
       (current) => {
@@ -146,6 +156,11 @@ export function SearchPage() {
       ? selection.filter.year == null || selection.filter.month == null
       : new Set(entries.filter((e) => selection.rows.has(`${e.type}:${e.id}`)).map((e) => e.date.slice(0, 7))).size > 1;
 
+  /**
+   * After a bulk edit or delete: clears the selection and says what changed, with Undo in the
+   * toast.
+   * @param result - What the server did. Without a batch nothing changed.
+   */
   function applied(result: BulkEditResult) {
     setSelection(EMPTY_SELECTION);
     if (!result.batch) {

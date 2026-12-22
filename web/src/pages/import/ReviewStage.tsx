@@ -47,6 +47,13 @@ import { formatCents } from "../../lib/money";
 import { ISSUE_TEXT, MAX_SHOWN, uploadErrorText, XLSX_ACCEPT } from "./hints";
 import { ErrorLine, Footer } from "./parts";
 
+/**
+ * The review of an uploaded file: its figures, the rows to check and edit, the problems by type,
+ * and the Import button. Nothing is saved as an entry here.
+ * @param props - The import, and what to do when it is discarded, replaced by a fixed file or
+ *   started.
+ * @returns The stage.
+ */
 export function ReviewStage({
   record,
   onDiscarded,
@@ -100,16 +107,31 @@ export function ReviewStage({
   const busy = actions.skip.isPending || actions.restore.isPending || actions.revert.isPending || actions.undo.isPending || actions.redo.isPending || actions.edit.isPending;
   const actionError = [actions.skip, actions.restore, actions.revert, actions.undo, actions.redo, actions.edit].find((m) => m.isError)?.error;
 
+  /**
+   * Applies new filters. It goes back to page 1 and clears the selection.
+   * @param next - The filters.
+   */
   function changeFilter(next: ImportRowFilter) {
     setFilter(next);
     setPage(1);
     setSelection(EMPTY_SELECTION);
   }
+  /**
+   * Switches the quick view. It goes back to page 1 and clears the selection.
+   * @param next - The view.
+   */
   function changeView(next: ReviewView) {
     setView(next);
     setPage(1);
     setSelection(EMPTY_SELECTION);
   }
+  /**
+   * Saves an edit made in the table. When the import is no longer in review it is fetched again, so
+   * the page follows.
+   * @param r - The row.
+   * @param changes - The fields to change.
+   * @returns Whether it was saved.
+   */
   async function saveRow(r: ImportReviewRow, changes: ImportRowChanges) {
     reset();
     try {
@@ -121,10 +143,16 @@ export function ReviewStage({
       return false;
     }
   }
+  /** Clears the last errors of every action except edit. */
   function reset() {
     for (const m of [actions.skip, actions.restore, actions.revert, actions.undo, actions.redo]) m.reset();
   }
-  // A 409 means the import is no longer in review: refetch it so the page follows the server.
+  /**
+   * Runs a review action. On success it announces the result and clears the selection.
+   * A 409 means the import is no longer in review: refetch it so the page follows the server.
+   * @param start - Starts the action with the callbacks it is given.
+   * @param verb - What was done, for the announcement ("Skipped").
+   */
   function run(start: (opts: MutateOptions<ImportEditResult, Error, never>) => void, verb: string) {
     reset();
     start({
@@ -138,6 +166,12 @@ export function ReviewStage({
     });
   }
   const years = record.years.map((y) => y.year);
+  /**
+   * Opens the edit dialog on every listed row with one of the two "unknown" problems. Only the
+   * problems the import lists are included, which can be fewer than the file has.
+   * @param code - The problem, which decides the field that gets the focus.
+   * @param issues - Its problems.
+   */
   const mapTo = (code: "unknown_category" | "unknown_income_source", issues: ImportRecord["issues"]) => {
     const seen = new Map<string, { sheet: "expenses" | "income"; row_number: number }>();
     for (const i of issues) seen.set(`${i.sheet}:${i.row}`, { sheet: i.sheet, row_number: i.row });
@@ -155,6 +189,10 @@ export function ReviewStage({
   const groups = new Map<string, ImportRecord["issues"]>();
   for (const issue of record.issues) groups.set(issue.code, [...(groups.get(issue.code) ?? []), issue]);
 
+  /**
+   * Uploads a fixed file as a new import. The current one is discarded only after that worked.
+   * @param file - The file chosen, or undefined when the picker was closed.
+   */
   function replace(file: File | undefined) {
     if (!file) return;
     setError(null);

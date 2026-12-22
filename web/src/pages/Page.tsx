@@ -4,6 +4,8 @@ import { useEffect, type ReactNode } from "react";
  * A screen's frame inside the shell: optional eyebrow, the page title (which
  * also names the browser tab) and the content. The title takes focus after
  * navigation (see AppShell), hence tabIndex -1.
+ * @param props - The title, the parts around it and the screen's content.
+ * @returns The framed screen.
  */
 export function Page({
   title,

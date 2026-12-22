@@ -9,6 +9,8 @@ final class SettingsNavigator {
     /// Bumped by `open(_:)`; the main window opens the Settings window when it changes.
     private(set) var openRequests = 0
 
+    /// Selects a section and asks the main window to open the Settings window.
+    /// - Parameter section: The section to show.
     func open(_ section: SettingsSection) {
         self.section = section
         openRequests += 1

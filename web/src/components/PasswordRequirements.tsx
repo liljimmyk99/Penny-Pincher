@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
  * its text and a "(met)" / "(not met)" status for screen readers, so it never
  * relies on colour; changes are announced politely. Rules come from
  * `newPasswordRules` in `lib/password`.
+ * @param props - The rules, already checked.
+ * @returns The list.
  */
 export function PasswordRequirements({ rules, className }: { rules: PasswordRule[]; className?: string }) {
   return (

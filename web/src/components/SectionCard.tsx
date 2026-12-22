@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
  *
  * `flush` (#176) drops the content's side padding and stacks it 16px apart, so a
  * Table runs edge to edge; pad anything else in it with `px-5`.
+ * @param props - The header's parts, the content and layout options.
+ * @returns The section.
  */
 export function SectionCard({
   id: givenId,

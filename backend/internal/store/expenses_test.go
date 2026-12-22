@@ -14,17 +14,20 @@ type expFixture struct {
 	m Merchants
 }
 
+// newExpFixture returns a category fixture with the expense and merchant stores.
 func newExpFixture(t *testing.T) *expFixture {
 	t.Helper()
 	cf := newCatFixture(t)
 	return &expFixture{catFixture: cf, x: Expenses{DB: cf.db}, m: Merchants{DB: cf.db}}
 }
 
-// in returns a valid expense for user in category "Food".
+// in returns a valid expense for user in category "Food". date, cents and merchant are its own; it
+// is confirmed and has no note.
 func (f *expFixture) in(user int64, date string, cents int64, merchant string) NewExpense {
 	return NewExpense{Date: date, AmountCents: cents, CategoryID: f.byName(user, "Food").ID, MerchantName: merchant, Confirmed: true}
 }
 
+// add stores in as user's expense, failing the test on an error.
 func (f *expFixture) add(user int64, in NewExpense) Expense {
 	f.t.Helper()
 	exp, err := f.x.Create(context.Background(), user, in)

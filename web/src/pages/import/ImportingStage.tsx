@@ -10,6 +10,12 @@ import { formatMonth } from "../../lib/dates";
 import { timeLeft } from "./hints";
 import { Footer } from "./parts";
 
+/**
+ * The live progress of a running import: percent, entries, current month, time left and a bar per
+ * year. Cancel asks first.
+ * @param props - The import. Its stored progress shows until the stream's first event.
+ * @returns The card.
+ */
 export function ImportingStage({ record }: { record: ImportRecord }) {
   const live = useImportProgress(record.id, true);
   const { cancel } = useImportMutations();

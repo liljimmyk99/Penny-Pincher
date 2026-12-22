@@ -7,6 +7,9 @@ import { barSegments, percentOfIncome } from "./summary";
  * The Left over hero (#336): the figure, a split bar (Saving / other spending /
  * left over) and "$X spent of $Y net income · N% left". Left over is never
  * moved to Saving automatically.
+ * @param props - The month's figures in integer cents. `spent` includes `saving`; `empty` greys the
+ *   figure out.
+ * @returns The card.
  */
 export function LeftOverHero({
   leftOver,

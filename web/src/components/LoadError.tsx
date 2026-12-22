@@ -3,7 +3,11 @@ import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
-/** An inline load error (#177): a destructive Alert with an optional "Try again" link. */
+/**
+ * An inline load error (#177): a destructive Alert with an optional "Try again" link.
+ * @param props - The message. The link shows only when `onRetry` is given.
+ * @returns The alert.
+ */
 export function LoadError({ message, onRetry, className }: { message: string; onRetry?: () => void; className?: string }) {
   return (
     <Alert variant="destructive" className={className}>
@@ -24,7 +28,11 @@ export function LoadError({ message, onRetry, className }: { message: string; on
   );
 }
 
-/** An inline error that isn't a failed load (a save or confirm that failed, #176). */
+/**
+ * An inline error that isn't a failed load (a save or confirm that failed, #176).
+ * @param props - The message as children, and an id for fields to point at.
+ * @returns The alert.
+ */
 export function ErrorAlert({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
   return (
     <Alert variant="destructive" className={className} id={id}>

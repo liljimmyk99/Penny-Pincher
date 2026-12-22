@@ -10,7 +10,11 @@ import { cn } from "@/lib/utils";
 const HIDDEN_KEY = "penny.welcome.hidden";
 const CHECKED_KEY = "penny.welcome.categoriesChecked";
 
-/** Per-viewer conveniences only; the card still works if storage is unavailable. */
+/**
+ * Per-viewer conveniences only; the card still works if storage is unavailable.
+ * @param key - The storage key.
+ * @returns Whether it was set; false when storage is unavailable.
+ */
 function read(key: string): boolean {
   try {
     return localStorage.getItem(key) === "1";
@@ -18,6 +22,10 @@ function read(key: string): boolean {
     return false;
   }
 }
+/**
+ * Sets a flag that `read` finds. Without storage it is simply not kept.
+ * @param key - The storage key.
+ */
 function write(key: string) {
   try {
     localStorage.setItem(key, "1");
@@ -30,6 +38,8 @@ function write(key: string) {
  * The new-account welcome card (web/AGENTS.md "Empty states → New account"):
  * a 3-step checklist with progress, which can be hidden. Steps: check categories
  * & sources, build a template month, log the first entry.
+ * @param props - Whether the user has logged any entry.
+ * @returns The card, or null when it is hidden, all done or still loading.
  */
 export function Welcome({ hasEntries }: { hasEntries: boolean }) {
   const templates = useTemplates();

@@ -7,6 +7,10 @@ import Testing
 struct StringCatalogTests {
     private let bundle = Bundle(for: AppContainer.self)
 
+    /// Reads a compiled English string table from the app.
+    /// - Parameter name: The table's name.
+    /// - Returns: Its strings by key.
+    /// - Throws: When the table is missing or can't be read.
     private func table(_ name: String) throws -> [String: String] {
         let url = try #require(bundle.url(forResource: name, withExtension: "strings", subdirectory: nil, localization: "en"))
         return try #require(NSDictionary(contentsOf: url) as? [String: String])

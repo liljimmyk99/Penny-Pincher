@@ -15,6 +15,7 @@ var defaultPreferences = Preferences{
 	OpenOn: "summary", ShowCents: true, CompareLastMonth: true, ShowUnconfirmed: true,
 }
 
+// samePreferences reports whether a and b are equal, comparing the last viewed month by value.
 func samePreferences(a, b Preferences) bool {
 	if (a.LastViewedMonth == nil) != (b.LastViewedMonth == nil) {
 		return false

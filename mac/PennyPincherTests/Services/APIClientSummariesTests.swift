@@ -4,6 +4,9 @@ import Testing
 
 @Suite("API client: summaries")
 struct APIClientSummariesTests {
+    /// A client over scripted answers, with a fixed token.
+    /// - Parameter replies: The answers, one per request.
+    /// - Returns: The client and its transport.
     private func client(_ replies: [ScriptedTransport.Reply]) -> (APIClient, ScriptedTransport) {
         let transport = ScriptedTransport(replies)
         let tokens = TokenLog()

@@ -26,5 +26,6 @@ struct CategoryColorOption: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    /// Click: passes this colour (nil for Automatic) to `onPick`.
     private func pick() { onPick(hex) }
 }

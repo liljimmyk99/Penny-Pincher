@@ -20,7 +20,8 @@ type DeletedCounts struct {
 // undo record and import of the user (Settings › Data › Danger zone). The login, sessions,
 // categories, income sources and preferences stay. It refuses with
 // ErrImportInProgress while an import is running, since its goroutine would
-// keep writing.
+// keep writing. db is the open database and userID the account whose data goes. It returns the
+// number of rows removed per kind.
 func DeleteAllData(ctx context.Context, db *sql.DB, userID int64) (DeletedCounts, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {

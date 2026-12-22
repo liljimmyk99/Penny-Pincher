@@ -3,7 +3,10 @@ import { SectionCard } from "@/components/SectionCard";
 import { DangerZone } from "./DangerZone";
 import { ExportCard } from "./ExportCard";
 
-/** Settings › Data: export, a link to Import (§6.14; import and its history live there) and the danger zone. */
+/**
+ * Settings › Data: export, a link to Import (§6.14; import and its history live there) and the danger zone.
+ * @returns The cards.
+ */
 export function DataSection() {
   return (
     <div className="flex flex-col gap-5">

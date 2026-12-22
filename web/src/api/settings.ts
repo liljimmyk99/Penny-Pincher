@@ -27,7 +27,10 @@ export const DEFAULT_PREFERENCES: Schemas["Preferences"] = {
   show_unconfirmed: true,
 };
 
-/** `PATCH /v1/me`: display name and email. The cached user is replaced with the answer. */
+/**
+ * `PATCH /v1/me`: display name and email. The cached user is replaced with the answer.
+ * @returns The mutation; its input is the changed fields.
+ */
 export function useUpdateMe() {
   const api = useApi();
   const qc = useQueryClient();
@@ -37,6 +40,10 @@ export function useUpdateMe() {
   });
 }
 
+/**
+ * Where the user is signed in: one row per session, this one marked.
+ * @returns The sessions query.
+ */
 export function useSessions() {
   const api = useApi();
   return useQuery<Schemas["Session"][]>({
@@ -45,10 +52,18 @@ export function useSessions() {
   });
 }
 
-/** Sign out one session, or (`"others"`) every session but this one. */
+/**
+ * Sign out one session, or (`"others"`) every session but this one.
+ * Both refetch the sessions list.
+ * @returns Two mutations: `one` takes a session's id, `others` takes nothing.
+ */
 export function useRevokeSessions() {
   const api = useApi();
   const qc = useQueryClient();
+  /**
+   * Refetches the sessions list.
+   * @returns Resolves when the list has refetched.
+   */
   const onSuccess = () => qc.invalidateQueries({ queryKey: sessionsQueryKey });
   const one = useMutation({
     mutationFn: (id: string) => unwrap(api.DELETE("/v1/sessions/{id}", { params: { path: { id } } })),
@@ -61,6 +76,11 @@ export function useRevokeSessions() {
   return { one, others };
 }
 
+/**
+ * The user's preferences. They are never stale on their own: `useUpdatePreferences` writes the new
+ * ones to the cache.
+ * @returns The preferences query.
+ */
 export function usePreferences() {
   const api = useApi();
   return useQuery<Schemas["Preferences"]>({
@@ -70,7 +90,10 @@ export function usePreferences() {
   });
 }
 
-/** `PATCH /v1/me/preferences` with only the changed fields; the answer (every preference) is cached. */
+/**
+ * `PATCH /v1/me/preferences` with only the changed fields; the answer (every preference) is cached.
+ * @returns The mutation; its input is the changed fields.
+ */
 export function useUpdatePreferences() {
   const api = useApi();
   const qc = useQueryClient();
@@ -83,6 +106,7 @@ export function useUpdatePreferences() {
 /**
  * `GET /healthz` (no auth). A `503` still carries the body (`status: degraded`),
  * so it counts as reachable; only a failed request is "Unreachable".
+ * @returns The health query. It isn't retried, so an unreachable server shows at once.
  */
 export function useHealth() {
   const api = useApi();
@@ -100,11 +124,22 @@ export function useHealth() {
   });
 }
 
-/** Settings › Merchants: every merchant matching `q` (contains, case-insensitive), with entry counts. */
+/**
+ * Settings › Merchants: every merchant matching `q` (contains, case-insensitive), with entry counts.
+ * This is that list's cache key.
+ * @param q - The search text; trimmed and lowercased, as the API ignores case.
+ * @returns The query key.
+ */
 export const merchantListQueryKey = (q: string) => ["merchants", "list", q.trim().toLowerCase()] as const;
 
 const MERCHANT_PAGE = 1000;
 
+/**
+ * Every merchant whose name contains `q`, with entry counts, fetched page by page. The old list
+ * stays while a new search loads.
+ * @param q - The search text; blank lists every merchant.
+ * @returns The merchants query, holding the whole list.
+ */
 export function useMerchantList(q: string) {
   const api = useApi();
   const query = q.trim();
@@ -134,6 +169,10 @@ export function useMerchantList(q: string) {
 /** Settings › Merchants: pairs that look like the same merchant (#352). Under "merchants", so changes refetch it. */
 export const merchantSuggestionsQueryKey = ["merchants", "suggestions"] as const;
 
+/**
+ * Pairs of stored merchants that look like the same one, without the dismissed pairs.
+ * @returns The suggestions query.
+ */
 export function useMerchantSuggestions() {
   const api = useApi();
   return useQuery<Schemas["MerchantSuggestion"][]>({
@@ -145,10 +184,17 @@ export function useMerchantSuggestions() {
 /**
  * Renaming, merging or deleting merchants changes what Transactions, Trends, saved
  * trends and autocomplete show, so every cached list is refetched.
+ * Dismissing a suggestion changes only the suggestions, so only those are refetched.
+ * @returns One mutation per action. `merge` takes the merchants and the kept name, `undoMerge` the
+ *   merge's id, `dismiss` the pair's two ids.
  */
 export function useMerchantMutations() {
   const api = useApi();
   const qc = useQueryClient();
+  /**
+   * Refetches everything except the signed-in user.
+   * @returns Resolves when the active queries have refetched.
+   */
   const onSuccess = () => invalidateAllData(qc);
   const rename = useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) =>
@@ -180,6 +226,9 @@ export function useMerchantMutations() {
 /**
  * `DELETE /v1/me/data` with the typed `DELETE`: removes every entry, template,
  * merchant and import; categories, sources, settings and the login stay.
+ * Refetches everything except the signed-in user on success.
+ * @returns The mutation; its input is the text the user typed, and it resolves to how much was
+ *   deleted.
  */
 export function useDeleteAllData() {
   const api = useApi();

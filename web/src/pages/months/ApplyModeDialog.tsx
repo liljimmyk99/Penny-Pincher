@@ -16,7 +16,12 @@ import { plural } from "./preview";
 
 type Mode = "add_missing" | "replace_month";
 
-/** How to apply a template to a month that has entries: add what's missing (default) or replace everything. */
+/**
+ * How to apply a template to a month that has entries: add what's missing (default) or replace everything.
+ * @param props - The month (`YYYY-MM`), the template's name, how many entries the month has, and
+ *   the request's state.
+ * @returns The open dialog. Closing is ignored while the copy runs.
+ */
 export function ApplyModeDialog({
   month,
   template,

@@ -13,6 +13,11 @@ import {
 import { centsToInput, formatCents, parseCents } from "./money";
 import { formatTaxRate } from "./taxRate";
 
+/**
+ * The default formats with some fields changed.
+ * @param over - The fields to change.
+ * @returns A complete set of formats.
+ */
 const f = (over: Partial<Formats>): Formats => ({ ...DEFAULT_FORMATS, ...over });
 const NNBSP = " ";
 

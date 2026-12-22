@@ -41,6 +41,19 @@ final class MainViewModel {
     /// How long a month must stay open before it is saved as the last viewed one (web: 800 ms).
     @ObservationIgnored private let recordDelay: Duration
 
+    /// Creates the window's view model. The screens themselves are built when an account is signed
+    /// in.
+    /// - Parameters:
+    ///   - session: The sign-in state.
+    ///   - api: The API every screen uses.
+    ///   - adminURL: The web admin dashboard.
+    ///   - importEvents: Streams an import's progress.
+    ///   - notifier: Tells the person an import ended while the app was in the background.
+    ///   - navigator: Opens the Settings window at a section.
+    ///   - defaults: Where per-Mac conveniences are kept.
+    ///   - saver: Asks where to save an export; tests pass a fake.
+    ///   - recordDelay: How long a month must stay open before it is saved as the last viewed one.
+    ///   - openURL: Opens a web page; tests pass a fake.
     init(
         session: SessionService,
         api: LedgerAPI,
@@ -145,6 +158,7 @@ final class MainViewModel {
     }
 
     /// Lets Summary, Yearly and Trends send the person to another screen.
+    /// - Parameter workspace: The account's new screens.
     private func connect(_ workspace: Workspace) {
         workspace.importer.openYearly = { [weak self] in self?.selection = .yearly }
         workspace.summary.navigate = { [weak self] item in self?.selection = item }
@@ -178,11 +192,13 @@ final class MainViewModel {
         account != nil && (detailItem == .summary || detailItem == .addEntries || detailItem == .transactions)
     }
 
+    /// View ▸ Previous Month: moves the shared month back, on screens that show one.
     func previousMonth() {
         guard canChangeMonth else { return }
         workspace?.month.previous()
     }
 
+    /// View ▸ Next Month: moves the shared month forward, on screens that show one.
     func nextMonth() {
         guard canChangeMonth else { return }
         workspace?.month.next()
@@ -195,7 +211,9 @@ final class MainViewModel {
     var importReviewRedo: Bool { detailItem == .importData && (workspace?.importer.canRedoReviewEdit ?? false) }
     var isReviewingImport: Bool { detailItem == .importData && workspace?.importer.stage == .review }
 
+    /// Edit ▸ Undo while reviewing an import.
     func undoImportReview() { workspace?.importer.undoReviewEdit() }
+    /// Edit ▸ Redo while reviewing an import.
     func redoImportReview() { workspace?.importer.redoReviewEdit() }
 
     // MARK: Account
@@ -238,7 +256,9 @@ final class MainViewModel {
     var canUndoBulkEdit: Bool { detailItem == .search && (workspace?.search.canUndo ?? false) }
     var canRedoBulkEdit: Bool { detailItem == .search && (workspace?.search.canRedo ?? false) }
     var isSearching: Bool { detailItem == .search }
+    /// Edit ▸ Undo on Search: takes back the newest bulk edit or delete.
     func undoBulkEdit() { Task { await workspace?.search.undo() } }
+    /// Edit ▸ Redo on Search: repeats the bulk edit or delete undone last.
     func redoBulkEdit() { Task { await workspace?.search.redo() } }
 
     /// The banner's View/Try again.
@@ -246,6 +266,7 @@ final class MainViewModel {
         selection = .importData
     }
 
+    /// Hides the finished or stopped import's banner.
     func dismissImportBanner() {
         workspace?.importTracker.dismissBanner()
     }
@@ -258,6 +279,7 @@ final class MainViewModel {
         await workspace?.importTracker.resume()
     }
 
+    /// Opens the export sheet without its last error.
     func openExport() {
         exporter.reset()
         showsExport = true
@@ -274,12 +296,14 @@ final class MainViewModel {
         openURL(adminURL)
     }
 
+    /// Opens the Change password sheet with a fresh form, which closes itself when done.
     func openChangePassword() {
         passwordChanger = ChangePasswordViewModel(session: session, mode: .sheet) { [weak self] in
             self?.passwordChanger = nil
         }
     }
 
+    /// Signs out at once.
     func signOut() {
         session.signOut()
     }

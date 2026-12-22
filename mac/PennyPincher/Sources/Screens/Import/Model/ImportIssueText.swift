@@ -3,6 +3,11 @@ import Foundation
 /// Wording for each issue `code` (api/openapi.yaml `ImportIssue`). An unknown
 /// code falls back to the server's message.
 enum ImportIssueText {
+    /// The heading for a group of problems.
+    /// - Parameters:
+    ///   - code: The issue's code.
+    ///   - fallback: The server's message, for a code the app doesn't know.
+    /// - Returns: The localized heading.
     static func title(_ code: String, fallback: String) -> String {
         switch code {
         case "unknown_category": String(localized: "import.issue.unknownCategory")
@@ -20,6 +25,9 @@ enum ImportIssueText {
         }
     }
 
+    /// How to fix a kind of problem.
+    /// - Parameter code: The issue's code.
+    /// - Returns: The localized advice; a general one for a code the app doesn't know.
     static func hint(_ code: String) -> String {
         switch code {
         case "unknown_category": String(localized: "import.hint.unknownCategory")

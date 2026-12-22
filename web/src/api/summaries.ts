@@ -3,11 +3,20 @@ import { unwrap } from "./client";
 import { useApi } from "./context";
 import type { Schemas } from "./types";
 
-/** Server-computed summaries (root AGENTS.md §6.10). */
+/**
+ * Server-computed summaries (root AGENTS.md §6.10).
+ * Cache key for a month's summary.
+ * @param month - `YYYY-MM`.
+ * @returns The query key.
+ */
 
 export const monthlySummaryQueryKey = (month: string) => ["summaries", "monthly", month] as const;
 
-/** One month's income per source, spending per category and left over, zero-filled. */
+/**
+ * One month's income per source, spending per category and left over, zero-filled.
+ * @param month - `YYYY-MM`.
+ * @returns The summary query. Amounts are integer cents.
+ */
 export function useMonthlySummary(month: string) {
   const api = useApi();
   return useQuery<Schemas["MonthlySummary"]>({
@@ -17,9 +26,18 @@ export function useMonthlySummary(month: string) {
   });
 }
 
+/**
+ * Cache key for a year's summary.
+ * @param year - The four-digit year.
+ * @returns The query key.
+ */
 export const yearlySummaryQueryKey = (year: number) => ["summaries", "yearly", year] as const;
 
-/** One year's twelve months, category totals and averages, zero-filled. */
+/**
+ * One year's twelve months, category totals and averages, zero-filled.
+ * @param year - The four-digit year.
+ * @returns The summary query. Amounts are integer cents.
+ */
 export function useYearlySummary(year: number) {
   const api = useApi();
   return useQuery<Schemas["YearlySummary"]>({

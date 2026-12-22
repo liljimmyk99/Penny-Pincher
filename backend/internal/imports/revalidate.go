@@ -12,7 +12,8 @@ import (
 // request: it holds the user's category and income source names.
 type Revalidator struct{ c *checker }
 
-// NewRevalidator returns a Revalidator for the user's current names.
+// NewRevalidator returns a Revalidator for the user's current names. lk holds them; names are
+// matched ignoring case.
 func NewRevalidator(lk Lookups) *Revalidator {
 	return &Revalidator{c: &checker{categories: fold(lk.Categories), sources: fold(lk.Sources)}}
 }
@@ -25,7 +26,8 @@ const (
 	IncomeDate, IncomeSource, IncomeGross, IncomeTaxable, IncomeNet, IncomeNote = 0, 1, 2, 3, 4, 5
 )
 
-// Width is the number of cells in a row of the sheet.
+// Width is the number of cells in a row of the sheet. Anything but store.SheetIncome means the
+// Expenses sheet.
 func Width(sheet string) int {
 	if sheet == store.SheetIncome {
 		return len(IncomeHeaders)
@@ -35,7 +37,8 @@ func Width(sheet string) int {
 
 // Check returns the row parsed from cells (padded or cut to the sheet's width,
 // trimmed) with its issues. Sheet, Ready and Cells are set; RowNumber, Original
-// and the marks are the caller's. Cell values are never logged.
+// and the marks are the caller's. Cell values are never logged. sheet is store.SheetExpenses or
+// store.SheetIncome, and Ready is true when there are no issues.
 func (r *Revalidator) Check(sheet string, cells []string) (store.ImportRow, []store.ImportIssue) {
 	headers := ExpenseHeaders
 	if sheet == store.SheetIncome {

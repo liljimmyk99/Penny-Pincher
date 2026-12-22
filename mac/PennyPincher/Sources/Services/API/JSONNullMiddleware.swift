@@ -13,6 +13,16 @@ struct JSONNullMiddleware: ClientMiddleware {
     static let operations: Set<String> = ["updateMe", "updatePreferences", "updateCategory", "updateSavedTrend"]
     private static let maxBody = 64 * 1024
 
+    /// Rewrites the body of the listed operations, corrects `Content-Length`, and sends the request
+    /// on. Other requests pass through unchanged.
+    /// - Parameters:
+    ///   - request: The request to send.
+    ///   - body: Its body, if any.
+    ///   - baseURL: The server's address.
+    ///   - operationID: The OpenAPI operation, looked up in `operations`.
+    ///   - next: Sends the request on.
+    /// - Returns: The response and its body.
+    /// - Throws: Whatever `next` throws, or an error when the body is over 64 KB.
     func intercept(
         _ request: HTTPRequest,
         body: HTTPBody?,
@@ -29,6 +39,9 @@ struct JSONNullMiddleware: ClientMiddleware {
     }
 
     /// Replaces every top-level `marker` value with `null`.
+    /// - Parameter data: A JSON body.
+    /// - Returns: The rewritten body, or `data` unchanged when it isn't an object or holds no
+    ///   marker.
     static func rewrite(_ data: Data) -> Data {
         guard var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return data }
         var changed = false

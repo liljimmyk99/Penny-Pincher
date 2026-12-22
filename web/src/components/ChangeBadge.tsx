@@ -7,6 +7,8 @@ const variant = { worse: "worse", better: "better", none: "unchanged" } as const
  * A change indicator (web/AGENTS.md "Change indicators") on the Badge change
  * variants: `text` is what is shown (arrow and sign included), `words` what a
  * screen reader hears instead ("Worse: +$12.00 vs. last month").
+ * @param props - The tone and the two texts. `title` is the hover text and defaults to `words`.
+ * @returns The badge.
  */
 export function ChangeText({ tone, text, words, title = words }: { tone: ChangeTone; text: string; words?: string; title?: string }) {
   return (
@@ -23,7 +25,12 @@ export function ChangeText({ tone, text, words, title = words }: { tone: ChangeT
   );
 }
 
-/** "▲ +$12.00 (+10%)" in orange (worse) or blue (better); Saving flips. "No change" when equal. */
+/**
+ * "▲ +$12.00 (+10%)" in orange (worse) or blue (better); Saving flips. "No change" when equal.
+ * @param props - The two figures (integer cents, or counts with `unit` "count") and how to word
+ *   them.
+ * @returns The badge.
+ */
 export function ChangeBadge({
   current,
   previous,

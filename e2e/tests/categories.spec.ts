@@ -3,13 +3,36 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../support/fixtures";
 import { monthOf, todayIn } from "../support/dates";
 
+/**
+ * Today on this machine.
+ * @returns `YYYY-MM-DD`.
+ */
 const today = () => todayIn(undefined);
+/**
+ * The expense categories table.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const categoriesTable = (page: Page) => page.getByRole("table", { name: "Expense categories" });
+/**
+ * The income sources table.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const sourcesTable = (page: Page) => page.getByRole("table", { name: "Income sources" });
+/**
+ * The names in a table, in order, without their badges.
+ * @param table - The table.
+ * @returns The names.
+ */
 const names = (table: ReturnType<typeof categoriesTable>) => table.locator("tbody [data-slot=manage-name]").evaluateAll(
   (els) => els.map((el) => el.firstChild?.textContent?.trim() ?? ""),
 );
 
+/**
+ * Opens Settings › Categories & income and waits for the eight default categories.
+ * @param page - The page, already signed in.
+ */
 async function openCategories(page: Page) {
   await page.goto("/settings/categories");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

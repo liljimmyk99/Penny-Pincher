@@ -122,6 +122,7 @@ const TemplateUndoWindow = 10 * time.Minute
 // ErrRestoreExpired: the deleted template is past its undo window.
 var ErrRestoreExpired = errors.New("restore window has passed")
 
+// now returns the current time from x.Now, or the real clock when that is nil.
 func (x Templates) now() time.Time {
 	if x.Now != nil {
 		return x.Now()
@@ -142,7 +143,8 @@ const templateExpenseItemFrom = ` FROM template_expense_items i
 const templateIncomeItemCols = `id, income_source_id, day_of_month, gross_cents, gross_taxable_cents, net_cents,
 	note, sort_order`
 
-// List returns the user's templates sorted by name, without their items.
+// List returns the user's templates sorted by name, without their items. userID is whose templates
+// to read; ones waiting for undo are left out.
 func (x Templates) List(ctx context.Context, userID int64) ([]TemplateSummary, error) {
 	rows, err := x.DB.QueryContext(ctx,
 		`SELECT `+templateSummaryCols+` FROM templates t WHERE t.user_id = ? AND t.deleted_at IS NULL ORDER BY t.name, t.id`, userID)
@@ -170,12 +172,14 @@ func (x Templates) List(ctx context.Context, userID int64) ([]TemplateSummary, e
 	return out, rows.Err()
 }
 
-// Get returns one template with its items.
+// Get returns one template with its items. ErrNotFound means userID has no live template id.
 func (x Templates) Get(ctx context.Context, userID, id int64) (Template, error) {
 	return getTemplate(ctx, x.DB, userID, id)
 }
 
-// Create adds an empty template.
+// Create adds an empty template. name is trimmed, and the stored template is returned. It becomes
+// the default if userID has none. A bad name is a validation error, and one that another live
+// template has is ErrNameTaken.
 func (x Templates) Create(ctx context.Context, userID int64, name string) (Template, error) {
 	name, err := cleanName(name)
 	if err != nil {
@@ -199,7 +203,8 @@ func (x Templates) Create(ctx context.Context, userID int64, name string) (Templ
 }
 
 // Duplicate copies a live template and its items under a free "<name> copy"
-// name. The copy is not the default.
+// name. The copy is not the default. The copy is returned, and the source is unchanged. ErrNotFound
+// means userID has no live template id.
 func (x Templates) Duplicate(ctx context.Context, userID, id int64) (Template, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -242,7 +247,8 @@ func (x Templates) Duplicate(ctx context.Context, userID, id int64) (Template, e
 }
 
 // copyName returns the first free "<name> copy", "<name> copy 2", …, cutting
-// name so the result stays within cleanName's 100 characters.
+// name so the result stays within cleanName's 100 characters. A name is free when no live template
+// of userID has it. q is the database or a transaction.
 func copyName(ctx context.Context, q querier, userID int64, name string) (string, error) {
 	for n := 1; ; n++ {
 		suffix := " copy"
@@ -259,13 +265,16 @@ func copyName(ctx context.Context, q querier, userID int64, name string) (string
 	}
 }
 
-// Rename changes a template's name.
+// Rename changes a template's name. It is Update with only a name: userID, id, the errors and the
+// result are the same.
 func (x Templates) Rename(ctx context.Context, userID, id int64, name string) (Template, error) {
 	return x.Update(ctx, userID, id, &name, false)
 }
 
 // Update renames a template (name non-nil) and/or makes it the user's default
-// template (makeDefault), clearing the flag on the others, in one transaction.
+// template (makeDefault), clearing the flag on the others, in one transaction. It returns the
+// updated template. ErrNotFound means userID has no live template id, and ErrNameTaken that another
+// one has the name. Setting neither, or a bad name, is a validation error.
 func (x Templates) Update(ctx context.Context, userID, id int64, name *string, makeDefault bool) (Template, error) {
 	if name == nil && !makeDefault {
 		return Template{}, invalid("body", "must set name or is_default")
@@ -311,7 +320,7 @@ func (x Templates) Update(ctx context.Context, userID, id int64, name *string, m
 // Delete hides a template for TemplateUndoWindow so Restore can bring it
 // back; PurgeDeleted removes it (and its items) for good afterwards. Deleting
 // the default template makes the oldest remaining one the default. Entries
-// already copied into months are untouched.
+// already copied into months are untouched. ErrNotFound means userID has no live template id.
 func (x Templates) Delete(ctx context.Context, userID, id int64) error {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -348,7 +357,8 @@ func (x Templates) Delete(ctx context.Context, userID, id int64) error {
 // with its items, and as the default if it was the default (or if the user
 // has no other template). ErrRestoreExpired after the window, ErrNameTaken if
 // a live template has taken its name, ErrNotFound if it isn't one of the
-// user's deleted templates.
+// user's deleted templates. userID is the owner and id the template's id, which it keeps. It
+// returns the restored template.
 func (x Templates) Restore(ctx context.Context, userID, id int64) (Template, error) {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -410,7 +420,8 @@ func (x Templates) PurgeDeleted(ctx context.Context) (int64, error) {
 }
 
 // insertTemplate adds an empty template named name (already cleaned), the
-// user's default if they have no live default. It returns the new id.
+// user's default if they have no live default. It returns the new id. userID is the owner and tx
+// the transaction to write in. A name in use is ErrNameTaken.
 func insertTemplate(ctx context.Context, tx *sql.Tx, userID int64, name string) (int64, error) {
 	if err := checkTemplateNameFree(ctx, tx, userID, name, 0); err != nil {
 		return 0, err
@@ -425,7 +436,8 @@ func insertTemplate(ctx context.Context, tx *sql.Tx, userID int64, name string) 
 	return res.LastInsertId()
 }
 
-// setDefaultTemplate makes id the user's only live default template.
+// setDefaultTemplate makes id the user's only live default template. userID must own the template.
+// It writes in tx.
 func setDefaultTemplate(ctx context.Context, tx *sql.Tx, userID, id int64) error {
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE templates SET is_default = 0 WHERE user_id = ? AND is_default = 1 AND deleted_at IS NULL AND id <> ?`,
@@ -437,7 +449,9 @@ func setDefaultTemplate(ctx context.Context, tx *sql.Tx, userID, id int64) error
 }
 
 // checkTemplateNameFree returns ErrNameTaken when another live template of
-// the user has name. Deleted templates waiting for undo don't count.
+// the user has name. Deleted templates waiting for undo don't count. exceptID is the template being
+// renamed or restored, or 0 for a new one. Case is ignored. q is the database or a transaction and
+// userID the owner.
 func checkTemplateNameFree(ctx context.Context, q querier, userID int64, name string, exceptID int64) error {
 	var taken bool
 	if err := q.QueryRowContext(ctx,
@@ -453,7 +467,9 @@ func checkTemplateNameFree(ctx context.Context, q querier, userID int64, name st
 }
 
 // CreateExpenseItem adds an expense item to one of the user's templates,
-// creating its merchant if needed.
+// creating its merchant if needed. in is the item, and the stored row is returned. ErrNotFound
+// means userID has no live template templateID; a bad field, or a category that isn't the user's,
+// is a validation error.
 func (x Templates) CreateExpenseItem(ctx context.Context, userID, templateID int64, in NewTemplateExpenseItem) (TemplateExpenseItem, error) {
 	if err := checkDayOfMonth(in.DayOfMonth); err != nil {
 		return TemplateExpenseItem{}, err
@@ -505,7 +521,8 @@ func (x Templates) CreateExpenseItem(ctx context.Context, userID, templateID int
 }
 
 // UpdateExpenseItem applies a partial update to one of a template's expense
-// items.
+// items. p holds the changes and the updated row is returned. ErrNotFound means userID has no live
+// template templateID or it has no item id. An empty patch or a bad value is a validation error.
 func (x Templates) UpdateExpenseItem(ctx context.Context, userID, templateID, id int64, p TemplateExpenseItemPatch) (TemplateExpenseItem, error) {
 	if p.CategoryID == nil && p.MerchantName == nil && p.DayOfMonth == nil && p.AmountCents == nil &&
 		!p.SetNote && p.SortOrder == nil {
@@ -583,12 +600,15 @@ func (x Templates) UpdateExpenseItem(ctx context.Context, userID, templateID, id
 	return finishItem(ctx, tx, userID, templateID, id, getTemplateExpenseItem)
 }
 
-// DeleteExpenseItem removes one of a template's expense items.
+// DeleteExpenseItem removes one of a template's expense items. ErrNotFound means userID has no live
+// template templateID or it has no item id.
 func (x Templates) DeleteExpenseItem(ctx context.Context, userID, templateID, id int64) error {
 	return x.deleteItem(ctx, "template_expense_items", userID, templateID, id)
 }
 
-// CreateIncomeItem adds an income item to one of the user's templates.
+// CreateIncomeItem adds an income item to one of the user's templates. in is the item, and the
+// stored row is returned. ErrNotFound means userID has no live template templateID; a bad field, or
+// a source that isn't the user's, is a validation error.
 func (x Templates) CreateIncomeItem(ctx context.Context, userID, templateID int64, in NewTemplateIncomeItem) (TemplateIncomeItem, error) {
 	if err := checkDayOfMonth(in.DayOfMonth); err != nil {
 		return TemplateIncomeItem{}, err
@@ -632,7 +652,9 @@ func (x Templates) CreateIncomeItem(ctx context.Context, userID, templateID int6
 }
 
 // UpdateIncomeItem applies a partial update to one of a template's income
-// items. The result must still have taxable <= gross and net <= gross.
+// items. The result must still have taxable <= gross and net <= gross. p holds the changes and the
+// updated row is returned. ErrNotFound means userID has no live template templateID or it has no
+// item id. An empty patch or a bad value is a validation error.
 func (x Templates) UpdateIncomeItem(ctx context.Context, userID, templateID, id int64, p TemplateIncomeItemPatch) (TemplateIncomeItem, error) {
 	if p.SourceID == nil && p.DayOfMonth == nil && p.GrossCents == nil && p.GrossTaxableCents == nil &&
 		p.NetCents == nil && !p.SetNote && p.SortOrder == nil {
@@ -704,13 +726,15 @@ func (x Templates) UpdateIncomeItem(ctx context.Context, userID, templateID, id 
 	return finishItem(ctx, tx, userID, templateID, id, getTemplateIncomeItem)
 }
 
-// DeleteIncomeItem removes one of a template's income items.
+// DeleteIncomeItem removes one of a template's income items. ErrNotFound means userID has no live
+// template templateID or it has no item id.
 func (x Templates) DeleteIncomeItem(ctx context.Context, userID, templateID, id int64) error {
 	return x.deleteItem(ctx, "template_income_items", userID, templateID, id)
 }
 
 // deleteItem removes an item from table (one of the two constant item table
-// names, never user input) and bumps its template's updated_at.
+// names, never user input) and bumps its template's updated_at. ErrNotFound means userID has no
+// live template templateID or it has no item id.
 func (x Templates) deleteItem(ctx context.Context, table string, userID, templateID, id int64) error {
 	tx, err := x.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -740,7 +764,8 @@ func (x Templates) deleteItem(ctx context.Context, table string, userID, templat
 }
 
 // finishItem bumps the template's updated_at, reads the item back with get
-// and commits.
+// and commits. id is the item, templateID its template and userID the owner. It commits tx, so it
+// must be the last step; get is getTemplateExpenseItem or getTemplateIncomeItem.
 func finishItem[T any](ctx context.Context, tx *sql.Tx, userID, templateID, id int64,
 	get func(context.Context, querier, int64, int64, int64) (T, error)) (T, error) {
 	var zero T
@@ -754,6 +779,7 @@ func finishItem[T any](ctx context.Context, tx *sql.Tx, userID, templateID, id i
 	return it, tx.Commit()
 }
 
+// touchTemplate sets updated_at to now on userID's template id, in tx.
 func touchTemplate(ctx context.Context, tx *sql.Tx, userID, id int64) error {
 	_, err := tx.ExecContext(ctx,
 		`UPDATE templates SET updated_at = `+nowSQL+` WHERE id = ? AND user_id = ?`, id, userID)
@@ -761,7 +787,7 @@ func touchTemplate(ctx context.Context, tx *sql.Tx, userID, id int64) error {
 }
 
 // checkTemplate returns ErrNotFound unless id is one of the user's live
-// (not deleted) templates.
+// (not deleted) templates. q is the database or a transaction and userID the owner.
 func checkTemplate(ctx context.Context, q querier, userID, id int64) error {
 	var ok bool
 	if err := q.QueryRowContext(ctx,
@@ -775,7 +801,8 @@ func checkTemplate(ctx context.Context, q querier, userID, id int64) error {
 }
 
 // itemSortOrder returns want, or the end of the template's list in table when
-// want is nil.
+// want is nil. table is one of the two constant item table names. templateID is the template,
+// userID its owner and tx the transaction to read in.
 func itemSortOrder(ctx context.Context, tx *sql.Tx, table string, userID, templateID int64, want *int) (int, error) {
 	if want != nil {
 		return *want, nil
@@ -789,6 +816,7 @@ func itemSortOrder(ctx context.Context, tx *sql.Tx, table string, userID, templa
 	return maxSort + sortStep, nil
 }
 
+// checkDayOfMonth returns a validation error unless d is 1 to 31.
 func checkDayOfMonth(d int) error {
 	if d < 1 || d > 31 {
 		return invalid("day_of_month", "must be between 1 and 31")
@@ -796,6 +824,8 @@ func checkDayOfMonth(d int) error {
 	return nil
 }
 
+// checkItemAmount returns a validation error unless c is at least one cent, so a template never
+// holds a refund.
 func checkItemAmount(c int64) error {
 	if c < 1 {
 		return invalid("amount_cents", "must be at least 1")
@@ -803,6 +833,8 @@ func checkItemAmount(c int64) error {
 	return nil
 }
 
+// getTemplate returns userID's live template id with its items, read through q, the database or a
+// transaction. Another user's template, or a deleted one, is ErrNotFound.
 func getTemplate(ctx context.Context, q querier, userID, id int64) (Template, error) {
 	var (
 		t                TemplateSummary
@@ -832,6 +864,8 @@ func getTemplate(ctx context.Context, q querier, userID, id int64) (Template, er
 	return out, nil
 }
 
+// listTemplateExpenseItems returns the expense items of userID's template templateID in sort order,
+// read through q. It doesn't check that the template is live.
 func listTemplateExpenseItems(ctx context.Context, q querier, userID, templateID int64) ([]TemplateExpenseItem, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+templateExpenseItemCols+templateExpenseItemFrom+
 		` WHERE i.template_id = ? AND i.user_id = ? ORDER BY i.sort_order, i.id`, templateID, userID)
@@ -850,6 +884,8 @@ func listTemplateExpenseItems(ctx context.Context, q querier, userID, templateID
 	return out, rows.Err()
 }
 
+// listTemplateIncomeItems returns the income items of userID's template templateID in sort order,
+// read through q. It doesn't check that the template is live.
 func listTemplateIncomeItems(ctx context.Context, q querier, userID, templateID int64) ([]TemplateIncomeItem, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+templateIncomeItemCols+` FROM template_income_items
 		WHERE template_id = ? AND user_id = ? ORDER BY sort_order, id`, templateID, userID)
@@ -868,6 +904,8 @@ func listTemplateIncomeItems(ctx context.Context, q querier, userID, templateID 
 	return out, rows.Err()
 }
 
+// getTemplateExpenseItem returns expense item id of userID's template templateID, read through q,
+// or ErrNotFound.
 func getTemplateExpenseItem(ctx context.Context, q querier, userID, templateID, id int64) (TemplateExpenseItem, error) {
 	it, err := scanTemplateExpenseItem(q.QueryRowContext(ctx, `SELECT `+templateExpenseItemCols+templateExpenseItemFrom+
 		` WHERE i.id = ? AND i.template_id = ? AND i.user_id = ?`, id, templateID, userID))
@@ -877,6 +915,8 @@ func getTemplateExpenseItem(ctx context.Context, q querier, userID, templateID, 
 	return it, err
 }
 
+// getTemplateIncomeItem returns income item id of userID's template templateID, read through q, or
+// ErrNotFound.
 func getTemplateIncomeItem(ctx context.Context, q querier, userID, templateID, id int64) (TemplateIncomeItem, error) {
 	it, err := scanTemplateIncomeItem(q.QueryRowContext(ctx, `SELECT `+templateIncomeItemCols+
 		` FROM template_income_items WHERE id = ? AND template_id = ? AND user_id = ?`, id, templateID, userID))
@@ -886,6 +926,8 @@ func getTemplateIncomeItem(ctx context.Context, q querier, userID, templateID, i
 	return it, err
 }
 
+// scanTemplateExpenseItem reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads
+// templateExpenseItemCols.
 func scanTemplateExpenseItem(s interface{ Scan(...any) error }) (TemplateExpenseItem, error) {
 	var (
 		it   TemplateExpenseItem
@@ -901,6 +943,8 @@ func scanTemplateExpenseItem(s interface{ Scan(...any) error }) (TemplateExpense
 	return it, nil
 }
 
+// scanTemplateIncomeItem reads the current row of s, a *sql.Row or *sql.Rows whose Scan reads
+// templateIncomeItemCols.
 func scanTemplateIncomeItem(s interface{ Scan(...any) error }) (TemplateIncomeItem, error) {
 	var (
 		it   TemplateIncomeItem

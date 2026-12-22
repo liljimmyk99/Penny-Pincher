@@ -3,6 +3,12 @@ import Testing
 
 @Suite("Account")
 struct AccountTests {
+    /// An account with the given names.
+    /// - Parameters:
+    ///   - name: The display name, or nil for none.
+    ///   - username: The username, empty by default.
+    ///   - role: Admin or member.
+    /// - Returns: The account.
     private func account(name: String? = nil, username: String = "", role: Account.Role = .member) -> Account {
         Account(id: "u1", username: username, displayName: name, role: role)
     }

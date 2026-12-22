@@ -44,6 +44,10 @@ final class MacAppSettings {
         didSet { if isHotKeyPaused != oldValue { hotKeyChanged() } }
     }
 
+    /// Reads the stored settings and what macOS reports for launch at login.
+    /// - Parameters:
+    ///   - defaults: Where the switch and the shortcut are kept.
+    ///   - loginItem: Registers the app to open at login; tests pass a fake.
     init(defaults: UserDefaults = .standard, loginItem: LoginItemService = SystemLoginItem()) {
         self.defaults = defaults
         self.loginItem = loginItem
@@ -58,6 +62,8 @@ final class MacAppSettings {
     }
 
     /// Turns launch at login on or off; macOS's answer becomes the state.
+    /// - Parameter on: Whether the app should open at login.
+    /// - Throws: The system's error when it refuses; the state is refreshed either way.
     func setLaunchAtLogin(_ on: Bool) throws {
         defer { refreshLaunchAtLogin() }
         if on {
@@ -72,10 +78,12 @@ final class MacAppSettings {
         launchAtLogin = loginItem.status
     }
 
+    /// Opens System Settings at Login Items, where the person can approve the app.
     func openLoginItems() {
         loginItem.openSystemSettings()
     }
 
+    /// Passes on the shortcut that should be live now.
     private func hotKeyChanged() {
         onHotKeyChange(activeHotKey)
     }

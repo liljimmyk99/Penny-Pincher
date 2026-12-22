@@ -6,6 +6,8 @@ final class TokenLog: @unchecked Sendable {
     private var _count = 0
     var count: Int { lock.withLock { _count } }
 
+    /// Counts the read.
+    /// - Returns: Always "test-token".
     func token() -> String {
         lock.withLock { _count += 1 }
         return "test-token"

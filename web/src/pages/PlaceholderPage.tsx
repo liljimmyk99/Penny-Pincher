@@ -1,7 +1,11 @@
 import { Card } from "@/components/ui/card";
 import { Page } from "./Page";
 
-/** Stands in for a screen that later issues build. */
+/**
+ * Stands in for a screen that later issues build.
+ * @param props - The screen's title and what it will do.
+ * @returns The page.
+ */
 export function PlaceholderPage({ title, description }: { title: string; description: string }) {
   return (
     <Page title={title}>

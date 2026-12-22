@@ -15,7 +15,11 @@ import { Highlight } from "./Highlight";
 import { entryLabel } from "./labels";
 import { isSelected, type Selection } from "./selection";
 
-/** Under an income entry's net: its gross and gross taxable. */
+/**
+ * Under an income entry's net: its gross and gross taxable.
+ * @param props - The entry.
+ * @returns The line, or null for an expense.
+ */
 function GrossLine({ e }: { e: SearchEntry }) {
   if (e.type !== "income") return null;
   return (
@@ -25,8 +29,18 @@ function GrossLine({ e }: { e: SearchEntry }) {
   );
 }
 
+/**
+ * Whether an entry is a refund: an expense with a negative amount.
+ * @param e - The entry.
+ * @returns True for a refund.
+ */
 const isRefund = (e: SearchEntry) => e.type === "expense" && (e.amount_cents ?? 0) < 0;
 
+/**
+ * An entry's badges: income, refund and not confirmed.
+ * @param props - The entry, and `flag`: whether unconfirmed entries are marked (a preference).
+ * @returns The badges that apply.
+ */
 function Badges({ e, flag }: { e: SearchEntry; flag: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-1">
@@ -37,7 +51,12 @@ function Badges({ e, flag }: { e: SearchEntry; flag: boolean }) {
   );
 }
 
-/** The results as a table (desktop) or cards (phone). Every row has a labelled checkbox and Edit button. */
+/**
+ * The results as a table (desktop) or cards (phone). Every row has a labelled checkbox and Edit button.
+ * @param props - The loaded entries, the search text to mark, the sort order, the selection and the
+ *   actions on them.
+ * @returns The table or the cards.
+ */
 export function ResultsList({
   entries,
   q,
@@ -61,11 +80,26 @@ export function ResultsList({
 }) {
   const categories = useCategories();
   const flag = usePreferences().data?.show_unconfirmed !== false;
+  /**
+   * Finds a category.
+   * @param id - The category's id.
+   * @returns The category, or undefined when it is unknown or still loading.
+   */
   const categoryOf = (id?: string) => (categories.data ?? []).find((c) => c.id === id);
+  /**
+   * A category's name by id.
+   * @param id - The category's id.
+   * @returns The name, or "—".
+   */
   const categoryName = (id?: string) => categoryOf(id)?.name ?? "—";
   const selectedOnPage = entries.filter((e) => isSelected(selection, e)).length;
   const all = entries.length > 0 && selectedOnPage === entries.length;
   const filterMode = selection.kind === "filter";
+  /**
+   * The figure to show for an entry: net for income, the amount for an expense or refund.
+   * @param e - The entry.
+   * @returns Integer cents; negative for a refund.
+   */
   const amount = (e: SearchEntry) => (e.type === "income" ? e.net_cents : e.amount_cents) ?? 0;
 
   if (mobile) {

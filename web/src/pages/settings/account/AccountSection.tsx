@@ -2,7 +2,10 @@ import { PasswordCard } from "./PasswordCard";
 import { ProfileCard } from "./ProfileCard";
 import { SessionsCard } from "./SessionsCard";
 
-/** Settings › Account (root §6.15). */
+/**
+ * Settings › Account (root §6.15).
+ * @returns The profile, password and sessions cards.
+ */
 export function AccountSection() {
   return (
     <>

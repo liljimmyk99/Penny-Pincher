@@ -12,6 +12,10 @@ final class ExportViewModel {
     private(set) var isWorking = false
     private(set) var errorMessage: String?
 
+    /// Creates the view model, with Excel chosen.
+    /// - Parameters:
+    ///   - api: Fetches the file.
+    ///   - saver: Asks where to save it; tests pass a fake.
     init(api: ExportAPI, saver: FileSaver = .savePanel) {
         self.api = api
         self.saver = saver
@@ -19,6 +23,7 @@ final class ExportViewModel {
 
     /// True when the file was saved, so the sheet can close; false after a
     /// failure (see `errorMessage`) or when the person cancelled the panel.
+    /// - Returns: True only when the file was written.
     func export() async -> Bool {
         guard !isWorking else { return false }
         isWorking = true

@@ -16,6 +16,8 @@ const RECORD_AFTER_MS = 800;
  * `landing` (Summary, #256): without `?month=`, open the user's last viewed
  * month when their preference says so. Every screen that uses this saves the
  * month it shows as `last_viewed_month` (root §6.15, the API's PATCH note).
+ * @param options - Whether this is the landing screen, which may open on the last viewed month.
+ * @returns The month as `YYYY-MM`, and a setter that puts a new one in the address.
  */
 export function useMonthParam({ landing = false }: { landing?: boolean } = {}): [string, (month: string) => void] {
   const [params, setParams] = useSearchParams();
@@ -25,6 +27,10 @@ export function useMonthParam({ landing = false }: { landing?: boolean } = {}): 
   const last = loaded(prefs) && prefs.landing_month === "last_viewed" && isMonth(prefs.last_viewed_month) ? prefs.last_viewed_month : null;
   const month = isMonth(requested) ? requested : landing && last ? last : current;
   useRecordLastViewed(month, prefs);
+  /**
+   * Puts a month in the address and keeps the other search params.
+   * @param next - `YYYY-MM`.
+   */
   const setMonth = (next: string) =>
     setParams((p) => {
       p.set("month", next);
@@ -33,7 +39,11 @@ export function useMonthParam({ landing = false }: { landing?: boolean } = {}): 
   return [month, setMonth];
 }
 
-/** The preferences have loaded (a real `Preferences`, not a placeholder). */
+/**
+ * The preferences have loaded (a real `Preferences`, not a placeholder).
+ * @param prefs - The query's data, if any.
+ * @returns True when the fields can be read.
+ */
 function loaded(prefs: Schemas["Preferences"] | undefined): prefs is Schemas["Preferences"] {
   return typeof prefs?.landing_month === "string";
 }
@@ -43,6 +53,9 @@ function loaded(prefs: Schemas["Preferences"] | undefined): prefs is Schemas["Pr
  * only once the preferences are known (so the landing month isn't overwritten
  * by the current month before it is read) and when it differs. Best effort: a
  * failure is ignored, as nothing on screen depends on it.
+ * Updates the cached preferences too; it invalidates nothing.
+ * @param month - The month on screen, `YYYY-MM`.
+ * @param prefs - The user's preferences, or undefined until they load.
  */
 function useRecordLastViewed(month: string, prefs: Schemas["Preferences"] | undefined) {
   const api = useApi();

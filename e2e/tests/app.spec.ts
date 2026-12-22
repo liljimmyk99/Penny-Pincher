@@ -4,6 +4,10 @@ import { monthOf, todayIn } from "../support/dates";
 import { Api, createAccount } from "../support/stack";
 import { expectDarkAndAccessible } from "../support/a11y";
 
+/**
+ * Today on this machine.
+ * @returns `YYYY-MM-DD`.
+ */
 const today = () => todayIn(undefined);
 
 test("a second user sees none of the first user's data and gets their own defaults", async ({

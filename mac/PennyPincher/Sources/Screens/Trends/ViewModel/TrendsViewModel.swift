@@ -17,6 +17,11 @@ final class TrendsViewModel {
 
     @ObservationIgnored private let defaults: UserDefaults
 
+    /// Creates both views' models and opens the one shown last.
+    /// - Parameters:
+    ///   - api: Reads and changes the trends.
+    ///   - defaults: Remembers which view was shown, on this Mac.
+    ///   - today: Returns today as `YYYY-MM-DD`; tests fix it.
     init(api: LedgerAPI, defaults: UserDefaults = .standard,
          today: @escaping @MainActor () -> String = { CalendarDate.today() }) {
         custom = CustomTrendsViewModel(api: api, today: today)

@@ -20,10 +20,21 @@ export type BulkEditHistory = Schemas["BulkEditHistory"];
 export type BulkEditUndoResult = Schemas["BulkEditUndoResult"];
 
 export const SEARCH_PAGE_SIZE = 50;
+/**
+ * Cache key for a search.
+ * @param filter - The search text and filters.
+ * @param order - The sort, when the results are sorted.
+ * @returns The query key.
+ */
 export const searchQueryKey = (filter: SearchFilter, order?: SearchOrder) => ["/v1/search", filter, order] as const;
 export const bulkEditsQueryKey = ["/v1/bulk-edits"] as const;
 
-/** The search, a page at a time (cursor). The list keeps showing the last result while a new filter loads. */
+/**
+ * The search, a page at a time (cursor). The list keeps showing the last result while a new filter loads.
+ * @param filter - The search text and filters. `refunds_only: false` is the same as leaving it out.
+ * @param order - The sort, applied by the server so it holds across pages.
+ * @returns The infinite query, 50 results a page.
+ */
 export function useSearch(filter: SearchFilter, order?: SearchOrder) {
   const api = useApi();
   const refundsOnly = filter.refunds_only === true;
@@ -50,7 +61,11 @@ export function useSearch(filter: SearchFilter, order?: SearchOrder) {
   });
 }
 
-/** How a typed merchant name compares with the stored ones, for "Did you mean". */
+/**
+ * How a typed merchant name compares with the stored ones, for "Did you mean".
+ * @param name - The typed name; trimmed. Blank or over 100 characters fetches nothing.
+ * @returns The match query: exact, similar or new.
+ */
 export function useSimilarMerchants(name: string) {
   const api = useApi();
   const query = name.trim();
@@ -62,7 +77,10 @@ export function useSimilarMerchants(name: string) {
   });
 }
 
-/** The edit history (latest 50 batches, newest first). */
+/**
+ * The edit history (latest 50 batches, newest first).
+ * @returns The history query.
+ */
 export function useBulkEdits() {
   const api = useApi();
   return useQuery<BulkEditHistory>({
@@ -74,6 +92,10 @@ export function useBulkEdits() {
 /**
  * What a bulk delete of the target would remove (a dry run, asked afresh each time). Off while the
  * delete runs, so the refetch after it doesn't empty the confirm it was confirmed in.
+ * @param target - The entries: ids, or everything matching a filter.
+ * @param enabled - False fetches nothing.
+ * @returns The preview query, with counts and amounts by type. It is dropped from the cache when
+ *   unused.
  */
 export function useBulkDeletePreview(target: BulkEditTarget, enabled: boolean) {
   const api = useApi();
@@ -89,10 +111,17 @@ export function useBulkDeletePreview(target: BulkEditTarget, enabled: boolean) {
 /**
  * Preview (dry run), apply, undo and redo. Applying, undoing and redoing change entries, so
  * everything except the signed-in user is refetched; a preview writes nothing.
+ * @returns Four mutations. `preview` and `apply` take the target and the changes (`apply` also
+ *   takes a delete); `undo` and `redo` take a batch's id.
  */
 export function useBulkEditActions() {
   const api = useApi();
   const qc = useQueryClient();
+  /**
+   * Puts the new edit history in the cache, then refetches everything except the signed-in user.
+   * @param history - The history from the server's answer, when it has one.
+   * @returns Resolves when the active queries have refetched.
+   */
   const refresh = (history?: BulkEditHistory) => {
     if (history) qc.setQueryData(bulkEditsQueryKey, history);
     return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== meQueryKey[0] });

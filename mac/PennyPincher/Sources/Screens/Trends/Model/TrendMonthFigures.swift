@@ -8,6 +8,10 @@ struct TrendMonthFigures: Equatable {
     var yearToDate: Int
     var yearToDateLastYear: Int
 
+    /// Works out one month's figures.
+    /// - Parameters:
+    ///   - series: Twelve monthly totals for this year and for last year.
+    ///   - index: The month, 0 to 11.
     init(series: CategoryTrends.Series, index: Int) {
         let this = series.thisYearCents
         let last = series.lastYearCents

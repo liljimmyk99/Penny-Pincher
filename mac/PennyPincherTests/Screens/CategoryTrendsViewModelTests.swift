@@ -6,6 +6,9 @@ import Testing
 @MainActor
 @Suite("By-category trends view model")
 struct CategoryTrendsViewModelTests {
+    /// Twelve monthly totals, zero where none is given.
+    /// - Parameter values: Integer cents by month index, 0 for January.
+    /// - Returns: Integer cents, January first.
     static func months(_ values: [Int: Int]) -> [Int] {
         (0..<12).map { values[$0] ?? 0 }
     }
@@ -23,6 +26,9 @@ struct CategoryTrendsViewModelTests {
         return CategoryTrends(year: 2026, allSpending: all, categories: [saving, food])
     }
 
+    /// A view model in March 2026 whose API has the suite's trends for that year. Nothing is loaded
+    /// yet.
+    /// - Returns: The view model and its API.
     private func make() -> (CategoryTrendsViewModel, FakeLedgerAPI) {
         let api = Fixture.ledger { $0.categoryTrends[2026] = Self.trends }
         return (CategoryTrendsViewModel(api: api, today: { "2026-03-15" }), api)

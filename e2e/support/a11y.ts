@@ -12,7 +12,12 @@ export interface AxeOptions {
   disable?: string[];
 }
 
-/** Axe violations on the page (or only inside `include`), one line per element. */
+/**
+ * Axe violations on the page (or only inside `include`), one line per element.
+ * @param page - The page.
+ * @param options - Where to look and which rules to skip.
+ * @returns The violations; empty when the page passes.
+ */
 export async function axeViolations(page: Page, { include = [], disable = [] }: AxeOptions = {}): Promise<string[]> {
   let axe = new AxeBuilder({ page }).withTags(WCAG_TAGS).disableRules(disable);
   for (const selector of include) axe = axe.include(selector);
@@ -25,6 +30,7 @@ export async function axeViolations(page: Page, { include = [], disable = [] }: 
 /**
  * Waits for running enter animations (tw-animate-css fades and zooms) to finish, so axe
  * doesn't measure contrast on a half-faded menu or dialog. Endless ones (spinners) are skipped.
+ * @param page - The page.
  */
 export async function settleAnimations(page: Page) {
   await page.evaluate(() =>
@@ -40,6 +46,10 @@ export async function settleAnimations(page: Page) {
 /**
  * The page passes every WCAG A/AA axe rule. A full-page screenshot is attached to the
  * report, so whether it *looks* right can still be checked by a person.
+ * @param page - The page.
+ * @param testInfo - The running test, which gets the screenshot.
+ * @param label - What is checked, for the screenshot and the failure message.
+ * @param options - Where to look and which rules to skip.
  */
 export async function expectAccessible(page: Page, testInfo: TestInfo, label: string, options: AxeOptions = {}) {
   await page.waitForLoadState("networkidle");
@@ -48,7 +58,10 @@ export async function expectAccessible(page: Page, testInfo: TestInfo, label: st
   expect(await axeViolations(page, options), `axe (WCAG A/AA) on ${label}`).toEqual([]);
 }
 
-/** The page is in the dark theme, with a dark background. */
+/**
+ * The page is in the dark theme, with a dark background.
+ * @param page - The page.
+ */
 export async function expectDark(page: Page) {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -56,7 +69,13 @@ export async function expectDark(page: Page) {
   expect(0.2126 * r + 0.7152 * g + 0.0722 * b, `body background ${background} should be dark`).toBeLessThan(60);
 }
 
-/** The page is dark and passes every WCAG A/AA axe rule. */
+/**
+ * The page is dark and passes every WCAG A/AA axe rule.
+ * @param page - The page.
+ * @param testInfo - The running test, which gets the screenshot.
+ * @param label - What is checked, without "dark".
+ * @param options - Where to look and which rules to skip.
+ */
 export async function expectDarkAndAccessible(page: Page, testInfo: TestInfo, label: string, options: AxeOptions = {}) {
   await expectDark(page);
   await expectAccessible(page, testInfo, `dark ${label}`, options);

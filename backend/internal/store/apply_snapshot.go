@@ -60,7 +60,9 @@ type snapLink struct {
 }
 
 // takeSnapshot reads the full rows matching the two conditions, and the links
-// of refunds outside the selection into it.
+// of refunds outside the selection into it. expWhere is the SQL condition on expenses with its
+// arguments in expArgs, and incWhere and incArgs are the same for income entries. Each condition
+// must itself limit the rows to userID. Nothing is changed; tx is only read.
 func takeSnapshot(ctx context.Context, tx *sql.Tx, userID int64, expWhere string, expArgs []any,
 	incWhere string, incArgs []any) (s applySnapshot, err error) {
 	if err := scanAll(ctx, tx, func(rows *sql.Rows) error {
@@ -109,7 +111,8 @@ func takeSnapshot(ctx context.Context, tx *sql.Tx, userID int64, expWhere string
 
 // snapshotAndDelete stores on the apply every entry dated from..to other than
 // the apply's own copies, then deletes them. Nothing is stored when there is
-// nothing to delete.
+// nothing to delete. from and to are inclusive dates, applyID is the apply and userID its owner. It
+// works in tx and returns how many expenses (refunds included) and income entries it deleted.
 func snapshotAndDelete(ctx context.Context, tx *sql.Tx, userID, applyID int64, from, to string) (expenses, income int, err error) {
 	// The other entries of the month, for both reading and deleting.
 	const expWhere = ` user_id = ? AND occurred_on BETWEEN ? AND ? AND template_apply_id IS NOT ?`
@@ -139,16 +142,21 @@ func snapshotAndDelete(ctx context.Context, tx *sql.Tx, userID, applyID int64, f
 // restoreSnapshot puts the snapshot's entries back and returns each one's old
 // and restored id. Rows of an import that has since been rolled back stay gone. A deleted category or
 // source becomes "Other", a deleted or merged merchant is found or created by
-// name, and a row whose id has been taken gets a new one.
+// name, and a row whose id has been taken gets a new one. raw is the applySnapshot as JSON and
+// userID the owner. Refund links are put back where both ends still exist. It works in tx; entries
+// left out are missing from the returned maps.
 func restoreSnapshot(ctx context.Context, tx *sql.Tx, userID int64, raw string) (expenses, income map[int64]int64, err error) {
 	var s applySnapshot
 	if err := json.Unmarshal([]byte(raw), &s); err != nil {
 		return nil, nil, err
 	}
+	// exists reports whether query returns any row.
 	exists := func(query string, args ...any) (ok bool, err error) {
 		err = tx.QueryRowContext(ctx, `SELECT EXISTS (`+query+`)`, args...).Scan(&ok)
 		return ok, err
 	}
+	// imported reports whether an entry of import id may come back: it has none, or it wasn't
+	// rolled back.
 	imported := func(id *int64) (bool, error) {
 		if id == nil {
 			return true, nil
@@ -303,7 +311,8 @@ func restoreSnapshot(ctx context.Context, tx *sql.Tx, userID int64, raw string) 
 	return newID, newInc, nil
 }
 
-// scanAll runs a query and calls scan for each row.
+// scanAll runs a query and calls scan for each row. args are the query's arguments and tx the
+// transaction to read in. An error from scan stops it and is returned.
 func scanAll(ctx context.Context, tx *sql.Tx, scan func(*sql.Rows) error, query string, args ...any) error {
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {

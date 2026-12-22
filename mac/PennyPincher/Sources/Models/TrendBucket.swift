@@ -8,6 +8,9 @@ struct TrendBucket: Identifiable, Equatable, Sendable {
 
     var id: String { period }
 
+    /// The month's figure in the chosen measure.
+    /// - Parameter measure: Amount or count.
+    /// - Returns: Integer cents net of refunds, or the number of expenses.
     func value(_ measure: TrendMeasure) -> Int {
         measure == .count ? count : totalCents
     }

@@ -62,8 +62,12 @@ type Run struct {
 
 const failedMessage = "The backup failed. Check the server logs."
 
+// idForKey returns the public id of the stored snapshot at key: its base64url form, without
+// padding.
 func idForKey(key string) string { return base64.RawURLEncoding.EncodeToString([]byte(key)) }
 
+// keyForID returns the bucket key inside id, and false when id isn't valid base64url. The key is
+// unchecked input; look it up with find before using it.
 func keyForID(id string) (string, bool) {
 	b, err := base64.RawURLEncoding.DecodeString(id)
 	if err != nil {
@@ -72,8 +76,11 @@ func keyForID(id string) (string, bool) {
 	return string(b), true
 }
 
+// knownKind reports whether k is one of the three snapshot kinds.
 func knownKind(k Kind) bool { return k == Weekly || k == Monthly || k == Manual }
 
+// runFromResult returns the finished run r describes, under its "run-" id and without size or
+// location. A failed one carries the fixed message, not the error text.
 func (s *Service) runFromResult(r Result) Run {
 	fin := r.Finished
 	out := Run{ID: r.ID, Kind: r.Kind, Started: r.At, Finished: &fin, Status: StatusSucceeded}
@@ -88,7 +95,8 @@ func (s *Service) runFromResult(r Result) Run {
 }
 
 // checked adds a stored snapshot's verification result. One that failed its
-// check is not a succeeded backup, so it gets no download or location.
+// check is not a succeeded backup, so it gets no download or location. r is changed in place;
+// result is Verified, CheckFailed or "" for never checked.
 func checked(r *Run, result string) {
 	r.Verification = result
 	if result == CheckFailed {
@@ -96,7 +104,8 @@ func checked(r *Run, result string) {
 	}
 }
 
-// locate fills the location fields of a succeeded run stored under key.
+// locate fills the location fields of a succeeded run stored under key. It fills r in place, and
+// does nothing for a run that didn't succeed or when snapshots are stored in S3.
 func (s *Service) locate(r *Run, key string) {
 	if r.Status != StatusSucceeded {
 		return
@@ -126,7 +135,7 @@ func ShellQuote(s string) string {
 }
 
 // finalRun is the Run of a finished result: a succeeded run carries its
-// stored snapshot's id, size and location.
+// stored snapshot's id, size and location. res is the outcome of the run.
 func (s *Service) finalRun(ctx context.Context, res Result) Run {
 	r := s.runFromResult(res)
 	if res.Key != "" {
@@ -214,6 +223,8 @@ func (s *Service) Runs(ctx context.Context) ([]Run, error) {
 	return out, nil
 }
 
+// find returns the stored snapshot at key. It returns false when the listing doesn't show it or
+// can't be read.
 func (s *Service) find(ctx context.Context, key string) (Object, bool) {
 	kind := Kind(strings.SplitN(key, "/", 2)[0])
 	if !knownKind(kind) {
@@ -240,7 +251,8 @@ type Download struct {
 
 // Open returns the stored, still-encrypted snapshot for a run id. Only keys
 // that the listing shows can be fetched, so an id can't reach other objects.
-// The server never decrypts.
+// The server never decrypts. An id it doesn't know gets ErrNotFound, and a run without a stored
+// snapshot (running or just ended) gets ErrNotReady. The caller closes the Body.
 func (s *Service) Open(ctx context.Context, id string) (Download, error) {
 	if strings.HasPrefix(id, "run-") {
 		s.mu.Lock()

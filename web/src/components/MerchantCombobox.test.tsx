@@ -12,6 +12,11 @@ const merchants: Schemas["Merchant"][] = [
   { id: "m3", name: "Bakery" },
 ] as Schemas["Merchant"][];
 
+/**
+ * Answers the merchant prefix search from `merchants`; everything else is a 404.
+ * @param req - The request.
+ * @returns The response.
+ */
 function fakeFetch(req: Request) {
   const url = new URL(req.url);
   if (url.pathname === "/v1/merchants") {
@@ -23,6 +28,10 @@ function fakeFetch(req: Request) {
   return Promise.resolve(Response.json({}, { status: 404 }));
 }
 
+/**
+ * Renders the combobox in a small form with a field after it.
+ * @returns A user to act with and the spies for the combobox's callbacks.
+ */
 function renderCombo() {
   const onPick = vi.fn();
   const onCommit = vi.fn();
@@ -63,9 +72,22 @@ function renderCombo() {
   return { user: userEvent.setup(), onPick, onCommit, onKeyDown };
 }
 
+/**
+ * The combobox field.
+ * @returns The element.
+ */
 const input = () => screen.getByRole("combobox", { name: "Merchant" });
+/**
+ * Waits for the suggestion list to open.
+ * @returns The list.
+ */
 const list = () => screen.findByRole("listbox", { name: "Past merchants" });
+/** Fails if the suggestion list is open. */
 const noList = () => expect(screen.queryByRole("listbox", { name: "Past merchants" })).not.toBeInTheDocument();
+/**
+ * Waits for the suggestions.
+ * @returns Their texts, in order.
+ */
 const optionNames = async () => within(await list()).getAllByRole("option").map((o) => o.textContent);
 
 describe("MerchantCombobox", () => {

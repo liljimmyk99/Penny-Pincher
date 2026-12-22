@@ -10,9 +10,21 @@ import { shellFetch } from "../test/summary";
 import { SessionProvider } from "./SessionProvider";
 
 const me = { ...testMe };
+/**
+ * An error response in the API's standard shape.
+ * @param status - The HTTP status.
+ * @param code - The error code, also used as the message.
+ * @returns The response.
+ */
 const error = (status: number, code: string) =>
   Response.json({ error: { code, message: code } }, { status });
 
+/**
+ * Renders the whole app behind AuthGate, with a fake API. Monthly summaries are always empty.
+ * @param auth - The fake auth service, already signed in or not.
+ * @param respond - Answers every other request.
+ * @returns The `fetch` spy, the query client and a user to act with.
+ */
 function renderApp(auth: FakeAuth, respond: (req: Request) => Response | Promise<Response>) {
   const fetchMock = vi.fn(async (req: Request) => {
     const path = new URL(req.url).pathname;

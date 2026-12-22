@@ -52,15 +52,35 @@ import {
 type Trend = Schemas["SavedTrend"];
 
 const count = { format: formatCount };
+/**
+ * A figure as text.
+ * @param v - Integer cents, or a number of entries.
+ * @param m - The measure, which says which of the two it is.
+ * @returns The amount or count.
+ */
 const formatValue = (v: number, m: Measure) => (m === "count" ? count.format(v) : formatCents(v));
+/**
+ * A measure's name.
+ * @param m - The measure.
+ * @returns "Count" or "Amount".
+ */
 const measureLabel = (m: Measure) => (m === "count" ? "Count" : "Amount");
+/**
+ * A month's name in three letters.
+ * @param month - `YYYY-MM`.
+ * @returns For example "Mar".
+ */
 const shortMonth = (month: string) => monthName(month).slice(0, 3);
 const MEASURES = [
   { value: "amount", label: "Amount" },
   { value: "count", label: "Count" },
 ] as const;
 
-/** Names for a trend's match, from the merchant and category lists. */
+/**
+ * Names for a trend's match, from the merchant and category lists.
+ * @param t - The trend, if there is one.
+ * @returns The names; null when the trend has none or they are still loading.
+ */
 function useMatchNames(t: Trend | undefined) {
   const merchants = useAllMerchants();
   const categories = useCategories();
@@ -70,10 +90,17 @@ function useMatchNames(t: Trend | undefined) {
   };
 }
 
-/** Trends (web/AGENTS.md "Trends"). */
+/**
+ * Trends (web/AGENTS.md "Trends").
+ * @returns The page. The view is in the address (`?tab=category`).
+ */
 export function TrendsPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "category" ? "category" : "custom";
+  /**
+   * Switches the view, without a new history entry.
+   * @param next - The view.
+   */
   const setTab = (next: "custom" | "category") =>
     setParams((p) => { p.set("tab", next); return p; }, { replace: true });
 
@@ -95,6 +122,11 @@ export function TrendsPage() {
   );
 }
 
+/**
+ * The list of saved trends beside the selected one, with the create, edit and delete dialogs. The
+ * selected trend is in the address (`?trend=`); without it the first is shown.
+ * @returns The two columns.
+ */
 function CustomTrends() {
   const [params, setParams] = useSearchParams();
   const saved = useSavedTrends();
@@ -106,8 +138,16 @@ function CustomTrends() {
   const selectedId = params.get("trend");
   const selected = saved.data?.find((t) => t.id === selectedId) ?? saved.data?.[0];
   const names = useMatchNames(selected);
+  /**
+   * Shows a trend, without a new history entry.
+   * @param id - The trend's id.
+   */
   const select = (id: string) => setParams((p) => { p.set("trend", id); return p; }, { replace: true });
 
+  /**
+   * Deletes a trend and says so in a toast. A failure shows in the dialog.
+   * @param trend - The trend.
+   */
   function confirmDelete(trend: Trend) {
     setDeleteError(null);
     remove.mutate(trend.id, {
@@ -195,6 +235,10 @@ function CustomTrends() {
  * A trend fetched from January 1 at the latest (for Year to date), and cut back to its range.
  * Only a mid-month since date this year needs a second, exact request; otherwise both ranges are
  * the same query.
+ * @param trend - The trend.
+ * @param currentMonth - `YYYY-MM`.
+ * @returns The trend cut back to its range (`trimmed`), the buckets for Year to date, and the two
+ *   requests' joint state.
  */
 function useTrendData(trend: Trend, currentMonth: string) {
   const wide = useCustomTrend(trend, fetchRange(trend, currentMonth));
@@ -210,6 +254,11 @@ function useTrendData(trend: Trend, currentMonth: string) {
   };
 }
 
+/**
+ * A saved trend in the list: its name, what it matches, the last purchase and a sparkline.
+ * @param props - The trend, whether it is selected, and what selecting it does.
+ * @returns The list item.
+ */
 function TrendItem({ trend, selected, onSelect }: { trend: Trend; selected: boolean; onSelect: () => void }) {
   const today = todayISO();
   const data = useTrendData(trend, today.slice(0, 7));
@@ -245,6 +294,11 @@ function TrendItem({ trend, selected, onSelect }: { trend: Trend; selected: bool
   );
 }
 
+/**
+ * The menu with Edit and Delete.
+ * @param props - The two actions.
+ * @returns The menu and its button.
+ */
 function TrendActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
   return (
     <DropdownMenu>
@@ -261,6 +315,12 @@ function TrendActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () =
   );
 }
 
+/**
+ * The selected trend: its definition, totals, chart, category breakdown and, once a month is
+ * picked, that month's entries. The measure can be switched here without changing the saved trend.
+ * @param props - The trend and what Edit and Delete do.
+ * @returns The card.
+ */
 function TrendDetail({ trend, onEdit, onDelete }: { trend: Trend; onEdit: () => void; onDelete: () => void }) {
   const today = todayISO();
   const currentMonth = today.slice(0, 7);
@@ -288,6 +348,11 @@ function TrendDetail({ trend, onEdit, onDelete }: { trend: Trend; onEdit: () => 
   const span = rangeLabel(trend);
   // Year to date reads everything fetched (from January 1); the rest only the range.
   const stats = { ...trendStats(buckets, measure, currentMonth), ytd: trendStats(data.ytdBuckets!, measure, currentMonth).ytd };
+  /**
+   * A figure as text in the measure shown.
+   * @param v - Integer cents, or a number of entries.
+   * @returns The amount or count.
+   */
   const fmt = (v: number) => formatValue(v, measure);
   const bars = buckets.map((b) => {
     const v = valueOf(b, measure);
@@ -385,7 +450,11 @@ function TrendDetail({ trend, onEdit, onDelete }: { trend: Trend; onEdit: () => 
   );
 }
 
-/** A split trend's categories over the range: ranked bars, then a row per category with its sparkline. */
+/**
+ * A split trend's categories over the range: ranked bars, then a row per category with its sparkline.
+ * @param props - The trend, its series per category, the measure shown and the range's name.
+ * @returns The section.
+ */
 function CategoryBreakdown({
   trend,
   series,
@@ -399,6 +468,11 @@ function CategoryBreakdown({
 }) {
   const categories = useCategories();
   const [highlighted, setHighlighted] = useState<string | null>(null);
+  /**
+   * A figure as text in the measure shown.
+   * @param v - Integer cents, or a number of entries.
+   * @returns The amount or count.
+   */
   const fmt = (v: number) => formatValue(v, measure);
   const rows: (RankedBar & { values: number[] })[] = series
     .map((s) => {
@@ -450,10 +524,20 @@ function CategoryBreakdown({
   );
 }
 
+/**
+ * One month's entries that match the trend, with a link to them in Transactions.
+ * @param props - The trend, the month (`YYYY-MM`), and the matched merchant's name once loaded.
+ * @returns The section.
+ */
 function MonthEntries({ trend, month, merchantName }: { trend: Trend; month: string; merchantName: string | null }) {
   const expenses = useMonthExpenses(month);
   const categories = useCategories();
   const rows = (expenses.data ?? []).filter((e) => matchesTrend(e, trend));
+  /**
+   * A category's name by id.
+   * @param id - The category's id.
+   * @returns The name, or "—".
+   */
   const catName = (id: string) => categories.data?.find((c) => c.id === id)?.name ?? "—";
   return (
     <div className="border-t border-solid border-x-0 border-b-0 border-border pt-3" aria-live="polite">

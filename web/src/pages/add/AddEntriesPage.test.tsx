@@ -9,6 +9,13 @@ import { AddEntriesPage } from "./AddEntriesPage";
 const MONTH = "2020-03";
 const stamp = "2020-01-01T00:00:00Z";
 
+/**
+ * A category as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @param extra - Fields to change.
+ * @returns The category.
+ */
 const category = (id: string, name: string, extra: Partial<Schemas["Category"]> = {}): Schemas["Category"] => ({
   id,
   name,
@@ -21,6 +28,13 @@ const category = (id: string, name: string, extra: Partial<Schemas["Category"]> 
   ...extra,
 });
 
+/**
+ * An income source as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @param extra - Fields to change.
+ * @returns The source.
+ */
 const source = (id: string, name: string, extra: Partial<Schemas["IncomeSource"]> = {}): Schemas["IncomeSource"] => ({
   id,
   name,
@@ -32,6 +46,13 @@ const source = (id: string, name: string, extra: Partial<Schemas["IncomeSource"]
   ...extra,
 });
 
+/**
+ * A confirmed expense as the API returns it.
+ * @param id - Its id.
+ * @param merchant - Its merchant.
+ * @param extra - Fields to change.
+ * @returns The expense.
+ */
 function expense(id: string, merchant: Schemas["Merchant"], extra: Partial<Schemas["Expense"]>): Schemas["Expense"] {
   return {
     id,
@@ -57,6 +78,11 @@ const coffee = { id: "m1", name: "Corner Coffee", entry_count: 1, top_category_i
 const store = { id: "m2", name: "Corner Store", entry_count: 0 };
 const shop = { id: "m3", name: "Online Shop", entry_count: 2, top_category_id: "3" };
 
+/**
+ * Enough of the API for the page: the lists, the batch endpoint and income entries. Set
+ * `state.batchError` to make the next batches fail.
+ * @returns Its state, the bodies posted and the `fetch` to use.
+ */
 function fakeBackend() {
   const state = {
     categories: [category("1", "Saving", { is_saving: true }), category("2", "Food"), category("3", "Household"), category("9", "Other", { is_protected: true })],
@@ -130,11 +156,20 @@ function fakeBackend() {
   return { state, posts, fetch: vi.fn((req: Request) => handle(req)) };
 }
 
+/**
+ * Shows the current address, so a test can read it.
+ * @returns A line of text.
+ */
 function LocationProbe() {
   const loc = useLocation();
   return <p data-testid="location">{loc.pathname + loc.search}</p>;
 }
 
+/**
+ * Renders the Add entries page on a fresh fake API.
+ * @param path - The address to open.
+ * @returns The fake API and a user to act with.
+ */
 function renderPage(path = `/add?month=${MONTH}`) {
   const backend = fakeBackend();
   const client = createApiClient({
@@ -163,19 +198,51 @@ function renderPage(path = `/add?month=${MONTH}`) {
   return { backend, user: userEvent.setup() };
 }
 
+/**
+ * A text field of the expense table.
+ * @param name - The column's name.
+ * @param row - The row's number, from 1.
+ * @returns The element.
+ */
 const field = (name: string, row = 1) => screen.getByRole("textbox", { name: `${name}, row ${row}` });
+/**
+ * A row's merchant field.
+ * @param row - The row's number, from 1.
+ * @returns The element.
+ */
 const merchant = (row = 1) => screen.getByRole("combobox", { name: `Merchant, row ${row}` });
+/**
+ * A row's category select.
+ * @param row - The row's number, from 1.
+ * @returns The element.
+ */
 const categorySelect = (row = 1) => screen.getByRole("combobox", { name: `Category, row ${row}` });
+/**
+ * A row's date field.
+ * @param row - The row's number, from 1.
+ * @returns The element.
+ */
 const dateInput = (row = 1) => screen.getByLabelText(`Date, row ${row}`) as HTMLInputElement;
+/**
+ * The expense batches saved so far.
+ * @param backend - The fake API.
+ * @returns The items of each batch, in order.
+ */
 const batchPosts = (backend: ReturnType<typeof fakeBackend>) =>
   backend.posts.filter((p) => p.path === "/v1/expenses/batch").map((p) => (p.body as { items: unknown[] }).items);
 
-/** Open a Radix Select and click one of its options. */
+/**
+ * Open a Radix Select and click one of its options.
+ * @param user - The user to act as.
+ * @param trigger - The select's button.
+ * @param name - The option's name.
+ */
 async function pick(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement, name: string | RegExp) {
   await user.click(trigger);
   await user.click(await screen.findByRole("option", { name }));
 }
 
+/** Waits until the categories and income sources have loaded. */
 async function ready() {
   await waitFor(() => expect(categorySelect()).toHaveTextContent("Choose…"));
   await screen.findByRole("radio", { name: "Employer A" });

@@ -12,22 +12,42 @@ import { asFile, cleanMultiYear, large, oneOfEachIssue, overlapping, readSheets,
 
 const FILE = "past-years.xlsx";
 
-/** The value of a review tile, e.g. tile(page, "Ready"). */
+/**
+ * The value of a review tile, e.g. tile(page, "Ready").
+ * @param page - The page.
+ * @param label - The tile's label.
+ * @returns The locator.
+ */
 const tile = (page: Page, label: string) =>
   page
     .locator("[data-slot=stat-tile]", { has: page.locator("[data-slot=stat-tile-label]", { hasText: label }) })
     .locator("[data-slot=stat-tile-value]");
 
+/**
+ * Opens the Import screen through its link.
+ * @param page - The page, already signed in.
+ */
 async function openImport(page: Page) {
   await page.getByRole("link", { name: "Import" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Import" })).toBeVisible();
 }
 
+/**
+ * Chooses a workbook in the upload field. The caller checks what happens next.
+ * @param page - The page, on the Import screen.
+ * @param buffer - The workbook's bytes.
+ * @param name - The file name.
+ */
 async function upload(page: Page, buffer: Buffer, name = FILE) {
   await page.getByLabel("Import file").setInputFiles(asFile(name, buffer));
 }
 
-/** The month key of each month, "YYYY-MM", that has any expense or income entry for the user. */
+/**
+ * How many expenses, refunds and income entries the user has in some months.
+ * @param api - The user's API.
+ * @param months - The months to look in, each `YYYY-MM`.
+ * @returns The number of entries, counting at most 200 of each kind per month.
+ */
 async function entryCount(api: Api, months: string[]) {
   let n = 0;
   for (const m of months) n += (await api.expenses(m)).length + (await api.income(m)).length;

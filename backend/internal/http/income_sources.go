@@ -16,7 +16,8 @@ const (
 	msgIncomeSourceHasEntries = "This income source has income entries and cannot be deleted. Rename it instead."
 )
 
-// ListIncomeSources implements GET /v1/income-sources.
+// ListIncomeSources implements GET /v1/income-sources. It returns the user's income sources in
+// their order.
 func (s *Server) ListIncomeSources(ctx context.Context, _ api.ListIncomeSourcesRequestObject) (api.ListIncomeSourcesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -29,7 +30,8 @@ func (s *Server) ListIncomeSources(ctx context.Context, _ api.ListIncomeSourcesR
 	return api.ListIncomeSources200JSONResponse{Items: toAPIIncomeSources(srcs)}, nil
 }
 
-// CreateIncomeSource implements POST /v1/income-sources.
+// CreateIncomeSource implements POST /v1/income-sources. req holds the name. It returns 201 with
+// the source, 400 for a bad name, or 409 when it is taken.
 func (s *Server) CreateIncomeSource(ctx context.Context, req api.CreateIncomeSourceRequestObject) (api.CreateIncomeSourceResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -50,7 +52,9 @@ func (s *Server) CreateIncomeSource(ctx context.Context, req api.CreateIncomeSou
 	return api.CreateIncomeSource201JSONResponse(toAPIIncomeSource(src)), nil
 }
 
-// UpdateIncomeSource implements PATCH /v1/income-sources/{id} (rename).
+// UpdateIncomeSource implements PATCH /v1/income-sources/{id} (rename). req names the source and
+// holds the new name. It returns the renamed source, 400 for a bad name, 404 when it isn't the
+// user's, or 409 for a taken name or for "Other".
 func (s *Server) UpdateIncomeSource(ctx context.Context, req api.UpdateIncomeSourceRequestObject) (api.UpdateIncomeSourceResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -78,7 +82,8 @@ func (s *Server) UpdateIncomeSource(ctx context.Context, req api.UpdateIncomeSou
 	return api.UpdateIncomeSource200JSONResponse(toAPIIncomeSource(src)), nil
 }
 
-// ReorderIncomeSources implements PUT /v1/income-sources/order.
+// ReorderIncomeSources implements PUT /v1/income-sources/order. req lists every source id in the
+// new order; anything else is a 400. It returns the reordered list.
 func (s *Server) ReorderIncomeSources(ctx context.Context, req api.ReorderIncomeSourcesRequestObject) (api.ReorderIncomeSourcesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -100,7 +105,8 @@ func (s *Server) ReorderIncomeSources(ctx context.Context, req api.ReorderIncome
 	return api.ReorderIncomeSources200JSONResponse{Items: toAPIIncomeSources(srcs)}, nil
 }
 
-// DeleteIncomeSource implements DELETE /v1/income-sources/{id}.
+// DeleteIncomeSource implements DELETE /v1/income-sources/{id}. req names the source. It returns
+// 204, 404 when it isn't the user's, or 409 for "Other" or a source that has income entries.
 func (s *Server) DeleteIncomeSource(ctx context.Context, req api.DeleteIncomeSourceRequestObject) (api.DeleteIncomeSourceResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -127,7 +133,8 @@ func (s *Server) DeleteIncomeSource(ctx context.Context, req api.DeleteIncomeSou
 }
 
 // incomeSourceError maps a store error to an HTTP status and error body. ok is
-// false for nil and for unexpected errors, which become 500.
+// false for nil and for unexpected errors, which become 500. err is what the income source store
+// returned.
 func incomeSourceError(err error) (int, api.Error, bool) {
 	var ve *store.ValidationError
 	switch {
@@ -147,6 +154,7 @@ func incomeSourceError(err error) (int, api.Error, bool) {
 	return 0, api.Error{}, false
 }
 
+// toAPIIncomeSources converts srcs to the response shape, keeping the order.
 func toAPIIncomeSources(srcs []store.IncomeSource) []api.IncomeSource {
 	out := make([]api.IncomeSource, len(srcs))
 	for i, src := range srcs {
@@ -155,6 +163,7 @@ func toAPIIncomeSources(srcs []store.IncomeSource) []api.IncomeSource {
 	return out
 }
 
+// toAPIIncomeSource converts src to the response shape.
 func toAPIIncomeSource(src store.IncomeSource) api.IncomeSource {
 	return api.IncomeSource{
 		Id:          formatID(src.ID),

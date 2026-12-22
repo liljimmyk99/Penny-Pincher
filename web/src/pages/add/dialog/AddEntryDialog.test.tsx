@@ -6,9 +6,25 @@ import { ApiProvider, createApiClient } from "../../../api";
 import { AddEntryDialog } from "./AddEntryDialog";
 
 const stamp = "2020-01-01T00:00:00Z";
+/**
+ * A category as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @returns The category.
+ */
 const cat = (id: string, name: string) => ({ id, name, color: null, is_saving: false, is_protected: false, sort_order: Number(id), created_at: stamp, updated_at: stamp });
+/**
+ * An income source as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @returns The source.
+ */
 const src = (id: string, name: string) => ({ id, name, is_protected: false, has_entries: false, sort_order: Number(id), created_at: stamp, updated_at: stamp });
 
+/**
+ * Opens the dialog for March 2020 with a fake API that knows one merchant, "Cinema".
+ * @returns The entries posted, the close spy and a user to act with.
+ */
 function setup() {
   const posts: { path: string; body: { items: Record<string, unknown>[] } & Record<string, unknown> }[] = [];
   const fetch = vi.fn(async (req: Request) => {
@@ -38,6 +54,10 @@ function setup() {
   return { posts, onClose, user: userEvent.setup() };
 }
 
+/**
+ * The expense form's amount field.
+ * @returns The element.
+ */
 const amount = () => screen.getByLabelText("Amount") as HTMLInputElement;
 
 test("Save posts one expense and closes", async () => {

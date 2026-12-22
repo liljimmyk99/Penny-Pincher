@@ -34,6 +34,10 @@ final class TemplatesViewModel {
 
     @ObservationIgnored private let api: LedgerAPI
 
+    /// Creates the view model; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - api: Reads, changes and applies the templates.
+    ///   - month: The month the apply sheet starts on, `YYYY-MM`.
     init(api: LedgerAPI, month: String) {
         self.api = api
         applyMonth = MonthSelection(month: month)
@@ -42,6 +46,8 @@ final class TemplatesViewModel {
 
     // MARK: Loading
 
+    /// Loads the categories, sources and templates, and the chosen template's items. A failure
+    /// shows the failed state.
     func load() async {
         if templates.isEmpty { phase = .loading }
         do throws(APIError) {
@@ -54,6 +60,7 @@ final class TemplatesViewModel {
         }
     }
 
+    /// Loads the items of the template picked in the list. A failure keeps the one on screen.
     func selectionChanged() async {
         guard let id = selection, id != selected?.id else { return }
         do throws(APIError) {
@@ -151,6 +158,7 @@ final class TemplatesViewModel {
         }
     }
 
+    /// Opens the rename dialog with the template's name.
     func beginRename() {
         guard let selected, canEdit else { return }
         renameText = selected.name
@@ -158,6 +166,8 @@ final class TemplatesViewModel {
         isRenaming = true
     }
 
+    /// Saves the typed name. An empty or too long one opens the dialog again with the reason; an
+    /// unchanged one does nothing.
     func commitRename() async {
         guard let selected else { return }
         let name = renameText.trimmed
@@ -188,6 +198,7 @@ final class TemplatesViewModel {
         }
     }
 
+    /// Opens the confirmation for deleting the chosen template.
     func requestDeleteTemplate() {
         guard let selected, canEdit else { return }
         pendingDelete = TemplateDelete(
@@ -198,6 +209,8 @@ final class TemplatesViewModel {
     }
 
     /// Takes what the dialog showed: it clears the pending value as it closes, before a task runs this.
+    /// Deletes the template or item it names.
+    /// - Parameter request: What the dialog asked about; nil uses `pendingDelete`.
     func confirmDelete(_ request: TemplateDelete? = nil) async {
         guard let request = request ?? pendingDelete else { return }
         pendingDelete = nil
@@ -219,6 +232,9 @@ final class TemplatesViewModel {
 
     // MARK: Items
 
+    /// Opens the editor for a new expense item on day 1.
+    /// - Parameter categoryID: Its category; nil picks the first ordinary one, not Saving or
+    ///   "Other".
     func addExpenseItem(in categoryID: String? = nil) {
         guard let selected, canEdit else { return }
         let fallback = categories.first { !$0.isProtected && !$0.isSaving }?.id ?? categories.first?.id ?? ""
@@ -231,6 +247,8 @@ final class TemplatesViewModel {
         }
     }
 
+    /// Opens the editor for an expense item.
+    /// - Parameter id: The item.
     func editExpenseItem(_ id: String) {
         guard let selected, canEdit, let item = selected.expenseItems.first(where: { $0.id == id }) else { return }
         expenseEditor = TemplateExpenseItemEditorViewModel(item: item, categories: categories) { [weak self] draft throws(APIError) in
@@ -240,6 +258,8 @@ final class TemplatesViewModel {
         }
     }
 
+    /// Opens the confirmation for removing an expense item.
+    /// - Parameter id: The item.
     func requestRemoveExpenseItem(_ id: String) {
         guard canEdit, let item = selected?.expenseItems.first(where: { $0.id == id }) else { return }
         pendingDelete = TemplateDelete(
@@ -249,6 +269,7 @@ final class TemplatesViewModel {
             confirmTitle: String(localized: "templates.removeItem.confirm"))
     }
 
+    /// Opens the editor for a new income item on day 1, from the first source that isn't "Other".
     func addIncomeItem() {
         guard let selected, canEdit else { return }
         let fallback = sources.first { !$0.isProtected }?.id ?? sources.first?.id ?? ""
@@ -260,6 +281,8 @@ final class TemplatesViewModel {
         }
     }
 
+    /// Opens the editor for an income item.
+    /// - Parameter id: The item.
     func editIncomeItem(_ id: String) {
         guard let selected, canEdit, let item = selected.incomeItems.first(where: { $0.id == id }) else { return }
         incomeEditor = TemplateIncomeItemEditorViewModel(item: item, sources: sources) { [weak self] draft throws(APIError) in
@@ -269,6 +292,8 @@ final class TemplatesViewModel {
         }
     }
 
+    /// Opens the confirmation for removing an income item.
+    /// - Parameter id: The item.
     func requestRemoveIncomeItem(_ id: String) {
         guard canEdit, let item = selected?.incomeItems.first(where: { $0.id == id }) else { return }
         let source = sources.first { $0.id == item.incomeSourceID }?.name ?? ""
@@ -279,6 +304,8 @@ final class TemplatesViewModel {
             confirmTitle: String(localized: "templates.removeItem.confirm"))
     }
 
+    /// Removes an expense item and reloads the template.
+    /// - Parameter id: The item.
     private func removeExpenseItem(_ id: String) async {
         guard let selected else { return }
         await work { () async throws(APIError) in
@@ -287,6 +314,8 @@ final class TemplatesViewModel {
         }
     }
 
+    /// Removes an income item and reloads the template.
+    /// - Parameter id: The item.
     private func removeIncomeItem(_ id: String) async {
         guard let selected else { return }
         await work { () async throws(APIError) in
@@ -316,11 +345,16 @@ final class TemplatesViewModel {
         closeApplySheetIfDone()
     }
 
+    /// Applies the template the way the dialog's choice says, then closes the sheet if it worked.
+    /// - Parameters:
+    ///   - request: What the dialog asked about.
+    ///   - mode: Add missing items or replace the month.
     func apply(_ request: ApplyChoiceRequest, mode: ApplyMode) async {
         await applier.apply(request, mode: mode)
         closeApplySheetIfDone()
     }
 
+    /// Clears this screen's and the apply's messages.
     func dismissMessages() {
         errorMessage = nil
         statusMessage = nil
@@ -334,10 +368,14 @@ final class TemplatesViewModel {
 
     // MARK: Private
 
+    /// Closes the apply sheet, unless the apply still asks how or failed.
     private func closeApplySheetIfDone() {
         if applier.pendingApply == nil && applier.errorMessage == nil { showsApplySheet = false }
     }
 
+    /// Loads the list again and keeps the selection when it still exists, else picks the first
+    /// template. Loads the chosen one's items if they aren't on screen.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     private func reloadTemplates() async throws(APIError) {
         templates = try await api.templates()
         let ids = Set(templates.map(\.id))
@@ -353,12 +391,17 @@ final class TemplatesViewModel {
     }
 
     /// After an item change: the template and the list's counts.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     private func refreshSelected() async throws(APIError) {
         guard let id = selected?.id else { return }
         selected = try await api.template(id: id)
         templates = try await api.templates()
     }
 
+    /// Runs one action at a time. Does nothing while another is running.
+    /// - Parameters:
+    ///   - action: The action.
+    ///   - onFailure: Shows its error; nil puts the message in `errorMessage`.
     private func work(
         _ action: () async throws(APIError) -> Void,
         onFailure: ((APIError) -> Void)? = nil

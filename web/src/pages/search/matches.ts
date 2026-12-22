@@ -1,4 +1,9 @@
-/** Splits `text` around case-insensitive matches of `q`. Exported for tests. */
+/**
+ * Splits `text` around case-insensitive matches of `q`.
+ * @param text - The text to split.
+ * @param q - The searched text; trimmed. Blank matches nothing.
+ * @returns The parts in order, which join up to `text` again.
+ */
 export function splitMatches(text: string, q: string): { text: string; match: boolean }[] {
   const needle = q.trim().toLowerCase();
   if (!needle) return [{ text, match: false }];

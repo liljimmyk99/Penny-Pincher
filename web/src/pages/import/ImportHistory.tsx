@@ -37,6 +37,7 @@ const CHIP = {
 /**
  * Past imports with their status and Undo batch (root §6.14), on the Import
  * screen. Imports still in review aren't listed.
+ * @returns The card, with its confirm dialogs for undoing and cancelling.
  */
 export function ImportHistory() {
   const imports = useImports();
@@ -164,6 +165,11 @@ export function ImportHistory() {
   );
 }
 
+/**
+ * The years an import covers.
+ * @param i - The import.
+ * @returns "2023", "2021–2023", or "—" when it has no dates.
+ */
 function years(i: ImportSummary): string {
   if (!i.first_month || !i.last_month) return "—";
   const a = i.first_month.slice(0, 4);
@@ -171,7 +177,11 @@ function years(i: ImportSummary): string {
   return a === b ? a : `${a}–${b}`;
 }
 
-/** Live percent for a running import in the list (same stream as the running stage). */
+/**
+ * Live percent for a running import in the list (same stream as the running stage).
+ * @param props - The import's id, and how many rows to expect until the stream says.
+ * @returns A whole percent.
+ */
 function LivePercent({ id, total }: { id: string; total: number }) {
   const p = useImportProgress(id, true);
   const done = p?.rows_done ?? 0;

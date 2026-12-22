@@ -8,6 +8,7 @@ import { IncomeForm } from "./IncomeForm";
  * Keyboard-first logging of expenses, refunds and income (web/AGENTS.md
  * "Add entries"). The month (`?month=YYYY-MM`, default the current one) sets
  * the default date for new entries and the income "so far" panel.
+ * @returns The page.
  */
 export function AddEntriesPage() {
   const [month, setMonth] = useMonthParam();

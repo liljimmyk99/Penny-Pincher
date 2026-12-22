@@ -27,6 +27,10 @@ type Totals = Schemas["IncomeTotals"];
 /**
  * One income source's entries for the month (gross, taxable, net, tax rate)
  * with an "All sources combined" total (web/AGENTS.md "Summary").
+ * @param props - The month (`YYYY-MM`), the source with its totals, the totals of all sources, and
+ *   `onClose`.
+ * @returns The open dialog. Entries can be edited and the source renamed from it, except the
+ *   protected one.
  */
 export function IncomeDialog({
   month,
@@ -143,6 +147,11 @@ export function IncomeDialog({
   );
 }
 
+/**
+ * A footer row with the four figures. The tax rate is worked out from the totals.
+ * @param props - The label and the totals.
+ * @returns The row.
+ */
 function TotalRow({ label, totals }: { label: string; totals: Totals }) {
   return (
     <TableRow>

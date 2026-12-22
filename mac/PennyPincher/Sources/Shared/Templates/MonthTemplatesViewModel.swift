@@ -28,6 +28,10 @@ final class MonthTemplatesViewModel {
     /// Runs after an apply or undo changed the month's entries.
     @ObservationIgnored var onChange: @MainActor () async -> Void = {}
 
+    /// Creates the view model; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - api: The API it reads and writes through.
+    ///   - month: The month shared with the other screens.
     init(api: LedgerAPI, month: MonthSelection) {
         self.api = api
         self.month = month
@@ -35,6 +39,9 @@ final class MonthTemplatesViewModel {
 
     // MARK: Loading
 
+    /// Loads the templates, the categories and sources that label their items, the month's applies
+    /// and the offer's preview. Keeps the chosen template if it is still there, else picks the
+    /// first with items. A failure sets `errorMessage`.
     func load() async {
         do throws(APIError) {
             templates = try await api.templates()
@@ -57,6 +64,8 @@ final class MonthTemplatesViewModel {
         applies = found
     }
 
+    /// Clears what belonged to the old month (messages, dialogs, "Start blank") and reads the new
+    /// month's applies.
     func monthChanged() async {
         startedBlank = false
         statusMessage = nil
@@ -75,10 +84,13 @@ final class MonthTemplatesViewModel {
     var offerTitle: String { String(localized: "month.offer.title \(month.title)") }
     var copyTitle: String { String(localized: "month.offer.copy \(month.title)") }
 
+    /// Hides the offer until the month changes or a template is applied.
     func startBlank() {
         startedBlank = true
     }
 
+    /// Chooses the template the offer previews and loads its items. A failure sets `errorMessage`.
+    /// - Parameter id: The template's id; empty clears the preview.
     func select(_ id: String) async {
         selectedTemplateID = id
         do throws(APIError) {
@@ -108,6 +120,10 @@ final class MonthTemplatesViewModel {
     }
 
     /// "<name> · <note>", the way the template editor labels a row.
+    /// - Parameters:
+    ///   - name: The merchant or income source.
+    ///   - note: The item's note, or nil.
+    /// - Returns: The name alone when the note is missing or blank.
     private func label(_ name: String, _ note: String?) -> String {
         guard let note = note?.trimmed, !note.isEmpty else { return name }
         return "\(name) · \(note)"
@@ -117,6 +133,8 @@ final class MonthTemplatesViewModel {
 
     /// Applies at once to an empty month; a month with entries asks how first.
     /// The entries are read now, so an unknown month is never taken for empty.
+    /// A failed read applies nothing and sets `errorMessage`.
+    /// - Parameter templateID: The template to copy.
     func apply(_ templateID: String) async {
         guard !isWorking else { return }
         isWorking = true
@@ -141,7 +159,12 @@ final class MonthTemplatesViewModel {
         }
     }
 
-    /// Takes the request from the dialog, which may already have cleared `pendingApply`.
+    /// Applies the way the person chose in the dialog. Takes the request from the dialog, which may
+    /// already have cleared `pendingApply`. Does nothing if the month has changed since. A failure
+    /// sets `errorMessage`.
+    /// - Parameters:
+    ///   - request: What the dialog asked about.
+    ///   - mode: Add the missing items, or replace the whole month.
     func apply(_ request: ApplyChoiceRequest, mode: ApplyMode) async {
         pendingApply = nil
         guard !isWorking, request.month == month.month else { return }
@@ -154,6 +177,7 @@ final class MonthTemplatesViewModel {
         }
     }
 
+    /// Closes the apply dialog without applying.
     func cancelApply() {
         pendingApply = nil
     }
@@ -168,6 +192,8 @@ final class MonthTemplatesViewModel {
 
     /// The unconfirmed banner: what the newest copy added, the plain count, or
     /// (nothing unconfirmed) that the replaced month can still be restored.
+    /// - Parameter unconfirmed: How many of the month's entries are unconfirmed.
+    /// - Returns: The banner's localized text.
     func bannerText(unconfirmed: Int) -> String {
         if unconfirmed == 0 { return String(localized: "month.restorable.banner \(month.title)") }
         guard let apply = undoableApply, apply.unconfirmedCount > 0 else {
@@ -189,6 +215,10 @@ final class MonthTemplatesViewModel {
         }
     }
 
+    /// Undoes an apply, then reloads the month. `statusMessage` says how many copies were removed
+    /// and entries restored. When a newer apply has to be undone first (`apply_superseded`), it
+    /// reloads and says so.
+    /// - Parameter applyID: The apply to undo.
     func undo(_ applyID: String) async {
         pendingUndo = nil
         guard !isWorking else { return }
@@ -215,10 +245,12 @@ final class MonthTemplatesViewModel {
         }
     }
 
+    /// Closes the undo dialog without undoing.
     func cancelUndo() {
         pendingUndo = nil
     }
 
+    /// Clears the error and status messages.
     func dismissMessages() {
         errorMessage = nil
         statusMessage = nil
@@ -226,6 +258,9 @@ final class MonthTemplatesViewModel {
 
     // MARK: Private
 
+    /// Loads the chosen template's items for the offer, or clears them when none is chosen. Drops
+    /// the answer if another template was chosen meanwhile.
+    /// - Throws: `APIError` when the template can't be read.
     private func loadPreview() async throws(APIError) {
         guard !selectedTemplateID.isEmpty else {
             preview = nil
@@ -237,6 +272,12 @@ final class MonthTemplatesViewModel {
         preview = found
     }
 
+    /// Applies a template and reports what it did in `statusMessage`, then reloads the month.
+    /// - Parameters:
+    ///   - templateID: The template to copy.
+    ///   - target: The `YYYY-MM` month to fill.
+    ///   - mode: Add the missing items, or replace the whole month.
+    /// - Throws: `APIError` when the apply is refused; nothing has changed then.
     private func perform(_ templateID: String, month target: String, mode: ApplyMode) async throws(APIError) {
         let result = try await api.applyTemplate(month: target, templateID: templateID, mode: mode)
         statusMessage = String(localized: "month.applied \(CalendarDate.monthTitle(target)) \(result.apply.createdCount) \(result.skippedCount) \(result.removedExpenseCount + result.removedIncomeEntryCount)")

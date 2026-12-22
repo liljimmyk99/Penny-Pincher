@@ -20,6 +20,8 @@ type MoneyInputProps = Omit<ComponentProps<typeof Input>, "type" | "value" | "on
  * tabular numerals. It works in text and integer cents only: parsing goes through
  * lib/money.ts, never float maths. Seed it with centsToInput(cents).
  * `variant="cell"` is the quiet table-cell look (#175).
+ * @param props - The text and its handler, the prefix, and anything else `Input` takes.
+ * @returns The field.
  */
 export function MoneyInput({
   value,

@@ -22,6 +22,12 @@ const admin: Schemas["Me"] = {
 const DOCK_ORDER = ["Summary", "Transactions", "Trends", "Yearly", "Import", "Search", "Settings"];
 const TAB_ORDER = ["Summary", "Transactions", "Trends", "More"];
 
+/**
+ * Renders every route in the shell for a signed-in user, with a fake API.
+ * @param options - The user, the first address, and preferences to have loaded already.
+ * @returns The fakes and a user to act with. `remount` renders the same app again, as a reload
+ *   would, with its cache kept.
+ */
 function renderShell({
   me = member,
   path = "/",
@@ -57,10 +63,27 @@ function renderShell({
   return { auth, queryClient, user: userEvent.setup(), remount, unmount: () => result.unmount() };
 }
 
+/**
+ * The main navigation: the dock or the tab bar.
+ * @returns The element.
+ */
 const nav = () => screen.getByRole("navigation", { name: "Main" });
+/**
+ * The page's title.
+ * @returns The `h1`.
+ */
 const heading = () => screen.getByRole("heading", { level: 1 });
+/**
+ * The button that opens the account menu.
+ * @returns The element.
+ */
 const accountButton = () => screen.getByRole("button", { name: /member|admin/i });
 
+/**
+ * Opens the account menu from the keyboard.
+ * @param user - The user to act as.
+ * @returns The open menu.
+ */
 async function openAccountMenu(user: ReturnType<typeof userEvent.setup>) {
   accountButton().focus();
   await user.keyboard("{Enter}");

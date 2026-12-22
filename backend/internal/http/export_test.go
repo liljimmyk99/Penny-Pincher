@@ -15,6 +15,8 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/store"
 )
 
+// exportFixture adds an expense, a linked refund, an expense with formula-like text and an income
+// entry for the member, plus entries of the admin's that must not be exported.
 func (a *testAPI) exportFixture() {
 	a.t.Helper()
 	orig := a.createExpense(tokMember, a.expenseBody(tokMember, "2026-03-05", 1234, "Shop"))
@@ -29,6 +31,7 @@ func (a *testAPI) exportFixture() {
 	a.entryOn(tokAdmin, a.createIncomeSource(tokAdmin, "Secret").Id, "2026-03-31")
 }
 
+// readCSVZip returns the rows of each CSV file in the zip body, by file name.
 func readCSVZip(t *testing.T, body []byte) map[string][][]string {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
