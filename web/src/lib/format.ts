@@ -197,8 +197,6 @@ export function formatDay(iso: string, f: Formats = current): string {
  * 0 (Sunday) or 1 (Monday): the first column of any week-based view.
  * @param f - The formats to use; the user's current ones by default.
  * @returns The day's number, as `Date.getDay()` counts.
- * @param f - The formats to use; the user's current ones by default.
- * @returns The day's number, as `Date.getDay()` counts.
  */
 export function firstDayOfWeek(f: Formats = current): 0 | 1 {
   return f.weekStart === "monday" ? 1 : 0;

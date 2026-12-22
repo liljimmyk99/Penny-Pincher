@@ -5,7 +5,11 @@ import { isAdmin } from "../../shell/me";
 import { MORE_GROUPS } from "../../shell/navigation";
 import { Page } from "../Page";
 
-/** The phone More list (#335): what the tab bar has no room for. */
+/**
+ * The phone More list (#335): what the tab bar has no room for.
+ * Admin entries show only to admins.
+ * @returns The page.
+ */
 export function MorePage() {
   const admin = isAdmin(useMe().data);
   return (

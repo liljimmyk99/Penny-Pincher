@@ -22,6 +22,12 @@ const base: Pick<ImportReviewRow, "edited" | "category" | "merchant" | "source" 
   possible_duplicate: false,
 };
 
+/**
+ * An expense row that is ready to import.
+ * @param n - Its row number.
+ * @param over - Fields to change.
+ * @returns The row.
+ */
 const expense = (n: number, over: Partial<ImportReviewRow> = {}): ImportReviewRow => ({
   ...base,
   sheet: "expenses",
@@ -33,6 +39,11 @@ const expense = (n: number, over: Partial<ImportReviewRow> = {}): ImportReviewRo
   amount_cents: 123456,
   ...over,
 });
+/**
+ * An income row that is ready to import.
+ * @param n - Its row number.
+ * @returns The row.
+ */
 const income = (n: number): ImportReviewRow => ({
   ...base,
   sheet: "income",
@@ -67,6 +78,11 @@ const record = {
 } as ImportRecord;
 
 const noHistory: ImportEditHistory = { items: [], can_undo: false, can_redo: false, trimmed: false };
+/**
+ * The server's answer to a review action that changed three rows.
+ * @param over - Fields to change.
+ * @returns The answer.
+ */
 const result = (over = {}) => ({
   matched: 3,
   changed: 3,
@@ -77,6 +93,13 @@ const result = (over = {}) => ({
   ...over,
 });
 
+/**
+ * Renders the review stage with a fake API.
+ * @param rows - The import's rows.
+ * @param handler - Answers a request first; undefined leaves it to the defaults.
+ * @param history - The edit history to start with.
+ * @returns The bodies posted and a user to act with.
+ */
 function setup(rows: ImportReviewRow[], handler: (req: Request, path: string) => Response | undefined = () => undefined, history = noHistory) {
   const posts: { path: string; body: unknown }[] = [];
   const fetch = (async (req: Request) => {

@@ -11,7 +11,11 @@ interface Props {
   error?: string;
 }
 
-/** A visible, monospace password field with a Generate button, for admins setting a password for someone else. */
+/**
+ * A visible, monospace password field with a Generate button, for admins setting a password for someone else.
+ * @param props - The label, the typed password and an optional error.
+ * @returns The field.
+ */
 export function PasswordField({ label, value, onChange, error }: Props) {
   return (
     <FormField label={label} description={`At least ${MIN_PASSWORD_LENGTH} characters.`} error={error}>
@@ -32,7 +36,11 @@ export function PasswordField({ label, value, onChange, error }: Props) {
   );
 }
 
-/** "Ask them to choose their own password", on by default in both dialogs. */
+/**
+ * "Ask them to choose their own password", on by default in both dialogs.
+ * @param props - Whether it is ticked, and what to do when that changes.
+ * @returns The labelled checkbox.
+ */
 export function MustChangeCheckbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">

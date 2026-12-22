@@ -5,6 +5,11 @@ import { SectionCard } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
 import { ErrorLine, Footer } from "./parts";
 
+/**
+ * The last step: how an import that completed, was cancelled or failed ended.
+ * @param props - The import, and what "Import another file" (or "Try again") does.
+ * @returns The card, with a download of the skipped rows when there are any.
+ */
 export function FinishedStage({ record, onAnother }: { record: ImportRecord; onAnother: () => void }) {
   const problems = useDownloadImportProblems();
   const ok = record.status === "completed";

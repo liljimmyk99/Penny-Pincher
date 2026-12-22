@@ -21,7 +21,11 @@ import { batchErrors, emptyRow, NOTE_MAX, rowCents, toCreate, validateRow, type 
 import { RefundLink } from "../RefundLink";
 import { EntryFooter, focusInvalid } from "./EntryFooter";
 
-/** One expense or refund (web/AGENTS.md "Add entry dialog", #338). Amount first. */
+/**
+ * One expense or refund (web/AGENTS.md "Add entry dialog", #338). Amount first.
+ * @param props - The month the entry is dated in, `YYYY-MM`, and `onClose`.
+ * @returns The form.
+ */
 export function ExpenseEntryForm({ month, onClose }: { month: string; onClose: () => void }) {
   const uid = useId();
   const api = useApi();
@@ -38,14 +42,29 @@ export function ExpenseEntryForm({ month, onClose }: { month: string; onClose: (
   const cats = categories.data ?? [];
   // The first category stands in until one is chosen.
   const current: ExpenseRow = { ...row, categoryId: row.categoryId || cats[0]?.id || "" };
+  /**
+   * An id that is unique to this form.
+   * @param f - The control's own part.
+   * @returns The id.
+   */
   const id = (f: string) => `${uid}-${f}`;
+  /**
+   * Changes the entry and drops the "Saved …" line.
+   * @param patch - The fields to change.
+   * @param field - The field whose error no longer applies.
+   */
   const change = (patch: Partial<ExpenseRow>, field?: keyof RowErrors) => {
     setRow((r) => ({ ...r, ...patch }));
     setSaved(null);
     if (field && errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
   };
 
-  /** A known merchant brings its usual category, unless one was chosen. */
+  /**
+   * A known merchant brings its usual category, unless one was chosen.
+   * @param r - The entry.
+   * @param m - The merchant.
+   * @returns The entry with the merchant's id and, if none was chosen, its category.
+   */
   const withMerchant = (r: ExpenseRow, m: Schemas["Merchant"]): ExpenseRow => ({
     ...r,
     merchantId: m.id,
@@ -63,6 +82,10 @@ export function ExpenseEntryForm({ month, onClose }: { month: string; onClose: (
     }
   }
 
+  /**
+   * Checks and saves the entry. After a failure everything stays, with the errors on the fields.
+   * @param another - Keep the dialog open for the next entry instead of closing it.
+   */
   async function save(another: boolean) {
     if (createExpenses.isPending) return;
     const found = validateRow(current);
@@ -88,6 +111,11 @@ export function ExpenseEntryForm({ month, onClose }: { month: string; onClose: (
     amountRef.current?.focus();
   }
 
+  /**
+   * A category's name by id.
+   * @param catId - The category's id.
+   * @returns The name, or "" when it isn't in the list.
+   */
   const name = (catId: string) => cats.find((c) => c.id === catId)?.name ?? "";
   return (
     <form

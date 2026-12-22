@@ -13,6 +13,7 @@ import { UploadStage } from "./UploadStage";
 /**
  * Import past years from Excel (root §6.14). The stage follows the server's
  * import status, so a reload resumes a review or a running import.
+ * @returns The page. The history is hidden during a review and while an import runs.
  */
 export function ImportPage() {
   const imports = useImports();

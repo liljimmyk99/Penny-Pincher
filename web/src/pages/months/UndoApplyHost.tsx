@@ -11,14 +11,28 @@ type Apply = Pick<Schemas["TemplateApply"], "id" | "month" | "template_name" | "
 // A toast's Undo can outlive the screen that applied, so requests go to the one host in the shell.
 let handle: ((apply: Apply) => void) | null = null;
 
-/** Undo a template apply; one that would restore deleted entries asks first. */
+/**
+ * Undo a template apply; one that would restore deleted entries asks first.
+ * @param apply - The apply to undo.
+ * @returns Always undefined. Without a mounted host the request is dropped.
+ */
 export const requestUndo = (apply: Apply) => handle?.(apply);
 
+/**
+ * Runs the undo requests from the whole app. It lives in the shell and shows only its confirm
+ * dialog, for undoing a replaced month.
+ * @returns The dialog, or null.
+ */
 export function UndoApplyHost() {
   const [apply, setApply] = useState<Apply | null>(null);
   const { undoApply } = useMonthMutations();
   const [error, setError] = useState<string | null>(null);
 
+  /**
+   * Undoes an apply and says in a toast what was removed and restored. An error shows in the dialog
+   * when it is open, else in a toast.
+   * @param a - The apply.
+   */
   async function undo(a: Apply) {
     setError(null);
     try {

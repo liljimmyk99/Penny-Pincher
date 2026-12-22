@@ -17,6 +17,7 @@ import { ResetPasswordDialog } from "./ResetPasswordDialog";
 
 /**
  * Accounts card (root §6.12): the app's users and "Add user" with an initial password.
+ * @returns The card, with the Add user and Reset password dialogs it opens.
  */
 export function UsersSection() {
   const users = useAdminUsers();
