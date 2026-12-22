@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Yearly: year-to-date figures with averages, income vs. spent per month,
+/// Yearly: year-to-date figures with averages, income vs. spent and left over per month,
 /// category monthly averages and the month-by-month table.
 struct YearlyView: View {
     @Bindable var viewModel: YearlyViewModel
@@ -24,6 +24,9 @@ struct YearlyView: View {
                             Text("yearly.chart.incomeVsSpent")
                                 .font(.headline)
                             PairedBarsChart(items: viewModel.pairedBars, onSelect: openMonth)
+                            Text("yearly.chart.leftOver")
+                                .font(.headline)
+                            LeftOverChart(items: viewModel.leftOverBars, onSelect: openMonth)
                             Text("yearly.chart.averages")
                                 .font(.headline)
                             RankedBarsChart(items: viewModel.averageItems, highlightedID: nil, onSelect: ignore)

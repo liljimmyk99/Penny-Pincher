@@ -77,6 +77,18 @@ struct YearlyViewModelTests {
         #expect(viewModel.hasData)
     }
 
+    @Test("Left-over bars cover only months with entries and say when a month was overspent")
+    func leftOver() async {
+        var summary = Self.summary
+        summary.months[1] = Self.month(2, net: 100_000, spent: 120_000)
+        let (viewModel, _) = make(summary)
+        await viewModel.load()
+        #expect(viewModel.leftOverBars.map(\.label) == ["Jan", "Feb", "Mar"])
+        #expect(viewModel.leftOverBars.map(\.text) == ["$500.00", "$200.00 over", "$800.00"])
+        #expect(viewModel.leftOverBars[1].cents == -20_000)
+        #expect(viewModel.leftOverBars[1].accessibilityLabel == "February: $200.00 over. Opens that month.")
+    }
+
     @Test("The table has a row per month, a dash for months without entries, and total and average rows")
     func table() async {
         let (viewModel, _) = make()

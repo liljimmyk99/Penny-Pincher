@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 
 /// Yearly (web/AGENTS.md "Yearly"): year-to-date figures with monthly
-/// averages, income vs. spent paired bars, ranked bars of each category's
+/// averages, income vs. spent paired bars, left over per month, ranked bars of each category's
 /// monthly average, and the month-by-month table. Choosing a month opens its
 /// Summary.
 @MainActor
@@ -113,6 +113,21 @@ final class YearlyViewModel {
                 id: month.month, label: CalendarDate.shortMonthName(month.month), netCents: month.netCents,
                 spentCents: month.spentCents,
                 accessibilityLabel: String(localized: "yearly.bar.accessibility \(CalendarDate.monthName(month.month)) \(Money.format(month.netCents)) \(Money.format(month.spentCents))"))
+        }
+    }
+
+    /// What each month with entries left over; an overspent month reads "$X over".
+    var leftOverBars: [LeftOverBarItem] {
+        (summary?.months ?? []).filter(\.hasEntries).map { month in
+            let cents = month.leftOverCents
+            let amount = Money.format(abs(cents))
+            let name = CalendarDate.monthName(month.month)
+            return LeftOverBarItem(
+                id: month.month, label: CalendarDate.shortMonthName(month.month), cents: cents,
+                text: cents < 0 ? String(localized: "yearly.leftOver.over \(amount)") : amount,
+                accessibilityLabel: cents < 0
+                    ? String(localized: "yearly.leftOver.accessibility.over \(name) \(amount)")
+                    : String(localized: "yearly.leftOver.accessibility.left \(name) \(amount)"))
         }
     }
 
