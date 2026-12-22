@@ -4,6 +4,11 @@ import { errorMessage, useTemplateMutations, type Schemas } from "../../../api";
 import { EditDialog, FormField } from "../../transactions/EditDialog";
 import { invalidProps } from "../../transactions/form";
 
+/**
+ * The dialog that renames a template.
+ * @param props - The template, whether it is open, and `onClose`, called after saving too.
+ * @returns The dialog.
+ */
 export function RenameTemplateDialog({
   open,
   template,
@@ -18,6 +23,10 @@ export function RenameTemplateDialog({
   const [name, setName] = useState(template.name);
   const [error, setError] = useState<string | undefined>();
 
+  /**
+   * Saves the new name. An unchanged one just closes; an empty or refused one shows under the
+   * field.
+   */
   async function submit() {
     const trimmed = name.trim();
     if (!trimmed) {

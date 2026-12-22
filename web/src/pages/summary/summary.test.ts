@@ -2,6 +2,13 @@ import type { Schemas } from "../../api";
 import { barSegments, barWidth, categoryColor, donutGradient, donutSlices, percentOfIncome, rankedCategories } from "./summary";
 
 type Category = Schemas["MonthlySummary"]["spending"]["categories"][number];
+/**
+ * A category in the month's spending, named after its id.
+ * @param id - Its id.
+ * @param total - This month's total in integer cents.
+ * @param extra - Fields to change.
+ * @returns The category.
+ */
 const cat = (id: string, total: number, extra: Partial<Category> = {}): Category => ({
   category_id: id,
   name: id,

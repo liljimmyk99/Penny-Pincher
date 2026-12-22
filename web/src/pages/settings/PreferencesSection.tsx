@@ -71,6 +71,11 @@ const KEYS = [
   "show_unconfirmed",
 ] as const;
 
+/**
+ * Takes the editable preferences out of the full object.
+ * @param p - The preferences.
+ * @returns A new object with only the fields this form edits.
+ */
 const pick = (p: Prefs): Editable => Object.fromEntries(KEYS.map((k) => [k, p[k]])) as Editable;
 
 /** A fixed sample, so the preview shows every part of a format. */
@@ -82,6 +87,7 @@ const SAMPLE_DATE = "2026-12-31";
  * Settings › Preferences (#256): currency symbol, number and date formats,
  * first day of week, and what Summary opens on, with a live preview. Saved
  * per user on the server; every screen redraws in the new formats.
+ * @returns The form, or its loading or error state.
  */
 export function PreferencesSection() {
   const prefs = usePreferences();
@@ -90,9 +96,19 @@ export function PreferencesSection() {
   return <PreferencesForm key={KEYS.map((k) => prefs.data[k]).join("|")} saved={prefs.data} />;
 }
 
+/**
+ * The form itself. Nothing is saved until "Save preferences", which sends only what changed.
+ * @param props - The preferences as saved.
+ * @returns The form.
+ */
 function PreferencesForm({ saved }: { saved: Prefs }) {
   const [draft, setDraft] = useState<Editable>(() => pick(saved));
   const update = useUpdatePreferences();
+  /**
+   * Makes the change handler for one preference.
+   * @param key - The preference.
+   * @returns A function that puts a new value in the draft.
+   */
   const set = <K extends keyof Editable>(key: K) => (value: Editable[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
   const changes = Object.fromEntries(KEYS.filter((k) => draft[k] !== saved[k]).map((k) => [k, draft[k]])) as Partial<Editable>;
@@ -104,6 +120,10 @@ function PreferencesForm({ saved }: { saved: Prefs }) {
     ? SYMBOLS
     : [...SYMBOLS, { value: draft.currency_symbol, label: draft.currency_symbol }];
 
+  /**
+   * Saves the changed preferences. A failure shows above the buttons.
+   * @param event - The form's submit event.
+   */
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!dirty) return;
@@ -192,6 +212,11 @@ function PreferencesForm({ saved }: { saved: Prefs }) {
   );
 }
 
+/**
+ * A labelled select.
+ * @param props - The label, the value, its options and `onChange`.
+ * @returns The field.
+ */
 function Choice<T extends string>({
   label,
   value,
@@ -223,6 +248,11 @@ function Choice<T extends string>({
   );
 }
 
+/**
+ * A preference with a few options side by side.
+ * @param props - The label, a hint under it, the value, its options and `onChange`.
+ * @returns The row.
+ */
 function Segment<T extends string>({
   label,
   hint,
@@ -247,6 +277,11 @@ function Segment<T extends string>({
   );
 }
 
+/**
+ * An on/off preference.
+ * @param props - The label, a hint under it, whether it is on, and `onChange`.
+ * @returns The row.
+ */
 function Toggle({
   label,
   hint,

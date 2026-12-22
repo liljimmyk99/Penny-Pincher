@@ -3,6 +3,11 @@
  * place (by default the locked ones; pass `pinned` to change that, e.g.
  * `() => false` when every row may move). Returns the full new id order, or
  * null when nothing would change.
+ * @param rows - The rows in their current order; not changed.
+ * @param id - The row to move.
+ * @param to - The new index among the movable rows, from 0.
+ * @param pinned - Whether a row keeps its place.
+ * @returns The ids in the new order. Null also when the row can't move or `to` is out of range.
  */
 export function moveAmongUnlocked<T extends { id: string; locked: boolean }>(
   rows: readonly T[],

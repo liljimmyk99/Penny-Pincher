@@ -1,7 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { useSimilarMerchants } from "../../api";
 
-/** When the text is no stored merchant but is close to one: "Use <name>" searches for that name instead. */
+/**
+ * When the text is no stored merchant but is close to one: "Use <name>" searches for that name instead.
+ * @param props - The search text, and what to do with the suggested name.
+ * @returns The suggestion, or null when there is none.
+ */
 export function SimilarMerchant({ q, onUse }: { q: string; onUse: (name: string) => void }) {
   const near = useSimilarMerchants(q);
   const name = near.data?.kind === "similar" ? near.data.similar[0] : undefined;

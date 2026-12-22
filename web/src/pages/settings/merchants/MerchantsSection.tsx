@@ -16,7 +16,12 @@ import { MergeDialog } from "./MergeDialog";
 
 type Merchant = Schemas["Merchant"];
 
-/** Waits until typing pauses before searching. */
+/**
+ * Waits until typing pauses before searching.
+ * @param value - The value as it changes.
+ * @param ms - How long it must stay the same, in milliseconds.
+ * @returns The last value that settled.
+ */
 function useDebounced<T>(value: T, ms = 200): T {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
@@ -31,6 +36,7 @@ function useDebounced<T>(value: T, ms = 200): T {
  * merge two or more into one name, and delete one nothing uses. Selection is kept across searches, so
  * spellings found by different searches can be merged together. A "Similar
  * names" card above offers pairs that look alike, to merge or dismiss (#352).
+ * @returns The two cards and their dialogs.
  */
 export function MerchantsSection() {
   const [q, setQ] = useState("");
@@ -43,6 +49,11 @@ export function MerchantsSection() {
   const { rename, merge, undoMerge, remove, dismiss } = useMerchantMutations();
   const suggestions = useMerchantSuggestions().data ?? [];
 
+  /**
+   * Selects or unselects a merchant for merging.
+   * @param m - The merchant.
+   * @param on - True to select it.
+   */
   function toggle(m: Merchant, on: boolean) {
     setSelected((cur) => {
       const next = new Map(cur);
@@ -57,6 +68,12 @@ export function MerchantsSection() {
   const chosen = [...selected.values()].map((m) => latest.get(m.id) ?? m);
   const canMerge = chosen.length >= 2 && list.isSuccess;
 
+  /**
+   * Merges merchants, unselects them and offers Undo. It rejects when the merge fails; the dialog
+   * shows why.
+   * @param merchants - The merchants, including the one to keep.
+   * @param keep - The merchant whose name stays.
+   */
   async function onMerge(merchants: Merchant[], keep: Merchant) {
     const others = merchants.filter((m) => m.id !== keep.id);
     const result = await merge.mutateAsync({ ids: [keep.id, ...others.map((m) => m.id)], name: keep.name });
@@ -69,8 +86,16 @@ export function MerchantsSection() {
     offerUndo(merchants.length, result);
   }
 
+  /**
+   * Says what a merge changed, with Undo in the toast.
+   * @param count - How many merchants were merged.
+   * @param result - The server's answer.
+   */
   function offerUndo(count: number, { merchant, entries_changed, undo_id }: Schemas["MerchantMergeResult"]) {
-    // mutateAsync, not mutate's callbacks: the toast outlives this screen, and those don't run once it unmounts.
+    /**
+     * mutateAsync, not mutate's callbacks: the toast outlives this screen, and those don't run once it unmounts.
+     * Undoes the merge and says how many entries moved back. A refusal is an error toast.
+     */
     const undo = async () => {
       try {
         const undone = await undoMerge.mutateAsync(undo_id);
@@ -84,6 +109,11 @@ export function MerchantsSection() {
     });
   }
 
+  /**
+   * Deletes a merchant, closes the confirm and unselects it. It rejects when the delete fails; the
+   * dialog shows why.
+   * @param m - The merchant.
+   */
   async function onDelete(m: Merchant) {
     await remove.mutateAsync(m.id);
     setDeleting(null);
@@ -241,6 +271,13 @@ export function MerchantsSection() {
   );
 }
 
+/**
+ * One merchant: its checkbox, name, entry count, Rename and Delete. While renaming, an inline form
+ * replaces them.
+ * @param props - The merchant, its state and the actions. `onRename` rejects when the name is
+ *   refused.
+ * @returns The list item.
+ */
 function MerchantRow({
   merchant: m,
   checked,
@@ -274,6 +311,11 @@ function MerchantRow({
     wasRenaming.current = renaming;
   }, [renaming]);
 
+  /**
+   * Saves the new name. An unchanged one just ends the edit; an empty or refused one shows an error
+   * and stays open.
+   * @param e - The form's submit event.
+   */
   async function save(e: FormEvent) {
     e.preventDefault();
     const name = draft.trim();

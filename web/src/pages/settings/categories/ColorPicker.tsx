@@ -19,11 +19,17 @@ interface Props {
 /**
  * A category's colour: a swatch button that opens a palette. Picking a colour
  * (or Automatic, which clears it) saves at once and closes the palette.
+ * @param props - The category's name, its colour as `#RRGGBB` (null for Automatic) and `onChange`.
+ * @returns The button and its popover.
  */
 export function ColorPicker({ name, color, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const current = color?.toLowerCase() ?? null;
 
+  /**
+   * Closes the palette, and saves the colour if it is a different one.
+   * @param next - The colour, or null for Automatic.
+   */
   function pick(next: string | null) {
     setOpen(false);
     if ((next?.toLowerCase() ?? null) !== current) onChange(next);
@@ -48,6 +54,12 @@ export function ColorPicker({ name, color, onChange }: Props) {
   );
 }
 
+/**
+ * One choice in the palette.
+ * @param props - The label, whether it is the current one, its colour (none for Automatic) and
+ *   `onPick`.
+ * @returns The button.
+ */
 function Option({ label, checked, color, onPick }: { label: string; checked: boolean; color?: string; onPick: () => void }) {
   return (
     <Button
@@ -65,7 +77,11 @@ function Option({ label, checked, color, onPick }: { label: string; checked: boo
   );
 }
 
-/** Saving's swatch: charts always draw Saving in its own colour, so it has no palette. */
+/**
+ * Saving's swatch: charts always draw Saving in its own colour, so it has no palette.
+ * @param props - The category's name.
+ * @returns The swatch, with a tooltip that says why.
+ */
 export function SavingSwatch({ name }: { name: string }) {
   return (
     <Tooltip>

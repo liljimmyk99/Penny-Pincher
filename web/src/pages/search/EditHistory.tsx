@@ -12,6 +12,7 @@ import { undoRedoMessage } from "./labels";
 /**
  * "Edit history" (a side sheet): the last 50 bulk edits and deletes with Undo for the newest edit that is not
  * undone and Redo for the one undone last. The API refuses any other batch (409).
+ * @returns The button and its sheet.
  */
 export function EditHistory() {
   const [open, setOpen] = useState(false);
@@ -22,6 +23,11 @@ export function EditHistory() {
   const redoId = history.data?.can_redo ? items.find((b) => b.undone)?.id : undefined;
   const busy = undo.isPending || redo.isPending;
 
+  /**
+   * Undoes or redoes a batch and says in a toast how many entries it touched.
+   * @param kind - Which of the two.
+   * @param id - The batch's id.
+   */
   async function run(kind: "undo" | "redo", id: string) {
     try {
       const r = await (kind === "undo" ? undo : redo).mutateAsync(id);

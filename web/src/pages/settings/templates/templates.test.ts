@@ -4,6 +4,13 @@ import { groupByCategory, templateTotals } from "./totals";
 
 const stamp = "2026-01-01T00:00:00Z";
 
+/**
+ * A category as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @param extra - Fields to change.
+ * @returns The category.
+ */
 const category = (id: string, name: string, extra: Partial<Schemas["Category"]> = {}): Schemas["Category"] => ({
   id,
   name,
@@ -16,6 +23,14 @@ const category = (id: string, name: string, extra: Partial<Schemas["Category"]> 
   ...extra,
 });
 
+/**
+ * An expense item of a template.
+ * @param id - Its id.
+ * @param categoryId - Its category's id.
+ * @param amount - Integer cents.
+ * @param sort - Its sort order; the id by default.
+ * @returns The item.
+ */
 const expense = (id: string, categoryId: string, amount: number, sort = Number(id)): Schemas["TemplateExpenseItem"] => ({
   id,
   category_id: categoryId,
@@ -26,6 +41,14 @@ const expense = (id: string, categoryId: string, amount: number, sort = Number(i
   sort_order: sort,
 });
 
+/**
+ * An income item of a template.
+ * @param id - Its id, also used as its sort order.
+ * @param gross - Gross in integer cents.
+ * @param taxable - Gross taxable in integer cents.
+ * @param net - Net in integer cents.
+ * @returns The item.
+ */
 const income = (id: string, gross: number, taxable: number, net: number): Schemas["TemplateIncomeItem"] => ({
   id,
   income_source_id: "s1",

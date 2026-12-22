@@ -10,7 +10,12 @@ import { formatCents } from "../../lib/money";
 
 const LIMIT = 5;
 
-/** The month's latest entries (newest first), with refund and "Unconfirmed" badges and a link to Transactions. */
+/**
+ * The month's latest entries (newest first), with refund and "Unconfirmed" badges and a link to Transactions.
+ * It lists up to five expenses and refunds; income isn't included.
+ * @param props - The month, `YYYY-MM`.
+ * @returns The card.
+ */
 export function RecentCard({ month }: { month: string }) {
   const expenses = useMonthExpenses(month);
   const categories = useCategories();

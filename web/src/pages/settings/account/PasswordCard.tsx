@@ -7,7 +7,10 @@ import { MIN_PASSWORD_LENGTH } from "../../../lib/password";
 import { toast } from "../../../lib/toast";
 import { ChangePasswordDialog } from "../../../shell/ChangePasswordDialog";
 
-/** Settings › Account › Password & sign-in: change password and sign out of this browser. */
+/**
+ * Settings › Account › Password & sign-in: change password and sign out of this browser.
+ * @returns The card and, while open, the Change password dialog.
+ */
 export function PasswordCard() {
   const session = useSession();
   const [changing, setChanging] = useState(false);
@@ -39,6 +42,11 @@ export function PasswordCard() {
   );
 }
 
+/**
+ * A title and hint with an action beside them.
+ * @param props - The two texts and the action.
+ * @returns The row.
+ */
 function Row({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">

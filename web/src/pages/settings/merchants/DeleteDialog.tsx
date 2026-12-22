@@ -18,6 +18,8 @@ type Merchant = Schemas["Merchant"];
  * Confirms deleting an unused merchant (Settings › Merchants, #309). Only
  * offered when no entries or template items use it; saved trends that match
  * it are removed with it, and the dialog says how many.
+ * @param props - The merchant, whether the delete is running, its error, and the two actions.
+ * @returns The open dialog. It can't be closed while the delete runs.
  */
 export function DeleteDialog({
   merchant,

@@ -12,6 +12,15 @@ const stamp = "2020-01-01T00:00:00Z";
 type Summary = Schemas["MonthlySummary"];
 type SummaryCategory = Summary["spending"]["categories"][number];
 
+/**
+ * A category in the month's spending. It has one expense, or none when its total is 0.
+ * @param id - Its id.
+ * @param name - Its name.
+ * @param total - This month's total in integer cents.
+ * @param previous - Last month's total in integer cents.
+ * @param extra - Fields to change.
+ * @returns The category.
+ */
 const cat = (id: string, name: string, total: number, previous: number, extra: Partial<SummaryCategory> = {}): SummaryCategory => ({
   category_id: id,
   name,
@@ -25,6 +34,10 @@ const cat = (id: string, name: string, total: number, previous: number, extra: P
   ...extra,
 });
 
+/**
+ * A month with two income sources and three categories with spending.
+ * @returns A fresh copy.
+ */
 function filledSummary(): Summary {
   return {
     ...emptySummary(MONTH),
@@ -53,6 +66,13 @@ function filledSummary(): Summary {
   };
 }
 
+/**
+ * A confirmed paycheck as the API returns it.
+ * @param id - Its id.
+ * @param source - Its income source's id.
+ * @param extra - Fields to change.
+ * @returns The entry.
+ */
 const incomeEntry = (id: string, source: string, extra: Partial<Schemas["IncomeEntry"]> = {}): Schemas["IncomeEntry"] => ({
   id,
   date: "2020-03-15",
@@ -69,6 +89,13 @@ const incomeEntry = (id: string, source: string, extra: Partial<Schemas["IncomeE
   ...extra,
 });
 
+/**
+ * Renders Summary with a fake API that gives every month the same summary.
+ * @param summary - The summary.
+ * @param options - The address, whether the income entries are unconfirmed, preferences that differ
+ *   from the defaults, and whether the month has a recent expense.
+ * @returns A user to act with and the `fetch` mock.
+ */
 function renderPage(
   summary: Summary,
   {
@@ -110,8 +137,22 @@ function renderPage(
   return { user: userEvent.setup(), fetchMock };
 }
 
+/**
+ * The row of totals.
+ * @returns The element.
+ */
 const tiles = () => screen.getByRole("group", { name: /totals$/ });
+/**
+ * One of the totals.
+ * @param label - The tile's label.
+ * @returns The element.
+ */
 const tile = (label: string) => within(tiles()).getByText(label).closest("[data-slot=stat-tile]") as HTMLElement;
+/**
+ * A category's or source's button.
+ * @param name - Matches its accessible name.
+ * @returns The element.
+ */
 const row = (name: RegExp) => screen.getByRole("button", { name });
 
 describe("SummaryPage", () => {
@@ -173,6 +214,11 @@ describe("SummaryPage", () => {
     renderPage(filledSummary());
     await screen.findByRole("list", { name: "Spending by category" });
 
+    /**
+     * A category's change badge.
+     * @param name - Matches the category's accessible name.
+     * @returns The element, or null.
+     */
     const change = (name: RegExp) => within(row(name)).getByText(/[▲▼]/).closest("[data-slot=badge]");
     expect(change(/^Food/)).toHaveAttribute("data-variant", "worse"); // spent more
     expect(change(/^Housing/)).toHaveAttribute("data-variant", "better"); // spent less
@@ -293,6 +339,11 @@ describe("SummaryPage", () => {
 });
 
 describe("SummaryPage: preferences (#256)", () => {
+  /**
+   * The summary requests so far.
+   * @param fetchMock - The `fetch` mock.
+   * @returns Their paths, in order.
+   */
   const monthsFetched = (fetchMock: ReturnType<typeof vi.fn>) =>
     fetchMock.mock.calls
       .map(([req]) => new URL((req as Request).url).pathname)
