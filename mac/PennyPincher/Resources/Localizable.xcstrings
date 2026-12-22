@@ -8403,12 +8403,32 @@
         }
       }
     },
-    "merchants.rename.title %@": {
+    "merchants.edit.title %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rename “%@”"
+            "value": "Edit “%@”"
+          }
+        }
+      }
+    },
+    "merchants.edit.saveName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Name"
+          }
+        }
+      }
+    },
+    "merchants.edit.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transactions use this merchant"
           }
         }
       }
@@ -8673,22 +8693,22 @@
         }
       }
     },
-    "merchants.menu.rename": {
+    "merchants.menu.edit": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rename…"
+            "value": "Edit…"
           }
         }
       }
     },
-    "merchants.rename.accessibility %@": {
+    "merchants.edit.accessibility %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rename %@"
+            "value": "Edit %@"
           }
         }
       }

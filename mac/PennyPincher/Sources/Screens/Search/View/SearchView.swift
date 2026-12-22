@@ -67,30 +67,12 @@ struct SearchView: View {
         .task(id: query, debounceQuery)
         .onChange(of: viewModel.filter.query, syncQuery)
         .onChange(of: viewModel.wantsFocus, initial: true, focusRequested)
-        .confirmationDialog("search.delete.title", isPresented: deletePresented, presenting: viewModel.pendingDeletion) { pending in
-            Button("search.delete.confirm \(pending.summary.count)", role: .destructive) { confirmDelete(pending) }
-        } message: { pending in
-            Text(pending.message)
-        }
         .sheet(item: $viewModel.expenseEditor) { editor in
             ExpenseEditorView(viewModel: editor, onSave: saveExpenseEditor, onCancel: closeEditors)
         }
         .sheet(item: $viewModel.incomeEditor) { editor in
             IncomeEditorView(viewModel: editor, onSave: saveIncomeEditor, onCancel: closeEditors)
         }
-        .sheet(isPresented: sheetPresented) {
-            if let binding = draftBinding {
-                BulkEditSheet(
-                    draft: binding, categories: viewModel.categories, sources: viewModel.sources,
-                    suggestions: viewModel.merchantSuggestions(for: binding.wrappedValue.merchant),
-                    createsMerchant: viewModel.createsMerchant(binding.wrappedValue.merchant),
-                    datePreview: viewModel.datePreview, preview: viewModel.preview, previewLines: viewModel.previewLines,
-                    previewError: viewModel.previewError, isPreviewing: viewModel.isPreviewing,
-                    canApply: viewModel.canApplyEdit, onApply: apply, onCancel: cancelEdit
-                )
-                .task(id: binding.wrappedValue.changes, previewDraft)
-                .task(id: binding.wrappedValue.merchant, suggestMerchants)
-            }
-        }
+        .modifier(SearchEditing(viewModel: viewModel))
     }
 }

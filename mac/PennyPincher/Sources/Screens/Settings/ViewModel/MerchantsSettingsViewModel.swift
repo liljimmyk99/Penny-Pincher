@@ -1,20 +1,24 @@
 import Foundation
 import Observation
 
-/// Settings › Merchants (root §6.15): a searchable list with entry counts,
-/// rename, and merging two or more into one name. The selection is kept across
+/// Settings › Merchants (root §6.15): a searchable, sortable list with entry counts,
+/// editing one (its name and transactions), and merging two or more into one name. The selection is kept across
 /// searches, so spellings found by different searches can be merged together.
 @MainActor
 @Observable
 final class MerchantsSettingsViewModel {
-    @ObservationIgnored private let api: MerchantsAPI
+    @ObservationIgnored private let api: SearchScreenAPI
     @ObservationIgnored private let debounce: Duration
     let accountID: String
     /// Merchant names show on other screens: the window reloads them after a change.
     @ObservationIgnored var onChange: () -> Void = {}
+    /// A merchant's transactions were edited or deleted: every screen with entries reloads.
+    @ObservationIgnored var onEntriesChanged: () -> Void = {}
 
     private(set) var phase: LoadPhase = .loading
-    private(set) var merchants: [MerchantSummary] = []
+    private var loaded: [MerchantSummary] = []
+    /// The table's sort, kept while the app runs: fewest entries first until a heading is clicked.
+    var sortOrder = [KeyPathComparator(\MerchantSummary.entryCount)]
     /// Pairs that look like the same merchant.
     private(set) var suggestions: [MerchantSuggestion] = []
     var search = ""
@@ -29,8 +33,10 @@ final class MerchantsSettingsViewModel {
     private(set) var errorMessage: String?
     private(set) var statusMessage: String?
 
-    // Rename
-    private(set) var renameTarget: MerchantSummary?
+    // Edit: the name and the transactions
+    private(set) var editTarget: MerchantSummary?
+    /// The edited merchant's transactions, with Search's bulk edit.
+    private(set) var entries: SearchViewModel?
     var renameText = ""
     private(set) var renameError: String?
 
@@ -51,10 +57,15 @@ final class MerchantsSettingsViewModel {
     ///   - api: Reads and changes the merchants.
     ///   - accountID: The account it belongs to; another account gets a new one.
     ///   - debounce: How long typing must pause before the list is searched.
-    init(api: MerchantsAPI, accountID: String, debounce: Duration = .milliseconds(250)) {
+    init(api: SearchScreenAPI, accountID: String, debounce: Duration = .milliseconds(250)) {
         self.api = api
         self.accountID = accountID
         self.debounce = debounce
+    }
+
+    /// The merchants in the table's order; the same count is by name.
+    var merchants: [MerchantSummary] {
+        loaded.sorted(using: sortOrder + [KeyPathComparator(\.name, comparator: .localizedStandard)])
     }
 
     // MARK: Loading and search
@@ -88,11 +99,11 @@ final class MerchantsSettingsViewModel {
     /// Loads the merchants matching the search and remembers them for the selection. A failure
     /// shows the failed state.
     private func loadList() async {
-        if merchants.isEmpty { phase = .loading }
+        if loaded.isEmpty { phase = .loading }
         let text = trimmedSearch
         do throws(APIError) {
             let list = try await api.merchantList(search: text)
-            merchants = list
+            loaded = list
             for merchant in list { known[merchant.id] = merchant }
             loadedSearch = text
             phase = .loaded
@@ -102,9 +113,9 @@ final class MerchantsSettingsViewModel {
     }
 
     /// No merchants at all (not just none matching the search).
-    var isEmpty: Bool { phase == .loaded && merchants.isEmpty && (loadedSearch ?? "").isEmpty }
+    var isEmpty: Bool { phase == .loaded && loaded.isEmpty && (loadedSearch ?? "").isEmpty }
     /// The search found nothing.
-    var noMatches: Bool { phase == .loaded && merchants.isEmpty && !(loadedSearch ?? "").isEmpty }
+    var noMatches: Bool { phase == .loaded && loaded.isEmpty && !(loadedSearch ?? "").isEmpty }
 
     /// An entry count in words.
     /// - Parameter count: The number of entries.
@@ -135,66 +146,72 @@ final class MerchantsSettingsViewModel {
         selection = []
     }
 
-    // MARK: Rename
+    // MARK: Edit
 
-    var showsRename: Bool {
-        get { renameTarget != nil }
-        set { if !newValue { cancelRename() } }
+    var showsEdit: Bool {
+        get { editTarget != nil }
+        set { if !newValue { endEdit() } }
     }
 
-    var renameTitle: String {
-        String(localized: "merchants.rename.title \(renameTarget?.name ?? "")")
+    var editTitle: String {
+        String(localized: "merchants.edit.title \(editTarget?.name ?? "")")
     }
 
-    /// The row's Rename (or the selected row's, from the toolbar).
+    /// The row's Edit (or the selected row's, from the toolbar): opens the sheet.
     /// - Parameter id: The merchant; an unknown one does nothing.
-    func beginRename(_ id: String) {
-        guard let merchant = known[id] ?? merchants.first(where: { $0.id == id }) else { return }
-        renameTarget = merchant
+    func beginEdit(_ id: String) {
+        guard let merchant = known[id] ?? loaded.first(where: { $0.id == id }) else { return }
+        editTarget = merchant
         renameText = merchant.name
         renameError = nil
+        let entries = SearchViewModel(api: api, merchantID: id)
+        entries.onEntriesChanged = { [weak self] in
+            self?.onEntriesChanged()
+            Task { await self?.load() }
+        }
+        self.entries = entries
     }
 
-    var canRenameSelection: Bool { selection.count == 1 && !isWorking }
+    var canEditSelection: Bool { selection.count == 1 && !isWorking }
 
-    /// The toolbar's Rename: the one selected merchant.
-    func renameSelected() {
-        guard canRenameSelection, let id = selection.first else { return }
-        beginRename(id)
+    /// The toolbar's Edit: the one selected merchant.
+    func editSelected() {
+        guard canEditSelection, let id = selection.first else { return }
+        beginEdit(id)
     }
 
-    /// Clears the rename field's error once it is edited.
+    /// Clears the name field's error once it is edited.
     func renameEdited() {
         renameError = nil
     }
 
-    /// Closes the rename field without saving.
-    func cancelRename() {
-        renameTarget = nil
+    /// Closes the sheet. A name that wasn't saved is dropped.
+    func endEdit() {
+        editTarget = nil
+        entries = nil
         renameError = nil
     }
 
-    /// Saves the typed name and reloads the list and the other screens. An unchanged name just
-    /// closes the field; a refused one keeps it open with the reason.
+    /// Saves the typed name and reloads the lists and the other screens; the sheet stays open. An
+    /// unchanged name saves nothing; a refused one shows the reason.
     func commitRename() async {
-        guard let target = renameTarget, !isWorking else { return }
+        guard let target = editTarget, !isWorking else { return }
         let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
         if let problem = Self.nameProblem(name) {
             renameError = problem
             return
         }
-        guard name != target.name else {
-            cancelRename()
-            return
-        }
+        guard name != target.name else { return }
         isWorking = true
         defer { isWorking = false }
         do throws(APIError) {
             _ = try await api.renameMerchant(id: target.id, name: name)
-            renameTarget = nil
+            // Unless the sheet was closed meanwhile.
+            if editTarget?.id == target.id { editTarget?.name = name }
             statusMessage = String(localized: "merchants.renamed \(name)")
             errorMessage = nil
             await load()
+            await entries?.runSearch()
             onChange()
         } catch {
             renameError = error.code == "name_taken" ? String(localized: "merchants.error.nameTaken") : error.message
@@ -374,7 +391,7 @@ final class MerchantsSettingsViewModel {
     /// Opens the delete confirmation, unless something uses the merchant.
     /// - Parameter id: The merchant.
     func requestDelete(_ id: String) {
-        guard !isWorking, let merchant = known[id] ?? merchants.first(where: { $0.id == id }),
+        guard !isWorking, let merchant = known[id] ?? loaded.first(where: { $0.id == id }),
               Self.canDelete(merchant) else { return }
         deleteTarget = merchant
     }

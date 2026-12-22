@@ -113,6 +113,7 @@ export {
   useEntryMutations,
   useExpensesBetween,
   useExpensesById,
+  useMerchantEntries,
   useMerchantExpenses,
   useMerchantSearch,
   useMonthExpenses,

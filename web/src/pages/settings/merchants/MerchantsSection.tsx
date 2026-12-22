@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AlertCircleIcon, GitMergeIcon, PencilIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { GitMergeIcon, PencilIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -8,11 +8,14 @@ import { errorMessage, useMerchantList, useMerchantMutations, useMerchantSuggest
 import { ErrorAlert, LoadError } from "../../../components/LoadError";
 import { LoadingSection } from "../../../components/LoadingSection";
 import { SectionCard } from "../../../components/SectionCard";
+import { SortMenu } from "../../../components/SortableHead";
 import { StatusLine } from "../../../components/StatusLine";
 import { toast } from "../../../lib/toast";
 import { DeleteDialog } from "./DeleteDialog";
+import { EditMerchantDialog } from "./EditMerchantDialog";
 import { deleteBlockedReason, entriesLabel } from "./labels";
 import { MergeDialog } from "./MergeDialog";
+import { MERCHANT_COLUMNS, sortMerchants, storedSort, storeSort } from "./sort";
 
 type Merchant = Schemas["Merchant"];
 
@@ -32,8 +35,8 @@ function useDebounced<T>(value: T, ms = 200): T {
 }
 
 /**
- * Settings › Merchants (#257, #309): search, entry counts, rename in place,
- * merge two or more into one name, and delete one nothing uses. Selection is kept across searches, so
+ * Settings › Merchants (#257, #309, #420): search, sort, entry counts, edit a merchant's name and
+ * transactions, merge two or more into one name, and delete one nothing uses. Selection is kept across searches, so
  * spellings found by different searches can be merged together. A "Similar
  * names" card above offers pairs that look alike, to merge or dismiss (#352).
  * @returns The two cards and their dialogs.
@@ -43,7 +46,8 @@ export function MerchantsSection() {
   const search = useDebounced(q);
   const list = useMerchantList(search);
   const [selected, setSelected] = useState<Map<string, Merchant>>(new Map());
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [sort, setSort] = useState(storedSort);
+  const [editing, setEditing] = useState<Merchant | null>(null);
   const [merging, setMerging] = useState<Merchant[] | null>(null);
   const [deleting, setDeleting] = useState<Merchant | null>(null);
   const { rename, merge, undoMerge, remove, dismiss } = useMerchantMutations();
@@ -144,22 +148,16 @@ export function MerchantsSection() {
   } else {
     body = (
       <ul aria-label="Merchants" className="m-0 max-h-[560px] list-none overflow-auto p-0" aria-busy={list.isFetching}>
-        {list.data.map((m) => (
+        {sortMerchants(list.data, sort).map((m) => (
           <MerchantRow
             key={m.id}
             merchant={m}
             checked={selected.has(m.id)}
-            renaming={renaming === m.id}
             onToggle={(on) => toggle(m, on)}
-            onStartRename={() => setRenaming(m.id)}
+            onEdit={() => setEditing(m)}
             onDelete={() => {
               remove.reset();
               setDeleting(m);
-            }}
-            onEndRename={() => setRenaming(null)}
-            onRename={async (name) => {
-              await rename.mutateAsync({ id: m.id, name });
-              toast(`Renamed to “${name}”`);
             }}
           />
         ))}
@@ -227,21 +225,42 @@ export function MerchantsSection() {
           </Button>
         }
       >
-        <div className="flex items-center gap-2.5 border-b border-border px-4 pb-3">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-border px-4 pb-3">
           <SearchIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
           <Input
             type="search"
             aria-label="Search merchants"
             placeholder="Search merchants…"
-            className="h-10 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+            className="h-10 min-w-48 flex-1 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
           <span className="text-[13px] whitespace-nowrap text-muted-foreground" aria-live="polite">
             {chosen.length > 0 && `${chosen.length} selected`}
           </span>
+          <SortMenu
+            columns={MERCHANT_COLUMNS}
+            sort={sort}
+            onSort={(next) => {
+              setSort(next);
+              storeSort(next);
+            }}
+            className="w-auto"
+          />
         </div>
         <TooltipProvider delayDuration={200}>{body}</TooltipProvider>
+        {editing && (
+          <EditMerchantDialog
+            merchant={latest.get(editing.id) ?? editing}
+            onRename={async (name) => {
+              const renamed = await rename.mutateAsync({ id: editing.id, name });
+              // Kept here too: the new name may no longer match the search. Not when closed meanwhile.
+              setEditing((cur) => cur && renamed);
+              toast(`Renamed to “${name}”`);
+            }}
+            onClose={() => setEditing(null)}
+          />
+        )}
         {merging && (
           <MergeDialog
             merchants={merging}
@@ -272,169 +291,76 @@ export function MerchantsSection() {
 }
 
 /**
- * One merchant: its checkbox, name, entry count, Rename and Delete. While renaming, an inline form
- * replaces them.
- * @param props - The merchant, its state and the actions. `onRename` rejects when the name is
- *   refused.
+ * One merchant: its checkbox, name, entry count, Edit and Delete.
+ * @param props - The merchant, whether it is selected, and the actions.
  * @returns The list item.
  */
 function MerchantRow({
   merchant: m,
   checked,
-  renaming,
   onToggle,
-  onStartRename,
-  onEndRename,
-  onRename,
+  onEdit,
   onDelete,
 }: {
   merchant: Merchant;
   checked: boolean;
-  renaming: boolean;
   onToggle: (on: boolean) => void;
-  onStartRename: () => void;
-  onEndRename: () => void;
-  onRename: (name: string) => Promise<void>;
+  onEdit: () => void;
   onDelete: () => void;
 }) {
   const blocked = deleteBlockedReason(m);
   const id = `merchant-${m.id}`;
-  const renameButton = useRef<HTMLButtonElement>(null);
-  const [draft, setDraft] = useState(m.name);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const wasRenaming = useRef(renaming);
-
-  // Back on the rename button after saving or cancelling.
-  useEffect(() => {
-    if (wasRenaming.current && !renaming) renameButton.current?.focus();
-    wasRenaming.current = renaming;
-  }, [renaming]);
-
-  /**
-   * Saves the new name. An unchanged one just ends the edit; an empty or refused one shows an error
-   * and stays open.
-   * @param e - The form's submit event.
-   */
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const name = draft.trim();
-    if (!name) return setError("Enter a name.");
-    if (name === m.name) return onEndRename();
-    setSaving(true);
-    setError(null);
-    try {
-      await onRename(name);
-      onEndRename();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  }
 
   return (
     <li
       className="flex min-h-14 items-center gap-3 border-b border-border px-4 last:border-b-0 data-[selected]:bg-primary/15"
       data-selected={checked || undefined}
     >
-      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onToggle(v === true)} aria-label={renaming ? m.name : undefined} />
-      {renaming ? (
-        <form className="flex flex-1 flex-wrap items-center gap-2 py-2" onSubmit={(e) => void save(e)}>
-          <Input
-            className="h-10 w-[220px]"
-            aria-label="Merchant name"
-            value={draft}
-            maxLength={100}
-            autoFocus
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${id}-error` : undefined}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              setError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                onEndRename();
-              }
-            }}
-          />
-          <Button type="submit" variant="success" size="sm" disabled={saving}>
-            Save
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={onEndRename}>
-            Cancel
-          </Button>
-          {error && (
-            <p
-              id={`${id}-error`}
-              role="alert"
-              className="m-0 flex basis-full items-center gap-1.5 text-[13px] font-medium text-danger-alert-foreground"
-            >
-              <AlertCircleIcon aria-hidden="true" className="size-4" />
-              {error}
-            </p>
-          )}
-        </form>
-      ) : (
-        <>
-          <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer py-3 font-medium break-words">
-            {m.name}
-          </label>
-          <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
-            {entriesLabel(m.entry_count ?? 0)}
-          </span>
-          <Button
-            ref={renameButton}
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Rename ${m.name}`}
-            onClick={() => {
-              setDraft(m.name);
-              setError(null);
-              onStartRename();
-            }}
-          >
-            <PencilIcon aria-hidden="true" />
-          </Button>
-          {blocked ? (
-            // aria-disabled, not disabled, so it stays focusable and the tooltip says why.
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="cursor-not-allowed text-muted-foreground opacity-50 hover:bg-transparent"
-                  aria-label={`Delete ${m.name}`}
-                  aria-disabled="true"
-                  aria-describedby={`${id}-blocked`}
-                  onClick={(e) => e.preventDefault()}
-                >
-                  <Trash2Icon aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
-                {blocked}
-              </TooltipContent>
-            </Tooltip>
-          ) : (
+      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onToggle(v === true)} />
+      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer py-3 font-medium break-words">
+        {m.name}
+      </label>
+      <span className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
+        {entriesLabel(m.entry_count ?? 0)}
+      </span>
+      <Button variant="ghost" size="icon-sm" aria-label={`Edit ${m.name}`} onClick={onEdit}>
+        <PencilIcon aria-hidden="true" />
+      </Button>
+      {blocked ? (
+        // aria-disabled, not disabled, so it stays focusable and the tooltip says why.
+        <Tooltip>
+          <TooltipTrigger asChild>
             <Button
               variant="ghost"
               size="icon-sm"
-              className="hover:bg-danger-alert hover:text-danger-alert-foreground"
+              className="cursor-not-allowed text-muted-foreground opacity-50 hover:bg-transparent"
               aria-label={`Delete ${m.name}`}
-              onClick={onDelete}
+              aria-disabled="true"
+              aria-describedby={`${id}-blocked`}
+              onClick={(e) => e.preventDefault()}
             >
               <Trash2Icon aria-hidden="true" />
             </Button>
-          )}
-          {blocked && (
-            <span id={`${id}-blocked`} className="sr-only">
-              {blocked}
-            </span>
-          )}
-        </>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
+            {blocked}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="hover:bg-danger-alert hover:text-danger-alert-foreground"
+          aria-label={`Delete ${m.name}`}
+          onClick={onDelete}
+        >
+          <Trash2Icon aria-hidden="true" />
+        </Button>
+      )}
+      {blocked && (
+        <span id={`${id}-blocked`} className="sr-only">
+          {blocked}
+        </span>
       )}
     </li>
   );

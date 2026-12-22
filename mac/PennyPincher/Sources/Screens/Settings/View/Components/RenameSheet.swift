@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Rename one item (a merchant or a template): Return saves, Escape cancels.
+/// Rename a template: Return saves, Escape cancels.
 struct RenameSheet: View {
     let title: String
     let fieldLabel: LocalizedStringKey

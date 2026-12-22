@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import type { Schemas } from "../../../api";
+import { DEFAULT_PREFERENCES, type Schemas } from "../../../api";
 import { conflict, renderSection } from "../../../test/renderSection";
 import { MerchantsSection } from "./MerchantsSection";
 
@@ -19,6 +19,9 @@ function merchantsBackend(start: Merchant[], pairs: [string, string][] = [], und
   let beforeMerge = merchants;
   let open = [...pairs];
   return async (req: Request, url: URL) => {
+    if (url.pathname === "/v1/expenses") return Response.json({ items: [], next_cursor: null });
+    if (url.pathname === "/v1/categories") return Response.json({ items: [] });
+    if (url.pathname === "/v1/me/preferences") return Response.json(DEFAULT_PREFERENCES);
     if (url.pathname === "/v1/merchants/suggestions") {
       const items = open
         .map((ids) => ({ merchants: merchants.filter((m) => ids.includes(m.id)) }))
@@ -223,11 +226,11 @@ describe("Settings › Merchants", () => {
     expect(await screen.findByText(`Couldn’t undo the merge into “Corner Store”. ${message}`)).toBeInTheDocument();
   });
 
-  it("renames a merchant in place and explains a taken name", async () => {
+  it("renames a merchant in the edit dialog and explains a taken name", async () => {
     const { user } = renderSection(<MerchantsSection />, merchantsBackend(sample));
     await screen.findByRole("list", { name: "Merchants" });
 
-    await user.click(screen.getByRole("button", { name: "Rename Bakery" }));
+    await user.click(screen.getByRole("button", { name: "Edit Bakery" }));
     const field = screen.getByRole("textbox", { name: "Merchant name" });
     await user.clear(field);
     await user.type(field, "corner store{Enter}");
@@ -235,8 +238,45 @@ describe("Settings › Merchants", () => {
 
     await user.clear(field);
     await user.type(field, "Village Bakery{Enter}");
-    await waitFor(() => expect(item("Village Bakery")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Rename Village Bakery" })).toHaveFocus();
+    expect(await screen.findByRole("dialog", { name: "Edit “Village Bakery”" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit Village Bakery" })).toHaveFocus());
+  });
+
+  it("sorts by entries, fewest first, or by name, and remembers the choice", async () => {
+    window.sessionStorage.clear();
+    const ties: Merchant[] = [
+      { id: "1", name: "Busy", entry_count: 9 },
+      { id: "2", name: "zoo", entry_count: 2 },
+      { id: "3", name: "Apple", entry_count: 2 },
+    ];
+    /**
+     * The merchants' names in the order shown.
+     * @returns The names.
+     */
+    const names = () => within(list()).getAllByRole("checkbox").map((c) => (c as HTMLElement).id);
+    const { user } = renderSection(<MerchantsSection />, merchantsBackend(ties));
+    await screen.findByRole("list", { name: "Merchants" });
+    expect(names()).toEqual(["merchant-3", "merchant-2", "merchant-1"]);
+
+    /**
+     * Picks an order in the sort menu.
+     * @param name - The option.
+     */
+    const pick = async (name: string) => {
+      await user.click(screen.getByRole("combobox", { name: "Sort" }));
+      await user.click(await screen.findByRole("option", { name }));
+    };
+    await pick("Entries: largest first");
+    expect(names()).toEqual(["merchant-1", "merchant-3", "merchant-2"]);
+    await pick("Name: Z–A");
+    expect(names()).toEqual(["merchant-2", "merchant-1", "merchant-3"]);
+
+    cleanup();
+    renderSection(<MerchantsSection />, merchantsBackend(ties));
+    await screen.findByRole("list", { name: "Merchants" });
+    expect(names()).toEqual(["merchant-2", "merchant-1", "merchant-3"]);
+    window.sessionStorage.clear();
   });
 
   it("deletes an unused merchant after a confirm and refreshes the list", async () => {

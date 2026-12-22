@@ -211,10 +211,11 @@ The stack backs up to the `backups` volume only (no S3), with a throwaway age pu
 | Deleting an unused merchant removes it; a merchant entries use has a disabled Delete that says why | `settings` · deleting an unused merchant |
 | Undo after deleting a template restores it | `settings` · Undo after deleting a template |
 | Undoing an import from the Import page removes its entries and keeps a hand-added one | `settings` · undoing an import from the Import page |
+| The merchant list sorts by entries both ways; a merchant's transactions are edited one at a time and in bulk, moved to another merchant (0 entries left) and undone | `settings` · a merchant's transactions |
 | Similar merchant names can be dismissed or merged | `settings` · similar merchant names |
 | Delete all data needs `DELETE` typed and keeps categories | `settings` · delete all data |
 | Sessions, categories, merchants and import history each show a loading state, then their empty state; a failed load shows an error whose Try again loads the list | `settings` · loading, empty and error states |
-| Every section, the phone list of sections and the confirm dialogs (sign out others, delete category, merge merchants, undo import, delete all data) pass axe in the dark theme at desktop and phone width | `a11y` · every Settings section and its dialogs |
+| Every section, the phone list of sections and the confirm dialogs (sign out others, delete category, merge merchants, edit a merchant, undo import, delete all data) pass axe in the dark theme at desktop and phone width | `a11y` · every Settings section and its dialogs |
 
 - **Loading and error states** are made with `page.route`: the list's request is held, then released; then answered with a `500`, which the app retries twice before showing the error. The request is let through again before Try again.
 - **Categories are never empty** (every account is seeded with eight), so their loaded state is the eight defaults instead of an empty message.

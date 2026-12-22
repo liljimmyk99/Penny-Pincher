@@ -25,7 +25,7 @@ struct MerchantsSettingsViewModelTests {
     func search() async {
         let viewModel = await loaded()
         #expect(viewModel.phase == .loaded)
-        #expect(viewModel.merchants.map(\.name) == ["Cafe", "Corner Store", "corner str"])
+        #expect(viewModel.merchants.map(\.name) == ["Cafe", "corner str", "Corner Store"])
         #expect(MerchantsSettingsViewModel.entriesText(1) == "1 entry")
         #expect(MerchantsSettingsViewModel.entriesText(12) == "12 entries")
 
@@ -54,11 +54,22 @@ struct MerchantsSettingsViewModelTests {
         #expect(viewModel.phase.errorMessage?.hasPrefix("Couldn’t load merchants.") == true)
     }
 
-    @Test("Renaming to another merchant's name says to merge instead")
+    @Test("Fewest entries come first; a heading reverses or sorts by name; the same count is by name")
+    func sort() async {
+        api.with { $0.merchantSummaries.append(MerchantSummary(id: "m-bar", name: "bar", entryCount: 3)) }
+        let viewModel = await loaded()
+        #expect(viewModel.merchants.map(\.name) == ["Cafe", "bar", "corner str", "Corner Store"])
+        viewModel.sortOrder = [KeyPathComparator(\.entryCount, order: .reverse)]
+        #expect(viewModel.merchants.map(\.name) == ["Corner Store", "bar", "corner str", "Cafe"])
+        viewModel.sortOrder = [KeyPathComparator(\.name, comparator: .localizedStandard)]
+        #expect(viewModel.merchants.map(\.name) == ["bar", "Cafe", "Corner Store", "corner str"])
+    }
+
+    @Test("Renaming to another merchant's name says to merge instead; the sheet stays open after saving")
     func rename() async {
         let viewModel = await loaded()
-        viewModel.beginRename("m-cafe")
-        #expect(viewModel.showsRename && viewModel.renameText == "Cafe")
+        viewModel.beginEdit("m-cafe")
+        #expect(viewModel.showsEdit && viewModel.renameText == "Cafe")
 
         viewModel.renameText = "  "
         await viewModel.commitRename()
@@ -67,14 +78,43 @@ struct MerchantsSettingsViewModelTests {
         viewModel.renameText = "CORNER STORE"
         await viewModel.commitRename()
         #expect(viewModel.renameError == "Another merchant already has this name. Select both and merge them instead.")
-        #expect(viewModel.showsRename)
 
+        viewModel.renameEdited()
         viewModel.renameText = "Coffee Bar"
         await viewModel.commitRename()
-        #expect(!viewModel.showsRename)
+        #expect(viewModel.renameError == nil && viewModel.editTitle == "Edit “Coffee Bar”")
         #expect(api.calls.contains("renameMerchant:m-cafe:Coffee Bar"))
         #expect(viewModel.merchants.contains { $0.name == "Coffee Bar" })
         #expect(viewModel.statusMessage == "Renamed to “Coffee Bar”.")
+
+        viewModel.endEdit()
+        #expect(!viewModel.showsEdit && viewModel.entries == nil)
+    }
+
+    @Test("Editing a merchant lists its transactions; changing one reloads the counts and the other screens")
+    func editEntries() async throws {
+        let cafe = Merchant(id: "m-cafe", name: "Cafe")
+        api.with { $0.expenses = [Fixture.expense("e1", "2026-03-04", 500, merchant: cafe), Fixture.expense("e2", "2026-03-05", 700)] }
+        let viewModel = await loaded()
+        var changes = 0
+        viewModel.onEntriesChanged = { changes += 1 }
+        viewModel.beginEdit("m-cafe")
+        let entries = try #require(viewModel.entries)
+        await entries.load()
+        #expect(entries.entries.map(\.entryID) == ["e1"])
+
+        entries.edit(entry: entries.entries[0])
+        entries.draft?.merchant = "Corner Store"
+        await entries.refreshPreview()
+        // The entry has moved away by the time the list reloads.
+        api.with { state in
+            state.expenses.removeAll { $0.id == "e1" }
+            state.merchantSummaries[state.merchantSummaries.firstIndex { $0.id == "m-cafe" }!].entryCount = 0
+        }
+        await entries.applyEdit()
+        #expect(changes == 1 && entries.hasSearched && !entries.hasResults)
+        while viewModel.merchants.first?.entryCount != 0 { await Task.yield() }
+        #expect(viewModel.merchants.first?.name == "Cafe")
     }
 
     @Test("Merging needs two; the confirmation counts the entries that change and keeps the most used by default")

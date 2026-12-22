@@ -134,6 +134,46 @@ struct SearchViewModelTests {
         #expect(viewModel.incomeEditor?.original.netCents == 3_500)
     }
 
+    @Test("A merchant's entries load in one go, sort here, and edit through the undoable bulk edit")
+    func merchantEntries() async {
+        let api = FakeLedgerAPI()
+        api.with {
+            $0.expenses = [Fixture.expense("e1", "2026-01-09", 900, note: "b"), Fixture.expense("e2", "2026-03-04", 500),
+                           Fixture.expense("e3", "2026-02-01", -200, note: "A"),
+                           Fixture.expense("x", "2026-03-04", 100, merchant: Merchant(id: "other", name: "Other"))]
+        }
+        let viewModel = SearchViewModel(api: api, merchantID: Fixture.store.id)
+        await viewModel.load()
+        #expect(viewModel.entries.map(\.entryID) == ["e2", "e3", "e1"])
+        #expect(viewModel.matchingCount == 3 && viewModel.nextCursor == nil && !api.calls.contains("searchEntries"))
+
+        await viewModel.setSort([SearchSort(.date, order: .forward)])
+        #expect(viewModel.entries.map(\.entryID) == ["e1", "e3", "e2"])
+        await viewModel.setSort([SearchSort(.amount)])
+        #expect(viewModel.entries.map(\.entryID) == ["e1", "e2", "e3"])
+        await viewModel.setSort([SearchSort(.note)])
+        #expect(viewModel.entries.map(\.entryID) == ["e3", "e1", "e2"])
+        await viewModel.setSort([SearchSort(.note, order: .reverse)])
+        #expect(viewModel.entries.map(\.entryID) == ["e1", "e3", "e2"])
+
+        // A row's Edit is about that row only, whatever is selected.
+        viewModel.selectPage(true)
+        #expect(!viewModel.offersSelectAllMatching)
+        viewModel.edit(entry: viewModel.entries[0])
+        #expect(viewModel.expenseEditor == nil && viewModel.draft?.entryCount == 1)
+        viewModel.draft?.note = "fixed"
+        await viewModel.refreshPreview()
+        await viewModel.applyEdit()
+        #expect(api.with { $0.bulkRequests.last?.0 } == .entries([SearchRef(kind: .expense, id: "e1")]))
+        #expect(viewModel.lastApplied != nil)
+        await viewModel.undoLastApplied()
+        #expect(api.with { $0.bulkUndone } == ["batch1"])
+
+        viewModel.selectPage(true)
+        viewModel.editSelected()
+        #expect(viewModel.draft?.entryCount == 3 && viewModel.draft?.dateMode == .dayOfMonth)
+    }
+
     @Test("Date starts as Day of month across months, and keeps dates until a day is chosen")
     func dateDefault() async {
         let (viewModel, _) = make(entries: [SearchFixtures.expense(0), SearchFixtures.expense(1, date: "2026-02-04")])

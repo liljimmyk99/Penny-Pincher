@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › Merchants: search, entry counts, rename, merge two or more,
+/// Settings › Merchants: search, sort, entry counts, edit one, merge two or more,
 /// and delete one nothing uses.
 struct MerchantsSectionView: View {
     @Bindable var viewModel: MerchantsSettingsViewModel
@@ -8,8 +8,8 @@ struct MerchantsSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             MerchantsToolbar(selectedText: viewModel.selectedText, mergeTitle: viewModel.mergeButtonTitle,
-                             canMerge: viewModel.canMerge, canRename: viewModel.canRenameSelection,
-                             onRename: renameSelected, onMerge: beginMerge)
+                             canMerge: viewModel.canMerge, canEdit: viewModel.canEditSelection,
+                             onEdit: editSelected, onMerge: beginMerge)
             if let message = viewModel.errorMessage ?? viewModel.statusMessage {
                 NoticeBanner(message: message, isError: viewModel.errorMessage != nil, onDismiss: dismissMessages)
             }
@@ -32,17 +32,17 @@ struct MerchantsSectionView: View {
             } else if viewModel.noMatches {
                 ContentUnavailableView.search(text: viewModel.loadedSearch ?? "")
             } else {
-                MerchantsTable(merchants: viewModel.merchants, selection: $viewModel.selection, onRename: rename,
-                               onDelete: requestDelete)
+                MerchantsTable(merchants: viewModel.merchants, selection: $viewModel.selection,
+                               sortOrder: $viewModel.sortOrder, onEdit: edit, onDelete: requestDelete)
             }
         }
         .padding(16)
         .searchable(text: $viewModel.search, placement: .toolbar, prompt: Text("merchants.search"))
         .task(id: viewModel.search, searchChanged)
-        .sheet(isPresented: $viewModel.showsRename) {
-            RenameSheet(title: viewModel.renameTitle, fieldLabel: "merchants.rename.label", text: $viewModel.renameText,
-                        error: viewModel.renameError, isSaving: viewModel.isWorking, onEdited: renameEdited,
-                        onSave: commitRename, onCancel: cancelRename)
+        .sheet(isPresented: $viewModel.showsEdit) {
+            if let entries = viewModel.entries {
+                EditMerchantSheet(viewModel: viewModel, entries: entries, onSaveName: commitRename, onDone: viewModel.endEdit)
+            }
         }
         .sheet(isPresented: $viewModel.showsMerge) {
             MergeMerchantsSheet(viewModel: viewModel, onMerge: confirmMerge, onCancel: cancelMerge)

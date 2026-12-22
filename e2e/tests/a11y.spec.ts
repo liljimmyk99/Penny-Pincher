@@ -312,6 +312,17 @@ test.describe("Settings in the dark theme", () => {
         await expect(page.getByRole("alertdialog", { name: "Merge 2 merchants" })).toBeVisible();
         await check(`${viewport} merge merchants`);
         await closeOverlay(page);
+        await merchants.getByRole("button", { name: "Edit Access Grocer", exact: true }).click();
+        const edit = page.getByRole("dialog", { name: "Edit “Access Grocer”" });
+        await edit.getByRole("checkbox", { name: /^Select expense Access Grocer/ }).check();
+        await check(`${viewport} edit merchant`);
+        await edit.getByRole("button", { name: /^Edit expense Access Grocer/ }).click();
+        await expect(page.getByRole("dialog", { name: "Edit 1 entry" })).toBeVisible();
+        await check(`${viewport} edit a merchant's transaction`);
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog", { name: "Edit 1 entry" })).toHaveCount(0);
+        await expect(edit.getByRole("button", { name: /^Edit expense Access Grocer/ })).toBeFocused();
+        await closeOverlay(page);
 
         await page.goto("/import");
         await page.getByRole("button", { name: "Undo import past-years.xlsx" }).click();

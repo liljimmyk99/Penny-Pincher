@@ -229,8 +229,19 @@ enum PreviewData {
         let viewModel = MerchantsSettingsViewModel(api: PreviewLedgerAPI(), accountID: member.id)
         Task {
             await viewModel.load()
-            viewModel.selection = ["m3", "m4"]
+            viewModel.selection = ["m-Corner Market", "m-corner mkt"]
             viewModel.beginMerge()
+        }
+        return viewModel
+    }
+
+    /// The edit sheet of a merchant.
+    /// - Returns: The Merchants view model. The sheet opens once the list has loaded.
+    static func editingMerchant() -> MerchantsSettingsViewModel {
+        let viewModel = MerchantsSettingsViewModel(api: PreviewLedgerAPI(), accountID: member.id)
+        Task {
+            await viewModel.load()
+            viewModel.beginEdit("m-Corner Market")
         }
         return viewModel
     }
@@ -241,7 +252,7 @@ enum PreviewData {
         let viewModel = MerchantsSettingsViewModel(api: PreviewLedgerAPI(), accountID: member.id)
         Task {
             await viewModel.load()
-            viewModel.requestDelete("m6")
+            viewModel.requestDelete("m-Old Gym")
         }
         return viewModel
     }

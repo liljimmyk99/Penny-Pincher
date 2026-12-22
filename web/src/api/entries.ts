@@ -169,6 +169,22 @@ async function fetchAll<T>(page: (cursor?: string) => Promise<{ items: T[]; next
 }
 
 /**
+ * Every expense and refund of a merchant, newest first (Settings › Merchants, #420).
+ * @param merchantId - The merchant's id.
+ * @returns The expenses query, holding every page.
+ */
+export function useMerchantEntries(merchantId: string) {
+  const api = useApi();
+  return useQuery<Schemas["Expense"][]>({
+    queryKey: ["expenses", "merchant-all", merchantId],
+    queryFn: ({ signal }) =>
+      fetchAll((cursor) =>
+        unwrap(api.GET("/v1/expenses", { params: { query: { merchant_id: merchantId, limit: PAGE, cursor } }, signal })),
+      ),
+  });
+}
+
+/**
  * Every merchant, by name (to show a saved trend's merchant).
  * @returns The merchants query, holding the whole list.
  */

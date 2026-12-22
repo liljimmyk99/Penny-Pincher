@@ -271,7 +271,7 @@ func (x Expenses) Delete(ctx context.Context, userID, id int64) error {
 // List returns the user's expenses matching f, sorted by date descending and
 // then newest first, one page at a time. The second result is the cursor for
 // the next page ("" on the last one). page asks for a page and userID is whose expenses to read. A
-// bad filter or cursor is a validation error.
+// bad filter or cursor is a validation error, and a merchant that isn't the user's is ErrNotFound.
 func (x Expenses) List(ctx context.Context, userID int64, f ExpenseFilter, page Page) ([]Expense, string, error) {
 	limit, err := page.limit()
 	if err != nil {
@@ -296,6 +296,14 @@ func (x Expenses) List(ctx context.Context, userID int64, f ExpenseFilter, page 
 		args = append(args, *f.CategoryID)
 	}
 	if f.MerchantID != nil {
+		var found bool
+		if err := x.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM merchants WHERE id = ? AND user_id = ?)`,
+			*f.MerchantID, userID).Scan(&found); err != nil {
+			return nil, "", err
+		}
+		if !found {
+			return nil, "", ErrNotFound
+		}
 		where = append(where, "e.merchant_id = ?")
 		args = append(args, *f.MerchantID)
 	}

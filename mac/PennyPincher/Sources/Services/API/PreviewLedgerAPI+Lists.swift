@@ -30,8 +30,8 @@ extension PreviewLedgerAPI {
         if emptyLists { return [] }
         let all = [("Bakery", 4, 0), ("Brokerage", 12, 1), ("Cinema", 3, 0), ("Corner Market", 41, 1), ("corner mkt", 2, 0),
                    ("Landlord", 12, 1), ("Old Gym", 0, 0), ("Power Co", 12, 1)]
-            .enumerated().map { index, item in
-                MerchantSummary(id: "m\(index)", name: item.0, entryCount: item.1, templateItemCount: item.2,
+            .map { item in
+                MerchantSummary(id: "m-\(item.0)", name: item.0, entryCount: item.1, templateItemCount: item.2,
                                 savedTrendCount: item.0 == "Old Gym" ? 1 : 0)
             }
         let text = search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -44,8 +44,8 @@ extension PreviewLedgerAPI {
     func merchantSuggestions() async throws(APIError) -> [MerchantSuggestion] {
         if failing { throw APIError.network() }
         if emptyLists { return [] }
-        return [MerchantSuggestion(first: MerchantSummary(id: "m3", name: "Corner Market", entryCount: 41),
-                                   second: MerchantSummary(id: "m4", name: "corner mkt", entryCount: 2))]
+        return [MerchantSuggestion(first: MerchantSummary(id: "m-Corner Market", name: "Corner Market", entryCount: 41),
+                                   second: MerchantSummary(id: "m-corner mkt", name: "corner mkt", entryCount: 2))]
     }
 
     /// Accepts the dismissal and changes nothing.
