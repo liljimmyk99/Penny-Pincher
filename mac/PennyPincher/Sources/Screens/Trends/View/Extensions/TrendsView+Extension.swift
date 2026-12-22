@@ -107,4 +107,9 @@ extension TrendsView {
     func toggleCategory(_ id: String) {
         viewModel.byCategory.toggleCategory(id)
     }
+
+    /// Another label in By category: reads the year again.
+    func labelChanged() {
+        Task { await viewModel.byCategory.labelChanged() }
+    }
 }

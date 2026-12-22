@@ -9,6 +9,7 @@ import { ChangeBadge, ChangeText } from "@/components/ChangeBadge";
 import { LoadError } from "@/components/LoadError";
 import { LoadingSection } from "@/components/LoadingSection";
 import { SectionCard } from "@/components/SectionCard";
+import { LabelSelect } from "@/components/LabelControls";
 import { Segmented } from "@/components/Segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatTile, TileRow } from "@/components/StatTile";
@@ -38,11 +39,14 @@ const BASES = [{ value: "yoy", label: "Year over year" }, { value: "mom", label:
 export function CategoryTrends() {
   const today = todayISO();
   const [year, setYear] = useState(Number(today.slice(0, 4)));
-  const [measure, setMeasure] = useState<Measure>("amount");
+  const [chosenMeasure, setMeasure] = useState<Measure>("amount");
+  const [labelId, setLabelId] = useState<string>();
+  // Counts come from custom trends, which can't filter by label.
+  const measure = labelId ? "amount" : chosenMeasure;
   const [selected, setSelected] = useState<string>(ALL);
   const [index, setIndex] = useState(() => defaultMonthIndex(year, today));
   const [basis, setBasis] = useState<MoverBasis>("yoy");
-  const trends = useCategoryTrends(year);
+  const trends = useCategoryTrends(year, labelId);
   const counts = useCategoryCounts(year, trends.data?.categories, measure === "count");
   /**
    * Opens another year on its default month, with all spending.
@@ -86,7 +90,10 @@ export function CategoryTrends() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented label="Measure" value={measure} options={MEASURES} onChange={setMeasure} />
+        <div className="flex flex-wrap items-center gap-3">
+          {!labelId && <Segmented label="Measure" value={measure} options={MEASURES} onChange={setMeasure} />}
+          <LabelSelect value={labelId} onChange={setLabelId} className="w-[180px]" />
+        </div>
         {yearSwitcher}
       </div>
       {body}

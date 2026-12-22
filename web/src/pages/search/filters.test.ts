@@ -8,6 +8,8 @@ describe("search filters", () => {
 
   it("lets an old link's category, refunds or source pick the tab", () => {
     expect(filterFromParams(new URLSearchParams("refunds=1")).type).toBe("expense");
+    expect(filterFromParams(new URLSearchParams("label=1"))).toEqual({ label_id: "1", type: "expense" });
+    expect(withType({ label_id: "1", type: "expense" }, "income")).toEqual({ type: "income" });
     expect(filterFromParams(new URLSearchParams("category=c1")).type).toBe("expense");
     expect(filterFromParams(new URLSearchParams("source=s1"))).toEqual({ source_id: "s1", type: "income" });
   });

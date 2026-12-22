@@ -34,7 +34,7 @@ func idPtr(p *api.Id) *int64 {
 func searchFilterFrom(p api.SearchFilter) store.SearchFilter {
 	f := store.SearchFilter{
 		CategoryID: idPtr(p.CategoryId), SourceID: idPtr(p.SourceId),
-		MinAmount: p.MinAmountCents, MaxAmount: p.MaxAmountCents,
+		MinAmount: p.MinAmountCents, MaxAmount: p.MaxAmountCents, LabelID: idPtr(p.LabelId),
 	}
 	if p.Q != nil {
 		f.Q = *p.Q
@@ -62,7 +62,7 @@ func (s *Server) SearchEntries(ctx context.Context, req api.SearchEntriesRequest
 	p := req.Params
 	f := searchFilterFrom(api.SearchFilter{
 		Q: p.Q, Type: p.Type, Year: p.Year, Month: p.Month, CategoryId: p.CategoryId, SourceId: p.SourceId,
-		MinAmountCents: p.MinAmountCents, MaxAmountCents: p.MaxAmountCents, RefundsOnly: p.RefundsOnly,
+		MinAmountCents: p.MinAmountCents, MaxAmountCents: p.MaxAmountCents, RefundsOnly: p.RefundsOnly, LabelId: p.LabelId,
 	})
 	if p.Sort != nil {
 		f.Sort = string(*p.Sort)
@@ -123,6 +123,10 @@ func entryValuesView(v store.EntryValues) api.BulkEditEntryValues {
 		c, m, a := formatID(v.CategoryID), v.Merchant, v.Amount
 		out.CategoryId, out.Merchant, out.AmountCents = &c, &m, &a
 	}
+	if v.LabelIDs != nil {
+		ids := formatIDs(*v.LabelIDs)
+		out.LabelIds = &ids
+	}
 	if v.SourceID != 0 {
 		s, g, t, n := formatID(v.SourceID), v.Gross, v.Taxable, v.Net
 		out.IncomeSourceId, out.GrossCents, out.GrossTaxableCents, out.NetCents = &s, &g, &t, &n
@@ -172,6 +176,7 @@ func bulkChangesFrom(c api.BulkEditChanges) store.BulkChanges {
 	out := store.BulkChanges{
 		CategoryID: idPtr(c.CategoryId), SourceID: idPtr(c.SourceId), Merchant: c.Merchant, Note: c.Note,
 		Amount: c.AmountCents, Gross: c.GrossCents, Taxable: c.GrossTaxableCents, Net: c.NetCents,
+		AddLabels: parseIDList(c.AddLabelIds), RemoveLabels: parseIDList(c.RemoveLabelIds),
 	}
 	if d := c.Date; d != nil {
 		dc := &store.DateChange{}

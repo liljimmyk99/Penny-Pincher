@@ -39,6 +39,7 @@ const expense = (id: string, categoryId: string, cents: number, extra: Partial<S
   refunded_expense_id: null,
   refunded_total_cents: 0,
   last_refund_date: null,
+  label_ids: [],
   confirmed: true,
   template_apply_id: null,
   import_id: null,

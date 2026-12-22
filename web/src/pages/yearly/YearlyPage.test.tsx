@@ -41,6 +41,7 @@ function summary(year: number, filled: boolean): Yearly {
       ? { gross_cents: 800000, gross_taxable_cents: 760000, net_cents: 600000, spent_cents: 400000, saving_cents: 100000, left_over_cents: 200000 }
       : { gross_cents: 0, gross_taxable_cents: 0, net_cents: 0, spent_cents: 0, saving_cents: 0, left_over_cents: 0 },
     average_month_count: filled ? 2 : 0,
+    labels: [],
   };
 }
 

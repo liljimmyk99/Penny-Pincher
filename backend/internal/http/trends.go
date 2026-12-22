@@ -298,7 +298,7 @@ func (s *Server) GetCategoryTrends(ctx context.Context, req api.GetCategoryTrend
 	if !ok {
 		return nil, errNoIdentity
 	}
-	tr, err := s.trends.ByCategory(ctx, uid, req.Params.Year)
+	tr, err := s.trends.ByCategory(ctx, uid, req.Params.Year, idPtr(req.Params.LabelId))
 	if status, e, ok := trendError(err); ok && status == http.StatusBadRequest {
 		return api.GetCategoryTrends400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(e)}, nil
 	}

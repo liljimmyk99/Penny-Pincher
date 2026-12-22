@@ -26,6 +26,7 @@ const expense = (n: number, merchant: string) => ({
   refunded_expense_id: null,
   refunded_total_cents: 0,
   last_refund_date: null,
+  label_ids: [],
 });
 
 /**

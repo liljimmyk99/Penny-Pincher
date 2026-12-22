@@ -12,6 +12,8 @@ struct ExpenseTable: View {
     let onShowOriginal: (String) -> Void
     let onPrimary: (Set<String>) -> Void
     let onDeleteSelection: () -> Void
+    let labels: [SpendingLabel]
+    let onLabels: (String, [String]) -> Void
 
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
@@ -41,7 +43,8 @@ struct ExpenseTable: View {
             .width(min: 120, ideal: 210)
         }
         .contextMenu(forSelectionType: String.self) { ids in
-            ExpenseRowMenu(ids: ids, rows: rows, onEdit: onEdit, onConfirm: onConfirm, onLink: onLink, onDelete: onDelete)
+            ExpenseRowMenu(ids: ids, rows: rows, onEdit: onEdit, onConfirm: onConfirm, onLink: onLink, onDelete: onDelete,
+                           labels: labels, onLabels: onLabels)
         } primaryAction: { ids in
             onPrimary(ids)
         }

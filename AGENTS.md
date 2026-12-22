@@ -42,7 +42,7 @@ docker-compose.yml
   - the default categories (Saving flagged as saving; Other protected)
   - an "Other" income source (protected)
   - an empty template
-- The protected "Other" category and "Other" income source are created by a database trigger when the user row is inserted; the backend seeds the rest.
+- The protected "Other" category and "Other" income source are created by a database trigger when the user row is inserted, as is the "Unnecessary" label (§6.18); the backend seeds the rest.
 
 ## 5. Domain model
 
@@ -63,8 +63,10 @@ The schema is defined in `backend/migrations/0001_init.sql` (SQLite). That file 
 - **TemplateApply**: user, template, month (`YYYY-MM`), applied at. One row per "start month from template"; the entries it creates point at it so it can be undone.
 - **Import**: user, file name, status (`review` | `running` | `completed` | `cancelled` | `failed` | `undone` | `expired`), counts, timestamps. One row per uploaded Excel file. Its checked rows and their problems are kept with it; the entries it creates point at it (`import_id`) so it can be undone as a batch.
 - **SavedTrend**: user, name, match type (`merchant` | `category` | `note`), the matched merchant, category or note text, an optional narrowing category (merchant and note trends), split by category (flag), time range (`last_3` | `last_6` | `last_12` | `last_24` | `all` | `since`, default `last_12`) with a since date (only for `since`), measure (`amount` | `count`) (#403)
+- **Label**: user, name (case-insensitive, unique per user, at most 60 characters). Seeded: Unnecessary. An expense may carry several labels (§6.18).
 
 Rules:
+- **Labels** mark expenses (never income) and change no category, total or confirmed flag. Only an expense is labelled; a **refund linked** to a labelled expense inherits its labels and lowers that label's total in the month the refund is logged. An unlinked refund has no labels. An expense with two labels counts in both, so label totals are never added together.
 - Months are derived from dates; there is no month table. (TemplateApply is a log of applies, not a month table.)
 - Tax rate is derived, never stored: **(gross taxable − net) ÷ gross taxable**. Show nothing when gross taxable is 0.
 - Saving **counts as an expense** in totals. Reports still show Saving as its own line.
@@ -197,6 +199,16 @@ Rules:
    - Delete is never on a bare key and still asks first.
    - **Not in v1:** custom bindings, system-wide hotkeys beyond quick add (6.15).
 
+18. **Spending labels** (after v1; web and Mac). The user reviews spending after the fact and marks purchases they judge, for example as **Unnecessary**, then tracks them over time across categories.
+    - **Labelling:** from Transactions, the expense editor, and Search (bulk add or remove). Not on the Add forms, templates or the Excel import. Labelling does not confirm an entry.
+    - **Managing:** Settings › Categories & income › Labels: add, rename, delete. Delete is confirmed first, removes the label from its expenses, keeps the expenses, and has no Undo. Every label, "Unnecessary" included, can be renamed or deleted.
+    - **Summary:** a card for one chosen label (the first by default): its total for the month, share of spending, change from last month (hidden when *Compare with last month* is off), ranked category bars, and a link to those transactions.
+    - **Yearly:** for one chosen label, the year's total, bars per month and ranked category bars.
+    - **Filters:** Transactions, Search and Trends by category (month over month, year over year, biggest movers) can be narrowed to one label.
+    - **Export:** expenses carry a Labels column.
+    - **Kept through undo:** bulk delete, bulk edit and a replaced month restore labels with the entries (a label deleted since stays deleted). "Delete all data" keeps the labels themselves.
+    - **Not in v1:** income labels, label colours and ordering, saved label trends.
+
 ## 7. Scope
 
 **In v1:** everything in section 6; web + Mac clients; online-only; Dockerized backend.
@@ -245,6 +257,12 @@ Rules:
 ## 10. Decisions and open decisions
 
 ### Decided
+
+- **Spending labels** (decided 2026-12-22, after v1; §6.18)
+  - Several labels per expense, "Unnecessary" seeded, shown as a Summary card (not a new navigation item).
+  - A label is not a category: totals and categories are unchanged.
+  - Linked refunds inherit at read time (the `labelled_expenses` view); nothing is copied onto the refund.
+  - Trends history is a label filter on By category, not a new saved-trend type.
 
 - **Keyboard shortcuts** (decided 2026-12-22, #419; picked up after v1, §6.17)
   - **Web uses single keys** (GitHub style) with Mod+K, not modifier combos only; no library.

@@ -19,6 +19,9 @@ final class TransactionsViewModel {
 
     var categoryFilter: String?
     var refundFilter: RefundFilter?
+    /// Only expenses carrying this label.
+    var labelFilter: String?
+    private(set) var labels: [SpendingLabel] = []
     var search = ""
     var sortOrder: [KeyPathComparator<TransactionRow>] = [KeyPathComparator(\.date, order: .reverse)]
     var incomeSortOrder: [KeyPathComparator<IncomeRow>] = [KeyPathComparator(\.date, order: .reverse)]
@@ -64,6 +67,7 @@ final class TransactionsViewModel {
         do throws(APIError) {
             categories = try await api.categories()
             sources = try await api.incomeSources()
+            labels = try await api.labels()
             try await loadMonth()
             phase = .loaded
         } catch {
@@ -108,6 +112,7 @@ final class TransactionsViewModel {
                 (categoryFilter.map { expense.categoryID == $0 } ?? true)
                     && (!showUnconfirmedOnly || !expense.confirmed)
                     && (refundFilter?.matches(expense) ?? true)
+                    && (labelFilter.map { expense.labelIDs.contains($0) } ?? true)
                     && Self.matches(expense, search: search)
             }
             .map(row)
@@ -128,7 +133,7 @@ final class TransactionsViewModel {
         return sorted.filter { !$0[keyPath: note].isEmpty } + sorted.filter { $0[keyPath: note].isEmpty }
     }
 
-    var isFiltered: Bool { categoryFilter != nil || refundFilter != nil || showUnconfirmedOnly || !search.trimmed.isEmpty }
+    var isFiltered: Bool { categoryFilter != nil || refundFilter != nil || labelFilter != nil || showUnconfirmedOnly || !search.trimmed.isEmpty }
 
     /// The text to offer to Search when nothing in this month matches it.
     var searchAllMonthsText: String? {
@@ -183,7 +188,9 @@ final class TransactionsViewModel {
             tag: expense.isRefund ? Refunds.tag(expense, original: original) : nil,
             refundForID: original?.id,
             refundForText: original.map { String(localized: "refund.for \(Refunds.describe($0))") },
-            originalStatus: Refunds.status(expense)
+            originalStatus: Refunds.status(expense),
+            labelIDs: expense.labelIDs,
+            labelNames: labels.filter { expense.labelIDs.contains($0.id) }.map(\.name)
         )
     }
 
@@ -330,9 +337,21 @@ final class TransactionsViewModel {
     /// - Parameter id: The expense.
     func editExpense(_ id: String) {
         guard canEdit, let expense = expenses.first(where: { $0.id == id }) else { return }
-        expenseEditor = ExpenseEditorViewModel(expense: expense, categories: categories, api: api) { [weak self] in
+        expenseEditor = ExpenseEditorViewModel(expense: expense, categories: categories, labels: labels,
+                                               api: api) { [weak self] in
             await self?.reload()
             self?.statusMessage = String(localized: "transactions.saved")
+        }
+    }
+
+    /// Replaces an expense's labels, without confirming it.
+    /// - Parameters:
+    ///   - id: The expense.
+    ///   - labelIDs: Every label it should carry.
+    func setLabels(_ id: String, _ labelIDs: [String]) async {
+        await work { () async throws(APIError) in
+            try await api.setExpenseLabels(expenseID: id, labelIDs: labelIDs)
+            try await loadMonth()
         }
     }
 
@@ -400,6 +419,7 @@ final class TransactionsViewModel {
     func showOriginal(_ refundID: String) {
         guard let refund = expenses.first(where: { $0.id == refundID }),
               let originalID = refund.refundedExpenseID, let original = original(originalID) else { return }
+        labelFilter = nil
         categoryFilter = nil
         refundFilter = nil
         search = ""

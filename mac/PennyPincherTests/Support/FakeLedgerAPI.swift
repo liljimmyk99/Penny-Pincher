@@ -87,6 +87,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var bulkHistory = BulkEditHistory.empty
         var bulkUndone: [String] = []
         var bulkRedone: [String] = []
+        var labels: [SpendingLabel] = []
     }
 
     /// Reads or changes the fake's data under its lock.
@@ -106,6 +107,65 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
             return $0.failures[call]
         }
         if let failure { throw failure }
+    }
+
+    // MARK: Labels
+
+    /// Logs the call.
+    /// - Returns: The stored labels.
+    /// - Throws: The error `failures` holds for this call.
+    func labels() async throws(APIError) -> [SpendingLabel] {
+        try record("labels")
+        return with { $0.labels }
+    }
+
+    /// Adds a label.
+    /// - Parameter name: Its name.
+    /// - Returns: The new label.
+    /// - Throws: The error `failures` holds for this call.
+    func createLabel(name: String) async throws(APIError) -> SpendingLabel {
+        try record("createLabel:\(name)")
+        return with { state in
+            let label = SpendingLabel(id: "l\(state.labels.count + 1)", name: name, expenseCount: 0)
+            state.labels.append(label)
+            return label
+        }
+    }
+
+    /// Renames a stored label.
+    /// - Parameters:
+    ///   - id: The label; it must exist.
+    ///   - name: The new name.
+    /// - Returns: The label.
+    /// - Throws: The error `failures` holds for this call.
+    func renameLabel(id: String, name: String) async throws(APIError) -> SpendingLabel {
+        try record("renameLabel:\(id)")
+        return with { state in
+            let index = state.labels.firstIndex { $0.id == id }!
+            state.labels[index].name = name
+            return state.labels[index]
+        }
+    }
+
+    /// Removes a label.
+    /// - Parameter id: The label.
+    /// - Throws: The error `failures` holds for this call.
+    func deleteLabel(id: String) async throws(APIError) {
+        try record("deleteLabel:\(id)")
+        with { $0.labels.removeAll { $0.id == id } }
+    }
+
+    /// Sets a stored expense's labels.
+    /// - Parameters:
+    ///   - expenseID: The expense; it must exist.
+    ///   - labelIDs: Its labels.
+    /// - Throws: The error `failures` holds for this call.
+    func setExpenseLabels(expenseID: String, labelIDs: [String]) async throws(APIError) {
+        try record("setExpenseLabels:\(expenseID)")
+        with { state in
+            let index = state.expenses.firstIndex { $0.id == expenseID }!
+            state.expenses[index].labelIDs = labelIDs
+        }
     }
 
     // MARK: Categories
@@ -921,7 +981,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
     /// - Parameter year: The year.
     /// - Returns: The trends in `categoryTrends`, or all zeros without categories.
     /// - Throws: The error `failures` holds for this call.
-    func categoryTrends(year: Int) async throws(APIError) -> CategoryTrends {
+    func categoryTrends(year: Int, labelID: String?) async throws(APIError) -> CategoryTrends {
         try record("categoryTrends:\(year)")
         return with { state in
             state.categoryTrends[year] ?? CategoryTrends(

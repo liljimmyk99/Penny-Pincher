@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { FormField } from "@/components/FormField";
+import { LabelBadges, LabelPicker } from "@/components/LabelControls";
 import { MerchantCombobox } from "@/components/MerchantCombobox";
 import { MoneyInput } from "@/components/MoneyInput";
 import { Segmented } from "@/components/Segmented";
@@ -26,6 +27,7 @@ import {
   useBulkEditActions,
   useCategories,
   useIncomeSources,
+  useLabels,
   useMerchantSearch,
   useSimilarMerchants,
   type BulkEditChanges,
@@ -138,6 +140,7 @@ export function BulkEditDialog({
   }
   const categories = useCategories();
   const sources = useIncomeSources();
+  const labels = useLabels();
   const mixed = isMixed(selection);
   const expenses = selectionKinds(selection).includes("expense");
   const count = selectionCount(selection);
@@ -156,6 +159,8 @@ export function BulkEditDialog({
   const [day, setDay] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BulkEditResult | null>(null);
+  const [addLabels, setAddLabels] = useState<string[]>([]);
+  const [removeLabels, setRemoveLabels] = useState<string[]>([]);
 
   /**
    * How an entry reads in the preview: every field an edit can change.
@@ -168,6 +173,7 @@ export function BulkEditDialog({
     if (type === "expense") {
       parts.push(v.merchant, (categories.data ?? []).find((c) => c.id === v.category_id)?.name);
       if (v.amount_cents != null) parts.push(formatCents(v.amount_cents));
+      parts.push(...(labels.data ?? []).filter((l) => v.label_ids?.includes(l.id)).map((l) => l.name));
     } else {
       parts.push((sources.data ?? []).find((s) => s.id === v.income_source_id)?.name);
       if (v.gross_cents != null) parts.push(`Gross ${formatCents(v.gross_cents)}`);
@@ -212,6 +218,8 @@ export function BulkEditDialog({
         if (typed) changes.merchant = typed;
         const a = money(amount);
         if (a !== undefined) changes.amount_cents = a;
+        if (addLabels.length) changes.add_label_ids = addLabels;
+        if (removeLabels.length) changes.remove_label_ids = removeLabels;
       } else {
         if (source !== KEEP) changes.source_id = source;
         const g = money(gross);
@@ -416,6 +424,22 @@ export function BulkEditDialog({
               </p>
             )}
           </>
+        )}
+        {!mixed && expenses && (
+          <div className="flex flex-col gap-2">
+            {(
+              [
+                ["Add labels", addLabels, setAddLabels],
+                ["Remove labels", removeLabels, setRemoveLabels],
+              ] as const
+            ).map(([text, value, set]) => (
+              <div key={text} className="flex flex-wrap items-center gap-2">
+                <LabelPicker name={text} text={text} value={value} onChange={set} />
+                <LabelBadges ids={value} />
+              </div>
+            ))}
+            <p className="m-0 text-[13px] text-muted-foreground">Refunds are left as they are: they follow their expense.</p>
+          </div>
         )}
         {!mixed && !expenses && (
           <>

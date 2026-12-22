@@ -46,7 +46,7 @@ struct CategoryTrendsViewModelTests {
     func allSpending() async throws {
         let (viewModel, api) = make()
         await viewModel.load()
-        #expect(api.calls == ["categoryTrends:2026"])
+        #expect(api.calls == ["labels", "categoryTrends:2026"])
         #expect(viewModel.options.map(\.name) == ["All spending", "Saving", "Food"])
         let tiles = viewModel.tiles
         #expect(tiles.map(\.title) == ["March spend", "vs. previous month", "vs. March 2025", "Year to date vs. last year"])

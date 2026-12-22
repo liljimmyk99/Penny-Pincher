@@ -10,6 +10,7 @@ struct SearchFilterBar: View {
     let chips: [ActiveSearchFilter]
     let categories: [ExpenseCategory]
     let sources: [IncomeSource]
+    let labels: [SpendingLabel]
     let onChange: (SearchFilter) -> Void
     let onClear: () -> Void
     @State private var showsFilters = false
@@ -27,9 +28,9 @@ struct SearchFilterBar: View {
             Button(chips.isEmpty ? String(localized: "search.filter.filters") : String(localized: "search.filter.filters.count \(chips.count)"),
                    systemImage: "line.3.horizontal.decrease.circle") { showsFilters = true }
                 .popover(isPresented: $showsFilters) {
-                    SearchFiltersPopover(filter: filter, categories: categories, sources: sources,
+                    SearchFiltersPopover(filter: filter, categories: categories, sources: sources, labels: labels,
                                          category: edit(\.categoryID), source: edit(\.sourceID),
-                                         refunds: edit(\.refundsOnly), onChange: onChange)
+                                         refunds: edit(\.refundsOnly), label: edit(\.labelID), onChange: onChange)
                 }
             ForEach(chips) { chip in
                 SearchFilterChip(chip: chip, onRemove: remove)

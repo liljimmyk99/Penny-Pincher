@@ -1,6 +1,6 @@
 # AGENTS.md — /e2e
 
-Read the root `AGENTS.md` first. This folder is the end-to-end suite: Playwright driving the real Docker stack. It automates the **M1 testing gate**'s smoke checklist, the **M2 acceptance tests** (AT-1 to AT-24), the **M3 acceptance tests** (MS, RB, YS, ED) the M6 security headers (#105) and request limits (#106), the **M8 import gate** (#100), the admin panel's **Users tab** (#157, #190), **username and password sign-in** (#182, #192), the **accessibility pass** after the shadcn/ui migration (#179), the **Settings** screens with the dark-only theme (#247, #263), **Back up now** (#308), **Search** (#292), **Trends** (#403) and **Keyboard shortcuts** (#419, `shortcuts.spec.ts`).
+Read the root `AGENTS.md` first. This folder is the end-to-end suite: Playwright driving the real Docker stack. It automates the **M1 testing gate**'s smoke checklist, the **M2 acceptance tests** (AT-1 to AT-24), the **M3 acceptance tests** (MS, RB, YS, ED) the M6 security headers (#105) and request limits (#106), the **M8 import gate** (#100), the admin panel's **Users tab** (#157, #190), **username and password sign-in** (#182, #192), the **accessibility pass** after the shadcn/ui migration (#179), the **Settings** screens with the dark-only theme (#247, #263), **Back up now** (#308), **Search** (#292), **Trends** (#403), **Spending labels** (`labels.spec.ts`) and **Keyboard shortcuts** (#419, `shortcuts.spec.ts`).
 
 ## Running it
 
@@ -229,6 +229,10 @@ The stack backs up to the `backups` volume only (no S3), with a throwaway age pu
 ### Trends (`trends.spec.ts`, #403)
 
 A merchant trend narrowed to one category, since a date: the definition shows the category, "Since <Month Year>" and "Last purchase today"; the chart starts at that month; only the narrowed category's expense counts. A second trend split by category lists each category with its total over the last 12 months. Editing that trend (rename, split off) updates its definition and chart; deleting it after the confirm leaves the other trend selected.
+
+### Spending labels (`labels.spec.ts`)
+
+An expense is labelled from its Transactions row; Summary's Labelled spending card shows its share of the month's spending, passes axe, and links back to the list narrowed to that label.
 
 ### Where the automation differs from the manual checklist
 

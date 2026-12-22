@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
-import { errorMessage, useCategories, useEntryMutations, type Schemas } from "../../api";
+import { errorMessage, useCategories, useEntryMutations, useLabelMutations, type Schemas } from "../../api";
+import { LabelBadges, LabelPicker } from "../../components/LabelControls";
 import { MerchantCombobox } from "../../components/MerchantCombobox";
 import { formatShortDate, isDate } from "../../lib/dates";
 import { MERCHANT_MAX, NOTE_MAX } from "../../lib/limits";
@@ -28,7 +29,10 @@ const ORDER: Field[] = ["date", "merchant", "category", "amount", "note"];
 export type EditableExpense = Pick<
   Schemas["Expense"],
   "id" | "date" | "merchant" | "category_id" | "amount_cents" | "note" | "refunded_expense_id"
->;
+> & {
+  /** Absent from a search result, which then offers no labels here (bulk edit does). */
+  label_ids?: string[];
+};
 
 /**
  * Edits one expense or refund. Only changed fields are sent (PATCH); saving an unconfirmed template
@@ -45,6 +49,8 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
   const [categoryId, setCategoryId] = useState(expense.category_id);
   const [amount, setAmount] = useState(centsToInput(expense.amount_cents));
   const [note, setNote] = useState(expense.note ?? "");
+  const [labelIds, setLabelIds] = useState(expense.label_ids ?? []);
+  const { set: setLabels } = useLabelMutations();
   const [errors, setErrors] = useState<Errors>({});
   const [alert, setAlert] = useState<string | null>(null);
   /**
@@ -112,7 +118,7 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
    * stays open, with the errors on the fields.
    */
   async function save() {
-    if (updateExpense.isPending) return;
+    if (updateExpense.isPending || setLabels.isPending) return;
     const e = validate();
     setErrors(e);
     if (Object.keys(e).length) {
@@ -122,12 +128,16 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
     }
     setAlert(null);
     const body = changes();
-    if (Object.keys(body).length === 0) {
+    const relabelled =
+      parseCents(amount)! > 0 && [...labelIds].sort().join() !== [...(expense.label_ids ?? [])].sort().join();
+    if (Object.keys(body).length === 0 && !relabelled) {
       onClose();
       return;
     }
     try {
-      await updateExpense.mutateAsync({ id: expense.id, body });
+      // Labels go on their own route, so labelling alone doesn't confirm a template copy.
+      if (Object.keys(body).length > 0) await updateExpense.mutateAsync({ id: expense.id, body });
+      if (relabelled) await setLabels.mutateAsync({ id: expense.id, label_ids: labelIds });
       onClose();
     } catch (err) {
       const { byField, other } = serverErrors(err, SERVER_FIELDS);
@@ -152,7 +162,7 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
       open
       title={`Edit ${kind}`}
       description={`${expense.merchant.name} · ${formatShortDate(expense.date)}. Use a negative amount for a refund.`}
-      pending={updateExpense.isPending}
+      pending={updateExpense.isPending || setLabels.isPending}
       alert={alert}
       onSubmit={() => void save()}
       onClose={onClose}
@@ -223,6 +233,12 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
           />
         </FormField>
       </FieldGrid>
+      {expense.label_ids && !amount.trim().startsWith("-") && !amount.trim().startsWith("−") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <LabelPicker name="Labels" text="Labels" value={labelIds} onChange={setLabelIds} />
+          <LabelBadges ids={labelIds} />
+        </div>
+      )}
     </EditDialog>
   );
 }

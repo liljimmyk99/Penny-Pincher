@@ -22,6 +22,16 @@ struct MonthlySummary: Equatable, Sendable {
         var previousMonthTotalCents: Int
     }
 
+    /// One label's spending this month.
+    struct LabelTotal: Identifiable, Equatable, Sendable {
+        var id: String
+        var name: String
+        var totalCents: Int
+        var expenseCount: Int
+        var previousMonthTotalCents: Int
+        var categories: [LabelCategoryTotal]
+    }
+
     var month: String
     var sources: [Source]
     var combined: IncomeTotals
@@ -34,6 +44,7 @@ struct MonthlySummary: Equatable, Sendable {
     var unconfirmedIncomeCount: Int
     var applies: [TemplateApply]
     var isEmpty: Bool
+    var labels: [LabelTotal] = []
 
     var unconfirmedCount: Int { unconfirmedExpenseCount + unconfirmedIncomeCount }
 

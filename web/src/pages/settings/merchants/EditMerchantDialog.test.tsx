@@ -13,7 +13,7 @@ const store = { id: "7", name: "Corner Store" };
  * @returns The expense.
  */
 const expense = (id: string, date: string, cents: number) =>
-  ({ id, date, amount_cents: cents, category_id: "c1", merchant: store, note: null, confirmed: true, refunded_expense_id: null }) as Schemas["Expense"];
+  ({ id, date, amount_cents: cents, category_id: "c1", merchant: store, note: null, confirmed: true, refunded_expense_id: null, label_ids: [] as string[] }) as Schemas["Expense"];
 
 /**
  * An in-memory API where applying any edit moves the targeted expenses to another merchant, and undo

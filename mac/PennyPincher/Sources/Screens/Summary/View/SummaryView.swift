@@ -51,6 +51,8 @@ struct SummaryView: View {
                         SpendingSection(mode: $viewModel.chartMode, items: viewModel.rankedItems,
                                         highlightedID: viewModel.highlightedCategoryID,
                                         totalText: viewModel.spendingTotalText, onHighlight: highlight, onAdd: addExpenses)
+                        LabelSpendingSection(items: viewModel.labelSpending, selection: $viewModel.selectedLabelID,
+                                             onViewTransactions: viewModel.openLabel)
                         if viewModel.isEmpty {
                             Text("summary.empty.note")
                                 .font(.callout)

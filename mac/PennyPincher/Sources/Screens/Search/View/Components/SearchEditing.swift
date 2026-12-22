@@ -18,7 +18,7 @@ struct SearchEditing: ViewModifier {
             .sheet(isPresented: sheetPresented) {
                 if let binding = draftBinding {
                     BulkEditSheet(
-                        draft: binding, categories: viewModel.categories, sources: viewModel.sources,
+                        draft: binding, categories: viewModel.categories, sources: viewModel.sources, labels: viewModel.labels,
                         suggestions: viewModel.merchantSuggestions(for: binding.wrappedValue.merchant),
                         createsMerchant: viewModel.createsMerchant(binding.wrappedValue.merchant),
                         datePreview: viewModel.datePreview, preview: viewModel.preview, previewLines: viewModel.previewLines,

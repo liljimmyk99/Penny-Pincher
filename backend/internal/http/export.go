@@ -24,7 +24,7 @@ import (
 // user's currency symbol and number format (#256).
 var (
 	expenseHeaders = []string{"ID", "Date", "Category", "Merchant", "Amount (cents)", "Amount (formatted)",
-		"Type", "Note", "Refund of expense ID", "Confirmed"}
+		"Type", "Note", "Refund of expense ID", "Confirmed", "Labels"}
 	incomeHeaders = []string{"ID", "Date", "Source", "Gross (cents)", "Gross taxable (cents)", "Net (cents)",
 		"Gross (formatted)", "Gross taxable (formatted)", "Net (formatted)", "Note", "Confirmed"}
 )
@@ -237,7 +237,7 @@ func expenseCells(x store.ExportExpense, fm exportFormat) []cell {
 		ref = num(*x.RefundedExpenseID)
 	}
 	return []cell{num(x.ID), date(x.Date), str(x.Category), str(x.Merchant), num(x.AmountCents),
-		plain(fm.money(x.AmountCents)), plain(x.Type), str(x.Note), ref, yesNo(x.Confirmed)}
+		plain(fm.money(x.AmountCents)), plain(x.Type), str(x.Note), ref, yesNo(x.Confirmed), str(x.Labels)}
 }
 
 // incomeCells returns x's cells in the order of incomeHeaders, with fm formatting the amounts.

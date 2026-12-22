@@ -22,6 +22,7 @@ extension APIClient: SearchAPI {
                 minAmountCents: filter.minAmountCents.map(Int64.init),
                 maxAmountCents: filter.maxAmountCents.map(Int64.init),
                 refundsOnly: filter.refundsOnly ? true : nil,
+                labelId: filter.labelID,
                 sort: .init(rawValue: sort.key.rawValue),
                 order: sort.order == .forward ? .asc : .desc,
                 limit: limit,
@@ -148,7 +149,8 @@ extension BulkEditValues {
         self.init(date: schema.date, note: schema.note ?? "", confirmed: schema.confirmed, categoryID: schema.categoryId,
                   merchant: schema.merchant, amountCents: schema.amountCents.map { Int($0) },
                   incomeSourceID: schema.incomeSourceId, grossCents: schema.grossCents.map { Int($0) },
-                  grossTaxableCents: schema.grossTaxableCents.map { Int($0) }, netCents: schema.netCents.map { Int($0) })
+                  grossTaxableCents: schema.grossTaxableCents.map { Int($0) }, netCents: schema.netCents.map { Int($0) },
+                  labelIDs: schema.labelIds ?? [])
     }
 }
 
@@ -197,7 +199,7 @@ extension SearchFilter {
     var schema: Components.Schemas.SearchFilter {
         .init(q: query.isEmpty ? nil : query, _type: kind.flatMap { .init(rawValue: $0.rawValue) }, year: year, month: month,
               categoryId: categoryID, sourceId: sourceID, minAmountCents: minAmountCents.map(Int64.init),
-              maxAmountCents: maxAmountCents.map(Int64.init), refundsOnly: refundsOnly ? true : nil)
+              maxAmountCents: maxAmountCents.map(Int64.init), refundsOnly: refundsOnly ? true : nil, labelId: labelID)
     }
 }
 
@@ -225,7 +227,7 @@ extension BulkEditChanges {
             },
             categoryId: categoryID, sourceId: sourceID, merchant: merchant,
             amountCents: amountCents.map(Int64.init), grossCents: grossCents.map(Int64.init),
-            grossTaxableCents: grossTaxableCents.map(Int64.init), netCents: netCents.map(Int64.init), note: note
+            grossTaxableCents: grossTaxableCents.map(Int64.init), netCents: netCents.map(Int64.init), note: note, addLabelIds: addLabelIDs, removeLabelIds: removeLabelIDs
         )
     }
 }

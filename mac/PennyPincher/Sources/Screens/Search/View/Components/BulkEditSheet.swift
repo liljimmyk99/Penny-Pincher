@@ -5,6 +5,7 @@ struct BulkEditSheet: View {
     @Binding var draft: BulkEditDraft
     let categories: [ExpenseCategory]
     let sources: [IncomeSource]
+    let labels: [SpendingLabel]
     let suggestions: [String]
     let createsMerchant: Bool
     let datePreview: String?
@@ -37,6 +38,18 @@ struct BulkEditSheet: View {
                         Button(name) { draft.merchant = name }.buttonStyle(.link)
                     }
                     MoneyField(title: "search.edit.amount", text: $draft.amount, invalid: draft.invalidFields.contains("amount"))
+                    if !labels.isEmpty {
+                        LabeledContent("labels.bulk.add") {
+                            VStack(alignment: .leading) {
+                                LabelToggles(labels: labels, selected: draft.addLabelIDs) { draft.addLabelIDs = $0 }
+                            }
+                        }
+                        LabeledContent("labels.bulk.remove") {
+                            VStack(alignment: .leading) {
+                                LabelToggles(labels: labels, selected: draft.removeLabelIDs) { draft.removeLabelIDs = $0 }
+                            }
+                        }
+                    }
                 }
                 if draft.allowsFields && draft.scope == .income {
                     Picker("search.edit.source", selection: $draft.sourceID) {

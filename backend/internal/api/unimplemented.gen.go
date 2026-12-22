@@ -132,6 +132,10 @@ func (Unimplemented) UpdateExpense(context.Context, UpdateExpenseRequestObject) 
 	return nil, ErrNotImplemented
 }
 
+func (Unimplemented) SetExpenseLabels(context.Context, SetExpenseLabelsRequestObject) (SetExpenseLabelsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (Unimplemented) ExportData(context.Context, ExportDataRequestObject) (ExportDataResponseObject, error) {
 	return nil, ErrNotImplemented
 }
@@ -249,6 +253,22 @@ func (Unimplemented) DeleteIncomeSource(context.Context, DeleteIncomeSourceReque
 }
 
 func (Unimplemented) UpdateIncomeSource(context.Context, UpdateIncomeSourceRequestObject) (UpdateIncomeSourceResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) ListLabels(context.Context, ListLabelsRequestObject) (ListLabelsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) CreateLabel(context.Context, CreateLabelRequestObject) (CreateLabelResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) DeleteLabel(context.Context, DeleteLabelRequestObject) (DeleteLabelResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (Unimplemented) UpdateLabel(context.Context, UpdateLabelRequestObject) (UpdateLabelResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 

@@ -130,7 +130,7 @@ struct APIClientTrendsTests {
          "categories":[{"category_id":"c1","name":"Saving","color":"#112233","is_saving":true,"this_year_cents":[\(zeros)],"last_year_cents":[\(twelve)]}]}
         """
         let (client, transport) = client([.init(status: 200, json: json)])
-        let trends = try await client.categoryTrends(year: 2026)
+        let trends = try await client.categoryTrends(year: 2026, labelID: nil)
         #expect(transport.requests[0].path?.contains("year=2026") == true)
         #expect(trends.year == 2026)
         #expect(trends.allSpending.categoryID == nil)

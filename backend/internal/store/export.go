@@ -33,6 +33,7 @@ type ExportExpense struct {
 	Note              string
 	RefundedExpenseID *int64
 	Confirmed         bool
+	Labels            string // names joined with "; "
 }
 
 // ExportIncome is one income entry with its source name.
@@ -55,7 +56,10 @@ func (e Export) Expenses(ctx context.Context, userID int64, r ExportRange, fn fu
 	}
 	rows, err := e.DB.QueryContext(ctx, `
 		SELECT x.id, x.occurred_on, c.name, m.name, x.amount_cents, x.type,
-		       COALESCE(x.note, ''), x.refunded_expense_id, x.confirmed
+		       COALESCE(x.note, ''), x.refunded_expense_id, x.confirmed,
+		       COALESCE((SELECT group_concat(l.name, '; ' ORDER BY l.id) FROM expense_labels el
+		                  JOIN labels l ON l.id = el.label_id
+		                 WHERE el.user_id = x.user_id AND el.expense_id = COALESCE(x.refunded_expense_id, x.id)), '')
 		FROM expenses x
 		JOIN categories c ON c.id = x.category_id AND c.user_id = x.user_id
 		JOIN merchants  m ON m.id = x.merchant_id AND m.user_id = x.user_id
@@ -71,7 +75,7 @@ func (e Export) Expenses(ctx context.Context, userID int64, r ExportRange, fn fu
 		var x ExportExpense
 		var ref sql.NullInt64
 		var conf int
-		if err := rows.Scan(&x.ID, &x.Date, &x.Category, &x.Merchant, &x.AmountCents, &x.Type, &x.Note, &ref, &conf); err != nil {
+		if err := rows.Scan(&x.ID, &x.Date, &x.Category, &x.Merchant, &x.AmountCents, &x.Type, &x.Note, &ref, &conf, &x.Labels); err != nil {
 			return err
 		}
 		if ref.Valid {

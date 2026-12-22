@@ -30,6 +30,7 @@ import { Page } from "../Page";
 import { IncomeDialog } from "./IncomeDialog";
 import { categoryColor, donutSlices, percentOfIncome, rankedCategories } from "./summary";
 import { Welcome } from "./Welcome";
+import { LabelCard } from "./LabelCard";
 import { LeftOverHero } from "./LeftOverHero";
 import { RecentCard } from "./RecentCard";
 
@@ -207,6 +208,7 @@ function SummaryBody({ month, data, view, onOfferTemplate }: { month: string; da
         <>
           <IncomeSection month={month} data={data} view={view} onOpen={setOpenSource} />
           <SpendingPanel month={month} data={data} />
+          <LabelCard month={month} labels={data.labels} spent={spending.total_cents} />
         </>
       )}
 

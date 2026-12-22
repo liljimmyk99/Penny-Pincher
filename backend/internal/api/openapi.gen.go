@@ -1082,6 +1082,9 @@ type BulkEditBatchAction string
 
 // BulkEditChanges Only the fields present are set; at least one is required.
 type BulkEditChanges struct {
+	// AddLabelIds Labels to add to expenses; refunds in the selection are left alone. Refused when it has income.
+	AddLabelIds *[]Id `json:"add_label_ids,omitempty"`
+
 	// AmountCents The size of the amount; refunds stay negative.
 	AmountCents *int64 `json:"amount_cents,omitempty"`
 
@@ -1096,7 +1099,8 @@ type BulkEditChanges struct {
 	NetCents          *int64            `json:"net_cents,omitempty"`
 
 	// Note An empty string clears the note.
-	Note *string `json:"note,omitempty"`
+	Note           *string `json:"note,omitempty"`
+	RemoveLabelIds *[]Id   `json:"remove_label_ids,omitempty"`
 
 	// SourceId Opaque identifier.
 	//
@@ -1126,6 +1130,7 @@ type BulkEditEntryValues struct {
 	//
 	// Examples: 42
 	IncomeSourceId *Id               `json:"income_source_id,omitempty"`
+	LabelIds       *[]Id             `json:"label_ids,omitempty"`
 	Merchant       *string           `json:"merchant,omitempty"`
 	NetCents       *NonNegativeCents `json:"net_cents,omitempty"`
 	Note           *string           `json:"note,omitempty"`
@@ -1447,6 +1452,9 @@ type Expense struct {
 	// ImportId The import that created this entry, if any. Undoing that import deletes it.
 	ImportId nullable.Nullable[string] `json:"import_id,omitempty"`
 
+	// LabelIds The expense's labels; on a refund, those of the expense it is linked to.
+	LabelIds *[]Id `json:"label_ids,omitempty"`
+
 	// LastRefundDate On an expense, the date of its latest linked refund, computed at read time and never
 	// stored. Null when no refund is linked, and always null on a refund.
 	LastRefundDate nullable.Nullable[openapi_types.Date] `json:"last_refund_date,omitempty"`
@@ -1488,6 +1496,11 @@ type ExpenseCreate struct {
 
 	// RefundedExpenseId Only allowed when `amount_cents` is negative; must be a positive expense of yours.
 	RefundedExpenseId nullable.Nullable[string] `json:"refunded_expense_id,omitempty"`
+}
+
+// ExpenseLabels defines model for ExpenseLabels.
+type ExpenseLabels struct {
+	LabelIds []Id `json:"label_ids"`
 }
 
 // ExpenseType Derived from the sign of `amount_cents`; refunds are negative.
@@ -1987,6 +2000,36 @@ type IncomeTotals struct {
 // IncomeView Which income figure Summary shows by default.
 type IncomeView string
 
+// Label defines model for Label.
+type Label struct {
+	// ExpenseCount Expenses carrying the label, all time.
+	ExpenseCount int `json:"expense_count"`
+
+	// Id Opaque identifier.
+	//
+	// Examples: 42
+	Id   Id     `json:"id"`
+	Name string `json:"name"`
+}
+
+// LabelCategory defines model for LabelCategory.
+type LabelCategory struct {
+	// CategoryId Opaque identifier.
+	//
+	// Examples: 42
+	CategoryId   Id  `json:"category_id"`
+	ExpenseCount int `json:"expense_count"`
+
+	// TotalCents Integer cents. `$12.34` is `1234`.
+	TotalCents Cents `json:"total_cents"`
+}
+
+// LabelWrite defines model for LabelWrite.
+type LabelWrite struct {
+	// Name Trimmed; unique per user, case-insensitively, within its kind.
+	Name Name `json:"name"`
+}
+
 // LandingMonth Which month Summary opens on. `last_viewed` reopens `last_viewed_month` (the current month when it is null).
 type LandingMonth string
 
@@ -2114,6 +2157,25 @@ type MerchantUpdate struct {
 	Name Name `json:"name"`
 }
 
+// MonthLabel defines model for MonthLabel.
+type MonthLabel struct {
+	// Categories Categories with labelled entries this month, largest first.
+	Categories   []LabelCategory `json:"categories"`
+	ExpenseCount int             `json:"expense_count"`
+
+	// LabelId Opaque identifier.
+	//
+	// Examples: 42
+	LabelId Id     `json:"label_id"`
+	Name    string `json:"name"`
+
+	// PreviousMonthTotalCents Integer cents. `$12.34` is `1234`.
+	PreviousMonthTotalCents Cents `json:"previous_month_total_cents"`
+
+	// TotalCents Integer cents. `$12.34` is `1234`.
+	TotalCents Cents `json:"total_cents"`
+}
+
 // MonthTotals defines model for MonthTotals.
 type MonthTotals struct {
 	GrossCents        NonNegativeCents `json:"gross_cents"`
@@ -2158,6 +2220,9 @@ type MonthlySummary struct {
 
 	// IsEmpty No expenses or income entries yet. Clients offer "copy a template or start blank".
 	IsEmpty bool `json:"is_empty"`
+
+	// Labels Every label, oldest first.
+	Labels []MonthLabel `json:"labels"`
 
 	// LeftOverCents `income.combined.net_cents - spending.total_cents`. Can be negative.
 	LeftOverCents Cents `json:"left_over_cents"`
@@ -2451,7 +2516,12 @@ type SearchFilter struct {
 	// CategoryId Opaque identifier.
 	//
 	// Examples: 42
-	CategoryId     *Id     `json:"category_id,omitempty"`
+	CategoryId *Id `json:"category_id,omitempty"`
+
+	// LabelId Opaque identifier.
+	//
+	// Examples: 42
+	LabelId        *Id     `json:"label_id,omitempty"`
 	MaxAmountCents *int64  `json:"max_amount_cents,omitempty"`
 	MinAmountCents *int64  `json:"min_amount_cents,omitempty"`
 	Month          *int    `json:"month,omitempty"`
@@ -2771,6 +2841,22 @@ type WeekStart string
 // Year defines model for Year.
 type Year = int
 
+// YearLabel defines model for YearLabel.
+type YearLabel struct {
+	Categories   []LabelCategory `json:"categories"`
+	ExpenseCount int             `json:"expense_count"`
+
+	// LabelId Opaque identifier.
+	//
+	// Examples: 42
+	LabelId    Id      `json:"label_id"`
+	MonthCents []Cents `json:"month_cents"`
+	Name       string  `json:"name"`
+
+	// TotalCents Integer cents. `$12.34` is `1234`.
+	TotalCents Cents `json:"total_cents"`
+}
+
 // YearMonth Examples: 2026-10
 type YearMonth = string
 
@@ -2798,6 +2884,9 @@ type YearlySummary struct {
 		// TotalCents Integer cents. `$12.34` is `1234`.
 		TotalCents Cents `json:"total_cents"`
 	} `json:"categories"`
+
+	// Labels Every label, oldest first.
+	Labels []YearLabel `json:"labels"`
 
 	// Months January to December, zero-filled.
 	Months []MonthTotals `json:"months"`
@@ -3042,15 +3131,18 @@ type SearchEntriesParams struct {
 	Year *Year       `form:"year,omitempty" json:"year,omitempty"`
 
 	// Month Month of the year, 1 to 12.
-	Month          *int        `form:"month,omitempty" json:"month,omitempty"`
-	CategoryId     *Id         `form:"category_id,omitempty" json:"category_id,omitempty"`
-	SourceId       *Id         `form:"source_id,omitempty" json:"source_id,omitempty"`
-	MinAmountCents *int64      `form:"min_amount_cents,omitempty" json:"min_amount_cents,omitempty"`
-	MaxAmountCents *int64      `form:"max_amount_cents,omitempty" json:"max_amount_cents,omitempty"`
-	RefundsOnly    *bool       `form:"refunds_only,omitempty" json:"refunds_only,omitempty"`
-	Sort           *SearchSort `form:"sort,omitempty" json:"sort,omitempty"`
-	Order          *SortOrder  `form:"order,omitempty" json:"order,omitempty"`
-	Limit          *Limit      `form:"limit,omitempty" json:"limit,omitempty"`
+	Month          *int   `form:"month,omitempty" json:"month,omitempty"`
+	CategoryId     *Id    `form:"category_id,omitempty" json:"category_id,omitempty"`
+	SourceId       *Id    `form:"source_id,omitempty" json:"source_id,omitempty"`
+	MinAmountCents *int64 `form:"min_amount_cents,omitempty" json:"min_amount_cents,omitempty"`
+	MaxAmountCents *int64 `form:"max_amount_cents,omitempty" json:"max_amount_cents,omitempty"`
+	RefundsOnly    *bool  `form:"refunds_only,omitempty" json:"refunds_only,omitempty"`
+
+	// LabelId Only expenses with this label (and the refunds linked to them); no income.
+	LabelId *Id         `form:"label_id,omitempty" json:"label_id,omitempty"`
+	Sort    *SearchSort `form:"sort,omitempty" json:"sort,omitempty"`
+	Order   *SortOrder  `form:"order,omitempty" json:"order,omitempty"`
+	Limit   *Limit      `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Cursor The `next_cursor` from the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -3079,6 +3171,9 @@ type CreateTemplateJSONBody struct {
 // GetCategoryTrendsParams defines parameters for GetCategoryTrends.
 type GetCategoryTrendsParams struct {
 	Year Year `form:"year" json:"year"`
+
+	// LabelId Count only expenses with this label (and the refunds linked to them).
+	LabelId *Id `form:"label_id,omitempty" json:"label_id,omitempty"`
 }
 
 // GetCustomTrendParams defines parameters for GetCustomTrend.
@@ -3135,6 +3230,9 @@ type CreateExpensesBatchJSONRequestBody CreateExpensesBatchJSONBody
 // UpdateExpenseJSONRequestBody defines body for UpdateExpense for application/json ContentType.
 type UpdateExpenseJSONRequestBody = ExpenseUpdate
 
+// SetExpenseLabelsJSONRequestBody defines body for SetExpenseLabels for application/json ContentType.
+type SetExpenseLabelsJSONRequestBody = ExpenseLabels
+
 // UploadImportMultipartRequestBody defines body for UploadImport for multipart/form-data ContentType.
 type UploadImportMultipartRequestBody UploadImportMultipartBody
 
@@ -3164,6 +3262,12 @@ type ReorderIncomeSourcesJSONRequestBody = ReorderRequest
 
 // UpdateIncomeSourceJSONRequestBody defines body for UpdateIncomeSource for application/json ContentType.
 type UpdateIncomeSourceJSONRequestBody = IncomeSourceUpdate
+
+// CreateLabelJSONRequestBody defines body for CreateLabel for application/json ContentType.
+type CreateLabelJSONRequestBody = LabelWrite
+
+// UpdateLabelJSONRequestBody defines body for UpdateLabel for application/json ContentType.
+type UpdateLabelJSONRequestBody = LabelWrite
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = MeUpdate
@@ -3302,6 +3406,9 @@ type ServerInterface interface {
 	// UpdateExpense Edit an expense
 	// (PATCH /v1/expenses/{id})
 	UpdateExpense(w http.ResponseWriter, r *http.Request, id Id)
+	// SetExpenseLabels Set an expense's labels
+	// (PUT /v1/expenses/{id}/labels)
+	SetExpenseLabels(w http.ResponseWriter, r *http.Request, id Id)
 	// ExportData Export expenses and income
 	// (GET /v1/export)
 	ExportData(w http.ResponseWriter, r *http.Request, params ExportDataParams)
@@ -3392,6 +3499,18 @@ type ServerInterface interface {
 	// UpdateIncomeSource Rename an income source
 	// (PATCH /v1/income-sources/{id})
 	UpdateIncomeSource(w http.ResponseWriter, r *http.Request, id Id)
+	// ListLabels List labels
+	// (GET /v1/labels)
+	ListLabels(w http.ResponseWriter, r *http.Request)
+	// CreateLabel Add a label
+	// (POST /v1/labels)
+	CreateLabel(w http.ResponseWriter, r *http.Request)
+	// DeleteLabel Delete a label
+	// (DELETE /v1/labels/{id})
+	DeleteLabel(w http.ResponseWriter, r *http.Request, id Id)
+	// UpdateLabel Rename a label
+	// (PATCH /v1/labels/{id})
+	UpdateLabel(w http.ResponseWriter, r *http.Request, id Id)
 	// GetMe The signed-in user
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -4206,6 +4325,32 @@ func (siw *ServerInterfaceWrapper) UpdateExpense(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateExpense(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetExpenseLabels operation middleware
+func (siw *ServerInterfaceWrapper) SetExpenseLabels(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetExpenseLabels(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5149,6 +5294,86 @@ func (siw *ServerInterfaceWrapper) UpdateIncomeSource(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListLabels operation middleware
+func (siw *ServerInterfaceWrapper) ListLabels(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLabels(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateLabel operation middleware
+func (siw *ServerInterfaceWrapper) CreateLabel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateLabel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteLabel operation middleware
+func (siw *ServerInterfaceWrapper) DeleteLabel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteLabel(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateLabel operation middleware
+func (siw *ServerInterfaceWrapper) UpdateLabel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateLabel(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -5763,6 +5988,19 @@ func (siw *ServerInterfaceWrapper) SearchEntries(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "refunds_only"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "refunds_only", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "label_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "label_id", r.URL.Query(), &params.LabelId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "label_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label_id", Err: err})
 		}
 		return
 	}
@@ -6386,6 +6624,19 @@ func (siw *ServerInterfaceWrapper) GetCategoryTrends(w http.ResponseWriter, r *h
 		return
 	}
 
+	// ------------- Optional query parameter "label_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "label_id", r.URL.Query(), &params.LabelId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "label_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "label_id", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCategoryTrends(w, r, params)
 	}))
@@ -6653,6 +6904,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/income-sources/stats", wrapper.ListIncomeSourceStats)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/income-sources/{id}", wrapper.DeleteIncomeSource)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/income-sources/{id}", wrapper.UpdateIncomeSource)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/labels", wrapper.ListLabels)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/labels", wrapper.CreateLabel)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/labels/{id}", wrapper.DeleteLabel)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/labels/{id}", wrapper.UpdateLabel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/merchants", wrapper.ListMerchants)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/merchants/similar", wrapper.SimilarMerchants)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/merchants/suggestions", wrapper.ListMerchantSuggestions)
@@ -6667,6 +6922,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/expenses/{id}", wrapper.DeleteExpense)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/expenses/{id}", wrapper.GetExpense)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/expenses/{id}", wrapper.UpdateExpense)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/expenses/{id}/labels", wrapper.SetExpenseLabels)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/income-entries", wrapper.ListIncomeEntries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/income-entries", wrapper.CreateIncomeEntry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/income-entries/{id}", wrapper.DeleteIncomeEntry)
@@ -8718,6 +8974,85 @@ func (response UpdateExpense409JSONResponse) VisitUpdateExpenseResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetExpenseLabelsRequestObject struct {
+	Id   Id `json:"id"`
+	Body *SetExpenseLabelsJSONRequestBody
+}
+
+type SetExpenseLabelsResponseObject interface {
+	VisitSetExpenseLabelsResponse(w http.ResponseWriter) error
+}
+
+type SetExpenseLabels200JSONResponse Expense
+
+func (response SetExpenseLabels200JSONResponse) VisitSetExpenseLabelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetExpenseLabels400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SetExpenseLabels400JSONResponse) VisitSetExpenseLabelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetExpenseLabels401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SetExpenseLabels401JSONResponse) VisitSetExpenseLabelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetExpenseLabels403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SetExpenseLabels403JSONResponse) VisitSetExpenseLabelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetExpenseLabels404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SetExpenseLabels404JSONResponse) VisitSetExpenseLabelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11191,6 +11526,286 @@ func (response UpdateIncomeSource404JSONResponse) VisitUpdateIncomeSourceRespons
 type UpdateIncomeSource409JSONResponse struct{ ConflictJSONResponse }
 
 func (response UpdateIncomeSource409JSONResponse) VisitUpdateIncomeSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLabelsRequestObject struct {
+}
+
+type ListLabelsResponseObject interface {
+	VisitListLabelsResponse(w http.ResponseWriter) error
+}
+
+type ListLabels200JSONResponse struct {
+	Items []Label `json:"items"`
+}
+
+func (response ListLabels200JSONResponse) VisitListLabelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLabels401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListLabels401JSONResponse) VisitListLabelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLabels403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListLabels403JSONResponse) VisitListLabelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLabelRequestObject struct {
+	Body *CreateLabelJSONRequestBody
+}
+
+type CreateLabelResponseObject interface {
+	VisitCreateLabelResponse(w http.ResponseWriter) error
+}
+
+type CreateLabel201JSONResponse Label
+
+func (response CreateLabel201JSONResponse) VisitCreateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLabel400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateLabel400JSONResponse) VisitCreateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLabel401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateLabel401JSONResponse) VisitCreateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLabel403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateLabel403JSONResponse) VisitCreateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLabel409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateLabel409JSONResponse) VisitCreateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLabelRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type DeleteLabelResponseObject interface {
+	VisitDeleteLabelResponse(w http.ResponseWriter) error
+}
+
+type DeleteLabel204Response struct {
+}
+
+func (response DeleteLabel204Response) VisitDeleteLabelResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteLabel401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteLabel401JSONResponse) VisitDeleteLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLabel403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteLabel403JSONResponse) VisitDeleteLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLabel404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteLabel404JSONResponse) VisitDeleteLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateLabelRequestObject struct {
+	Id   Id `json:"id"`
+	Body *UpdateLabelJSONRequestBody
+}
+
+type UpdateLabelResponseObject interface {
+	VisitUpdateLabelResponse(w http.ResponseWriter) error
+}
+
+type UpdateLabel200JSONResponse Label
+
+func (response UpdateLabel200JSONResponse) VisitUpdateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateLabel400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateLabel400JSONResponse) VisitUpdateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateLabel401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateLabel401JSONResponse) VisitUpdateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateLabel403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateLabel403JSONResponse) VisitUpdateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateLabel404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateLabel404JSONResponse) VisitUpdateLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateLabel409JSONResponse struct{ ConflictJSONResponse }
+
+func (response UpdateLabel409JSONResponse) VisitUpdateLabelResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -14339,6 +14954,9 @@ type StrictServerInterface interface {
 	// UpdateExpense Edit an expense
 	// (PATCH /v1/expenses/{id})
 	UpdateExpense(ctx context.Context, request UpdateExpenseRequestObject) (UpdateExpenseResponseObject, error)
+	// SetExpenseLabels Set an expense's labels
+	// (PUT /v1/expenses/{id}/labels)
+	SetExpenseLabels(ctx context.Context, request SetExpenseLabelsRequestObject) (SetExpenseLabelsResponseObject, error)
 	// ExportData Export expenses and income
 	// (GET /v1/export)
 	ExportData(ctx context.Context, request ExportDataRequestObject) (ExportDataResponseObject, error)
@@ -14429,6 +15047,18 @@ type StrictServerInterface interface {
 	// UpdateIncomeSource Rename an income source
 	// (PATCH /v1/income-sources/{id})
 	UpdateIncomeSource(ctx context.Context, request UpdateIncomeSourceRequestObject) (UpdateIncomeSourceResponseObject, error)
+	// ListLabels List labels
+	// (GET /v1/labels)
+	ListLabels(ctx context.Context, request ListLabelsRequestObject) (ListLabelsResponseObject, error)
+	// CreateLabel Add a label
+	// (POST /v1/labels)
+	CreateLabel(ctx context.Context, request CreateLabelRequestObject) (CreateLabelResponseObject, error)
+	// DeleteLabel Delete a label
+	// (DELETE /v1/labels/{id})
+	DeleteLabel(ctx context.Context, request DeleteLabelRequestObject) (DeleteLabelResponseObject, error)
+	// UpdateLabel Rename a label
+	// (PATCH /v1/labels/{id})
+	UpdateLabel(ctx context.Context, request UpdateLabelRequestObject) (UpdateLabelResponseObject, error)
 	// GetMe The signed-in user
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -15401,6 +16031,39 @@ func (sh *strictHandler) UpdateExpense(w http.ResponseWriter, r *http.Request, i
 	}
 }
 
+// SetExpenseLabels operation middleware
+func (sh *strictHandler) SetExpenseLabels(w http.ResponseWriter, r *http.Request, id Id) {
+	var request SetExpenseLabelsRequestObject
+
+	request.Id = id
+
+	var body SetExpenseLabelsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetExpenseLabels(ctx, request.(SetExpenseLabelsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetExpenseLabels")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetExpenseLabelsResponseObject); ok {
+		if err := validResponse.VisitSetExpenseLabelsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportData operation middleware
 func (sh *strictHandler) ExportData(w http.ResponseWriter, r *http.Request, params ExportDataParams) {
 	var request ExportDataRequestObject
@@ -16233,6 +16896,120 @@ func (sh *strictHandler) UpdateIncomeSource(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateIncomeSourceResponseObject); ok {
 		if err := validResponse.VisitUpdateIncomeSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListLabels operation middleware
+func (sh *strictHandler) ListLabels(w http.ResponseWriter, r *http.Request) {
+	var request ListLabelsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListLabels(ctx, request.(ListLabelsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLabels")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListLabelsResponseObject); ok {
+		if err := validResponse.VisitListLabelsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateLabel operation middleware
+func (sh *strictHandler) CreateLabel(w http.ResponseWriter, r *http.Request) {
+	var request CreateLabelRequestObject
+
+	var body CreateLabelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateLabel(ctx, request.(CreateLabelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateLabel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateLabelResponseObject); ok {
+		if err := validResponse.VisitCreateLabelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteLabel operation middleware
+func (sh *strictHandler) DeleteLabel(w http.ResponseWriter, r *http.Request, id Id) {
+	var request DeleteLabelRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteLabel(ctx, request.(DeleteLabelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteLabel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteLabelResponseObject); ok {
+		if err := validResponse.VisitDeleteLabelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateLabel operation middleware
+func (sh *strictHandler) UpdateLabel(w http.ResponseWriter, r *http.Request, id Id) {
+	var request UpdateLabelRequestObject
+
+	request.Id = id
+
+	var body UpdateLabelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateLabel(ctx, request.(UpdateLabelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateLabel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateLabelResponseObject); ok {
+		if err := validResponse.VisitUpdateLabelResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

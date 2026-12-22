@@ -18,6 +18,7 @@ import { categoryColor } from "../summary/summary";
 import { showSavingBadge } from "../../charts/rowNames";
 import { Page } from "../Page";
 import { MonthDetailDialog } from "./MonthDetailDialog";
+import { LabelSection } from "./LabelSection";
 import { averageCents, rankedAverages, type Yearly } from "./yearly";
 
 const MIN_YEAR = 2000;
@@ -122,6 +123,7 @@ function YearlyBody({ data }: { data: Yearly }) {
       <IncomeVsSpent data={data} />
       {!empty && <LeftOverByMonth data={data} />}
       <CategoryAverages data={data} />
+      <LabelSection data={data} />
       <MonthTable data={data} />
       <CategoryTotals data={data} />
     </>

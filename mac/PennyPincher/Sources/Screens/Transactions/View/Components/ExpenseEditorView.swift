@@ -22,6 +22,13 @@ struct ExpenseEditorView: View {
                 FieldError(message: viewModel.error(.amount))
                 TextField("add.column.note", text: $viewModel.note)
                 FieldError(message: viewModel.error(.note))
+                if !viewModel.labels.isEmpty && !viewModel.isRefund {
+                    LabeledContent("labels.title") {
+                        VStack(alignment: .leading) {
+                            LabelToggles(labels: viewModel.labels, selected: viewModel.labelIDs) { viewModel.labelIDs = $0 }
+                        }
+                    }
+                }
             }
             Text("edit.expense.refundHint")
                 .font(.caption)

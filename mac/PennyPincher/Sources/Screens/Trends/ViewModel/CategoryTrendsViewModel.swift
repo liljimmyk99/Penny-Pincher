@@ -20,15 +20,18 @@ final class CategoryTrendsViewModel {
     var selectedCategoryID: String?
     /// The selected month, 0 for January.
     var monthIndex: Int
+    /// Counts only this label's expenses; nil counts everything.
+    var labelID: String?
+    private(set) var labels: [SpendingLabel] = []
 
-    @ObservationIgnored private let api: TrendsAPI
+    @ObservationIgnored private let api: TrendsAPI & CategoriesAPI
     @ObservationIgnored private let today: @MainActor () -> String
 
     /// Starts on all spending in the current year and month.
     /// - Parameters:
     ///   - api: Reads the category trends.
     ///   - today: Returns today as `YYYY-MM-DD`; tests fix it.
-    init(api: TrendsAPI, today: @escaping @MainActor () -> String = { CalendarDate.today() }) {
+    init(api: TrendsAPI & CategoriesAPI, today: @escaping @MainActor () -> String = { CalendarDate.today() }) {
         self.api = api
         self.today = today
         let date = today()
@@ -49,6 +52,12 @@ final class CategoryTrendsViewModel {
 
     /// Loads the year on screen.
     func load() async {
+        labels = (try? await api.labels()) ?? labels
+        await fetch()
+    }
+
+    /// Another label: reads the year again with it.
+    func labelChanged() async {
         await fetch()
     }
 
@@ -64,10 +73,11 @@ final class CategoryTrendsViewModel {
     /// that year's figures are already on screen.
     private func fetch() async {
         let requested = year
+        let label = labelID
         if trends == nil { phase = .loading }
         do throws(APIError) {
-            let found = try await api.categoryTrends(year: requested)
-            guard requested == year else { return }
+            let found = try await api.categoryTrends(year: requested, labelID: label)
+            guard requested == year, label == labelID else { return }
             trends = found
             if let id = selectedCategoryID, !found.categories.contains(where: { $0.categoryID == id }) {
                 selectedCategoryID = nil

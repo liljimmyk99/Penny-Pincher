@@ -49,6 +49,26 @@ protocol CategoriesAPI: Sendable {
     /// - Throws: `APIError` when the server refuses it or can't be reached.
     func reorderCategories(ids: [String]) async throws(APIError) -> [ExpenseCategory]
 
+    /// Every spending label, oldest first.
+    /// - Returns: The labels, each with how many expenses carry it.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
+    func labels() async throws(APIError) -> [SpendingLabel]
+    /// Adds a label.
+    /// - Parameter name: Its name, unique per user ignoring case.
+    /// - Returns: The new label.
+    /// - Throws: `APIError` with `name_taken`, or when the server can't be reached.
+    func createLabel(name: String) async throws(APIError) -> SpendingLabel
+    /// Renames a label.
+    /// - Parameters:
+    ///   - id: The label.
+    ///   - name: The new name.
+    /// - Returns: The renamed label.
+    /// - Throws: `APIError` with `name_taken`, or when the server can't be reached.
+    func renameLabel(id: String, name: String) async throws(APIError) -> SpendingLabel
+    /// Deletes a label. Its expenses stay.
+    /// - Parameter id: The label.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
+    func deleteLabel(id: String) async throws(APIError)
     /// Every income source, in the user's order.
     /// - Returns: The sources, "Other" included.
     /// - Throws: `APIError` when the server refuses it or can't be reached.

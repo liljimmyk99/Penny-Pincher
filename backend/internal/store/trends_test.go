@@ -341,7 +341,7 @@ func TestByCategoryAcrossYearBoundary(t *testing.T) {
 	// Another user's data never shows up.
 	f.spend(f.b, "2026-01-05", 99999, "Food", "Cafe", "")
 
-	got, err := f.tr.ByCategory(ctx, f.a, 2026)
+	got, err := f.tr.ByCategory(ctx, f.a, 2026, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestByCategoryAcrossYearBoundary(t *testing.T) {
 		t.Errorf("all = %+v", all)
 	}
 
-	if _, err := f.tr.ByCategory(ctx, f.a, 1999); err == nil {
+	if _, err := f.tr.ByCategory(ctx, f.a, 1999, nil); err == nil {
 		t.Error("year 1999 should be rejected")
 	}
 }
