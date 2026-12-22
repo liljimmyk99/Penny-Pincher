@@ -13,7 +13,10 @@ interface Props {
   onDone: () => void;
 }
 
-/** The address the person signs in at: this page's origin and sub-path (no trailing slash). */
+/**
+ * The address the person signs in at: this page's origin and sub-path (no trailing slash).
+ * @returns For example `https://host/penny-pincher`.
+ */
 function signInAddress(): string {
   return window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, "");
 }
@@ -21,6 +24,10 @@ function signInAddress(): string {
 /**
  * The text the admin pastes to the person, so it is written to them ("you"), not to the admin,
  * and says where to sign in.
+ * @param username - The person's username.
+ * @param password - The password the admin set, in plain text.
+ * @param mustChange - Whether they must choose their own at first sign-in.
+ * @returns The message, one line per detail.
  */
 function signInMessage(username: string, password: string, mustChange: boolean): string {
   return [
@@ -32,10 +39,15 @@ function signInMessage(username: string, password: string, mustChange: boolean):
   ].join("\n");
 }
 
-/** Shown once after adding a user or resetting a password; the password is never fetched again. */
+/**
+ * Shown once after adding a user or resetting a password; the password is never fetched again.
+ * @param props - The heading, the details and what Done does.
+ * @returns The dialog's content.
+ */
 export function SignInDetails({ title, message, username, password, mustChange, onDone }: Props) {
   const [copied, setCopied] = useState(false);
 
+  /** Copies the whole message to the clipboard and confirms with a toast. */
   async function copy() {
     const text = signInMessage(username, password, mustChange);
     try {

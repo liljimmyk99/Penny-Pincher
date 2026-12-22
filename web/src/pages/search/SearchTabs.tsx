@@ -5,7 +5,11 @@ export type SearchView = "all" | "expense" | "income";
 
 const LABEL: Record<SearchView, string> = { all: "All", expense: "Transactions", income: "Incomes" };
 
-/** All, Transactions and Incomes with the server's counts. They set the `type` filter. */
+/**
+ * All, Transactions and Incomes with the server's counts. They set the `type` filter.
+ * @param props - The current tab, the count per tab (undefined shows none) and `onChange`.
+ * @returns The tabs.
+ */
 export function SearchTabs({
   value,
   counts,

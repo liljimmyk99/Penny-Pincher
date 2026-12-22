@@ -22,7 +22,11 @@ import { averageCents, rankedAverages, type Yearly } from "./yearly";
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
 
-/** The year in the address (`?year=`), defaulting to the current year. */
+/**
+ * The year in the address (`?year=`), defaulting to the current year.
+ * @returns The year, and a function that opens another one. A year outside 2000–2100 counts as
+ *   missing.
+ */
 function useYearParam(): [number, (year: number) => void] {
   const [params, setParams] = useSearchParams();
   const requested = Number(params.get("year"));
@@ -33,7 +37,10 @@ function useYearParam(): [number, (year: number) => void] {
   return [year, (next) => setParams((p) => { p.set("year", String(next)); return p; })];
 }
 
-/** The year at a glance (web/AGENTS.md "Yearly"). */
+/**
+ * The year at a glance (web/AGENTS.md "Yearly").
+ * @returns The page.
+ */
 export function YearlyPage() {
   const [year, setYear] = useYearParam();
   const summary = useYearlySummary(year);
@@ -76,9 +83,20 @@ export function YearlyPage() {
   );
 }
 
+/**
+ * A loaded year: the averages, the charts and the tables. Averages divide by the months with
+ * entries.
+ * @param props - The year's summary.
+ * @returns The sections.
+ */
 function YearlyBody({ data }: { data: Yearly }) {
   const { totals, average_month_count: n } = data;
   const empty = n === 0;
+  /**
+   * A tile's colour, grey in a year without entries.
+   * @param t - The colour otherwise.
+   * @returns The tone.
+   */
   const tone = (t: "income" | "saving" | "default") => (empty ? "muted" : t);
 
   return (
@@ -106,8 +124,18 @@ function YearlyBody({ data }: { data: Yearly }) {
   );
 }
 
+/**
+ * A month's name in three letters.
+ * @param month - `YYYY-MM`.
+ * @returns For example "Mar".
+ */
 const shortMonth = (month: string) => monthName(month).slice(0, 3);
 
+/**
+ * Net income and spending per month as paired bars. Selecting a month opens its summary.
+ * @param props - The year's summary.
+ * @returns The card.
+ */
 function IncomeVsSpent({ data }: { data: Yearly }) {
   const navigate = useNavigate();
   const groups = data.months.map((m) => ({
@@ -132,6 +160,11 @@ function IncomeVsSpent({ data }: { data: Yearly }) {
   );
 }
 
+/**
+ * Each category's monthly average as ranked bars. Selecting one only highlights it.
+ * @param props - The year's summary.
+ * @returns The card.
+ */
 function CategoryAverages({ data }: { data: Yearly }) {
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const ranked = rankedAverages(data.categories);
@@ -171,10 +204,21 @@ function CategoryAverages({ data }: { data: Yearly }) {
   );
 }
 
+/**
+ * The month-by-month table with its totals and averages. Selecting a month opens it read-only.
+ * @param props - The year's summary.
+ * @returns The card.
+ */
 function MonthTable({ data }: { data: Yearly }) {
   const [open, setOpen] = useState<string | null>(null);
   const n = data.average_month_count;
   const { totals } = data;
+  /**
+   * An amount, or a dash for a month without entries.
+   * @param cents - Integer cents.
+   * @param has - Whether the month has entries.
+   * @returns The cell's content.
+   */
   const cell = (cents: number, has: boolean) => (has ? formatCents(cents) : <span aria-label="none">—</span>);
   return (
     <SectionCard flush id="yearly-table-h" title="Month by month" description="Select a month to see it in detail, read-only.">
@@ -233,11 +277,20 @@ function MonthTable({ data }: { data: Yearly }) {
   );
 }
 
-/** Spending per category: the year, then each month (from the by-category trends), with Total spent. */
+/**
+ * Spending per category: the year, then each month (from the by-category trends), with Total spent.
+ * @param props - The year's summary.
+ * @returns The card. The month columns show "…" until the trends have loaded.
+ */
 function CategoryTotals({ data }: { data: Yearly }) {
   const trends = useCategoryTrends(data.year);
   const months = data.months.map((m) => shortMonth(m.month));
   const byId = new Map(trends.data?.categories.map((c) => [c.category_id, c.this_year_cents]));
+  /**
+   * A month's amount in the table.
+   * @param cents - Integer cents, or undefined while loading.
+   * @returns The amount, "—" for 0, or "…".
+   */
   const monthCell = (cents: number | undefined) => (cents === undefined ? "…" : cents === 0 ? <span aria-label="none">—</span> : formatCents(cents));
   return (
     <SectionCard flush id="yearly-totals-h" title="Category totals" description="Spending per category for the year and for each month. Saving is counted in Spent.">

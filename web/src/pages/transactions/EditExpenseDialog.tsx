@@ -24,16 +24,18 @@ const SERVER_FIELDS: Record<string, Field> = {
 
 const ORDER: Field[] = ["date", "merchant", "category", "amount", "note"];
 
-/**
- * Edits one expense or refund. Only changed fields are sent (PATCH); saving an
- * unconfirmed template copy also confirms it (api/openapi.yaml). A negative
- * amount is a refund.
- */
+/** What the editor needs to know about an expense, so search results can open it too. */
 export type EditableExpense = Pick<
   Schemas["Expense"],
   "id" | "date" | "merchant" | "category_id" | "amount_cents" | "note" | "refunded_expense_id"
 >;
 
+/**
+ * Edits one expense or refund. Only changed fields are sent (PATCH); saving an unconfirmed template
+ * copy also confirms it (api/openapi.yaml). A negative amount is a refund.
+ * @param props - The entry, and `onClose`, called after saving too.
+ * @returns The open dialog.
+ */
 export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpense; onClose: () => void }) {
   const uid = useId();
   const categories = useCategories();
@@ -45,8 +47,19 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
   const [note, setNote] = useState(expense.note ?? "");
   const [errors, setErrors] = useState<Errors>({});
   const [alert, setAlert] = useState<string | null>(null);
+  /**
+   * An id that is unique to this dialog.
+   * @param f - The field.
+   * @returns The id.
+   */
   const id = (f: Field) => `${uid}-${f}`;
 
+  /**
+   * Makes a field's change handler, which also clears its error.
+   * @param f - The field.
+   * @param set - Stores the new text.
+   * @returns The handler.
+   */
   function edit(f: Field, set: (v: string) => void) {
     return (v: string) => {
       set(v);
@@ -59,6 +72,10 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
     };
   }
 
+  /**
+   * Checks every field.
+   * @returns The errors by field; empty when the entry can be saved.
+   */
   function validate(): Errors {
     const e: Errors = {};
     if (!isDate(date)) e.date = "Pick a date.";
@@ -73,7 +90,10 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
     return e;
   }
 
-  /** Only what changed. Turning a refund back into an expense also drops its link. */
+  /**
+   * Only what changed. Turning a refund back into an expense also drops its link.
+   * @returns The request body; empty when nothing changed.
+   */
   function changes(): Schemas["ExpenseUpdate"] {
     const body: Schemas["ExpenseUpdate"] = {};
     const cents = parseCents(amount)!;
@@ -87,6 +107,10 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
     return body;
   }
 
+  /**
+   * Checks and saves the changes, then closes. With no changes it just closes. After a failure it
+   * stays open, with the errors on the fields.
+   */
   async function save() {
     if (updateExpense.isPending) return;
     const e = validate();
@@ -113,6 +137,10 @@ export function EditExpenseDialog({ expense, onClose }: { expense: EditableExpen
     }
   }
 
+  /**
+   * Focuses the first field with an error.
+   * @param e - The errors by field.
+   */
   function focusFirst(e: Errors) {
     const f = ORDER.find((k) => e[k]);
     if (f) document.getElementById(id(f))?.focus();

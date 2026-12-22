@@ -11,7 +11,11 @@ import { findSection, type SettingsSectionId } from "./sections";
 import { ServerSection } from "./ServerSection";
 import { TemplatesSection } from "./templates/TemplatesSection";
 
-/** What each Settings section shows. Sections still to come show a short note. */
+/**
+ * What each Settings section shows. Sections still to come show a short note.
+ * @param props - The section's id.
+ * @returns The section's cards.
+ */
 export function SectionContent({ id }: { id: SettingsSectionId }) {
   switch (id) {
     case "account":

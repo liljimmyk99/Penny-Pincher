@@ -24,7 +24,18 @@ import { useDuplicateTemplate } from "./useDuplicateTemplate";
 
 type Template = Schemas["TemplateSummary"];
 
+/**
+ * A count with the right noun.
+ * @param n - How many.
+ * @param one - The noun for one.
+ * @param many - The noun for any other number.
+ * @returns For example "3 expenses".
+ */
 const plural = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`;
+/**
+ * This month on the user's clock.
+ * @returns `YYYY-MM`.
+ */
 const currentMonth = () => monthOf(todayISO());
 
 /**
@@ -32,17 +43,27 @@ const currentMonth = () => monthOf(todayISO());
  * counts), New template and Save a month as template; a template opens in a
  * detail view (`?template=<id>`) with Rename, Apply to month and its items.
  * Delete has no confirm: the toast offers Undo (root AGENTS.md §10).
+ * @returns The list, or the detail view when the address names a template that exists.
  */
 export function TemplatesSection() {
   const list = useTemplates();
   const [params, setParams] = useSearchParams();
   const selected = list.data?.find((t) => t.id === params.get("template"));
+  /**
+   * Opens a template by putting it in the address.
+   * @param id - The template's id, or null for the list.
+   */
   const open = (id: string | null) => setParams(id ? { template: id } : {});
 
   if (selected) return <TemplateDetail key={selected.id} template={selected} onOpen={open} onBack={() => open(null)} />;
   return <TemplateList list={list} onOpen={open} />;
 }
 
+/**
+ * The list of templates and the two ways to make one.
+ * @param props - The templates query, and what opening one does.
+ * @returns The card.
+ */
 function TemplateList({ list, onOpen }: { list: ReturnType<typeof useTemplates>; onOpen: (id: string) => void }) {
   const { setDefault } = useTemplateMutations();
   const { deleteTemplate } = useDeleteTemplate();
@@ -177,6 +198,11 @@ function TemplateList({ list, onOpen }: { list: ReturnType<typeof useTemplates>;
   );
 }
 
+/**
+ * A labelled month picker.
+ * @param props - The label, the month (`YYYY-MM`, or "" when cleared) and `onChange`.
+ * @returns The field.
+ */
 function MonthField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const id = useId();
   return (
@@ -187,12 +213,18 @@ function MonthField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
+/**
+ * The inline form that creates an empty template.
+ * @param props - What to do on Cancel, and with the new template.
+ * @returns The form.
+ */
 function NewTemplateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (t: Schemas["Template"]) => void }) {
   const id = useId();
   const { create } = useTemplateMutations();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  /** Creates the template. An empty or refused name shows an error. */
   async function submit() {
     const trimmed = name.trim();
     if (!trimmed) return setError("Enter a name.");
@@ -246,6 +278,12 @@ function NewTemplateForm({ onCancel, onCreated }: { onCancel: () => void; onCrea
   );
 }
 
+/**
+ * One template: Rename, Duplicate, Delete, Apply to month and its items. After applying it opens
+ * that month's summary.
+ * @param props - The template, what opening another one does, and the way back to the list.
+ * @returns The view.
+ */
 function TemplateDetail({ template, onOpen, onBack }: { template: Template; onOpen: (id: string) => void; onBack: () => void }) {
   const navigate = useNavigate();
   const { deleteTemplate, pending: deleting } = useDeleteTemplate();

@@ -7,11 +7,18 @@ import type { Schemas } from "./types";
 /**
  * Month actions (root AGENTS.md §6.9): start a month from a template, undo
  * that, confirm every copy as-is, and save a month as a new template.
+ * Cache key for a month's template applies.
+ * @param month - `YYYY-MM`.
+ * @returns The query key.
  */
 
 export const templateAppliesQueryKey = (month: string) => ["template-applies", month] as const;
 
-/** The month's template applies, newest first. */
+/**
+ * The month's template applies, newest first.
+ * @param month - `YYYY-MM`.
+ * @returns The applies query.
+ */
 export function useTemplateApplies(month: string) {
   const api = useApi();
   return useQuery<Schemas["TemplateApply"][]>({
@@ -21,7 +28,11 @@ export function useTemplateApplies(month: string) {
   });
 }
 
-/** Every one of these changes entries, totals and template lists: refetch everything except the user. */
+/**
+ * Every one of these changes entries, totals and template lists: refetch everything except the user.
+ * @param qc - The query cache.
+ * @returns Resolves when the active queries have refetched.
+ */
 function invalidateData(qc: QueryClient) {
   return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== meQueryKey[0] });
 }
@@ -33,9 +44,19 @@ export interface ApplyTemplateInput {
   mode?: "add_missing" | "replace_month";
 }
 
+/**
+ * Apply a template, undo an apply, confirm a month's copies and save a month as a template. Each
+ * one refetches everything except the signed-in user on success.
+ * @returns One mutation per action. `applyTemplate` adds missing items unless told to replace the
+ *   month; `undoApply` takes the apply's id, `confirmAll` the month (`YYYY-MM`).
+ */
 export function useMonthMutations() {
   const api = useApi();
   const qc = useQueryClient();
+  /**
+   * Refetches what a month action can affect.
+   * @returns Resolves when the active queries have refetched.
+   */
   const onSuccess = () => invalidateData(qc);
 
   const applyTemplate = useMutation({

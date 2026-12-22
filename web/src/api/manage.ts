@@ -10,10 +10,24 @@ import type { Schemas } from "./types";
  */
 
 export const categoriesQueryKey = ["categories"] as const;
+/**
+ * Cache key for the categories' stats.
+ * @param year - The year the money columns cover.
+ * @returns The query key.
+ */
 export const categoryStatsQueryKey = (year: number) => ["categories", "stats", year] as const;
 export const incomeSourcesQueryKey = ["income-sources"] as const;
+/**
+ * Cache key for the income sources' stats.
+ * @param year - The year the money columns cover.
+ * @returns The query key.
+ */
 export const incomeSourceStatsQueryKey = (year: number) => ["income-sources", "stats", year] as const;
 
+/**
+ * The user's categories, in their own order.
+ * @returns The categories query.
+ */
 export function useCategories() {
   const api = useApi();
   return useQuery<Schemas["Category"][]>({
@@ -22,6 +36,11 @@ export function useCategories() {
   });
 }
 
+/**
+ * Entry count (all time) and spending (for `year`) per category, zero-filled.
+ * @param year - The four-digit year.
+ * @returns The stats query, one row per category.
+ */
 export function useCategoryStats(year: number) {
   const api = useApi();
   return useQuery<Schemas["CategoryStats"][]>({
@@ -31,6 +50,10 @@ export function useCategoryStats(year: number) {
   });
 }
 
+/**
+ * The user's income sources, in their own order.
+ * @returns The sources query.
+ */
 export function useIncomeSources() {
   const api = useApi();
   return useQuery<Schemas["IncomeSource"][]>({
@@ -39,6 +62,11 @@ export function useIncomeSources() {
   });
 }
 
+/**
+ * Entry count (all time) and income (for `year`) per source, zero-filled.
+ * @param year - The four-digit year.
+ * @returns The stats query, one row per source.
+ */
 export function useIncomeSourceStats(year: number) {
   const api = useApi();
   return useQuery<Schemas["IncomeSourceStats"][]>({
@@ -51,14 +79,26 @@ export function useIncomeSourceStats(year: number) {
 /**
  * Deleting a category moves expenses and template items to Other, so every
  * cached total may be stale. Refetch everything except the signed-in user.
+ * @param qc - The query cache.
+ * @returns Resolves when the active queries have refetched.
  */
 function invalidateData(qc: QueryClient) {
   return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== meQueryKey[0] });
 }
 
+/**
+ * Add, rename, recolor, delete, restore and reorder categories. Each one refetches everything
+ * except the signed-in user; a reorder shows at once and is put back if it fails.
+ * @returns One mutation per action. `create` takes the name, `reorder` every id in the new order,
+ *   and `restore` the id of a deleted category.
+ */
 export function useCategoryMutations() {
   const api = useApi();
   const qc = useQueryClient();
+  /**
+   * Refetches what a category change can affect.
+   * @returns Resolves when the active queries have refetched.
+   */
   const onSuccess = () => invalidateData(qc);
 
   const create = useMutation({
@@ -103,9 +143,19 @@ export function useCategoryMutations() {
   return { create, rename, recolor, remove, restore, reorder };
 }
 
+/**
+ * Add, rename, delete and reorder income sources. Each one refetches everything except the
+ * signed-in user; a reorder shows at once and is put back if it fails.
+ * @returns One mutation per action. `create` takes the name and `reorder` every id in the new
+ *   order.
+ */
 export function useIncomeSourceMutations() {
   const api = useApi();
   const qc = useQueryClient();
+  /**
+   * Refetches what an income source change can affect.
+   * @returns Resolves when the active queries have refetched.
+   */
   const onSuccess = () => invalidateData(qc);
 
   const create = useMutation({
@@ -138,6 +188,12 @@ export function useIncomeSourceMutations() {
   return { create, rename, remove, reorder };
 }
 
+/**
+ * Puts cached items in the order of `ids`.
+ * @param items - The items; not changed.
+ * @param ids - The ids in the wanted order.
+ * @returns A new array. An item whose id isn't listed is left out, and an unknown id is ignored.
+ */
 function reorderBy<T extends { id: string }>(items: T[], ids: string[]): T[] {
   const byId = new Map(items.map((item) => [item.id, item]));
   return ids.flatMap((id) => {

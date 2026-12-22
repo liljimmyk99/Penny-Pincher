@@ -4,14 +4,27 @@ import { expect, test } from "../support/fixtures";
 import { monthOf, todayIn, zoneOffUtcDate } from "../support/dates";
 import { pickOption } from "../support/select";
 
+/**
+ * Today on this machine.
+ * @returns `YYYY-MM-DD`.
+ */
 const today = () => todayIn(undefined);
 
+/**
+ * Opens the Add entries page through its link.
+ * @param page - The page, already signed in.
+ */
 async function openAdd(page: Page) {
   await page.getByRole("link", { name: "Add entries" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Add entries" })).toBeVisible();
 }
 
-/** Presses Tab (nothing else) until `target` has focus. */
+/**
+ * Presses Tab (nothing else) until `target` has focus.
+ * @param page - The page.
+ * @param target - The field to reach. It throws when it isn't reached.
+ * @param max - The most times to press Tab.
+ */
 async function tabTo(page: Page, target: ReturnType<Page["getByLabel"]>, max = 60) {
   for (let i = 0; i < max; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
@@ -20,9 +33,32 @@ async function tabTo(page: Page, target: ReturnType<Page["getByLabel"]>, max = 6
   throw new Error("Tab never reached the target field");
 }
 
+/**
+ * A row's merchant field.
+ * @param page - The page.
+ * @param row - The row's number, from 1.
+ * @returns The locator.
+ */
 const merchant = (page: Page, row: number) => page.getByRole("combobox", { name: `Merchant, row ${row}` });
+/**
+ * A row's category select.
+ * @param page - The page.
+ * @param row - The row's number, from 1.
+ * @returns The locator.
+ */
 const category = (page: Page, row: number) => page.getByLabel(`Category, row ${row}`);
+/**
+ * A row's amount field.
+ * @param page - The page.
+ * @param row - The row's number, from 1.
+ * @returns The locator.
+ */
 const amount = (page: Page, row: number) => page.getByLabel(`Amount, row ${row}`, { exact: true });
+/**
+ * The "Saved …" line under the expenses.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const saved = (page: Page) => page.getByRole("region", { name: "Expenses" }).getByRole("status");
 
 test("a whole quick entry and a whole batch entry, keyboard only", async ({ signedIn: page, api }) => {
@@ -145,6 +181,10 @@ test("amounts round-trip as exact cents through save, reload and edit", async ({
   await expect(saved(page)).toHaveText(/Saved 5 entries · \$1,260\.14 net\./);
 
   const month = monthOf(today());
+  /**
+   * The month's saved amounts.
+   * @returns Integer cents by merchant name.
+   */
   const byMerchant = async () => new Map((await api.expenses(month)).map((e) => [e.merchant.name, e.amount_cents]));
   expect(await byMerchant()).toEqual(new Map(cases.map((c, i) => [`Amount Check ${i + 1}`, c.cents])));
 
@@ -201,6 +241,14 @@ test("several income entries in one month, including a one-off under Other", asy
   await expect(page.getByRole("heading", { level: 1, name: "Add entries" })).toBeVisible();
   const income = page.getByRole("region", { name: "Income" });
 
+  /**
+   * Saves an income entry through the form and waits for the "Saved …" line.
+   * @param source - The source's name.
+   * @param label - The entry's label.
+   * @param gross - Gross as typed.
+   * @param taxable - Gross taxable as typed.
+   * @param net - Net as typed.
+   */
   async function addIncome(source: string, label: string, gross: string, taxable: string, net: string) {
     await income.getByRole("radio", { name: source }).click();
     await income.getByLabel(/^Label/).fill(label);

@@ -15,7 +15,11 @@ import { entriesLabel } from "./labels";
 
 type Merchant = Schemas["Merchant"];
 
-/** "A, B and C". */
+/**
+ * "A, B and C".
+ * @param names - The names.
+ * @returns The names in one text.
+ */
 function listNames(names: string[]) {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
@@ -24,6 +28,9 @@ function listNames(names: string[]) {
  * Confirms a merge (Settings › Merchants): pick the name to keep, see how many
  * entries change. Nothing is lost, so the action is the blue main button,
  * not a red one. The merchant with the most entries is kept by default.
+ * @param props - The merchants (at least two), whether the merge is running, its error, and the two
+ *   actions.
+ * @returns The open dialog. It can't be closed while the merge runs.
  */
 export function MergeDialog({
   merchants,
@@ -38,6 +45,11 @@ export function MergeDialog({
   onMerge: (keep: Merchant) => void;
   onCancel: () => void;
 }) {
+  /**
+   * A merchant's number of entries.
+   * @param m - The merchant.
+   * @returns The count; 0 when the API didn't send one.
+   */
   const count = (m: Merchant) => m.entry_count ?? 0;
   const [keepId, setKeepId] = useState(() => [...merchants].sort((a, b) => count(b) - count(a))[0].id);
   const keep = merchants.find((m) => m.id === keepId) ?? merchants[0];

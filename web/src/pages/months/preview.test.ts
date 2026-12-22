@@ -2,6 +2,13 @@ import type { Schemas } from "../../api";
 import { defaultTemplate, applyMessage, templatePreview, undoableApply, unconfirmedCount } from "./preview";
 
 const stamp = "2020-01-01T00:00:00Z";
+/**
+ * A category as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @param is_saving - Makes it a saving category.
+ * @returns The category.
+ */
 const category = (id: string, name: string, is_saving = false): Schemas["Category"] => ({
   id,
   name,
@@ -33,6 +40,14 @@ const template: Schemas["Template"] = {
   ],
 };
 
+/**
+ * An expense in February 2020 as the API returns it; a negative amount makes it a refund.
+ * @param id - Its id.
+ * @param merchantId - Its merchant's id, also used as the name.
+ * @param amount - Integer cents.
+ * @param confirmed - Whether it is confirmed.
+ * @returns The expense.
+ */
 function expense(id: string, merchantId: string, amount: number, confirmed = true): Schemas["Expense"] {
   return {
     id,
@@ -53,6 +68,14 @@ function expense(id: string, merchantId: string, amount: number, confirmed = tru
   };
 }
 
+/**
+ * An income entry in February 2020 as the API returns it.
+ * @param id - Its id.
+ * @param note - Its label.
+ * @param net - Integer cents, used for all three figures.
+ * @param confirmed - Whether it is confirmed.
+ * @returns The entry.
+ */
 function income(id: string, note: string | null, net: number, confirmed = true): Schemas["IncomeEntry"] {
   return {
     id,
@@ -99,6 +122,13 @@ describe("unconfirmedCount and undoableApply", () => {
   });
 
   it("picks the newest apply that still has copies to remove", () => {
+    /**
+     * A template apply as the API returns it.
+     * @param id - Its id.
+     * @param unconfirmed - How many of its copies are still unconfirmed.
+     * @param restorable - Whether undoing it would restore deleted entries.
+     * @returns The apply.
+     */
     const apply = (id: string, unconfirmed: number, restorable = false): Schemas["TemplateApply"] => ({
       restorable,
       id,
@@ -118,6 +148,13 @@ describe("unconfirmedCount and undoableApply", () => {
 });
 
 describe("applyMessage", () => {
+  /**
+   * The answer to applying a template, counting expenses only.
+   * @param created - How many items were copied.
+   * @param skipped - How many were already there.
+   * @param removed - How many entries a replace deleted.
+   * @returns The answer.
+   */
   const result = (created: number, skipped: number, removed: number) =>
     ({
       created_expense_count: created,
@@ -137,6 +174,12 @@ describe("applyMessage", () => {
 
 describe("defaultTemplate", () => {
   it("prefers the first template with items", () => {
+    /**
+     * A template in the list, not the default.
+     * @param id - Its id, also used as its name.
+     * @param n - How many expense items it has.
+     * @returns The template.
+     */
     const t = (id: string, n: number): Schemas["TemplateSummary"] => ({
       id,
       name: id,

@@ -7,13 +7,21 @@ import { ErrorAlert } from "../../../components/LoadError";
 import { SectionCard } from "../../../components/SectionCard";
 import { toast } from "../../../lib/toast";
 
-/** Settings › Account › Profile: display name and email (`PATCH /v1/me`). */
+/**
+ * Settings › Account › Profile: display name and email (`PATCH /v1/me`).
+ * @returns The card, or null until the user has loaded.
+ */
 export function ProfileCard() {
   const me = useMe().data;
   // Keyed on the user, so the fields start from what is saved.
   return me ? <ProfileForm key={`${me.id}:${me.display_name}:${me.email}`} me={me} /> : null;
 }
 
+/**
+ * The form itself. An emptied field is saved as none (null).
+ * @param props - The signed-in user as saved.
+ * @returns The card.
+ */
 function ProfileForm({ me }: { me: Schemas["Me"] }) {
   const [name, setName] = useState(me.display_name ?? "");
   const [email, setEmail] = useState(me.email ?? "");
@@ -28,6 +36,10 @@ function ProfileForm({ me }: { me: Schemas["Me"] }) {
   if (nextEmail !== me.email) changes.email = nextEmail;
   const dirty = Object.keys(changes).length > 0;
 
+  /**
+   * Saves the fields that changed. A failure shows under its field or above the button.
+   * @param event - The form's submit event.
+   */
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!dirty) return;

@@ -6,6 +6,14 @@ import { MerchantsSection } from "./MerchantsSection";
 
 type Merchant = Schemas["Merchant"];
 
+/**
+ * An in-memory API for the merchant routes. Deleting a merchant named "Raced" is refused as if it
+ * had just been used.
+ * @param start - The merchants.
+ * @param pairs - The suggested pairs, as ids.
+ * @param undoError - Makes undoing a merge a 409 with this code and message.
+ * @returns A handler for `renderSection`.
+ */
 function merchantsBackend(start: Merchant[], pairs: [string, string][] = [], undoError?: [string, string]) {
   let merchants = [...start];
   let beforeMerge = merchants;
@@ -74,7 +82,16 @@ const sample: Merchant[] = [
   { id: "4", name: "Bakery", entry_count: 1 },
 ];
 
+/**
+ * The merchants list.
+ * @returns The element.
+ */
 const list = () => screen.getByRole("list", { name: "Merchants" });
+/**
+ * A merchant's row by its exact name.
+ * @param name - The merchant's name.
+ * @returns The element.
+ */
 const item = (name: string) =>
   within(list())
     .getAllByRole("listitem")
@@ -158,6 +175,10 @@ describe("Settings › Merchants", () => {
     expect(calls.find((c) => c.path === "/v1/merchants/merge")!.body).toEqual({ ids: ["1", "2"], name: "Corner Store" });
   });
 
+  /**
+   * Merges the suggested pair through the dialog and waits for the toast.
+   * @param user - The user to act as.
+   */
   async function mergeSuggested(user: ReturnType<typeof renderSection>["user"]) {
     await user.click(await screen.findByRole("button", { name: "Merge Corner Store and CORNER STORE" }));
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Merge" }));
@@ -165,6 +186,10 @@ describe("Settings › Merchants", () => {
   }
 
   it("Undo after a merge brings the merchants and suggestion back, even after leaving the screen", async () => {
+    /**
+     * The section with a button that unmounts it, as leaving the screen does.
+     * @returns The two.
+     */
     function Screen() {
       const [open, setOpen] = useState(true);
       return (

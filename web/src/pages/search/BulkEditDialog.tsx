@@ -39,7 +39,11 @@ import { isMixed, selectionCount, selectionKinds, toTarget, type Selection } fro
 
 const KEEP = "__keep__";
 
-/** The dialog on desktop, a bottom sheet on a phone (#295). */
+/**
+ * The dialog on desktop, a bottom sheet on a phone (#295).
+ * @param props - The title and line under it, the body, the footer's buttons and `onClose`.
+ * @returns The open dialog or sheet.
+ */
 function Frame({
   mobile,
   title,
@@ -89,6 +93,9 @@ type Values = NonNullable<BulkEditResult["items"][number]["before"]>;
  * Edits many entries (#295); one entry uses the month view's editors. Fields left empty stay as they
  * are. A mixed selection can only change Date and Note. "Preview changes" runs the dry run and
  * shows before and after; Apply writes one undoable batch.
+ * @param props - The selection, how to show it, and what to do on closing and after the edit is
+ *   applied.
+ * @returns The form, or the preview once it has loaded.
  */
 export function BulkEditDialog({
   selection,
@@ -141,7 +148,12 @@ export function BulkEditDialog({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BulkEditResult | null>(null);
 
-  /** How an entry reads in the preview: every field an edit can change. */
+  /**
+   * How an entry reads in the preview: every field an edit can change.
+   * @param v - The entry's values, before or after the edit.
+   * @param type - The entry's kind, which decides the fields shown.
+   * @returns The values joined with " · "; missing ones are left out.
+   */
   function describe(v: Values, type: "expense" | "income") {
     const parts: (string | undefined)[] = [formatShortDate(v.date)];
     if (type === "expense") {
@@ -167,8 +179,17 @@ export function BulkEditDialog({
   const near = useSimilarMerchants(createsMerchant ? typed : "");
   const similar = createsMerchant ? (near.data?.similar[0] ?? known[0]?.name) : undefined;
 
+  /**
+   * Reads a money field.
+   * @param text - The typed text.
+   * @returns Integer cents, undefined when it is empty, or NaN when it isn't an amount.
+   */
   const money = (text: string) => (text.trim() ? (parseCents(text) ?? NaN) : undefined);
 
+  /**
+   * Collects the filled-in fields. Fields that don't apply to the selection's kind are ignored.
+   * @returns The changes, or what is wrong with the form.
+   */
   function build(): { changes?: BulkEditChanges; error?: string } {
     const changes: BulkEditChanges = {};
     const d = dateChange(mode, exact, day);
@@ -202,6 +223,10 @@ export function BulkEditDialog({
 
   const [changes, setChanges] = useState<BulkEditChanges | null>(null);
 
+  /**
+   * Runs the dry run and shows its result. Nothing is saved.
+   * @param e - The form's submit event, when it came from Enter.
+   */
   async function onPreview(e?: FormEvent) {
     e?.preventDefault();
     setError(null);
@@ -215,6 +240,10 @@ export function BulkEditDialog({
     }
   }
 
+  /**
+   * Applies the changes that were previewed as one batch, then closes. A failure shows under the
+   * preview.
+   */
   async function onApply() {
     if (!changes) return;
     setError(null);

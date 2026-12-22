@@ -6,6 +6,9 @@ const MAX_RETRIES = 2;
 /**
  * Retry only failures that might succeed on a second try: network errors, 5xx,
  * and 429 (rate limited), which clears once the client slows down.
+ * @param failureCount - How many times it has already failed before this one, from 0.
+ * @param err - What the query threw.
+ * @returns True for at most two retries.
  */
 export function shouldRetry(failureCount: number, err: unknown): boolean {
   if (failureCount >= MAX_RETRIES) return false;
@@ -13,7 +16,12 @@ export function shouldRetry(failureCount: number, err: unknown): boolean {
   return err.status === 0 || err.status === 429 || err.status >= 500;
 }
 
-/** Waits as long as a 429's `Retry-After` asks; otherwise TanStack's default backoff. */
+/**
+ * Waits as long as a 429's `Retry-After` asks; otherwise TanStack's default backoff.
+ * @param failureCount - How many times it has already failed before this one, from 0.
+ * @param err - What the query threw.
+ * @returns The wait in milliseconds; at most 30 seconds unless the server asked for longer.
+ */
 export function retryDelay(failureCount: number, err: unknown): number {
   if (err instanceof ApiError && err.retryAfter !== null) return err.retryAfter * 1000;
   return Math.min(1000 * 2 ** failureCount, 30_000);
@@ -23,6 +31,8 @@ export function retryDelay(failureCount: number, err: unknown): number {
  * Server state lives here, in memory only (v1 is online-only: nothing is
  * persisted to localStorage). `networkMode: "always"` makes requests run and
  * fail visibly while offline instead of silently pausing.
+ * Data counts as fresh for 30 seconds. Mutations are never retried.
+ * @returns A new, empty client.
  */
 export function createQueryClient(): QueryClient {
   return new QueryClient({

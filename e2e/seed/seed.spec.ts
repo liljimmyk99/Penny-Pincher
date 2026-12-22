@@ -16,13 +16,24 @@ const PASSWORD = process.env.SEED_PASSWORD ?? "demo-password-123";
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
+/**
+ * One API request that must succeed. It throws with the answer's text otherwise.
+ * @param api - The signed-in API.
+ * @param method - The HTTP method.
+ * @param path - The path, from `/v1`.
+ * @param data - The JSON body, if any.
+ * @returns The answer's body; undefined for a 204.
+ */
 async function call<T>(api: Api, method: Method, path: string, data?: unknown): Promise<T> {
   const res = await api.raw(method, path, data);
   if (!res.ok()) throw new Error(`${method} ${path}: ${res.status()} ${await res.text()}`);
   return (res.status() === 204 ? undefined : await res.json()) as T;
 }
 
-/** Adds the demo admin with the CLI, or returns null when the username is already taken. */
+/**
+ * Adds the demo admin with the CLI, or returns null when the username is already taken.
+ * @returns The account, or null.
+ */
 function signUp(): TestAccount | null {
   const account = { username: USERNAME, password: PASSWORD };
   try {
@@ -36,7 +47,11 @@ function signUp(): TestAccount | null {
 
 /* ---- deterministic made-up numbers ------------------------------------- */
 
-/** mulberry32: the same seed always gives the same data. */
+/**
+ * mulberry32: the same seed always gives the same data.
+ * @param seed - A whole number.
+ * @returns A function that gives the next number, from 0 up to but not including 1.
+ */
 function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -48,13 +63,37 @@ function rng(seed: number) {
   };
 }
 
+/**
+ * A number with at least two digits.
+ * @param n - The number.
+ * @returns For example "03".
+ */
 const pad = (n: number) => String(n).padStart(2, "0");
+/**
+ * How many days a month has.
+ * @param y - The year.
+ * @param m - The month, 1 to 12.
+ * @returns 28 to 31.
+ */
 const daysIn = (y: number, m: number) => new Date(y, m, 0).getDate();
+/**
+ * A date, moved to the month's last day when it is past it.
+ * @param y - The year.
+ * @param m - The month, 1 to 12.
+ * @param d - The day.
+ * @returns `YYYY-MM-DD`.
+ */
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(Math.min(d, daysIn(y, m)))}`;
 
 interface Row { date: string; category: string; merchant: string; cents: number; note?: string }
 
-/** One month of spending. `scale` grows a little each year so year over year has movement. */
+/**
+ * One month of spending. `scale` grows a little each year so year over year has movement.
+ * @param y - The year.
+ * @param m - The month, 1 to 12.
+ * @param scale - Multiplies most amounts; 1 leaves them as they are.
+ * @returns The month's expenses, in integer cents. The same month always gives the same ones.
+ */
 function monthExpenses(y: number, m: number, scale: number): Row[] {
   const r = rng(y * 100 + m);
   const between = (lo: number, hi: number) => Math.round((lo + r() * (hi - lo)) * scale * 100);
@@ -100,6 +139,11 @@ test("seed the demo account", async () => {
 
   try {
     const categories = await api.categories();
+    /**
+     * A category's id by name. It throws when there is none.
+     * @param name - The category's name.
+     * @returns The id.
+     */
     const categoryId = (name: string) => {
       const c = categories.find((x) => x.name === name);
       if (!c) throw new Error(`no category ${name}`);

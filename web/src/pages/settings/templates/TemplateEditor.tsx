@@ -20,7 +20,11 @@ import { groupByCategory, templateTotals } from "./totals";
 type NewDraft = { kind: "income" } | { kind: "expense"; categoryId: string };
 type Draft = NewDraft & { key: number };
 
-/** One template's items: totals, the income items, then expense items by category. */
+/**
+ * One template's items: totals, the income items, then expense items by category.
+ * @param props - The template's id.
+ * @returns The totals and rows, or a loading or error state.
+ */
 export function TemplateEditor({ templateId }: { templateId: string }) {
   const template = useTemplate(templateId);
   const categories = useCategories();
@@ -42,10 +46,19 @@ export function TemplateEditor({ templateId }: { templateId: string }) {
   const groups = groupByCategory(tpl.expense_items, categories.data);
   const incomeItems = [...tpl.income_items].sort((a, b) => a.sort_order - b.sort_order);
 
+  /**
+   * Adds an empty row for a new item. Nothing is saved yet.
+   * @param draft - Whether it is income, or an expense and in which category.
+   */
   function addDraft(draft: NewDraft) {
     setDrafts((ds) => [...ds, { ...draft, key: nextKey }]);
     setNextKey((k) => k + 1);
   }
+  /**
+   * Makes a draft row's `onDraftDone`.
+   * @param key - The draft's key.
+   * @returns A function that removes the draft, unless the row stays for another item.
+   */
   const doneWith = (key: number) => (again: boolean) => {
     if (!again) setDrafts((ds) => ds.filter((d) => d.key !== key));
   };

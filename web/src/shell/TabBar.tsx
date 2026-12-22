@@ -7,8 +7,18 @@ import { useInMore } from "./useInMore";
 
 const tab =
   "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold no-underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring";
+/**
+ * The text colour of a tab.
+ * @param active - Whether it is the current one.
+ * @returns The class name.
+ */
 const tone = (active: boolean) => (active ? "text-foreground" : "text-muted-foreground");
 
+/**
+ * One page in the tab bar.
+ * @param props - The navigation item.
+ * @returns The link, marked as current on its own page.
+ */
 function Tab({ item: { path, label, Icon } }: { item: NavItem }) {
   return (
     // NavLink sets aria-current="page" on the active tab.
@@ -19,7 +29,10 @@ function Tab({ item: { path, label, Icon } }: { item: NavItem }) {
   );
 }
 
-/** The phone tab bar (#335). The dock (#334) is the desktop counterpart. */
+/**
+ * The phone tab bar (#335). The dock (#334) is the desktop counterpart.
+ * @returns The navigation, with Add in the middle and More last.
+ */
 export function TabBar() {
   const inMore = useInMore();
   const openAdd = useOpenAddEntry();

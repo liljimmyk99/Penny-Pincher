@@ -13,7 +13,13 @@ import { fakeAuth, testMe } from "./fakeAuth";
 export type Handler = (req: Request, url: URL) => Response | Promise<Response | undefined> | undefined;
 export type Call = { method: string; path: string; search: string; body?: unknown };
 
-/** Renders one Settings section against a fake API, with a Toaster; records every call. */
+/**
+ * Renders one Settings section against a fake API, with a Toaster; records every call.
+ * The signed-in user is already in the cache, and a request the handler doesn't answer fails.
+ * @param ui - The section to render.
+ * @param handler - Answers the requests.
+ * @returns The calls so far, the query client and a user to act with.
+ */
 export function renderSection(ui: ReactElement, handler: Handler) {
   const calls: Call[] = [];
   const fetchMock = vi.fn(async (req: Request) => {
@@ -45,5 +51,11 @@ export function renderSection(ui: ReactElement, handler: Handler) {
   return { calls, queryClient, user: userEvent.setup() };
 }
 
+/**
+ * A `409` in the API's standard error shape.
+ * @param code - The error code.
+ * @param message - The error text.
+ * @returns The response.
+ */
 export const conflict = (code: string, message: string) =>
   Response.json({ error: { code, message } }, { status: 409 });

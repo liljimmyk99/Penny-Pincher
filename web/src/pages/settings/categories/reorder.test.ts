@@ -22,6 +22,10 @@ describe("moveAmongUnlocked", () => {
 });
 
 describe("moveAmongUnlocked with nothing pinned", () => {
+  /**
+   * Pins no row.
+   * @returns Always false.
+   */
   const none = () => false;
   it("moves a locked row like any other", () => {
     expect(moveAmongUnlocked(rows, "o", 0, none)).toEqual(["o", "a", "b", "c"]);

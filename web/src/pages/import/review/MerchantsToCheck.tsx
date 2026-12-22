@@ -7,12 +7,21 @@ import { groupMerchants, type MerchantGroup } from "./helpers";
 
 const BATCH = 1000; // rows a single edit request may name
 
-/** "Merchants to check": spellings that would create a new merchant, with the closest stored one. */
+/**
+ * "Merchants to check": spellings that would create a new merchant, with the closest stored one.
+ * @param props - The import, and `onDone`, which gets a sentence with the result.
+ * @returns The card.
+ */
 export function MerchantsToCheck({ importId, onDone }: { importId: string; onDone: (message: string) => void }) {
   const all = useAllImportRows(importId, { sheet: "expenses" });
   const { edit } = useImportReviewActions(importId);
   const groups = groupMerchants(all.data ?? []);
 
+  /**
+   * Gives every row of a group its closest stored merchant, in requests of up to 1,000 rows. Each
+   * request is its own undo step.
+   * @param g - The group. One without a close merchant does nothing.
+   */
   async function use(g: MerchantGroup) {
     if (!g.closest) return;
     let changed = 0;

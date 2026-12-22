@@ -9,6 +9,13 @@ import { Toaster } from "../../components/ui/sonner";
 
 const stamp = "2026-11-01T10:00:00Z";
 
+/**
+ * A finished, successful backup as the API returns it.
+ * @param id - Its id.
+ * @param kind - Weekly, monthly or manual.
+ * @param extra - Fields to change.
+ * @returns The backup.
+ */
 function backup(
   id: string,
   kind: Schemas["Backup"]["kind"],
@@ -48,6 +55,11 @@ const status: Schemas["AdminStatus"] = {
   },
 };
 
+/**
+ * An event stream response that sends a ping and the frames, then closes.
+ * @param frames - Each event's name and data.
+ * @returns The response.
+ */
 function sse(...frames: [string, unknown][]) {
   const enc = new TextEncoder();
   return new Response(
@@ -65,7 +77,11 @@ function sse(...frames: [string, unknown][]) {
   );
 }
 
-/** A stream that sends its frames and then stays open. */
+/**
+ * A stream that sends its frames and then stays open.
+ * @param frames - Each event's name and data.
+ * @returns The response.
+ */
 function openSse(...frames: [string, unknown][]) {
   const enc = new TextEncoder();
   return new Response(
@@ -81,6 +97,13 @@ function openSse(...frames: [string, unknown][]) {
   );
 }
 
+/**
+ * Renders the admin section and the backups section with a fake API and no users.
+ * @param items - The backups listed; starting one adds to them.
+ * @param overrides - Other answers: the status, a download, an event stream per backup id, or the
+ *   whole list.
+ * @returns The calls so far, each as method and path, and a user to act with.
+ */
 function renderPage(
   items: Schemas["Backup"][],
   overrides: {
@@ -188,6 +211,11 @@ describe("Admin and Backups sections", () => {
     expect(await screen.findByText("Backup started")).toBeInTheDocument();
   });
 
+  /**
+   * A manual backup that is still running.
+   * @param extra - Fields to change.
+   * @returns The backup.
+   */
   const running = (extra: Partial<Schemas["Backup"]> = {}) =>
     backup("run-1", "manual", {
       status: "running",
@@ -195,6 +223,11 @@ describe("Admin and Backups sections", () => {
       size_bytes: null,
       ...extra,
     });
+  /**
+   * The same backup once finished, with its stored id and location.
+   * @param extra - Fields to change.
+   * @returns The backup.
+   */
   const done = (extra: Partial<Schemas["Backup"]> = {}) =>
     backup("manual-20261101", "manual", {
       location: "/backups/manual/pp.sqlite.age",
@@ -376,6 +409,13 @@ describe("format", () => {
 });
 
 describe("Accounts", () => {
+  /**
+   * An account as the admin list returns it. Only id "1" has been active and has its own password.
+   * @param id - Its id.
+   * @param username - Its username; the email is made from it.
+   * @param role - Its role.
+   * @returns The account.
+   */
   const user = (
     id: string,
     username: string,
@@ -391,6 +431,13 @@ describe("Accounts", () => {
     last_active_at: id === "1" ? stamp : null,
   });
 
+  /**
+   * Renders the same two sections with one admin account, "root".
+   * @param post - Answers Add user from the request's body. When it succeeds the user joins the
+   *   list.
+   * @param reset - Answers Reset password from the request's body.
+   * @returns The bodies posted, the resets asked for, and a user to act with.
+   */
   function renderUsers(
     post: (body: unknown) => Response,
     reset: (body: unknown) => Response = () =>

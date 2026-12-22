@@ -17,6 +17,11 @@ export const testMe = {
   must_change_password: false,
 } as const;
 
+/**
+ * What a successful sign-in returns, for the test user.
+ * @param over - Fields to change.
+ * @returns The result.
+ */
 export const testLogin = (over: Partial<LoginResult> = {}): LoginResult => ({
   token: "new-token",
   expires_at: "2026-12-24T00:00:00Z",
@@ -29,6 +34,8 @@ export const testLogin = (over: Partial<LoginResult> = {}): LoginResult => ({
  * An in-memory AuthService. `token` is the stored session ("test-token" means
  * already signed in, null means signed out). Sign-in and password changes store
  * a new token; sign-out and clearToken forget it.
+ * @param token - The stored session token to start with.
+ * @returns The service, with every method a spy.
  */
 export function fakeAuth(token: string | null = null): FakeAuth {
   let current = token;

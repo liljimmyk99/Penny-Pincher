@@ -35,6 +35,12 @@ const CLAMPED: Record<string, [string, string, string]> = {
   "2027-02": ["2027-02-28", "2027-02-28", "2027-02-28"],
   "2028-02": ["2028-02-29", "2028-02-29", "2028-02-29"],
 };
+/**
+ * The date a copied item should get, from the fixture table.
+ * @param month - `YYYY-MM`. For days after the 28th it must be in the table.
+ * @param day - The item's day of month.
+ * @returns `YYYY-MM-DD`.
+ */
 function expectedDate(month: string, day: number): string {
   if (day <= 28) return `${month}-${String(day).padStart(2, "0")}`;
   return CLAMPED[month][day - 29];
@@ -58,7 +64,12 @@ const tpl = {
   confirmAll: (api: Api, month: string) => tpl.json(api, "POST", `/v1/months/${month}/confirm-all`),
 };
 
-/** Builds "Test Month" through the API (with a "Job A" source) and returns its id. */
+/**
+ * Builds "Test Month" through the API (with a "Job A" source) and returns its id.
+ * @param api - The user's API.
+ * @param name - The template's name.
+ * @returns The template's id and the income source.
+ */
 async function buildTestMonth(api: Api, name = "Test Month") {
   const source = await api.createSource("Job A");
   const t = await tpl.json<{ id: string }>(api, "POST", "/v1/templates", { name });
@@ -84,13 +95,23 @@ async function buildTestMonth(api: Api, name = "Test Month") {
   return { templateId: t.id, source };
 }
 
+/**
+ * Everything in a month.
+ * @param api - The user's API.
+ * @param month - `YYYY-MM`.
+ * @returns The expenses, the income entries, and both together.
+ */
 async function monthEntries(api: Api, month: string) {
   const expenses = (await api.expenses(month)) as Entry[] as (Expense & Entry)[];
   const income = (await api.income(month)) as Entry[] as (IncomeEntry & Entry)[];
   return { expenses, income, all: [...expenses, ...income] as Entry[] };
 }
 
-/** Every copy in the month is on the date the fixture table says. */
+/**
+ * Every copy in the month is on the date the fixture table says.
+ * @param api - The user's API.
+ * @param month - `YYYY-MM`.
+ */
 async function expectFixtureDates(api: Api, month: string) {
   const { expenses, income } = await monthEntries(api, month);
   expect(new Map(expenses.map((e) => [e.merchant.name, e.date]))).toEqual(
@@ -103,15 +124,47 @@ async function expectFixtureDates(api: Api, month: string) {
 
 /* ---- UI helpers -------------------------------------------------------- */
 
+/**
+ * Opens a month's Transactions.
+ * @param page - The page, already signed in.
+ * @param month - `YYYY-MM`.
+ */
 const openMonth = async (page: Page, month: string) => {
   await page.goto(`/transactions?month=${month}`);
   await expect(page.getByRole("heading", { level: 1, name: "Transactions" })).toBeVisible();
 };
+/**
+ * The new-month offer.
+ * @param page - The page.
+ * @param monthName - The month as the offer writes it.
+ * @returns The locator.
+ */
 const offer = (page: Page, monthName: string) => page.getByRole("region", { name: `Start ${monthName} from your template?` });
+/**
+ * The unconfirmed banner.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const banner = (page: Page) => page.getByRole("region", { name: "Unconfirmed items" });
+/**
+ * The rows of the expenses table.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const expenseRows = (page: Page) => page.getByRole("table", { name: "Expenses" }).locator("tbody tr");
+/**
+ * An expense's row.
+ * @param page - The page.
+ * @param merchant - The merchant's name.
+ * @returns The locator.
+ */
 const expenseRow = (page: Page, merchant: string) =>
   expenseRows(page).filter({ has: page.getByRole("button", { name: new RegExp(`^Edit expense ${merchant},`) }) });
+/**
+ * The expenses' count and total.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const footer = (page: Page) => page.getByRole("region", { name: /^Expenses/ }).getByRole("status");
 
 /**
@@ -119,6 +172,9 @@ const footer = (page: Page) => page.getByRole("region", { name: /^Expenses/ }).g
  * for the offer to load its templates first: the picker only shows once they
  * have, and the offer starts on the seeded (empty) default template (#257), so
  * a skipped pick would leave the wrong one chosen.
+ * @param page - The page.
+ * @param monthName - The month as the offer writes it.
+ * @param template - The template's name.
  */
 async function pickInOffer(page: Page, monthName: string, template = "Test Month") {
   const card = offer(page, monthName);
@@ -131,6 +187,12 @@ async function pickInOffer(page: Page, monthName: string, template = "Test Month
   }
 }
 
+/**
+ * Opens an empty month and copies "Test Month" into it from the offer.
+ * @param page - The page, already signed in.
+ * @param month - `YYYY-MM`.
+ * @param monthName - The month as the offer writes it.
+ */
 async function copyFromOffer(page: Page, month: string, monthName: string) {
   await openMonth(page, month);
   await pickInOffer(page, monthName);
@@ -138,7 +200,13 @@ async function copyFromOffer(page: Page, month: string, monthName: string) {
   await expect(banner(page)).toBeVisible();
 }
 
-/** "Apply template…" from the header; returns once the copy dialog has its template chosen. */
+/**
+ * "Apply template…" from the header; returns once the copy dialog has its template chosen.
+ * @param page - The page, on the month's Transactions.
+ * @param monthName - The month as the dialog writes it.
+ * @param template - How the template's name starts.
+ * @returns The dialog.
+ */
 async function openApplyDialog(page: Page, monthName: string, template = "Test Month") {
   await page.getByRole("button", { name: "Apply template…" }).click();
   const dialog = page.getByRole("dialog", { name: `Apply a template to ${monthName}` });
@@ -148,6 +216,11 @@ async function openApplyDialog(page: Page, monthName: string, template = "Test M
 
 /* ---- A. Templates screen (#27, #29) ------------------------------------- */
 
+/**
+ * Adds an expense item in the template editor, then discards the empty row that follows it.
+ * @param page - The page, on the template.
+ * @param item - The fixture item.
+ */
 async function addExpenseItem(page: Page, item: (typeof EXPENSE_ITEMS)[number]) {
   const group = page.getByRole("group", { name: item.category, exact: true });
   await group.getByRole("button", { name: `Add item to ${item.category}` }).click();
@@ -162,6 +235,11 @@ async function addExpenseItem(page: Page, item: (typeof EXPENSE_ITEMS)[number]) 
   await draft.getByRole("button", { name: "Discard new item" }).click();
 }
 
+/**
+ * Adds a "Job A" income item in the template editor, then discards the empty row that follows it.
+ * @param page - The page, on the template.
+ * @param item - The fixture item.
+ */
 async function addIncomeItem(page: Page, item: (typeof INCOME_ITEMS)[number]) {
   await page.getByRole("button", { name: "Add income" }).click();
   const draft = page.getByRole("group", { name: "New income item" });
@@ -325,7 +403,12 @@ test("AT-9 copied rows are tinted and pilled; the banner offers Confirm all and 
   // The Expenses tab shows the six copied expenses; the two income copies are on the Income tab.
   await expect(unconfirmed).toHaveCount(6);
   await expect(page.locator("[data-slot=badge][data-variant=unconfirmed]").filter({ hasText: "Unconfirmed" })).toHaveCount(6);
-  // The tint is on the row (TableRow variant). Confirm one row to get a plain row to compare with.
+  /**
+   * The tint is on the row (TableRow variant). Confirm one row to get a plain row to compare with.
+   * A row's computed background colour.
+   * @param row - The row.
+   * @returns The CSS colour.
+   */
   const cellBg = (row: ReturnType<typeof expenseRow>) => row.evaluate((el) => getComputedStyle(el).backgroundColor);
   const tinted = await cellBg(expenseRow(page, "Gym"));
   await expenseRow(page, "Rent").getByRole("button", { name: /^Confirm expense Rent/ }).click();
@@ -433,7 +516,11 @@ test("AT-15 Confirm all as-is leaves nothing unconfirmed, and Undo then removes 
 
 /* ---- D. Applying to a month with data ------------------------------ */
 
-/** April 2027 with copies (Electric edited and confirmed) and a manual expense; March 2027 applied and confirmed. */
+/**
+ * April 2027 with copies (Electric edited and confirmed) and a manual expense; March 2027 applied and confirmed.
+ * @param api - The user's API.
+ * @param templateId - The template to apply.
+ */
 async function aprilWithData(api: Api, templateId: string) {
   await tpl.apply(api, "2027-03", templateId);
   await tpl.confirmAll(api, "2027-03");
@@ -443,7 +530,13 @@ async function aprilWithData(api: Api, templateId: string) {
   await api.createExpense({ date: "2027-04-12", amount_cents: 1200, category: "Food", merchant: "Corner Cafe" });
 }
 
-/** Applies "Test Month" from the header to a month with entries; returns the mode choice. */
+/**
+ * Applies "Test Month" from the header to a month with entries; returns the mode choice.
+ * @param page - The page, on the month's Transactions.
+ * @param monthName - The month as the dialogs write it.
+ * @param template - How the template's name starts.
+ * @returns The dialog, with "Add missing items" still selected.
+ */
 async function openChoice(page: Page, monthName: string, template = "Test Month") {
   await (await openApplyDialog(page, monthName, template)).getByRole("button", { name: `Copy into ${monthName}` }).click();
   const choice = page.getByRole("dialog", { name: `${monthName} already has entries` });
@@ -451,6 +544,12 @@ async function openChoice(page: Page, monthName: string, template = "Test Month"
   return choice;
 }
 
+/**
+ * Applies a template with "Replace the whole month" and waits for the dialog to close.
+ * @param page - The page, on the month's Transactions.
+ * @param monthName - The month as the dialogs write it.
+ * @param template - How the template's name starts.
+ */
 async function replaceMonth(page: Page, monthName: string, template = "Test Month") {
   const choice = await openChoice(page, monthName, template);
   await choice.getByRole("radio", { name: /^Replace the whole month/ }).click();
@@ -458,6 +557,12 @@ async function replaceMonth(page: Page, monthName: string, template = "Test Mont
   await expect(choice).toBeHidden();
 }
 
+/**
+ * A toast by its text.
+ * @param page - The page.
+ * @param text - The text, or part of it.
+ * @returns The locator.
+ */
 const notification = (page: Page, text: string) => page.getByRole("region", { name: /^Notifications/ }).getByText(text);
 
 test("AT-16 applying to a month with data offers add or replace; Cancel changes nothing, Add missing adds nothing twice", async ({ signedIn: page, api }) => {

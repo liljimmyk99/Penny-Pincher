@@ -13,7 +13,12 @@ export interface CategoryTotal {
   count: number;
 }
 
-/** One row per category with entries this month, in the user's category order. */
+/**
+ * One row per category with entries this month, in the user's category order.
+ * @param expenses - The month's expenses and refunds.
+ * @param categories - The user's categories. An entry in an unlisted one isn't counted.
+ * @returns The rows, in integer cents.
+ */
 export function categoryTotals(expenses: Schemas["Expense"][], categories: Schemas["Category"][]): CategoryTotal[] {
   const sums = new Map<string, { totalCents: number; count: number }>();
   for (const e of expenses) {
@@ -26,6 +31,11 @@ export function categoryTotals(expenses: Schemas["Expense"][], categories: Schem
   });
 }
 
+/**
+ * Adds up amounts.
+ * @param values - Integer cents; refunds are negative.
+ * @returns The sum; 0 when there are none.
+ */
 export function sumCents(values: number[]): number {
   return values.reduce((sum, v) => sum + v, 0);
 }
@@ -36,6 +46,11 @@ export interface IncomeTotals {
   netCents: number;
 }
 
+/**
+ * Adds up income entries' three figures.
+ * @param entries - The entries.
+ * @returns The totals in integer cents.
+ */
 export function incomeTotals(entries: Schemas["IncomeEntry"][]): IncomeTotals {
   return {
     grossCents: sumCents(entries.map((e) => e.gross_cents)),
@@ -44,7 +59,12 @@ export function incomeTotals(entries: Schemas["IncomeEntry"][]): IncomeTotals {
   };
 }
 
-/** Case-insensitive match on the merchant name or the note. An empty query matches everything. */
+/**
+ * Case-insensitive match on the merchant name or the note. An empty query matches everything.
+ * @param expense - The expense or refund.
+ * @param query - The filter text; spaces around it are ignored.
+ * @returns True when it matches.
+ */
 export function matchesSearch(expense: Schemas["Expense"], query: string): boolean {
   const q = query.trim().toLocaleLowerCase();
   if (!q) return true;
@@ -53,7 +73,13 @@ export function matchesSearch(expense: Schemas["Expense"], query: string): boole
   );
 }
 
-/** Case-insensitive match on the source name or the note. An empty query matches everything. */
+/**
+ * Case-insensitive match on the source name or the note. An empty query matches everything.
+ * @param entry - The income entry.
+ * @param sourceName - Its source's name.
+ * @param query - The filter text; spaces around it are ignored.
+ * @returns True when it matches.
+ */
 export function matchesIncomeSearch(entry: Schemas["IncomeEntry"], sourceName: string, query: string): boolean {
   const q = query.trim().toLocaleLowerCase();
   if (!q) return true;

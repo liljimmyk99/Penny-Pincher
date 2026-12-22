@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { ALL_TIME_FROM, describeMatch, fetchRange, lastPurchase, needsExactFetch, toRange, leadingEmpty, matchesTrend, rangeLabel, transactionsLink, trendRange, trendStats } from "./trends";
 
+/**
+ * One month of a trend.
+ * @param period - `YYYY-MM`.
+ * @param total_cents - Its total in integer cents.
+ * @param count - Its number of entries.
+ * @returns The bucket.
+ */
 const bucket = (period: string, total_cents: number, count: number) => ({ period, total_cents, count });
 const trend = { id: "t", name: "T", match_type: "merchant", merchant_id: "m1", category_id: null, match_text: null, split_by_category: false, range: "last_12", since_date: null, measure: "amount", sort_order: 0, created_at: "", updated_at: "" } as const;
 
 describe("trendRange", () => {
+  /**
+   * A trend's range as seen in March 2026.
+   * @param range - The range.
+   * @param since_date - The date for "since", `YYYY-MM-DD`.
+   * @returns The first and last date.
+   */
   const at = (range: string, since_date: string | null = null) => trendRange({ range, since_date } as never, "2026-03");
   it("covers the last N months ending with the current one", () => {
     expect(at("last_3")).toEqual({ from: "2026-01-01", to: "2026-03-31" });

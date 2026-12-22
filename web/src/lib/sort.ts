@@ -15,10 +15,19 @@ export interface SortState<K extends string> {
   order: SortOrder;
 }
 
-/** Dates and amounts start largest (newest) first; text starts A→Z. */
+/**
+ * Dates and amounts start largest (newest) first; text starts A→Z.
+ * @param kind - What the column holds.
+ * @returns The direction of a column's first click.
+ */
 export const firstOrder = (kind: SortKind): SortOrder => (kind === "text" ? "asc" : "desc");
 
-/** A header click: the same column reverses, another column starts at its first order. */
+/**
+ * A header click: the same column reverses, another column starts at its first order.
+ * @param current - The sort in effect.
+ * @param column - The column that was clicked.
+ * @returns The sort to apply.
+ */
 export function nextSort<K extends string>(current: SortState<K>, column: SortColumn<K>): SortState<K> {
   if (current.key === column.key) return { key: column.key, order: current.order === "asc" ? "desc" : "asc" };
   return { key: column.key, order: firstOrder(column.kind) };
@@ -29,15 +38,33 @@ const ORDER_LABELS: Record<SortKind, Record<SortOrder, string>> = {
   text: { asc: "A–Z", desc: "Z–A" },
   amount: { desc: "largest first", asc: "smallest first" },
 };
+/**
+ * The words for a direction, such as "newest first" or "A–Z".
+ * @param kind - What the column holds.
+ * @param order - The direction.
+ * @returns The wording for the sort menu.
+ */
 export const orderLabel = (kind: SortKind, order: SortOrder) => ORDER_LABELS[kind][order];
 
-/** The sort in `?sort=&order=`. An unknown column is the first one (date), newest first. */
+/**
+ * The sort in `?sort=&order=`. An unknown column is the first one (date), newest first.
+ * An unknown direction is the column's first order.
+ * @param columns - The table's columns; the first one is the default.
+ * @param sort - The `sort` parameter, or null when absent.
+ * @param order - The `order` parameter, or null when absent.
+ * @returns The sort to apply.
+ */
 export function readSort<K extends string>(columns: readonly SortColumn<K>[], sort: string | null, order: string | null): SortState<K> {
   const column = columns.find((c) => c.key === sort) ?? columns[0];
   return { key: column.key, order: order === "asc" || order === "desc" ? order : firstOrder(column.kind) };
 }
 
-/** The address values for a sort; null drops a parameter that holds its default. */
+/**
+ * The address values for a sort; null drops a parameter that holds its default.
+ * @param columns - The table's columns; the first one is the default.
+ * @param state - The sort in effect.
+ * @returns The `sort` and `order` parameters, both null for the default sort.
+ */
 export function sortParams<K extends string>(columns: readonly SortColumn<K>[], state: SortState<K>) {
   const column = columns.find((c) => c.key === state.key) ?? columns[0];
   const isFirst = column === columns[0];
@@ -52,6 +79,12 @@ const collator = new Intl.Collator(undefined, { sensitivity: "base" });
 /**
  * A sorted copy. Empty values (no note, no category) are always last; ties are
  * newest first, then the input's order.
+ * Text compares without regard to case or accents.
+ * @param rows - The rows; not changed.
+ * @param state - The sort in effect; only its direction is used here.
+ * @param value - Reads the sorted column from a row. Two numbers compare as numbers, anything else
+ *   as text.
+ * @returns A new array.
  */
 export function sortRows<T extends { date: string }>(
   rows: readonly T[],
@@ -59,6 +92,11 @@ export function sortRows<T extends { date: string }>(
   value: (row: T) => string | number | null | undefined,
 ): T[] {
   const dir = order === "asc" ? 1 : -1;
+  /**
+   * Whether a value counts as empty, so it sorts last in both directions.
+   * @param v - The column's value.
+   * @returns True for null, undefined and "".
+   */
   const empty = (v: string | number | null | undefined) => v === null || v === undefined || v === "";
   return [...rows].sort((a, b) => {
     const va = value(a);

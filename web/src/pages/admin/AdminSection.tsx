@@ -13,7 +13,10 @@ import {
   statusLabel,
 } from "./format";
 
-/** Settings › Admin (root §6.12): app status tiles, then the accounts. */
+/**
+ * Settings › Admin (root §6.12): app status tiles, then the accounts.
+ * @returns The section.
+ */
 export function AdminSection() {
   return (
     <>
@@ -27,6 +30,10 @@ export function AdminSection() {
   );
 }
 
+/**
+ * The API, database and backup tiles, read from the admin status.
+ * @returns The tiles, or a loading or error line.
+ */
 function StatusTiles() {
   const status = useAdminStatus();
   if (status.isPending) return <StatusLine>Loading status…</StatusLine>;
@@ -85,6 +92,11 @@ function StatusTiles() {
   );
 }
 
+/**
+ * One status tile. The dot is decorative; `value` says the same.
+ * @param props - The title, the main figure, the dot's tone (none by default) and the lines below.
+ * @returns The tile.
+ */
 function Tile({
   title,
   value,
@@ -123,6 +135,11 @@ function Tile({
   );
 }
 
+/**
+ * One label and value in a tile.
+ * @param props - The two texts.
+ * @returns The line.
+ */
 function Line({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">

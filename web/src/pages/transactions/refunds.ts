@@ -9,6 +9,11 @@ import { formatCents } from "../../lib/money";
 
 type Expense = Schemas["Expense"];
 
+/**
+ * Whether an entry is a refund: a negative amount.
+ * @param e - The entry.
+ * @returns True for a refund.
+ */
 export const isRefund = (e: Expense) => e.amount_cents < 0;
 
 export interface RefundTag {
@@ -20,6 +25,9 @@ export interface RefundTag {
  * The one tag on a refund row. "From <Month>" wins when the original is in an
  * earlier month (with the year when it differs); otherwise the refund is full
  * when it covers the original's whole amount. Null while the original loads.
+ * @param refund - The refund.
+ * @param original - The expense it is linked to, once loaded.
+ * @returns The tag, or null.
  */
 export function refundTag(refund: Expense, original: Expense | undefined): RefundTag | null {
   if (!refund.refunded_expense_id) return { kind: "unlinked", label: "Not linked" };
@@ -35,7 +43,11 @@ export function refundTag(refund: Expense, original: Expense | undefined): Refun
     : { kind: "partial", label: "Partial refund" };
 }
 
-/** "Corner Store · Mar 12 · $50.00": what a refund's "Refund for" link reads. */
+/**
+ * "Corner Store · Mar 12 · $50.00": what a refund's "Refund for" link reads.
+ * @param original - The expense.
+ * @returns The text.
+ */
 export function describeOriginal(original: Expense): string {
   return `${original.merchant.name} · ${formatShortDate(original.date)} · ${formatCents(original.amount_cents)}`;
 }
@@ -47,7 +59,11 @@ export interface OriginalStatus {
   netCents: number;
 }
 
-/** What happened to an expense that refunds point at; null when none do. */
+/**
+ * What happened to an expense that refunds point at; null when none do.
+ * @param expense - The entry. A refund has no status.
+ * @returns The status, or null.
+ */
 export function originalStatus(expense: Expense): OriginalStatus | null {
   if (isRefund(expense) || expense.refunded_total_cents === 0) return null;
   const netCents = expense.amount_cents + expense.refunded_total_cents;
@@ -69,6 +85,11 @@ export interface RefundTotals {
   afterCents: number;
 }
 
+/**
+ * Adds up a month's refunds and expenses.
+ * @param expenses - The month's expenses and refunds.
+ * @returns The totals in integer cents, and the counts.
+ */
 export function refundTotals(expenses: Expense[]): RefundTotals {
   let refundCents = 0;
   let refundCount = 0;
@@ -89,6 +110,12 @@ export function refundTotals(expenses: Expense[]): RefundTotals {
 /** The "Refunds" and "Not linked" chips. */
 export type RefundFilter = "refunds" | "unlinked";
 
+/**
+ * Whether an entry passes the refund filter.
+ * @param e - The entry.
+ * @param filter - The filter, or null to let everything through.
+ * @returns True when it does.
+ */
 export function matchesRefundFilter(e: Expense, filter: RefundFilter | null): boolean {
   if (filter === "refunds") return isRefund(e);
   if (filter === "unlinked") return isRefund(e) && !e.refunded_expense_id;
@@ -100,6 +127,9 @@ export function matchesRefundFilter(e: Expense, filter: RefundFilter | null): bo
  * category, dated on or before the refund, with enough left (after earlier
  * refunds) to cover it; the closest one before the refund wins. Candidates
  * arrive newest first, so ties keep the most recent.
+ * @param refund - The refund.
+ * @param candidates - Expenses to choose from; refunds among them are skipped.
+ * @returns The best match, or null when nothing fits.
  */
 export function suggestOriginal(refund: Expense, candidates: Expense[]): Expense | null {
   let best: Expense | null = null;

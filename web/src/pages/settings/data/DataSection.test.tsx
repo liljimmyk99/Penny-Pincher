@@ -6,6 +6,11 @@ import { DataSection } from "./DataSection";
 import { ImportHistory } from "../../import/ImportHistory";
 import { ExportCard } from "./ExportCard";
 
+/**
+ * A finished import as the history lists it.
+ * @param extra - Fields to change.
+ * @returns The summary.
+ */
 const imp = (extra: Partial<Schemas["ImportSummary"]>): Schemas["ImportSummary"] =>
   ({
     id: "1",
@@ -79,6 +84,12 @@ describe("Settings › Data", () => {
 
   it("lists imports and undoes a batch after confirming", async () => {
     let status: Schemas["ImportSummary"]["status"] = "completed";
+    /**
+     * A fake API with one import that can be undone.
+     * @param _req - Not used.
+     * @param url - The request's URL.
+     * @returns The answer, or undefined for any other route.
+     */
     const handler: Handler = (_req, url) => {
       if (url.pathname === "/v1/imports") return Response.json({ items: [imp({ status })] });
       if (url.pathname === "/v1/imports/1/undo") {

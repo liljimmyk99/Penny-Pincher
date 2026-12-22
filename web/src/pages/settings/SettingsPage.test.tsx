@@ -9,6 +9,11 @@ import { SessionProvider } from "../../auth/SessionProvider";
 import { fakeAuth, testMe } from "../../test/fakeAuth";
 import { shellFetch } from "../../test/summary";
 
+/**
+ * Renders the whole app, signed in as the test user, at an address.
+ * @param path - The address.
+ * @returns A user to act with.
+ */
 function renderAt(path: string) {
   const auth = fakeAuth("test-token");
   const session = createSession(auth);
@@ -32,7 +37,15 @@ function renderAt(path: string) {
   return userEvent.setup();
 }
 
+/**
+ * The page's title.
+ * @returns The element.
+ */
 const heading = () => screen.getByRole("heading", { level: 1 });
+/**
+ * The list of sections.
+ * @returns The element.
+ */
 const sectionsNav = () => screen.getByRole("navigation", { name: "Settings sections" });
 const SECTIONS = ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Server"];
 const SECTION_LINKS = SECTIONS.length;

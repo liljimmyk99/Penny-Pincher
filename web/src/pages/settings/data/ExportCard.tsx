@@ -18,7 +18,11 @@ const FORMATS: { value: ExportFormat; label: string; name: string; hint: string 
 const ALL = "all";
 const CUSTOM = "custom";
 
-/** "All time", this year and the two before it, or a custom range. */
+/**
+ * "All time", this year and the two before it, or a custom range.
+ * @param today - The date that decides which years are offered.
+ * @returns The select's options.
+ */
 function rangeOptions(today = new Date()) {
   const year = today.getFullYear();
   return [
@@ -32,6 +36,7 @@ function rangeOptions(today = new Date()) {
  * Settings › Data › Export (root §6.13, #258): CSV (a zip of expenses.csv and
  * income.csv) or Excel, for all time, a year or a custom range. Amounts are
  * integer cents plus a column in the user's formats (Preferences).
+ * @returns The card.
  */
 export function ExportCard() {
   const exporter = useExportData();
@@ -43,6 +48,11 @@ export function ExportCard() {
   const badRange = custom && from !== "" && to !== "" && from > to;
   const chosen = FORMATS.find((f) => f.value === format) ?? FORMATS[0];
 
+  /**
+   * The chosen range as dates.
+   * @returns Both ends inclusive, `YYYY-MM-DD`. Nothing for all time; an empty end of a custom
+   *   range is open.
+   */
   function bounds(): { from?: string; to?: string } {
     if (range === ALL) return {};
     if (custom) return { from, to };

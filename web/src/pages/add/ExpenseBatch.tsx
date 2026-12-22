@@ -41,12 +41,21 @@ import {
 } from "./expenseRows";
 
 const count = { format: formatCount };
+/**
+ * A count with the right noun.
+ * @param n - How many.
+ * @param one - The noun for one.
+ * @param many - The noun for any other number.
+ * @returns For example "3 entries".
+ */
 const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;
 
 /**
  * The expense table: one row is a quick single entry, "Add row" makes it a
  * batch. Enter moves to the next row (adding one), ⌘/Ctrl+Enter saves every
  * row through the batch endpoint, all or nothing.
+ * @param props - The month new rows are dated in, `YYYY-MM`.
+ * @returns The card with the table and its actions.
  */
 export function ExpenseBatch({ month }: { month: string }) {
   const api = useApi();
@@ -74,18 +83,46 @@ export function ExpenseBatch({ month }: { month: string }) {
     fields.current.get(target)?.focus();
   });
 
+  /**
+   * The key a cell's control is kept under, for moving focus.
+   * @param row - The row.
+   * @param field - The cell.
+   * @returns The key.
+   */
   const fieldKey = (row: ExpenseRow, field: RowField) => `${row.key}:${field}`;
+  /**
+   * Makes the ref that keeps a cell's control.
+   * @param row - The row.
+   * @param field - The cell.
+   * @returns A ref callback.
+   */
   const register = (row: ExpenseRow, field: RowField) => (el: HTMLElement | null) => {
     if (el) fields.current.set(fieldKey(row, field), el);
     else fields.current.delete(fieldKey(row, field));
   };
+  /**
+   * Focuses a cell after the next render, for a row that isn't drawn yet.
+   * @param row - The row.
+   * @param field - The cell.
+   */
   const focusLater = (row: ExpenseRow, field: RowField) => {
     pendingFocus.current = fieldKey(row, field);
   };
 
   const categoryList = categories.data ?? [];
+  /**
+   * A category's name by id.
+   * @param id - The category's id.
+   * @returns The name, or "Unknown category".
+   */
   const categoryName = (id: string) => categoryList.find((c) => c.id === id)?.name ?? "Unknown category";
 
+  /**
+   * Changes one row and drops the "Saved …" line.
+   * @param key - The row's key.
+   * @param patch - The fields to change.
+   * @param clear - The cells whose errors no longer apply.
+   */
   function update(key: number, patch: Partial<ExpenseRow>, clear?: RowField[]) {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
     setSaved(null);
@@ -100,7 +137,13 @@ export function ExpenseBatch({ month }: { month: string }) {
     }
   }
 
-  /** Once the merchant is known, prefill its usual category. */
+  /**
+   * Once the merchant is known, prefill its usual category.
+   * A category the user chose is never replaced, and nothing happens if the merchant changed
+   * meanwhile. A failed lookup is ignored.
+   * @param row - The row as it was when the merchant was entered.
+   * @param merchant - The suggestion picked, or null to look up the typed name.
+   */
   async function resolveMerchant(row: ExpenseRow, merchant: Schemas["Merchant"] | null) {
     try {
       const found = merchant ?? (await findMerchant(qc, api, row.merchant));
@@ -125,6 +168,11 @@ export function ExpenseBatch({ month }: { month: string }) {
     }
   }
 
+  /**
+   * Adds an empty row, dated like the row before it, and focuses its merchant.
+   * @param refund - Makes it a refund row.
+   * @param after - The row to add it below; the end by default.
+   */
   function addRow(refund = false, after?: ExpenseRow) {
     const last = after ?? rows[rows.length - 1];
     const row = emptyRow(last?.date ?? defaultDateFor(month), refund);
@@ -136,6 +184,11 @@ export function ExpenseBatch({ month }: { month: string }) {
     focusLater(row, "merchant");
   }
 
+  /**
+   * Removes a row and focuses the one that takes its place. The last row is replaced with an empty
+   * one of the same date.
+   * @param row - The row to remove.
+   */
   function removeRow(row: ExpenseRow) {
     const index = rows.findIndex((r) => r.key === row.key);
     const rest = rows.filter((r) => r.key !== row.key);
@@ -150,6 +203,7 @@ export function ExpenseBatch({ month }: { month: string }) {
     focusLater(focusRow, "merchant");
   }
 
+  /** Drops every row and message and starts over with one empty row. Nothing saved is affected. */
   function discard() {
     const row = emptyRow(defaultDateFor(month));
     setRows([row]);
@@ -162,6 +216,10 @@ export function ExpenseBatch({ month }: { month: string }) {
   const filled = rows.filter((r) => !isBlank(r));
   const netCents = filled.reduce((sum, r) => sum + (rowCents(r) ?? 0), 0);
 
+  /**
+   * Checks the filled rows and saves them as one batch, all or nothing. Blank rows are ignored.
+   * After a failure the rows stay, with the errors on them.
+   */
   async function save() {
     if (createExpenses.isPending) return;
     setSaved(null);
@@ -196,6 +254,10 @@ export function ExpenseBatch({ month }: { month: string }) {
     }
   }
 
+  /**
+   * Focuses the first cell with an error, going down the rows.
+   * @param found - The errors by row key.
+   */
   function focusFirstError(found: Map<number, RowErrors>) {
     const order: RowField[] = ["date", "merchant", "link", "category", "amount", "note"];
     for (const r of rows) {
@@ -208,7 +270,11 @@ export function ExpenseBatch({ month }: { month: string }) {
     }
   }
 
-  /** Enter: next row (adding one at the end). ⌘/Ctrl+Enter: save everything. */
+  /**
+   * Enter: next row (adding one at the end). ⌘/Ctrl+Enter: save everything.
+   * @param e - The key press in one of the row's cells.
+   * @param row - The row.
+   */
   function onRowKeyDown(e: KeyboardEvent<HTMLElement>, row: ExpenseRow) {
     if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
@@ -290,7 +356,17 @@ export function ExpenseBatch({ month }: { month: string }) {
             const rowLabel = `row ${n}`;
             const e = errors.get(row.key) ?? {};
             const refund = isRefund(row);
+            /**
+             * The id of a cell's error message.
+             * @param f - The cell.
+             * @returns The id, or undefined when the cell has no error.
+             */
             const errId = (f: RowField) => (e[f] ? `exp-${row.key}-${f}-err` : undefined);
+            /**
+             * What describes a cell to assistive tech: its error, then the keyboard hint.
+             * @param f - The cell.
+             * @returns Space-separated ids.
+             */
             const describedBy = (f: RowField) => [errId(f), "expense-keys"].filter(Boolean).join(" ");
             const messages = (Object.entries(e) as [RowField, string | undefined][]).filter(([, m]) => m);
             const cell = "align-top whitespace-normal";

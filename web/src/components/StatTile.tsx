@@ -29,6 +29,8 @@ type StatTileProps = {
 /**
  * A summary tile (#170): a Card with a label, a 26px/700 figure in tabular
  * numerals and optional sub-text. Replaces the old `.tile` markup.
+ * @param props - The label, the formatted figure and how it looks.
+ * @returns The tile.
  */
 export function StatTile({ label, value, sub, tone = "default", className }: StatTileProps) {
   return (
@@ -40,7 +42,11 @@ export function StatTile({ label, value, sub, tone = "default", className }: Sta
   );
 }
 
-/** A row of summary tiles: a named group, 16px apart, wrapping on narrow windows. */
+/**
+ * A row of summary tiles: a named group, 16px apart, wrapping on narrow windows.
+ * @param props - The group's accessible name and the tiles.
+ * @returns The row.
+ */
 export function TileRow({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={label} className={cn("flex flex-wrap gap-4", className)}>

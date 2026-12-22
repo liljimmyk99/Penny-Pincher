@@ -7,15 +7,28 @@ import { errorMessage, useDownloadImportTemplate, useImportMutations, type Impor
 import { uploadErrorText, XLSX_ACCEPT } from "./hints";
 import { ErrorLine } from "./parts";
 
+/**
+ * The first step: download the template, then drop or choose the filled-in file.
+ * @param props - `onUploaded`, called with the new import once the file has been checked.
+ * @returns The two cards.
+ */
 export function UploadStage({ onUploaded }: { onUploaded: (record: ImportRecord) => void }) {
   const template = useDownloadImportTemplate();
   const { upload } = useImportMutations();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
+  /**
+   * Uploads a file for review. Nothing is imported yet.
+   * @param file - The file, or undefined when none was given.
+   */
   function send(file: File | undefined) {
     if (file) upload.mutate(file, { onSuccess: onUploaded });
   }
+  /**
+   * Uploads the first dropped file; any others are ignored.
+   * @param e - The drop event.
+   */
   function drop(e: DragEvent) {
     e.preventDefault();
     setOver(false);

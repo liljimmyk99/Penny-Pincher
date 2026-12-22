@@ -10,7 +10,10 @@ import { formatDateTime } from "../admin/format";
 /** This web app's build, from `VITE_APP_VERSION` at build time (the web Dockerfile's VERSION). */
 const APP_VERSION = import.meta.env.VITE_APP_VERSION || "dev";
 
-/** The address this page talks to: its own origin and sub-path (root §6.15: read-only on the web). */
+/**
+ * The address this page talks to: its own origin and sub-path (root §6.15: read-only on the web).
+ * @returns The URL without a trailing slash.
+ */
 function serverUrl(): string {
   return window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, "");
 }
@@ -18,6 +21,7 @@ function serverUrl(): string {
 /**
  * Settings › Server (#255): the read-only server URL, Connected / Unreachable
  * from `GET /healthz`, Test connection, and the app and API versions.
+ * @returns The card.
  */
 export function ServerSection() {
   const health = useHealth();

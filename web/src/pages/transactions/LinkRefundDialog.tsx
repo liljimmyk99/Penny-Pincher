@@ -38,6 +38,9 @@ interface Props {
  * "Link…" on an unlinked refund (web/AGENTS.md "Refunds"): searches expenses
  * from the 90 days up to the refund's date, preselects a Suggested match, and
  * sets `refunded_expense_id` on confirm. Linking is optional.
+ * @param props - The refund, a lookup for category names, and what to do on closing and once it is
+ *   linked.
+ * @returns The open dialog.
  */
 export function LinkRefundDialog({ refund, categoryName, onClose, onLinked }: Props) {
   const uid = useId();
@@ -56,6 +59,10 @@ export function LinkRefundDialog({ refund, categoryName, onClose, onLinked }: Pr
     suggested && matching.includes(suggested) ? [suggested, ...matching.filter((c) => c !== suggested)] : matching;
   const shown = ordered.slice(0, SHOWN);
 
+  /**
+   * Links the refund to the chosen expense. A failure shows in the dialog.
+   * @param e - The form's submit event.
+   */
   async function submit(e: FormEvent) {
     e.preventDefault();
     const original = all.find((c) => c.id === selected);

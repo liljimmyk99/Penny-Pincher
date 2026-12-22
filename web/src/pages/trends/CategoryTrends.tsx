@@ -31,7 +31,10 @@ type Measure = "amount" | "count";
 const MEASURES = [{ value: "amount", label: "Amount" }, { value: "count", label: "Count" }] as const;
 const BASES = [{ value: "yoy", label: "Year over year" }, { value: "mom", label: "Month over month" }] as const;
 
-/** Trends → By category (web/AGENTS.md "Trends"). */
+/**
+ * Trends → By category (web/AGENTS.md "Trends").
+ * @returns The measure and year controls above the charts, or a loading or error state.
+ */
 export function CategoryTrends() {
   const today = todayISO();
   const [year, setYear] = useState(Number(today.slice(0, 4)));
@@ -41,6 +44,10 @@ export function CategoryTrends() {
   const [basis, setBasis] = useState<MoverBasis>("yoy");
   const trends = useCategoryTrends(year);
   const counts = useCategoryCounts(year, trends.data?.categories, measure === "count");
+  /**
+   * Opens another year on its default month, with all spending.
+   * @param y - The year.
+   */
   const changeYear = (y: number) => {
     setYear(y);
     setIndex(defaultMonthIndex(y, today));
@@ -96,10 +103,22 @@ interface View {
   setBasis: (b: MoverBasis) => void;
 }
 
+/**
+ * A loaded year: the category select, the tiles, the two charts and the monthly table.
+ * @param props - The figures (in cents, or transaction counts for the "count" measure), the
+ *   categories to choose from, today as `YYYY-MM-DD`, the measure, and the view state kept by the
+ *   parent.
+ * @returns The sections.
+ */
 function Body({ data, categories, today, measure, view }: { data: Trends; categories: Series[]; today: string; measure: Measure; view: View }) {
   const { selected, setSelected, index, setIndex, basis, setBasis } = view;
   const isCount = measure === "count";
   const unit = isCount ? "count" : "cents";
+  /**
+   * A figure as text in the current measure.
+   * @param v - Integer cents, or a number of transactions.
+   * @returns The amount or count.
+   */
   const fmt = (v: number) => (isCount ? formatCount(v) : formatCents(v));
   const noun = isCount ? "Transactions" : "Spend";
   const mobile = useIsMobile();

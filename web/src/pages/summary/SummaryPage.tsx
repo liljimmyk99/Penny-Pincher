@@ -42,12 +42,20 @@ const VIEWS = [
 ] as const;
 
 const count = { format: formatCount };
+/**
+ * A count with the right noun.
+ * @param n - How many.
+ * @param one - The noun for one.
+ * @param many - The noun for any other number.
+ * @returns For example "3 entries".
+ */
 const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;
 
 /**
  * The landing screen: the current month at a glance (web/AGENTS.md "Summary"
  * and "Empty states"). The month is in the address (`?month=`), like Add
  * entries and Transactions.
+ * @returns The page.
  */
 export function SummaryPage() {
   const [month, setMonth] = useMonthParam({ landing: true });
@@ -130,6 +138,13 @@ const INCOME_TILE: Record<IncomeView, { label: string; cents: (t: Schemas["Incom
   net: { label: "Net income", cents: (t) => t.net_cents },
 };
 
+/**
+ * A loaded month: the Left over figure, the tiles, income, spending and recent entries. An empty
+ * month shows ways to start instead of the sections.
+ * @param props - The month (`YYYY-MM`), its summary, the income figure to lead with, and what
+ *   "Apply a template" does.
+ * @returns The sections.
+ */
 function SummaryBody({ month, data, view, onOfferTemplate }: { month: string; data: Summary; view: IncomeView; onOfferTemplate: () => void }) {
   const { income, spending } = data;
   const tile = INCOME_TILE[view];
@@ -209,7 +224,11 @@ function SummaryBody({ month, data, view, onOfferTemplate }: { month: string; da
   );
 }
 
-/** A dashed panel for a section with nothing logged yet, with a link to add some. */
+/**
+ * A dashed panel for a section with nothing logged yet, with a link to add some.
+ * @param props - The text, and the link's address and label.
+ * @returns The panel.
+ */
 function EmptyPanel({ children, to, action }: { children: ReactNode; to: string; action: string }) {
   return (
     <div className="flex flex-col items-start gap-3 rounded-xl border-2 border-dashed border-input p-5 text-muted-foreground">
@@ -244,6 +263,9 @@ const chosenRow = "font-semibold text-income";
  * Income per source as the V2 canvas draws it: one column per source with
  * entries, then "All sources combined", and rows Gross / Gross taxable / Net /
  * Tax rate (root AGENTS.md §6.10). A source's header opens its entries (§6.4).
+ * @param props - The month (`YYYY-MM`), its summary, the income figure to highlight, and what
+ *   selecting a source does with its id.
+ * @returns The card. Sources without entries are left out.
  */
 function IncomeSection({
   month,
@@ -328,6 +350,12 @@ function IncomeSection({
   );
 }
 
+/**
+ * Spending by category as ranked bars or a donut. Selecting a category only highlights it. A phone
+ * starts with the top five.
+ * @param props - The month (`YYYY-MM`) and its summary.
+ * @returns The card.
+ */
 function SpendingPanel({ month, data }: { month: string; data: Summary }) {
   const [view, setView] = useState<View>("bars");
   const [highlighted, setHighlighted] = useState<string | null>(null);
@@ -335,6 +363,10 @@ function SpendingPanel({ month, data }: { month: string; data: Summary }) {
   const compare = usePreferences().data?.compare_last_month !== false;
   const net = data.income.combined.net_cents;
   const ranked = rankedCategories(spending.categories);
+  /**
+   * Highlights a category, or clears it when it already is.
+   * @param id - The category's id.
+   */
   const toggle = (id: string) => setHighlighted((h) => (h === id ? null : id));
 
   const mobile = useIsMobile();
@@ -399,7 +431,11 @@ function SpendingPanel({ month, data }: { month: string; data: Summary }) {
   );
 }
 
-/** The donut's legend: the same rows as the bars, as buttons that only highlight. */
+/**
+ * The donut's legend: the same rows as the bars, as buttons that only highlight.
+ * @param props - The rows, the highlighted one if any, and what selecting one does.
+ * @returns The list.
+ */
 function RankedLegend({
   rows,
   highlightedId,

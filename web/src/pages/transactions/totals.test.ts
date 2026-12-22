@@ -3,6 +3,12 @@ import { categoryTotals, incomeTotals, matchesSearch } from "./totals";
 
 const stamp = "2020-01-01T00:00:00Z";
 
+/**
+ * A category as the API returns it.
+ * @param id - Its id, also used as its sort order.
+ * @param name - Its name.
+ * @returns The category.
+ */
 const category = (id: string, name: string): Schemas["Category"] => ({
   id,
   name,
@@ -14,6 +20,14 @@ const category = (id: string, name: string): Schemas["Category"] => ({
   updated_at: stamp,
 });
 
+/**
+ * An expense as the API returns it; a negative amount makes it a refund.
+ * @param id - Its id.
+ * @param categoryId - Its category's id.
+ * @param cents - Integer cents.
+ * @param extra - Fields to change.
+ * @returns The expense.
+ */
 const expense = (id: string, categoryId: string, cents: number, extra: Partial<Schemas["Expense"]> = {}): Schemas["Expense"] => ({
   id,
   date: "2020-03-10",
@@ -46,6 +60,13 @@ describe("categoryTotals", () => {
 
 describe("incomeTotals", () => {
   it("adds gross, taxable and net", () => {
+    /**
+     * An income entry with only its amounts.
+     * @param gross - Gross in integer cents.
+     * @param taxable - Gross taxable in integer cents.
+     * @param net - Net in integer cents.
+     * @returns The entry.
+     */
     const entry = (gross: number, taxable: number, net: number) =>
       ({ gross_cents: gross, gross_taxable_cents: taxable, net_cents: net }) as Schemas["IncomeEntry"];
     expect(incomeTotals([entry(100000, 90000, 70000), entry(5000, 0, 5000)])).toEqual({

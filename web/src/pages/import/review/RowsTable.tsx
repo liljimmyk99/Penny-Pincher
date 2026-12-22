@@ -15,6 +15,12 @@ import { sheetLabel } from "./helpers";
 import { isSelected, rowKey, rowStatusLabel, type Selection } from "./selection";
 
 
+/**
+ * The figure for the Amount column: an expense's amount, or an income row's net with its gross
+ * beside it.
+ * @param r - The row.
+ * @returns Integer cents, null when the file's value couldn't be read, and the text beside it.
+ */
 function amountOf(r: ImportReviewRow): { cents: number | null; extra?: string } {
   if (r.sheet === "expenses") return { cents: r.amount_cents };
   return { cents: r.net_cents, extra: r.gross_cents == null ? undefined : `gross ${formatCents(r.gross_cents)}` };
@@ -23,6 +29,12 @@ function amountOf(r: ImportReviewRow): { cents: number | null; extra?: string } 
 type Field = "date" | "category" | "merchant" | "amount" | "note";
 type Draft = Partial<Record<Field, string>>;
 
+/**
+ * A cell's current value as the text its input starts with.
+ * @param r - The row.
+ * @param f - The cell.
+ * @returns The text; "" when there is no value.
+ */
 function original(r: ImportReviewRow, f: Field): string {
   switch (f) {
     case "date":
@@ -40,7 +52,13 @@ function original(r: ImportReviewRow, f: Field): string {
   }
 }
 
-/** Only the fields the user touched, or an error text. Exported for tests. */
+/**
+ * Only the fields the user touched, or an error text.
+ * An emptied merchant is left as it was, and an emptied note is cleared.
+ * @param r - The row as it is now.
+ * @param draft - The typed text per cell.
+ * @returns The changes for the API (perhaps none), or the error text.
+ */
 function draftChanges(r: ImportReviewRow, draft: Draft): { changes?: ImportRowChanges; error?: string } {
   const changes: ImportRowChanges = {};
   for (const f of Object.keys(draft) as Field[]) {
@@ -68,6 +86,8 @@ function draftChanges(r: ImportReviewRow, draft: Draft): { changes?: ImportRowCh
  * The review list (shadcn Table). Status badges carry their text, never colour alone.
  * Double-click a cell to edit it (Enter saves, Esc cancels); the Edit button opens the whole row
  * in place, which is how a phone edits.
+ * @param props - The page's rows, the selection, and what to do when rows are picked or edited.
+ * @returns The table, with placeholder rows while the first page loads.
  */
 export function RowsTable({
   rows,
@@ -92,26 +112,49 @@ export function RowsTable({
   const [error, setError] = useState<string | null>(null);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
 
+  /** Leaves editing and drops what was typed. */
   const stop = () => {
     setEditing(null);
     setDraft({});
     setError(null);
   };
+  /**
+   * Starts editing a cell or the whole row. A skipped row can't be edited.
+   * @param r - The row.
+   * @param field - The cell, or "row" for all of them.
+   */
   const begin = (r: ImportReviewRow, field: Field | "row") => {
     if (r.status === "skipped") return;
     setEditing({ key: rowKey(r), field });
     setDraft({});
     setError(null);
   };
+  /**
+   * Saves the row being edited. It stays in editing when the text isn't valid or the save failed.
+   * @param r - The row.
+   */
   async function save(r: ImportReviewRow) {
     const built = draftChanges(r, draft);
     if (built.error) return setError(built.error);
     if (!built.changes || Object.keys(built.changes).length === 0) return stop();
     if (await onSave(r, built.changes)) stop();
   }
+  /**
+   * Whether a cell shows an input now.
+   * @param r - The row.
+   * @param f - The cell.
+   * @returns True while the cell or its whole row is being edited.
+   */
   const isEditing = (r: ImportReviewRow, f: Field) => editing?.key === rowKey(r) && (editing.field === f || editing.field === "row");
 
-  /** A cell: its text, or an input while it is being edited. */
+  /**
+   * A cell: its text, or an input while it is being edited.
+   * @param r - The row.
+   * @param f - The cell.
+   * @param label - The column's name, for the input's accessible name.
+   * @param shown - What to show when it isn't being edited.
+   * @returns The cell's content.
+   */
   function cell(r: ImportReviewRow, f: Field, label: string, shown: ReactNode) {
     if (!isEditing(r, f)) return shown;
     const value = draft[f] ?? original(r, f);
@@ -152,6 +195,12 @@ export function RowsTable({
       />
     );
   }
+  /**
+   * The props that make a cell editable by double-click.
+   * @param r - The row.
+   * @param f - The cell.
+   * @returns The props to spread on the cell.
+   */
   const dbl = (r: ImportReviewRow, f: Field) => ({ onDoubleClick: () => begin(r, f) });
 
   const selectedOnPage = rows.filter((r) => isSelected(selection, r)).length;

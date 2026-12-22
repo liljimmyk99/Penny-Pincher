@@ -16,7 +16,12 @@ export interface DivergingBar {
   saving?: boolean;
 }
 
-/** Bar half-width as a percent of the track (0–50); a visible minimum for any change. */
+/**
+ * Bar half-width as a percent of the track (0–50); a visible minimum for any change.
+ * @param delta - The row's change in cents; its sign doesn't matter here.
+ * @param maxAbs - The largest change in the chart, without sign.
+ * @returns 0 for no change, otherwise 1 to 50.
+ */
 function divergingWidth(delta: number, maxAbs: number): number {
   if (delta === 0 || maxAbs <= 0) return 0;
   return Math.max(1, Math.round((Math.abs(delta) / maxAbs) * 50));
@@ -25,6 +30,8 @@ function divergingWidth(delta: number, maxAbs: number): number {
 /**
  * Biggest movers as diverging horizontal bars around a zero line (an approved
  * chart type). Increases go right, decreases left; colour says better or worse.
+ * @param props - The rows, the selected row's id, what a click does and the list's accessible name.
+ * @returns A list with one button per row.
  */
 export function DivergingBars({
   rows,

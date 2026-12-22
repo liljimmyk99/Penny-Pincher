@@ -11,7 +11,11 @@ import {
 import type { Schemas } from "../../api";
 import { ErrorAlert } from "../../components/LoadError";
 
-/** Confirms deleting a saved trend. Only the saved view goes; no entry changes. */
+/**
+ * Confirms deleting a saved trend. Only the saved view goes; no entry changes.
+ * @param props - The trend, whether the delete is running, its error, and the two actions.
+ * @returns The open dialog. It can't be closed while the delete runs.
+ */
 export function DeleteTrendDialog({
   trend,
   pending,

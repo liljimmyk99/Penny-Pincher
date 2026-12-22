@@ -5,11 +5,19 @@ import { styleSingleton } from "./cspStyleSingleton";
 /** jsdom has no constructed stylesheets; this records what would be adopted. */
 class FakeSheet {
   css = "";
+  /**
+   * Keeps the CSS text instead of parsing it.
+   * @param css - The sheet's whole new content.
+   */
   replaceSync(css: string) {
     this.css = css;
   }
 }
 
+/**
+ * The stylesheets the document has adopted, as the fakes this file installs.
+ * @returns The live `adoptedStyleSheets` list.
+ */
 const adopted = () => (document as unknown as { adoptedStyleSheets: FakeSheet[] }).adoptedStyleSheets;
 
 beforeEach(() => {

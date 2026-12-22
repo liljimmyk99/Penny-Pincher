@@ -1,6 +1,10 @@
 import { splitMatches } from "./matches";
 
-/** Text with the searched words marked (<mark>, never colour alone: marks are also announced by most readers). */
+/**
+ * Text with the searched words marked (<mark>, never colour alone: marks are also announced by most readers).
+ * @param props - The text, and the search text to mark in it (`q`).
+ * @returns The text in parts.
+ */
 export function Highlight({ text, q }: { text: string; q: string }) {
   return (
     <>

@@ -5,6 +5,10 @@ import { describe, expect, it } from "vitest";
 import { newPasswordRules } from "@/lib/password";
 import { PasswordRequirements } from "./PasswordRequirements";
 
+/**
+ * Two plain fields with the live checklist under them.
+ * @returns The fields and the list.
+ */
 function Harness() {
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");

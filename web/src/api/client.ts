@@ -22,7 +22,12 @@ export interface ApiClientOptions {
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
-/** A typed client for every route in `api/openapi.yaml`. */
+/**
+ * A typed client for every route in `api/openapi.yaml`.
+ * @param opts - Where the token comes from, what handles a dead session, and test overrides.
+ * @returns The client. Its calls resolve to `{ data, error, response }`; wrap them in `unwrap()` to
+ *   throw instead.
+ */
 export function createApiClient(opts: ApiClientOptions) {
   return createClient<paths>({
     baseUrl: opts.baseUrl ?? appOrigin(),
@@ -30,8 +35,19 @@ export function createApiClient(opts: ApiClientOptions) {
   });
 }
 
+/**
+ * A `fetch` that adds the session token to every request and reports session errors.
+ * @param options - The options `createApiClient` was given.
+ * @returns The `fetch` for openapi-fetch. It passes the response through unread, whatever its
+ *   status.
+ */
 function authFetch({ getToken, onSessionError, fetch: baseFetch }: ApiClientOptions) {
-  // Resolve the global lazily so tests can stub it after the client is created.
+  /**
+   * Resolve the global lazily so tests can stub it after the client is created.
+   * Sends a request with the test's `fetch`, or the global one.
+   * @param req - The request to send.
+   * @returns The response.
+   */
   const send = (req: Request) => (baseFetch ?? globalThis.fetch)(req);
 
   return async (request: Request): Promise<Response> => {
@@ -45,6 +61,12 @@ function authFetch({ getToken, onSessionError, fetch: baseFetch }: ApiClientOpti
   };
 }
 
+/**
+ * Adds the bearer token to a request.
+ * @param request - The request; not changed.
+ * @param token - The session token, or null when signed out.
+ * @returns A copy with the `Authorization` header, or the same request when there is no token.
+ */
 function withToken(request: Request, token: string | null): Request {
   if (!token) return request;
   const headers = new Headers(request.headers);
@@ -52,6 +74,11 @@ function withToken(request: Request, token: string | null): Request {
   return new Request(request, { headers });
 }
 
+/**
+ * Reads a response's body as JSON. This uses the body up, so callers pass a clone.
+ * @param response - The response to read.
+ * @returns The parsed body, or undefined when it isn't JSON.
+ */
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();
@@ -64,6 +91,8 @@ async function readJson(response: Response): Promise<unknown> {
  * Turns an openapi-fetch call into data-or-throw, the shape TanStack Query wants.
  * Non-2xx responses throw an ApiError with the server's code; network failures
  * throw an ApiError with code `network_error`. Aborts are rethrown untouched.
+ * @param call - The pending call from the typed client.
+ * @returns The response's data; undefined for a response with no body.
  */
 export async function unwrap<T>(
   call: Promise<{ data?: T; error?: unknown; response: Response }>,
@@ -83,7 +112,10 @@ export async function unwrap<T>(
   return data as T;
 }
 
-/** This page's origin plus the path the app is served under (no trailing slash). */
+/**
+ * This page's origin plus the path the app is served under (no trailing slash).
+ * @returns For example `https://host/penny-pincher`.
+ */
 function appOrigin(): string {
   return window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, "");
 }

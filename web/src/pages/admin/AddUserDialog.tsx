@@ -28,6 +28,11 @@ interface Props {
   onAdded: () => void;
 }
 
+/**
+ * The admin's form for a new account, then its sign-in details, shown once.
+ * @param props - What to do when it is cancelled and when it is finished.
+ * @returns The open dialog. After the user is added, closing it counts as finished.
+ */
 export function AddUserDialog({ onClose, onAdded }: Props) {
   const add = useAddUser();
   const [username, setUsername] = useState("");
@@ -40,6 +45,11 @@ export function AddUserDialog({ onClose, onAdded }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [created, setCreated] = useState<{ username: string; password: string; mustChange: boolean } | null>(null);
 
+  /**
+   * Checks the username and password and adds the user. Problems show under their fields; a taken
+   * username counts as one.
+   * @param e - The form's submit event.
+   */
   async function submit(e: FormEvent) {
     e.preventDefault();
     setAlert(null);
@@ -77,6 +87,15 @@ export function AddUserDialog({ onClose, onAdded }: Props) {
     }
   }
 
+  /**
+   * One of the text fields.
+   * @param key - The API's field name, which its errors come back under.
+   * @param label - The field's label.
+   * @param value - The typed text.
+   * @param set - Stores new text.
+   * @param hint - A line under the field.
+   * @returns The labelled field.
+   */
   const field = (key: string, label: string, value: string, set: (v: string) => void, hint?: string) => (
     <FormField label={label} description={hint} error={errors[key]}>
       {(control) => (
