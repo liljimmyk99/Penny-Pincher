@@ -53,6 +53,10 @@ final class CustomTrendsViewModel {
     @ObservationIgnored private let api: LedgerAPI
     @ObservationIgnored private let today: @MainActor () -> String
 
+    /// Creates the view model; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - api: Reads and changes the trends and reads their entries.
+    ///   - today: Returns today as `YYYY-MM-DD`; tests fix it.
     init(api: LedgerAPI, today: @escaping @MainActor () -> String = { CalendarDate.today() }) {
         self.api = api
         self.today = today
@@ -60,6 +64,8 @@ final class CustomTrendsViewModel {
 
     // MARK: Loading
 
+    /// Loads the saved trends and the pickers' lists, then each trend's months. A failure shows
+    /// only on the first load.
     func load() async {
         let firstLoad = phase != .loaded
         if firstLoad { phase = .loading }
@@ -85,6 +91,9 @@ final class CustomTrendsViewModel {
         await loadBuckets(trend)
     }
 
+    /// Loads one trend's months, and this year's for the year-to-date tile. A failure keeps months
+    /// loaded before.
+    /// - Parameter trend: The trend.
     private func loadBuckets(_ trend: SavedTrend) async {
         let range = Self.range(trend.range, sinceDate: trend.sinceDate, currentMonth: currentMonth)
         let year = String(currentMonth.prefix(4))
@@ -114,6 +123,11 @@ final class CustomTrendsViewModel {
     /// The dates to fetch for a range, always ending with the current month.
     /// "All time" asks for as many months as the API allows (trimmed after);
     /// "Since" starts on its date, kept within those months and not after the end.
+    /// - Parameters:
+    ///   - range: The time range.
+    ///   - sinceDate: The start for `.since`, `YYYY-MM-DD`.
+    ///   - currentMonth: `YYYY-MM`.
+    /// - Returns: The first and last date, `YYYY-MM-DD`.
     nonisolated static func range(_ range: TrendRange, sinceDate: String?,
                                   currentMonth: String) -> (from: String, to: String) {
         let to = CalendarDate.bounds(of: currentMonth).last
@@ -129,6 +143,10 @@ final class CustomTrendsViewModel {
 
     /// Only the months from `month` on, in the total and every category; each
     /// category's totals are summed over those months.
+    /// - Parameters:
+    ///   - trend: The months to cut.
+    ///   - month: The first month to keep, `YYYY-MM`.
+    /// - Returns: The shorter trend.
     nonisolated static func cut(_ trend: CustomTrend, fromMonth month: String) -> CustomTrend {
         var result = trend
         result.buckets = trend.buckets.filter { $0.period >= month }
@@ -144,6 +162,8 @@ final class CustomTrendsViewModel {
 
     /// "All time" starts with the first month that has a match (the current
     /// month alone when nothing matched); each category drops the same months.
+    /// - Parameter trend: The months to trim.
+    /// - Returns: The shorter trend.
     nonisolated static func trimmed(_ trend: CustomTrend) -> CustomTrend {
         let drop = trend.buckets.firstIndex(where: \.hasMatches) ?? max(trend.buckets.count - 1, 0)
         var result = trend
@@ -157,6 +177,8 @@ final class CustomTrendsViewModel {
     }
 
     /// "Last 12 months", "All time" or "Since 03/01/2026".
+    /// - Parameter trend: The trend.
+    /// - Returns: The localized text.
     func rangeLabel(_ trend: SavedTrend) -> String {
         if trend.range == .since, let date = trend.sinceDate {
             return String(localized: "trends.range.sinceDate \(Formats.current.date(date))")
@@ -166,6 +188,10 @@ final class CustomTrendsViewModel {
 
     /// "Last purchase today", "… yesterday", "… 12 days ago" (or "… on <date>"
     /// for a date after today); nil when nothing ever matched.
+    /// - Parameters:
+    ///   - lastDate: The latest matching expense's date, `YYYY-MM-DD`.
+    ///   - today: Today as `YYYY-MM-DD`.
+    /// - Returns: The localized text, or nil.
     nonisolated static func lastPurchaseText(_ lastDate: String?, today: String) -> String? {
         guard let lastDate else { return nil }
         let days = CalendarDate.days(from: lastDate, to: today)
@@ -193,6 +219,8 @@ final class CustomTrendsViewModel {
 
     /// "Merchant: Corner Market", "Category: Food" or "Note contains “weekly”",
     /// with the narrowing category after it ("Merchant: Corner Market · Transportation").
+    /// - Parameter trend: The trend.
+    /// - Returns: The localized text; "—" stands for a merchant or category that isn't loaded.
     func matchDescription(_ trend: SavedTrend) -> String {
         let match = switch trend.matchType {
         case .merchant: String(localized: "trends.match.merchant \(merchantName(trend) ?? "—")")
@@ -203,10 +231,16 @@ final class CustomTrendsViewModel {
         return "\(match) · \(categoryName(narrowing) ?? "—")"
     }
 
+    /// The name of the merchant a trend matches.
+    /// - Parameter trend: The trend.
+    /// - Returns: The name, or nil when it matches none or it isn't loaded.
     private func merchantName(_ trend: SavedTrend) -> String? {
         trend.merchantID.flatMap { id in merchants.first { $0.id == id }?.name }
     }
 
+    /// A category's name.
+    /// - Parameter id: The category, or nil.
+    /// - Returns: The name, or nil when there is none.
     private func categoryName(_ id: String?) -> String? {
         id.flatMap { id in categories.first { $0.id == id }?.name }
     }
@@ -326,6 +360,7 @@ final class CustomTrendsViewModel {
     }
 
     /// Highlights a category's bar; choosing it again clears the highlight.
+    /// - Parameter id: The category.
     func highlightCategory(_ id: String) {
         highlightedCategoryID = highlightedCategoryID == id ? nil : id
     }
@@ -337,6 +372,7 @@ final class CustomTrendsViewModel {
     // MARK: A month's entries
 
     /// Selects a bar and lists its matching entries; selecting it again clears it.
+    /// - Parameter period: The month, `YYYY-MM`.
     func selectMonth(_ period: String) async {
         guard period != selectedMonth else {
             clearMonth()
@@ -357,6 +393,7 @@ final class CustomTrendsViewModel {
         }
     }
 
+    /// Clears the selected month and its entries.
     func clearMonth() {
         selectedMonth = nil
         entries = []
@@ -393,6 +430,7 @@ final class CustomTrendsViewModel {
         }
     }
 
+    /// Shows the selected month in Transactions. Does nothing when no month is selected.
     func openInTransactions() {
         if let link = transactionsLink { openTransactions(link) }
     }
@@ -401,6 +439,7 @@ final class CustomTrendsViewModel {
 
     var canCreate: Bool { phase == .loaded }
 
+    /// Opens the sheet for a new trend.
     func startNewTrend() {
         guard canCreate else { return }
         newTrend = NewTrendViewModel(categories: categories, merchants: merchants, api: api, today: today()) { [weak self] trend in
@@ -410,6 +449,8 @@ final class CustomTrendsViewModel {
 
     // MARK: Edit and delete
 
+    /// Opens the sheet for a saved trend.
+    /// - Parameter id: The trend.
     func edit(_ id: String) {
         guard canCreate, let trend = trends.first(where: { $0.id == id }) else { return }
         newTrend = NewTrendViewModel(categories: categories, merchants: merchants, api: api, today: today(),
@@ -419,6 +460,8 @@ final class CustomTrendsViewModel {
     }
 
     /// Its months are fetched again, since the match or range may have changed.
+    /// Selects the trend and shows its saved measure.
+    /// - Parameter trend: The trend as saved.
     private func edited(_ trend: SavedTrend) async {
         results[trend.id] = nil
         yearBuckets[trend.id] = nil
@@ -432,6 +475,8 @@ final class CustomTrendsViewModel {
         set { if !newValue { deleteTarget = nil } }
     }
 
+    /// Opens the delete confirmation.
+    /// - Parameter id: The trend.
     func requestDelete(_ id: String) {
         deleteTarget = trends.first { $0.id == id }
     }
@@ -447,6 +492,8 @@ final class CustomTrendsViewModel {
 
     /// Deletes the trend; when it was the selected one, the first one left is selected.
     /// Takes the trend itself: the dialog clears `deleteTarget` as it closes, before this runs.
+    /// A failure keeps it and shows why.
+    /// - Parameter target: The trend the dialog named.
     func delete(_ target: SavedTrend) async {
         deleteTarget = nil
         do throws(APIError) {
@@ -462,6 +509,8 @@ final class CustomTrendsViewModel {
         if selectedID == target.id { selectedID = trends.first?.id }
     }
 
+    /// Adds a new trend to the list, selects it and loads its months.
+    /// - Parameter trend: The trend as saved.
     private func added(_ trend: SavedTrend) async {
         trends.append(trend)
         selectedID = trend.id

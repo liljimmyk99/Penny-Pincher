@@ -19,6 +19,10 @@ final class PreferencesSettingsViewModel {
     let accountID: String
     private(set) var errorMessage: String?
 
+    /// Creates the view model.
+    /// - Parameters:
+    ///   - accountID: The account it belongs to; another account gets a new one.
+    ///   - preferences: The account's saved preferences.
     init(accountID: String, preferences: PreferencesService) {
         self.accountID = accountID
         self.preferences = preferences
@@ -105,6 +109,7 @@ final class PreferencesSettingsViewModel {
 
     // MARK: Actions
 
+    /// Loads the preferences, showing an error if that fails.
     func load() async {
         do throws(APIError) {
             try await preferences.load()
@@ -114,6 +119,8 @@ final class PreferencesSettingsViewModel {
     }
 
     /// Saves one change; a refused one is put back by the service and its error shown.
+    /// - Parameter update: The one preference that changed. A currency symbol is checked first and
+    ///   not sent when invalid.
     func save(_ update: PreferencesUpdate) async {
         if let symbol = update.currencySymbol, !Self.isValidSymbol(symbol) {
             errorMessage = String(localized: "preferences.symbol.invalid")
@@ -127,6 +134,9 @@ final class PreferencesSettingsViewModel {
         }
     }
 
+    /// Checks a currency symbol.
+    /// - Parameter symbol: The symbol.
+    /// - Returns: True for 1 to 4 characters with no space around them.
     static func isValidSymbol(_ symbol: String) -> Bool {
         symbol == symbol.trimmingCharacters(in: .whitespacesAndNewlines) && symbolLength.contains(symbol.count)
     }

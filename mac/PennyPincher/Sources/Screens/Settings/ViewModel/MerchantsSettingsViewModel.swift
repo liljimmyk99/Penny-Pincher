@@ -46,6 +46,11 @@ final class MerchantsSettingsViewModel {
     /// Drives the delete confirmation.
     private(set) var deleteTarget: MerchantSummary?
 
+    /// Creates the view model; nothing loads until `searchChanged()` or `load()`.
+    /// - Parameters:
+    ///   - api: Reads and changes the merchants.
+    ///   - accountID: The account it belongs to; another account gets a new one.
+    ///   - debounce: How long typing must pause before the list is searched.
     init(api: MerchantsAPI, accountID: String, debounce: Duration = .milliseconds(250)) {
         self.api = api
         self.accountID = accountID
@@ -80,6 +85,8 @@ final class MerchantsSettingsViewModel {
         suggestions = (try? await api.merchantSuggestions()) ?? []
     }
 
+    /// Loads the merchants matching the search and remembers them for the selection. A failure
+    /// shows the failed state.
     private func loadList() async {
         if merchants.isEmpty { phase = .loading }
         let text = trimmedSearch
@@ -99,6 +106,9 @@ final class MerchantsSettingsViewModel {
     /// The search found nothing.
     var noMatches: Bool { phase == .loaded && merchants.isEmpty && !(loadedSearch ?? "").isEmpty }
 
+    /// An entry count in words.
+    /// - Parameter count: The number of entries.
+    /// - Returns: The localized text.
     static func entriesText(_ count: Int) -> String {
         String(localized: "merchants.entries \(count)")
     }
@@ -120,6 +130,7 @@ final class MerchantsSettingsViewModel {
         selection.isEmpty ? nil : String(localized: "merchants.selected \(selection.count)")
     }
 
+    /// Selects nothing.
     func clearSelection() {
         selection = []
     }
@@ -136,6 +147,7 @@ final class MerchantsSettingsViewModel {
     }
 
     /// The row's Rename (or the selected row's, from the toolbar).
+    /// - Parameter id: The merchant; an unknown one does nothing.
     func beginRename(_ id: String) {
         guard let merchant = known[id] ?? merchants.first(where: { $0.id == id }) else { return }
         renameTarget = merchant
@@ -151,15 +163,19 @@ final class MerchantsSettingsViewModel {
         beginRename(id)
     }
 
+    /// Clears the rename field's error once it is edited.
     func renameEdited() {
         renameError = nil
     }
 
+    /// Closes the rename field without saving.
     func cancelRename() {
         renameTarget = nil
         renameError = nil
     }
 
+    /// Saves the typed name and reloads the list and the other screens. An unchanged name just
+    /// closes the field; a refused one keeps it open with the reason.
     func commitRename() async {
         guard let target = renameTarget, !isWorking else { return }
         let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -199,6 +215,7 @@ final class MerchantsSettingsViewModel {
     // MARK: Similar names
 
     /// Opens the merge sheet on a suggested pair.
+    /// - Parameter pair: The pair; it replaces the selection.
     func beginMerge(_ pair: MerchantSuggestion) {
         guard !isWorking else { return }
         for merchant in [pair.first, pair.second] { known[merchant.id] = merchant }
@@ -206,6 +223,8 @@ final class MerchantsSettingsViewModel {
         beginMerge()
     }
 
+    /// Hides a suggested pair for good and reloads the suggestions.
+    /// - Parameter pair: The pair.
     func dismiss(_ pair: MerchantSuggestion) async {
         guard !isWorking else { return }
         isWorking = true
@@ -221,6 +240,7 @@ final class MerchantsSettingsViewModel {
         await loadSuggestions()
     }
 
+    /// Closes the merge sheet without merging.
     func cancelMerge() {
         showsMerge = false
         mergeError = nil
@@ -270,10 +290,13 @@ final class MerchantsSettingsViewModel {
         chosen.count >= 2 && Self.nameProblem(mergeKeptName) == nil && !isWorking
     }
 
+    /// Clears the merge sheet's error once the name is edited.
     func mergeEdited() {
         mergeError = nil
     }
 
+    /// Merges the selected merchants into the chosen name, moving their entries. Success clears the
+    /// selection, offers Undo and reloads; a failure keeps the sheet open with the reason.
     func confirmMerge() async {
         let chosen = chosen
         guard canConfirmMerge, let keptID = mergeKeptID else { return }
@@ -324,6 +347,7 @@ final class MerchantsSettingsViewModel {
         }
     }
 
+    /// Drops the Undo offer. The merge stays.
     func dismissMergeUndo() {
         mergeUndo = nil
     }
@@ -331,9 +355,13 @@ final class MerchantsSettingsViewModel {
     // MARK: Delete
 
     /// Only a merchant no entry or template item uses can be deleted.
+    /// - Parameter merchant: The merchant.
+    /// - Returns: True when nothing uses it.
     static func canDelete(_ merchant: MerchantSummary) -> Bool { !merchant.isInUse }
 
     /// Why Delete is off for a merchant in use, or nil when it can be deleted.
+    /// - Parameter merchant: The merchant.
+    /// - Returns: The localized reason, or nil.
     static func deleteHelp(_ merchant: MerchantSummary) -> String? {
         merchant.isInUse ? String(localized: "merchants.delete.inUse") : nil
     }
@@ -343,12 +371,15 @@ final class MerchantsSettingsViewModel {
         set { if !newValue { cancelDelete() } }
     }
 
+    /// Opens the delete confirmation, unless something uses the merchant.
+    /// - Parameter id: The merchant.
     func requestDelete(_ id: String) {
         guard !isWorking, let merchant = known[id] ?? merchants.first(where: { $0.id == id }),
               Self.canDelete(merchant) else { return }
         deleteTarget = merchant
     }
 
+    /// Closes the delete confirmation without deleting.
     func cancelDelete() {
         deleteTarget = nil
     }
@@ -365,6 +396,8 @@ final class MerchantsSettingsViewModel {
     }
 
     /// Takes what the dialog showed: it clears the pending value as it closes, before a task runs this.
+    /// Deletes the merchant, then reloads the list and the other screens, also after a failure.
+    /// - Parameter target: The merchant the dialog named; nil uses `deleteTarget`.
     func confirmDelete(_ target: MerchantSummary? = nil) async {
         guard let target = target ?? deleteTarget, !isWorking else { return }
         deleteTarget = nil
@@ -385,11 +418,15 @@ final class MerchantsSettingsViewModel {
         onChange()
     }
 
+    /// Clears the error and the confirmation.
     func dismissMessages() {
         errorMessage = nil
         statusMessage = nil
     }
 
+    /// Checks a name before it is sent; templates use it too.
+    /// - Parameter name: The trimmed name.
+    /// - Returns: A localized message for an empty or too long name, or nil when it is fine.
     static func nameProblem(_ name: String) -> String? {
         if name.isEmpty { return String(localized: "categories.error.nameRequired") }
         if name.count > FieldLimits.name { return String(localized: "categories.error.nameTooLong \(FieldLimits.name)") }

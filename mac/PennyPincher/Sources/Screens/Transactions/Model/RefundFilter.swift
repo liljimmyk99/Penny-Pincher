@@ -12,6 +12,9 @@ enum RefundFilter: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// Tells whether an expense passes the filter.
+    /// - Parameter expense: The expense.
+    /// - Returns: True for a refund, and for "Not linked" only when it has no original.
     func matches(_ expense: Expense) -> Bool {
         switch self {
         case .refunds: expense.isRefund

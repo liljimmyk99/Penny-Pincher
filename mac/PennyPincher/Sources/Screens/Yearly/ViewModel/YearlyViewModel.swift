@@ -19,6 +19,10 @@ final class YearlyViewModel {
     @ObservationIgnored var openMonth: @MainActor (String) -> Void = { _ in }
     @ObservationIgnored private let api: SummariesAPI
 
+    /// Creates the view model; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - api: Reads the yearly summary.
+    ///   - today: Today as `YYYY-MM-DD`; its year is shown first.
     init(api: SummariesAPI, today: String = CalendarDate.today()) {
         self.api = api
         year = CalendarDate.year(of: today)
@@ -26,15 +30,20 @@ final class YearlyViewModel {
 
     // MARK: Loading
 
+    /// Loads the year on screen. A failure shows the failed state.
     func load() async {
         if summary == nil { phase = .loading }
         await fetch(showFailure: true)
     }
 
+    /// Loads the new year. A failure shows only when there is nothing on screen yet.
     func yearChanged() async {
         await fetch(showFailure: summary == nil)
     }
 
+    /// Reads the year on screen. Drops the answer if the year changed meanwhile.
+    /// - Parameter showFailure: Whether to show the failed state; false keeps the old figures on
+    ///   screen.
     private func fetch(showFailure: Bool) async {
         let requested = year
         do throws(APIError) {
@@ -47,7 +56,9 @@ final class YearlyViewModel {
         }
     }
 
+    /// Shows the year before.
     func previousYear() { year -= 1 }
+    /// Shows the year after.
     func nextYear() { year += 1 }
     var yearTitle: String { String(year) }
     var previousYearTitle: String { String(year - 1) }
@@ -56,12 +67,19 @@ final class YearlyViewModel {
     // MARK: Figures
 
     /// `total ÷ months with entries`, rounded half away from zero, in integer cents.
+    /// - Parameters:
+    ///   - total: Integer cents.
+    ///   - months: How many months have entries.
+    /// - Returns: Integer cents; 0 when there are none.
     static func averageCents(_ total: Int, months: Int) -> Int {
         guard months > 0 else { return 0 }
         let half = months / 2
         return (total >= 0 ? total + half : total - half) / months
     }
 
+    /// A figure's monthly average over the year's months with entries.
+    /// - Parameter total: Integer cents.
+    /// - Returns: Integer cents.
     private func average(_ total: Int) -> Int {
         Self.averageCents(total, months: summary?.averageMonthCount ?? 0)
     }
@@ -70,6 +88,13 @@ final class YearlyViewModel {
         guard let summary else { return [] }
         let totals = summary.totals
         let muted = summary.averageMonthCount == 0
+        /// One figure's tile, with its monthly average below. Greyed in a year without entries.
+        /// - Parameters:
+        ///   - id: The tile's id.
+        ///   - title: Its title.
+        ///   - cents: Integer cents.
+        ///   - tint: The amount's colour.
+        /// - Returns: The tile.
         func tile(_ id: String, _ title: LocalizedStringKey, _ cents: Int, _ tint: Color) -> FigureTileItem {
             FigureTileItem(id: id, title: title, value: Money.format(cents), tint: muted ? .secondary : tint,
                            detail: String(localized: "yearly.tile.average \(Money.format(average(cents)))"))
@@ -133,6 +158,14 @@ final class YearlyViewModel {
         }
     }
 
+    /// A total or average row of the table.
+    /// - Parameters:
+    ///   - id: The row's id.
+    ///   - title: The row's title.
+    ///   - net: Income in integer cents.
+    ///   - spent: Integer cents.
+    ///   - left: Left over, in integer cents.
+    /// - Returns: The row, with amounts as text.
     private func row(_ id: String, _ title: String, _ net: Int, _ spent: Int, _ left: Int) -> YearlyRow {
         YearlyRow(id: id, title: title, netText: Money.format(net), spentText: Money.format(spent),
                   leftOverText: Money.format(left), leftOverCents: left, hasEntries: true)
@@ -141,6 +174,7 @@ final class YearlyViewModel {
     // MARK: Opening a month
 
     /// Opens that month's Summary (the table row or the chart pair).
+    /// - Parameter month: `YYYY-MM`; anything else only clears the table's selection.
     func open(_ month: String) {
         selectedMonth = nil
         guard CalendarDate.isMonth(month) else { return }

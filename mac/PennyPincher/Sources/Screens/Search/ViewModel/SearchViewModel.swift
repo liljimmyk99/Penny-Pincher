@@ -62,14 +62,18 @@ final class SearchViewModel {
     /// ⌘F: the toolbar search field should take the keyboard (the view clears it once it has).
     var wantsFocus = false
 
+    /// Creates the view model; nothing loads until `load()`.
+    /// - Parameter api: Searches, edits and deletes entries, and fills the pickers.
     init(api: SearchScreenAPI) {
         self.api = api
     }
 
+    /// Asks the view to focus the search field.
     func requestFocus() { wantsFocus = true }
 
     // MARK: Loading
 
+    /// Loads the results together with the pickers' lists and the edit history.
     func load() async {
         async let lists: Void = loadLists()
         async let hist: Void = loadHistory()
@@ -78,17 +82,21 @@ final class SearchViewModel {
         await hist
     }
 
+    /// Loads the categories, sources and merchant names. A list that fails keeps its old value.
     private func loadLists() async {
         categories = (try? await api.categories()) ?? categories
         sources = (try? await api.incomeSources()) ?? sources
         if let merchants = try? await api.merchantList(search: "") { storedMerchants = merchants.map(\.name) }
     }
 
+    /// Loads the edit history. A failure keeps the old one.
     func loadHistory() async {
         if let loaded = try? await api.listBulkEdits() { history = loaded }
     }
 
     /// Runs the search from the first page. A newer search wins over one still loading.
+    /// - Parameter keep: Load pages until this many entries show, so a reload keeps the place; 0
+    ///   loads one page.
     func runSearch(keepingLoaded keep: Int = 0) async {
         searchGeneration += 1
         let generation = searchGeneration
@@ -118,6 +126,8 @@ final class SearchViewModel {
         }
     }
 
+    /// Adds the next page to the results. Does nothing on the last page or while loading; an answer
+    /// for an older search is dropped.
     func loadMore() async {
         guard let cursor = nextCursor, !isLoading else { return }
         let generation = searchGeneration
@@ -138,6 +148,7 @@ final class SearchViewModel {
     // MARK: Filters
 
     /// A new filter clears the selection.
+    /// - Parameter new: The filter; the same one does nothing.
     func setFilter(_ new: SearchFilter) async {
         guard new != filter else { return }
         filter = new
@@ -146,12 +157,15 @@ final class SearchViewModel {
     }
 
     /// A column heading's click. Sorting keeps the selection.
+    /// - Parameter order: The table's sort order; only the first is used.
     func setSort(_ order: [SearchSort]) async {
         guard let new = order.first, new != sort else { return }
         sort = new
         await runSearch()
     }
 
+    /// Searches for a text, keeping the other filters.
+    /// - Parameter text: The search text.
     func setQuery(_ text: String) async {
         var next = filter
         next.query = text
@@ -174,6 +188,11 @@ final class SearchViewModel {
     /// Category, source, refunds only and the amount range, each with the search it leaves without it.
     var activeFilters: [ActiveSearchFilter] {
         var chips: [ActiveSearchFilter] = []
+        /// Adds a chip for one active filter.
+        /// - Parameters:
+        ///   - id: The chip's id.
+        ///   - label: The chip's text.
+        ///   - clear: Removes that filter from a copy of the search.
         func add(_ id: String, _ label: String, _ clear: (inout SearchFilter) -> Void) {
             var next = filter
             clear(&next)
@@ -201,6 +220,9 @@ final class SearchViewModel {
         return chips
     }
 
+    /// A month's full name.
+    /// - Parameter month: 1 to 12.
+    /// - Returns: The name in the person's language.
     static func monthName(_ month: Int) -> String {
         Formats.current.calendar().standaloneMonthSymbols[month - 1]
     }
@@ -228,13 +250,23 @@ final class SearchViewModel {
     /// More than 20,000 match: the edit has to be narrowed first.
     var matchingIsTooMany: Bool { pageIsSelected && matchingCount > SearchSelection.maxMatching }
 
+    /// Tells whether an entry is selected.
+    /// - Parameter entry: The entry.
+    /// - Returns: True when it is checked or all matching entries are selected.
     func isSelected(_ entry: SearchEntry) -> Bool { selection.contains(entry.ref) }
 
+    /// Selects or unselects one entry. Doing so ends "all matching" and starts from the loaded
+    /// entries. Past 1,000 of a kind it shows an error.
+    /// - Parameters:
+    ///   - entry: The entry.
+    ///   - on: Whether to select it.
     func setSelected(_ entry: SearchEntry, _ on: Bool) {
         selection.leaveAllMatching(keeping: entries.map(\.ref))
         if on != selection.contains(entry.ref), !selection.toggle(entry.ref) { errorMessage = String(localized: "search.error.tooMany") }
     }
 
+    /// Selects or unselects every loaded entry. Past 1,000 of a kind it shows an error.
+    /// - Parameter on: Whether to select them.
     func selectPage(_ on: Bool) {
         selection.leaveAllMatching(keeping: [])
         let refs = entries.map(\.ref)
@@ -242,14 +274,17 @@ final class SearchViewModel {
         if !selection.togglePage(refs) { errorMessage = String(localized: "search.error.tooMany") }
     }
 
+    /// Selects every entry the search matches, on every page.
     func selectAllMatching() {
         selection.selectAllMatching(filter: filter, count: matchingCount, kinds: filter.matchableKinds)
     }
 
+    /// Selects nothing.
     func clearSelection() { selection.clear() }
 
     var selectionText: String { String(localized: "search.selected \(selectedCount)") }
 
+    /// Unselects entries that are no longer in the results, once every page is loaded.
     private func dropSelectionOfMissing() {
         // An entry edited out of the filter (or deleted) is no longer on screen: keep only what is shown.
         guard !selection.isAllMatching else { return }
@@ -259,6 +294,8 @@ final class SearchViewModel {
 
     // MARK: Edit sheet
 
+    /// Opens the month view's editor for one entry. Saving there is not in the edit history.
+    /// - Parameter entry: The entry.
     func edit(entry: SearchEntry) {
         let onSaved: @MainActor () async -> Void = { [weak self] in await self?.entrySaved() }
         switch entry.kind {
@@ -269,16 +306,20 @@ final class SearchViewModel {
         }
     }
 
+    /// One entry was saved in its editor: reloads the other screens and the results.
     private func entrySaved() async {
         onEntriesChanged()
         await runSearch(keepingLoaded: entries.count)
     }
 
+    /// Closes the expense or income editor without saving.
     func closeEditors() {
         expenseEditor = nil
         incomeEditor = nil
     }
 
+    /// Opens the bulk edit sheet for the selection, with its target fixed. It works out whether the
+    /// entries may span months, assuming they do when some aren't loaded.
     func editSelected() {
         guard hasSelection else { return }
         let chosen = selection.isAllMatching ? entries : entries.filter { selection.contains($0.ref) }
@@ -293,6 +334,7 @@ final class SearchViewModel {
         resetPreview()
     }
 
+    /// Closes the bulk edit sheet and drops its preview.
     func cancelEdit() {
         previewGeneration += 1
         draft = nil
@@ -301,6 +343,7 @@ final class SearchViewModel {
         resetPreview()
     }
 
+    /// Clears the preview; one still loading is ignored.
     private func resetPreview() {
         previewGeneration += 1
         preview = nil
@@ -309,12 +352,16 @@ final class SearchViewModel {
     }
 
     /// Whether a typed merchant name is not stored yet ("creates a new merchant").
+    /// - Parameter name: The name as typed.
+    /// - Returns: True when it isn't empty and no stored merchant has it, ignoring case.
     func createsMerchant(_ name: String) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespaces).lowercased()
         return !trimmed.isEmpty && !storedMerchants.contains { $0.lowercased() == trimmed }
     }
 
     /// Asks for near matches (a typo, other punctuation) of a name that would be created.
+    /// - Parameter name: The name as typed; the answer is dropped if the sheet's name has changed
+    ///   since.
     func loadSimilarMerchants(for name: String) async {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard createsMerchant(trimmed) else {
@@ -327,6 +374,8 @@ final class SearchViewModel {
     }
 
     /// Near matches first, then stored merchants that contain the typed text, prefix matches first.
+    /// - Parameter text: The text as typed; empty suggests the first stored merchants.
+    /// - Returns: At most eight names.
     func merchantSuggestions(for text: String) -> [String] {
         let needle = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard !needle.isEmpty else { return Array(storedMerchants.prefix(8)) }
@@ -379,6 +428,9 @@ final class SearchViewModel {
         }
     }
 
+    /// One entry's values as a line of text.
+    /// - Parameter values: The entry before or after the edit.
+    /// - Returns: The parts it has, joined with " · ".
     private func describe(_ values: BulkEditValues) -> String {
         let category = categories.first { $0.id == values.categoryID }?.name
         let source = sources.first { $0.id == values.incomeSourceID }?.name
@@ -391,6 +443,9 @@ final class SearchViewModel {
             .compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// What the Category column shows.
+    /// - Parameter entry: The entry.
+    /// - Returns: The category's name, or the source's for income; empty when unknown.
     func categoryName(for entry: SearchEntry) -> String {
         if entry.kind == .income { return entry.incomeSourceName ?? "" }
         return categories.first { $0.id == entry.categoryID }?.name ?? ""
@@ -398,6 +453,8 @@ final class SearchViewModel {
 
     /// Years offered by the year filter: this year and the ones before it with entries are unknown to the
     /// API, so offer the current year and the ten before.
+    /// - Parameter today: Today as `YYYY-MM-DD`.
+    /// - Returns: Eleven years, newest first.
     func years(today: String = CalendarDate.today()) -> [Int] {
         let current = Int(today.prefix(4)) ?? 2026
         return Array((current - 10...current).reversed())
@@ -409,6 +466,8 @@ final class SearchViewModel {
         return preview.problems.isEmpty && preview.matched > 0
     }
 
+    /// Makes the previewed edit. Success closes the sheet, clears the selection and offers Undo; a
+    /// failure keeps the sheet and refreshes its preview.
     func applyEdit() async {
         guard canApplyEdit, let draft, let target = draftTarget, !isWorking else { return }
         isWorking = true
@@ -456,6 +515,7 @@ final class SearchViewModel {
     }
 
     /// Takes the confirmed value: the dialog may clear `pendingDeletion` before its button's action runs.
+    /// - Parameter pending: What the dialog showed.
     func confirmDelete(_ pending: PendingDeletion) async {
         guard !isWorking else { return }
         pendingDeletion = nil
@@ -477,6 +537,7 @@ final class SearchViewModel {
         }
     }
 
+    /// Closes the delete confirmation without deleting.
     func cancelDelete() { pendingDeletion = nil }
 
     // MARK: History
@@ -484,11 +545,13 @@ final class SearchViewModel {
     var canUndo: Bool { history.canUndo && history.undoable != nil && !isWorking }
     var canRedo: Bool { history.redoable != nil && !isWorking }
 
+    /// Takes back the newest edit or delete that isn't undone.
     func undo() async {
         guard canUndo, let batch = history.undoable else { return }
         await step { try await self.api.undoBulkEdit(id: batch.id) }
     }
 
+    /// Repeats the edit or delete undone last.
     func redo() async {
         guard canRedo, let batch = history.redoable else { return }
         await step(deletes: batch.isDelete) { try await self.api.redoBulkEdit(id: batch.id) }
@@ -500,9 +563,15 @@ final class SearchViewModel {
         await undo()
     }
 
+    /// Drops the banner's Undo. The edit stays in the history.
     func dismissApplied() { lastApplied = nil }
 
-    /// `deletes`: redoing a delete removes the entries again rather than restoring them.
+    /// Runs an undo or redo, then clears the selection and reloads the results and the other
+    /// screens. A failure reloads the history.
+    /// - Parameters:
+    ///   - deletes: True when redoing a delete, which removes the entries again rather than
+    ///     restoring them.
+    ///   - call: The request.
     private func step(deletes: Bool = false, _ call: @escaping () async throws -> BulkEditUndoResult) async {
         isWorking = true
         errorMessage = nil
@@ -529,6 +598,8 @@ final class SearchViewModel {
         }
     }
 
+    /// Closes the error banner.
     func dismissError() { errorMessage = nil }
+    /// Clears the last action's result.
     func dismissResult() { resultMessage = nil }
 }

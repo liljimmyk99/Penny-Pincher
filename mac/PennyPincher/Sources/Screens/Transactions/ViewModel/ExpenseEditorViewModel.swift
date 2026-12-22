@@ -21,6 +21,12 @@ final class ExpenseEditorViewModel: Identifiable {
     @ObservationIgnored private let api: EntriesAPI
     @ObservationIgnored private let onSaved: @MainActor () async -> Void
 
+    /// Fills the form from the expense.
+    /// - Parameters:
+    ///   - expense: The expense or refund to edit.
+    ///   - categories: The categories to pick from.
+    ///   - api: Saves the changes.
+    ///   - onSaved: Runs after a save, before the sheet closes.
     init(expense: Expense, categories: [ExpenseCategory], api: EntriesAPI,
          onSaved: @escaping @MainActor () async -> Void) {
         original = expense
@@ -51,9 +57,14 @@ final class ExpenseEditorViewModel: Identifiable {
         return changes
     }
 
+    /// The message to show on a field.
+    /// - Parameter field: The field.
+    /// - Returns: The message, or nil.
     func error(_ field: ExpenseField) -> String? { errors[field] }
 
     /// Saves and returns true when the sheet can close.
+    /// Nothing is sent when nothing changed.
+    /// - Returns: False when a field has a problem, the server refused it, or a save is running.
     func save() async -> Bool {
         guard !isSaving else { return false }
         var row = ExpenseRow(date: date)

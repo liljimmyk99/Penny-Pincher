@@ -22,6 +22,11 @@ final class LinkRefundViewModel: Identifiable {
     @ObservationIgnored private let api: EntriesAPI
     @ObservationIgnored private let onLinked: @MainActor () async -> Void
 
+    /// Creates the sheet; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - refund: The refund to link.
+    ///   - api: Reads the expenses and saves the link.
+    ///   - onLinked: Runs after linking, before the sheet closes.
     init(refund: Expense, api: EntriesAPI, onLinked: @escaping @MainActor () async -> Void) {
         self.refund = refund
         self.api = api
@@ -32,6 +37,8 @@ final class LinkRefundViewModel: Identifiable {
         String(localized: "link.refund \(refund.merchant.name) \(CalendarDate.shortDate(refund.date)) \(Money.format(refund.amountCents))")
     }
 
+    /// Loads the expenses it could be a refund of and picks the suggested one, unless one is
+    /// already picked.
     func load() async {
         do throws(APIError) {
             candidates = try await api.expenses(ExpenseQuery(
@@ -53,11 +60,15 @@ final class LinkRefundViewModel: Identifiable {
         return ordered
     }
 
+    /// Tells whether an expense is the suggested match.
+    /// - Parameter expense: The expense.
+    /// - Returns: True for that one.
     func isSuggested(_ expense: Expense) -> Bool { expense.id == suggested?.id }
 
     var canLink: Bool { selectedID != nil && !isSaving }
 
     /// Links and returns true when the sheet can close.
+    /// - Returns: False when nothing is picked, the server refused it, or a link is being saved.
     func link() async -> Bool {
         guard let selectedID, !isSaving else { return false }
         isSaving = true

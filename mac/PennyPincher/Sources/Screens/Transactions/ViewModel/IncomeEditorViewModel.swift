@@ -16,6 +16,12 @@ final class IncomeEditorViewModel: Identifiable {
     @ObservationIgnored private let api: EntriesAPI
     @ObservationIgnored private let onSaved: @MainActor () async -> Void
 
+    /// Fills the form from the entry.
+    /// - Parameters:
+    ///   - entry: The income entry to edit.
+    ///   - sources: The income sources to pick from.
+    ///   - api: Saves the changes.
+    ///   - onSaved: Runs after a save, before the sheet closes.
     init(entry: IncomeEntry, sources: [IncomeSource], api: EntriesAPI, onSaved: @escaping @MainActor () async -> Void) {
         original = entry
         self.sources = sources
@@ -43,6 +49,8 @@ final class IncomeEditorViewModel: Identifiable {
     }
 
     /// Saves and returns true when the sheet can close.
+    /// Nothing is sent when nothing changed.
+    /// - Returns: False when a field has a problem, the server refused it, or a save is running.
     func save() async -> Bool {
         guard !isSaving else { return false }
         errors = form.validate()

@@ -14,6 +14,10 @@ final class MacAppSettingsViewModel {
     private(set) var recorderHint: String?
     private(set) var errorMessage: String?
 
+    /// Creates the view model.
+    /// - Parameters:
+    ///   - settings: The settings stored on this Mac.
+    ///   - keys: Reads key presses while recording; tests pass a fake.
     init(settings: MacAppSettings, keys: KeyCapturing = KeyEventMonitor()) {
         self.settings = settings
         self.keys = keys
@@ -31,6 +35,8 @@ final class MacAppSettingsViewModel {
     /// Registered, but blocked in System Settings › Login Items.
     var needsApproval: Bool { settings.launchAtLogin == .requiresApproval }
 
+    /// Turns launch at login on or off, showing an error if macOS refuses.
+    /// - Parameter on: Whether to open the app at login.
     func setLaunchAtLogin(_ on: Bool) {
         errorMessage = nil
         do {
@@ -40,6 +46,7 @@ final class MacAppSettingsViewModel {
         }
     }
 
+    /// Opens System Settings at Login Items.
     func openLoginItems() {
         settings.openLoginItems()
     }
@@ -72,10 +79,13 @@ final class MacAppSettingsViewModel {
         shortcutText ?? String(localized: "settings.macApp.shortcut.none")
     }
 
+    /// Starts recording a shortcut, or stops.
     func toggleRecording() {
         if isRecording { stopRecording() } else { startRecording() }
     }
 
+    /// Starts recording. The current shortcut is paused meanwhile, so pressing it records it. Does
+    /// nothing while quick add is off.
     func startRecording() {
         guard quickAddEnabled, !isRecording else { return }
         recorderHint = nil
@@ -84,6 +94,7 @@ final class MacAppSettingsViewModel {
         keys.start { [weak self] press in self?.handle(press) ?? false }
     }
 
+    /// Stops recording and turns the shortcut back on.
     func stopRecording() {
         guard isRecording else { return }
         keys.stop()
@@ -93,6 +104,8 @@ final class MacAppSettingsViewModel {
     }
 
     /// One key while recording. Returns true when the key was used.
+    /// - Parameter press: The key pressed.
+    /// - Returns: True while recording, even for a key that isn't kept; false otherwise.
     @discardableResult
     func handle(_ press: KeyPress) -> Bool {
         guard isRecording else { return false }
@@ -111,6 +124,7 @@ final class MacAppSettingsViewModel {
         return true
     }
 
+    /// Removes the shortcut, ending a recording first.
     func clearShortcut() {
         stopRecording()
         settings.shortcut = nil

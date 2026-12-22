@@ -23,6 +23,15 @@ final class SettingsViewModel {
     let macApp: MacAppSettingsViewModel?
     let sections = SettingsSection.allCases
 
+    /// Creates the window's view model. Each section's own is built when it is first shown.
+    /// - Parameters:
+    ///   - session: The sign-in state; nil when the app isn't set up.
+    ///   - main: The main window, whose screens reload after a change here.
+    ///   - api: The API the sections use.
+    ///   - navigator: Which section to show.
+    ///   - server: The Server section.
+    ///   - saver: Asks where to save an export; tests pass a fake.
+    ///   - macApp: The Mac app section; nil only in tests.
     init(session: SessionService?, main: MainViewModel?, api: LedgerAPI?,
          navigator: SettingsNavigator, server: ServerSettingsViewModel, saver: FileSaver = .savePanel,
          macApp: MacAppSettingsViewModel? = nil) {
@@ -45,6 +54,8 @@ final class SettingsViewModel {
     var isSignedIn: Bool { session?.account != nil }
 
     /// Signed out, only Server can be used.
+    /// - Parameter section: The section.
+    /// - Returns: True when it needs a signed-in account and there is none.
     func isLocked(_ section: SettingsSection) -> Bool {
         section.needsSignIn && !isSignedIn
     }

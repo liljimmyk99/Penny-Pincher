@@ -12,5 +12,6 @@ struct MerchantRenameButton: View {
             .help(Text("merchants.menu.rename"))
     }
 
+    /// Click: passes the merchant's id to `onRename`, which opens the rename field.
     private func rename() { onRename(merchant.id) }
 }
