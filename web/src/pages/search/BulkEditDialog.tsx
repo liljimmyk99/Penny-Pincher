@@ -1,5 +1,5 @@
 import { TriangleAlert } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,8 @@ const KEEP = "__keep__";
 
 /**
  * The dialog on desktop, a bottom sheet on a phone (#295).
- * @param props - The title and line under it, the body, the footer's buttons and `onClose`.
+ * @param props - The title and line under it, the body, the footer's buttons, `onClose` and where the
+ *   opening focus goes.
  * @returns The open dialog or sheet.
  */
 function Frame({
@@ -49,6 +50,7 @@ function Frame({
   title,
   description,
   onClose,
+  onOpenAutoFocus,
   children,
   footer,
 }: {
@@ -56,13 +58,14 @@ function Frame({
   title: string;
   description: string;
   onClose: () => void;
+  onOpenAutoFocus?: (e: Event) => void;
   children: ReactNode;
   footer: ReactNode;
 }) {
   if (mobile) {
     return (
       <Sheet open onOpenChange={(o) => !o && onClose()}>
-        <SheetContent side="bottom" className="max-h-[90vh] overflow-auto">
+        <SheetContent onOpenAutoFocus={onOpenAutoFocus} side="bottom" className="max-h-[90vh] overflow-auto">
           <SheetHeader>
             <SheetTitle>{title}</SheetTitle>
             <SheetDescription>{description}</SheetDescription>
@@ -75,7 +78,7 @@ function Frame({
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="w-[min(600px,calc(100vw-32px))]">
+      <DialogContent onOpenAutoFocus={onOpenAutoFocus} className="w-[min(600px,calc(100vw-32px))]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -115,18 +118,24 @@ export function BulkEditDialog({
   onApplied: (result: BulkEditResult) => void;
 }) {
   const { preview, apply } = useBulkEditActions();
-  useEffect(() => {
+  /**
+   * Gives the field the opening action names the dialog's opening focus. Not on a timer: a later
+   * move would take focus from whatever is being typed by then.
+   * @param e - The dialog's opening focus event; its target is the dialog.
+   */
+  function focusField(e: Event) {
     if (!focus) return;
     const field = {
       merchant: "#search-edit-merchant",
-      category: "[role=dialog] button[role=combobox]",
+      category: "button[role=combobox]",
       date: "[aria-label='Exact date'],[aria-label='Day of month']",
       note: "input[maxlength='500']",
     }[focus];
-    // After the dialog's own focus move.
-    const id = setTimeout(() => document.querySelector<HTMLElement>(field)?.focus(), 50);
-    return () => clearTimeout(id);
-  }, [focus]);
+    const el = (e.target as HTMLElement).querySelector<HTMLElement>(field);
+    if (!el) return;
+    e.preventDefault();
+    el.focus();
+  }
   const categories = useCategories();
   const sources = useIncomeSources();
   const mixed = isMixed(selection);
@@ -326,6 +335,7 @@ export function BulkEditDialog({
   return (
     <Frame
       mobile={mobile}
+      onOpenAutoFocus={focusField}
       title={title}
       description="Fields you leave empty stay as they are. You can undo the edit afterwards."
       onClose={onClose}
