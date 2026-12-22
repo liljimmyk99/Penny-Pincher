@@ -10,6 +10,7 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 )
 
+// categories returns the categories of token's user, failing the test unless the call succeeds.
 func (a *testAPI) categories(token string) []api.Category {
 	a.t.Helper()
 	rec := a.call("GET", "/v1/categories", token, "")
@@ -23,6 +24,7 @@ func (a *testAPI) categories(token string) []api.Category {
 	return body.Items
 }
 
+// category returns the category called name of token's user, failing the test when there is none.
 func (a *testAPI) category(token, name string) api.Category {
 	a.t.Helper()
 	for _, c := range a.categories(token) {
@@ -34,6 +36,7 @@ func (a *testAPI) category(token, name string) api.Category {
 	return api.Category{}
 }
 
+// decodeCategory decodes body as a Category and as raw JSON, to check which fields are present.
 func decodeCategory(t *testing.T, body []byte) (api.Category, map[string]any) {
 	t.Helper()
 	var c api.Category

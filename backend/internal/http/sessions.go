@@ -12,7 +12,8 @@ import (
 )
 
 // logAccountAction writes one security-event line for something a user did
-// to their own account: ids and counts only, never a token.
+// to their own account: ids and counts only, never a token. action is one of the logging.Action
+// constants and attrs are extra key/value pairs.
 func logAccountAction(ctx context.Context, action string, attrs ...any) {
 	id, _ := auth.FromContext(ctx)
 	slog.Info("account action", append([]any{
@@ -52,7 +53,8 @@ func (s *Server) ListSessions(ctx context.Context, _ api.ListSessionsRequestObje
 }
 
 // RevokeSession implements DELETE /v1/sessions/{id}. Revoking the calling
-// session signs this device out, like POST /v1/auth/logout.
+// session signs this device out, like POST /v1/auth/logout. req names the session. It returns 204,
+// or 404 when it isn't one of the user's.
 func (s *Server) RevokeSession(ctx context.Context, req api.RevokeSessionRequestObject) (api.RevokeSessionResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -76,7 +78,8 @@ func (s *Server) RevokeSession(ctx context.Context, req api.RevokeSessionRequest
 }
 
 // RevokeOtherSessions implements DELETE /v1/sessions?others=true: every
-// session of the caller but the calling one is signed out.
+// session of the caller but the calling one is signed out. req must have others set to true, else
+// it is a 400. It returns how many were signed out.
 func (s *Server) RevokeOtherSessions(ctx context.Context, req api.RevokeOtherSessionsRequestObject) (api.RevokeOtherSessionsResponseObject, error) {
 	id, ok := auth.FromContext(ctx)
 	if !ok {

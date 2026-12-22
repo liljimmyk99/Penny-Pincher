@@ -15,7 +15,9 @@ const (
 	msgSavedTrendNameTaken = "A saved trend with this name already exists."
 )
 
-// GetCustomTrend implements GET /v1/trends/custom.
+// GetCustomTrend implements GET /v1/trends/custom. req holds the filters, the date range and the
+// grouping. It returns one bucket per period and the last matching purchase date, with a series per
+// category when split; a bad filter is a 400.
 func (s *Server) GetCustomTrend(ctx context.Context, req api.GetCustomTrendRequestObject) (api.GetCustomTrendResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -66,6 +68,7 @@ func (s *Server) GetCustomTrend(ctx context.Context, req api.GetCustomTrendReque
 	return api.GetCustomTrend200JSONResponse(out), nil
 }
 
+// toAPITrendBuckets converts in to the response shape, keeping the order.
 func toAPITrendBuckets(in []store.TrendBucket) []api.CustomTrendBucket {
 	out := make([]api.CustomTrendBucket, len(in))
 	for i, b := range in {
@@ -74,7 +77,7 @@ func toAPITrendBuckets(in []store.TrendBucket) []api.CustomTrendBucket {
 	return out
 }
 
-// apiDate converts an optional YYYY-MM-DD date for a response.
+// apiDate converts an optional YYYY-MM-DD date for a response. d is that date; nil stays nil.
 func apiDate(d *string) *openapi_types.Date {
 	if d == nil {
 		return nil
@@ -82,7 +85,8 @@ func apiDate(d *string) *openapi_types.Date {
 	return &openapi_types.Date{Time: mustDate(*d)}
 }
 
-// ListSavedTrends implements GET /v1/saved-trends.
+// ListSavedTrends implements GET /v1/saved-trends. It returns the user's saved trends in their
+// order.
 func (s *Server) ListSavedTrends(ctx context.Context, _ api.ListSavedTrendsRequestObject) (api.ListSavedTrendsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -99,7 +103,8 @@ func (s *Server) ListSavedTrends(ctx context.Context, _ api.ListSavedTrendsReque
 	return api.ListSavedTrends200JSONResponse{Items: out}, nil
 }
 
-// CreateSavedTrend implements POST /v1/saved-trends.
+// CreateSavedTrend implements POST /v1/saved-trends. req holds the new trend. It returns 201 with
+// it, 400 for a bad field or fields that don't fit together, or 409 when the name is taken.
 func (s *Server) CreateSavedTrend(ctx context.Context, req api.CreateSavedTrendRequestObject) (api.CreateSavedTrendResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -143,7 +148,8 @@ func (s *Server) CreateSavedTrend(ctx context.Context, req api.CreateSavedTrendR
 	return api.CreateSavedTrend201JSONResponse(toAPISavedTrend(st)), nil
 }
 
-// GetSavedTrend implements GET /v1/saved-trends/{id}.
+// GetSavedTrend implements GET /v1/saved-trends/{id}. req names the trend; one that isn't the
+// user's is a 404.
 func (s *Server) GetSavedTrend(ctx context.Context, req api.GetSavedTrendRequestObject) (api.GetSavedTrendResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -161,7 +167,9 @@ func (s *Server) GetSavedTrend(ctx context.Context, req api.GetSavedTrendRequest
 	return api.GetSavedTrend200JSONResponse(toAPISavedTrend(st)), nil
 }
 
-// UpdateSavedTrend implements PATCH /v1/saved-trends/{id}.
+// UpdateSavedTrend implements PATCH /v1/saved-trends/{id}. req names the trend and holds the fields
+// to change; null clears one. It returns the updated trend, 400 for a bad field or fields that
+// don't fit together, 404 when it isn't the user's, or 409 when the name is taken.
 func (s *Server) UpdateSavedTrend(ctx context.Context, req api.UpdateSavedTrendRequestObject) (api.UpdateSavedTrendResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -224,7 +232,8 @@ func (s *Server) UpdateSavedTrend(ctx context.Context, req api.UpdateSavedTrendR
 	return api.UpdateSavedTrend200JSONResponse(toAPISavedTrend(st)), nil
 }
 
-// DeleteSavedTrend implements DELETE /v1/saved-trends/{id}.
+// DeleteSavedTrend implements DELETE /v1/saved-trends/{id}. req names the trend; one that isn't the
+// user's is a 404. No entry is touched.
 func (s *Server) DeleteSavedTrend(ctx context.Context, req api.DeleteSavedTrendRequestObject) (api.DeleteSavedTrendResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -243,7 +252,7 @@ func (s *Server) DeleteSavedTrend(ctx context.Context, req api.DeleteSavedTrendR
 }
 
 // trendError maps a store error to an HTTP status and body; ok is false for
-// nil and unexpected errors (500).
+// nil and unexpected errors (500). err is what the trend stores returned.
 func trendError(err error) (int, api.Error, bool) {
 	var ve *store.ValidationError
 	switch {
@@ -259,6 +268,7 @@ func trendError(err error) (int, api.Error, bool) {
 	return 0, api.Error{}, false
 }
 
+// toAPISavedTrend converts st to the response shape.
 func toAPISavedTrend(st store.SavedTrend) api.SavedTrend {
 	out := api.SavedTrend{
 		Id: formatID(st.ID), Name: st.Name, MatchType: api.TrendMatchType(st.MatchType),
@@ -280,7 +290,9 @@ func toAPISavedTrend(st store.SavedTrend) api.SavedTrend {
 	return out
 }
 
-// GetCategoryTrends implements GET /v1/trends/by-category.
+// GetCategoryTrends implements GET /v1/trends/by-category. req holds the year; a bad one is a 400.
+// It returns the monthly totals of that year and the one before, in cents, for all spending and for
+// each category.
 func (s *Server) GetCategoryTrends(ctx context.Context, req api.GetCategoryTrendsRequestObject) (api.GetCategoryTrendsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -304,6 +316,8 @@ func (s *Server) GetCategoryTrends(ctx context.Context, req api.GetCategoryTrend
 	return api.GetCategoryTrends200JSONResponse(out), nil
 }
 
+// toAPICategorySeries converts c to the response shape. The all-spending series has a null category
+// id.
 func toAPICategorySeries(c store.CategorySeries) api.CategoryTrendSeries {
 	out := api.CategoryTrendSeries{
 		Name: c.Name, Color: nullableOf(c.Color), IsSaving: c.IsSaving,
@@ -317,4 +331,5 @@ func toAPICategorySeries(c store.CategorySeries) api.CategoryTrendSeries {
 	return out
 }
 
+// ptrOf2 returns a pointer to a copy of v.
 func ptrOf2[T any](v T) *T { return &v }

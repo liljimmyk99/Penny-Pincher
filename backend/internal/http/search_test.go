@@ -17,6 +17,7 @@ type searchFixture struct {
 	inc           map[string]any
 }
 
+// newSearchHTTP returns a test API where the member has two expenses, a refund and an income entry.
 func newSearchHTTP(t *testing.T) *searchFixture {
 	a := newTestAPI(t)
 	f := &searchFixture{testAPI: a, food: a.category(tokMember, "Food").Id, housing: a.category(tokMember, "Housing").Id,
@@ -37,6 +38,7 @@ func newSearchHTTP(t *testing.T) *searchFixture {
 	return f
 }
 
+// search returns the member's results for query, which is empty or starts with "?".
 func (f *searchFixture) search(query string) api.SearchResult {
 	f.t.Helper()
 	rec := f.call("GET", "/v1/search"+query, tokMember, "")
@@ -50,6 +52,8 @@ func (f *searchFixture) search(query string) api.SearchResult {
 	return res
 }
 
+// bulk posts body to the bulk edit route as the member, failing the test unless the status is want.
+// The result is decoded only for a 200.
 func (f *searchFixture) bulk(body string, want int) api.BulkEditResult {
 	f.t.Helper()
 	rec := f.call("POST", "/v1/bulk-edits", tokMember, body)

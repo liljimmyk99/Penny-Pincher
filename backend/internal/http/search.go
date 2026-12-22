@@ -20,6 +20,8 @@ const (
 	msgBatchNotFound  = "No such edit."
 )
 
+// idPtr parses the optional id p. nil stays nil, and a value that isn't one of our ids gives 0,
+// which matches nothing.
 func idPtr(p *api.Id) *int64 {
 	if p == nil {
 		return nil
@@ -28,6 +30,7 @@ func idPtr(p *api.Id) *int64 {
 	return &id
 }
 
+// searchFilterFrom converts the request filter p to the store's, which checks it.
 func searchFilterFrom(p api.SearchFilter) store.SearchFilter {
 	f := store.SearchFilter{
 		CategoryID: idPtr(p.CategoryId), SourceID: idPtr(p.SourceId),
@@ -49,7 +52,8 @@ func searchFilterFrom(p api.SearchFilter) store.SearchFilter {
 	return f
 }
 
-// SearchEntries implements GET /v1/search.
+// SearchEntries implements GET /v1/search. req holds the text, the filters, the sort and the page.
+// It returns the page with the counts and the merchants group, or 400 for a bad filter or cursor.
 func (s *Server) SearchEntries(ctx context.Context, req api.SearchEntriesRequestObject) (api.SearchEntriesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -90,6 +94,7 @@ func (s *Server) SearchEntries(ctx context.Context, req api.SearchEntriesRequest
 	return api.SearchEntries200JSONResponse(out), nil
 }
 
+// searchEntryView converts e to the response shape. Only the fields of its kind are set.
 func searchEntryView(e store.SearchEntry) api.SearchEntry {
 	out := api.SearchEntry{
 		Type: api.SearchKind(e.Kind), Id: formatID(e.ID), Date: openapi_types.Date{Time: mustDate(e.Date)},
@@ -111,6 +116,7 @@ func searchEntryView(e store.SearchEntry) api.SearchEntry {
 	return out
 }
 
+// entryValuesView converts v to the response shape. Only the fields of its kind are set.
 func entryValuesView(v store.EntryValues) api.BulkEditEntryValues {
 	out := api.BulkEditEntryValues{Date: openapi_types.Date{Time: mustDate(v.Date)}, Note: v.Note, Confirmed: v.Confirmed}
 	if v.CategoryID != 0 {
@@ -124,12 +130,14 @@ func entryValuesView(v store.EntryValues) api.BulkEditEntryValues {
 	return out
 }
 
+// batchView converts b to the response shape.
 func batchView(b store.BulkBatch) api.BulkEditBatch {
 	created := b.CreatedAt
 	return api.BulkEditBatch{Id: formatID(b.ID), Action: api.BulkEditBatchAction(b.Action), CreatedAt: &created, Fields: nonNil(b.Fields),
 		EntriesChanged: b.EntriesChanged, Undone: b.Undone}
 }
 
+// bulkHistoryView converts h to the response shape.
 func bulkHistoryView(h store.BulkHistory) api.BulkEditHistory {
 	out := api.BulkEditHistory{Items: make([]api.BulkEditBatch, len(h.Items)), CanUndo: h.CanUndo, CanRedo: h.CanRedo}
 	for i, b := range h.Items {
@@ -138,6 +146,8 @@ func bulkHistoryView(h store.BulkHistory) api.BulkEditHistory {
 	return out
 }
 
+// bulkTargetFrom converts the request target t to the store's. A value that isn't one of our ids
+// gives 0, which the store rejects.
 func bulkTargetFrom(t api.BulkEditTarget) store.BulkTarget {
 	out := store.BulkTarget{}
 	if t.ExpenseIds != nil {
@@ -157,6 +167,7 @@ func bulkTargetFrom(t api.BulkEditTarget) store.BulkTarget {
 	return out
 }
 
+// bulkChangesFrom converts the request changes c to the store's, which checks them.
 func bulkChangesFrom(c api.BulkEditChanges) store.BulkChanges {
 	out := store.BulkChanges{
 		CategoryID: idPtr(c.CategoryId), SourceID: idPtr(c.SourceId), Merchant: c.Merchant, Note: c.Note,
@@ -179,7 +190,10 @@ func bulkChangesFrom(c api.BulkEditChanges) store.BulkChanges {
 	return out
 }
 
-// ApplyBulkEdit implements POST /v1/bulk-edits.
+// ApplyBulkEdit implements POST /v1/bulk-edits. req holds the target and either the changes or
+// delete, and may ask for a dry run, which writes nothing. It returns what changed (or would
+// change) and the history. A bad target or change is a 400, as is an edit whose entries would fail
+// the checks, with the first 20 problems listed.
 func (s *Server) ApplyBulkEdit(ctx context.Context, req api.ApplyBulkEditRequestObject) (api.ApplyBulkEditResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -260,6 +274,7 @@ func (s *Server) ApplyBulkEdit(ctx context.Context, req api.ApplyBulkEditRequest
 	return api.ApplyBulkEdit200JSONResponse(out), nil
 }
 
+// bulkDeletionView converts d to the response shape.
 func bulkDeletionView(d store.BulkDeletion) api.BulkDeletion {
 	out := api.BulkDeletion{
 		ExpenseCount: int(d.ExpenseCount), ExpenseCents: d.ExpenseCents,
@@ -275,7 +290,8 @@ func bulkDeletionView(d store.BulkDeletion) api.BulkDeletion {
 	return out
 }
 
-// ListBulkEdits implements GET /v1/bulk-edits.
+// ListBulkEdits implements GET /v1/bulk-edits. It returns the user's stored edits and deletes,
+// newest first.
 func (s *Server) ListBulkEdits(ctx context.Context, _ api.ListBulkEditsRequestObject) (api.ListBulkEditsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -288,11 +304,14 @@ func (s *Server) ListBulkEdits(ctx context.Context, _ api.ListBulkEditsRequestOb
 	return api.ListBulkEdits200JSONResponse(bulkHistoryView(h)), nil
 }
 
+// bulkUndoView converts r to the response shape.
 func bulkUndoView(r store.BulkUndoResult) api.BulkEditUndoResult {
 	return api.BulkEditUndoResult{Restored: r.Restored, Skipped: r.Skipped, History: bulkHistoryView(r.History)}
 }
 
-// UndoBulkEdit implements POST /v1/bulk-edits/{id}/undo.
+// UndoBulkEdit implements POST /v1/bulk-edits/{id}/undo. req names the edit. It returns how many
+// entries were restored and skipped, 404 when it isn't the user's, or 409 when it isn't the latest
+// one in effect.
 func (s *Server) UndoBulkEdit(ctx context.Context, req api.UndoBulkEditRequestObject) (api.UndoBulkEditResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -314,7 +333,9 @@ func (s *Server) UndoBulkEdit(ctx context.Context, req api.UndoBulkEditRequestOb
 	return api.UndoBulkEdit200JSONResponse(bulkUndoView(res)), nil
 }
 
-// RedoBulkEdit implements POST /v1/bulk-edits/{id}/redo.
+// RedoBulkEdit implements POST /v1/bulk-edits/{id}/redo. req names the edit. It returns how many
+// entries were changed again and skipped, 404 when it isn't the user's, or 409 when it isn't
+// undone.
 func (s *Server) RedoBulkEdit(ctx context.Context, req api.RedoBulkEditRequestObject) (api.RedoBulkEditResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {

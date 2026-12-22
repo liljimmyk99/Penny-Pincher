@@ -7,7 +7,8 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 )
 
-// ListCategoryStats implements GET /v1/categories/stats.
+// ListCategoryStats implements GET /v1/categories/stats. req holds the year of the year totals; a
+// bad one is a 400. It returns one row per category, with amounts in cents.
 func (s *Server) ListCategoryStats(ctx context.Context, req api.ListCategoryStatsRequestObject) (api.ListCategoryStatsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -32,7 +33,8 @@ func (s *Server) ListCategoryStats(ctx context.Context, req api.ListCategoryStat
 	return api.ListCategoryStats200JSONResponse{Items: items}, nil
 }
 
-// ListIncomeSourceStats implements GET /v1/income-sources/stats.
+// ListIncomeSourceStats implements GET /v1/income-sources/stats. req holds the year of the year
+// totals; a bad one is a 400. It returns one row per income source, with amounts in cents.
 func (s *Server) ListIncomeSourceStats(ctx context.Context, req api.ListIncomeSourceStatsRequestObject) (api.ListIncomeSourceStatsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {

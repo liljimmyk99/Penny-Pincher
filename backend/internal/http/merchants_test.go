@@ -12,6 +12,7 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 )
 
+// merchantList returns the merchants for query, which is empty or starts with "?", as token's user.
 func (a *testAPI) merchantList(token, query string) []api.Merchant {
 	a.t.Helper()
 	rec := a.call("GET", "/v1/merchants"+query, token, "")

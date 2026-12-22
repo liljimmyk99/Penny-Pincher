@@ -20,13 +20,14 @@ const (
 	streamMinGap = 250 * time.Millisecond
 )
 
+// importNotFound returns the error body for an import that isn't the user's.
 func importNotFound() api.Error {
 	return newError(api.ErrorErrorCodeNotFound, "Import not found.")
 }
 
-// importOf loads the caller's import for one of the run routes: it parses the
-// id and expires stale review imports. ok is false when the import does not
-// exist for this user.
+// importOf prepares one of the run routes: it parses rawID and expires uid's
+// stale review imports. ok is false when rawID is not an id. It does not check
+// that the import exists; the store call that follows does.
 func (s *Server) importOf(ctx context.Context, uid int64, rawID string) (id int64, ok bool, err error) {
 	id, ok = parseID(rawID)
 	if !ok {
@@ -38,7 +39,9 @@ func (s *Server) importOf(ctx context.Context, uid int64, rawID string) (id int6
 	return id, true, nil
 }
 
-// StartImport implements POST /v1/imports/{id}/start.
+// StartImport implements POST /v1/imports/{id}/start. req names the import. It returns 202 with the
+// running import, 404 when it isn't the user's, or 409 when it isn't in review or another import is
+// running.
 func (s *Server) StartImport(ctx context.Context, req api.StartImportRequestObject) (api.StartImportResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -72,7 +75,9 @@ func (s *Server) StartImport(ctx context.Context, req api.StartImportRequestObje
 	return api.StartImport202JSONResponse(out), nil
 }
 
-// CancelImport implements POST /v1/imports/{id}/cancel.
+// CancelImport implements POST /v1/imports/{id}/cancel. req names the import. It returns the
+// cancelled import with everything it added removed, 404 when it isn't the user's, or 409 when it
+// isn't running.
 func (s *Server) CancelImport(ctx context.Context, req api.CancelImportRequestObject) (api.CancelImportResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -103,7 +108,9 @@ func (s *Server) CancelImport(ctx context.Context, req api.CancelImportRequestOb
 	return api.CancelImport200JSONResponse(out), nil
 }
 
-// UndoImport implements POST /v1/imports/{id}/undo.
+// UndoImport implements POST /v1/imports/{id}/undo. req names the import. It returns the undone
+// import with everything it added removed, 404 when it isn't the user's, or 409 when it isn't
+// completed.
 func (s *Server) UndoImport(ctx context.Context, req api.UndoImportRequestObject) (api.UndoImportResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -135,7 +142,8 @@ func (s *Server) UndoImport(ctx context.Context, req api.UndoImportRequestObject
 }
 
 // importProgress builds the progress of a running import: live figures from
-// the runner, or just the stored count when no goroutine here owns it.
+// the runner, or just the stored count when no goroutine here owns it. uid is the owner and imp the
+// import, which must be running.
 func (s *Server) importProgress(uid int64, imp store.Import) *api.ImportProgress {
 	if run := s.runner.Find(uid, imp.ID); run != nil {
 		return apiProgress(run.Progress())
@@ -143,6 +151,7 @@ func (s *Server) importProgress(uid int64, imp store.Import) *api.ImportProgress
 	return apiProgress(importrun.Progress{RowsDone: imp.RowsDone, RowsTotal: imp.RowsReady})
 }
 
+// apiProgress converts p to the response shape.
 func apiProgress(p importrun.Progress) *api.ImportProgress {
 	out := &api.ImportProgress{
 		Status:       api.ImportStatus(store.ImportRunning),
@@ -167,7 +176,8 @@ func apiProgress(p importrun.Progress) *api.ImportProgress {
 }
 
 // StreamImportEvents implements GET /v1/imports/{id}/events. The strict
-// server cannot flush, so the response is written by eventStream.
+// server cannot flush, so the response is written by eventStream. req names the import; one that
+// isn't the user's is a 404.
 func (s *Server) StreamImportEvents(ctx context.Context, req api.StreamImportEventsRequestObject) (api.StreamImportEventsResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -198,6 +208,9 @@ type eventStream struct {
 	uid, id int64
 }
 
+// VisitStreamImportEventsResponse writes the event stream to w until the import ends or the client
+// goes away. An import that isn't running here gets the finished event at once. A comment line
+// every streamPing keeps the connection open.
 func (e *eventStream) VisitStreamImportEventsResponse(w http.ResponseWriter) error {
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
@@ -206,6 +219,7 @@ func (e *eventStream) VisitStreamImportEventsResponse(w http.ResponseWriter) err
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
 
+	// send writes one event with v as its JSON data and flushes it.
 	send := func(event string, v any) error {
 		data, err := json.Marshal(v)
 		if err != nil {
@@ -216,6 +230,7 @@ func (e *eventStream) VisitStreamImportEventsResponse(w http.ResponseWriter) err
 		}
 		return rc.Flush()
 	}
+	// finish sends the import as it is now stored, even if the request was cancelled.
 	finish := func() error {
 		imp, err := e.s.imports.Get(context.WithoutCancel(e.ctx), e.uid, e.id)
 		if err != nil {

@@ -11,6 +11,7 @@ import (
 
 // decode fails the test unless rec has status want, then decodes its body.
 func decode[T any](t *testing.T, rec interface {
+	// Result returns the recorded response.
 	Result() *http.Response
 }, want int) T {
 	t.Helper()
@@ -28,11 +29,14 @@ func decode[T any](t *testing.T, rec interface {
 	return v
 }
 
+// createTemplate creates a template called name for token's user, failing the test unless it is
+// created.
 func (a *testAPI) createTemplate(token, name string) api.Template {
 	a.t.Helper()
 	return decode[api.Template](a.t, a.call("POST", "/v1/templates", token, fmt.Sprintf(`{"name":%q}`, name)), http.StatusCreated)
 }
 
+// getTemplate returns template id as token's user, failing the test unless the call succeeds.
 func (a *testAPI) getTemplate(token, id string) api.Template {
 	a.t.Helper()
 	return decode[api.Template](a.t, a.call("GET", "/v1/templates/"+id, token, ""), http.StatusOK)

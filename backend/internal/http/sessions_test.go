@@ -13,6 +13,8 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/logging"
 )
 
+// listSessions returns the sessions tok's user sees, failing the test unless the call succeeds. a
+// is the API to call.
 func listSessions(t *testing.T, a *testAPI, tok string) []api.Session {
 	t.Helper()
 	rec := a.call("GET", "/v1/sessions", tok, "")

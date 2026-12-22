@@ -9,6 +9,8 @@ import (
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
 )
 
+// incomeSources returns the income sources of token's user, failing the test unless the call
+// succeeds.
 func (a *testAPI) incomeSources(token string) []api.IncomeSource {
 	a.t.Helper()
 	rec := a.call("GET", "/v1/income-sources", token, "")
@@ -22,6 +24,7 @@ func (a *testAPI) incomeSources(token string) []api.IncomeSource {
 	return body.Items
 }
 
+// incomeSource returns the source called name of token's user, failing the test when there is none.
 func (a *testAPI) incomeSource(token, name string) api.IncomeSource {
 	a.t.Helper()
 	for _, s := range a.incomeSources(token) {
@@ -33,6 +36,8 @@ func (a *testAPI) incomeSource(token, name string) api.IncomeSource {
 	return api.IncomeSource{}
 }
 
+// createIncomeSource creates a source called name for token's user, failing the test unless it is
+// created.
 func (a *testAPI) createIncomeSource(token, name string) api.IncomeSource {
 	a.t.Helper()
 	rec := a.call("POST", "/v1/income-sources", token, `{"name":"`+name+`"}`)
@@ -47,7 +52,7 @@ func (a *testAPI) createIncomeSource(token, name string) api.IncomeSource {
 }
 
 // addIncomeEntry inserts an entry for the member directly; the entries API is
-// a separate endpoint.
+// a separate endpoint. sourceID is one of the member's sources.
 func (a *testAPI) addIncomeEntry(sourceID string) {
 	a.t.Helper()
 	if _, err := a.db.Exec(`INSERT INTO income_entries (user_id, income_source_id, received_on, gross_cents, gross_taxable_cents, net_cents)

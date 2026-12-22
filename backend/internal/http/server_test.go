@@ -33,10 +33,11 @@ type testAPI struct {
 	h  http.Handler
 }
 
+// newTestAPI returns a test API with the default dependencies.
 func newTestAPI(t *testing.T) *testAPI { return newTestAPIWith(t, nil) }
 
 // newTestAPIWith lets a test adjust the router's dependencies; the database
-// is passed in because some dependencies (backups) need it.
+// is passed in because some dependencies (backups) need it. A nil tweak changes nothing.
 func newTestAPIWith(t *testing.T, tweak func(*sql.DB, *Deps)) *testAPI {
 	t.Helper()
 	db := store.NewTestDB(t)
@@ -66,7 +67,8 @@ func newTestAPIWith(t *testing.T, tweak func(*sql.DB, *Deps)) *testAPI {
 	return &testAPI{t: t, db: db, h: h}
 }
 
-// call sends body (a JSON string; "" sends none) and returns the response.
+// call sends body (a JSON string; "" sends none) and returns the response. method and path make up
+// the request, and an empty token sends no Authorization header.
 func (a *testAPI) call(method, path, token, body string) *httptest.ResponseRecorder {
 	a.t.Helper()
 	rec := httptest.NewRecorder()
@@ -79,11 +81,13 @@ func (a *testAPI) call(method, path, token, body string) *httptest.ResponseRecor
 	return rec
 }
 
+// do calls method and path with token on a new test API, with an empty JSON object as the body.
 func do(t *testing.T, method, path, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	return newTestAPI(t).call(method, path, token, "{}")
 }
 
+// wantError fails the test unless rec is a JSON error with this status and code and a message.
 func wantError(t *testing.T, rec *httptest.ResponseRecorder, status int, code api.ErrorErrorCode) {
 	t.Helper()
 	if rec.Code != status {

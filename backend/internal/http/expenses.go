@@ -19,7 +19,8 @@ const (
 	msgExpenseLinkedRefunds = "This expense has linked refunds, so its amount can't be negative. Unlink or delete the refunds first."
 )
 
-// ListExpenses implements GET /v1/expenses.
+// ListExpenses implements GET /v1/expenses. req holds the filters and the page. It returns the
+// matching expenses and the next cursor, or 400 for a bad filter or cursor.
 func (s *Server) ListExpenses(ctx context.Context, req api.ListExpensesRequestObject) (api.ListExpensesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -61,7 +62,8 @@ func (s *Server) ListExpenses(ctx context.Context, req api.ListExpensesRequestOb
 	return api.ListExpenses200JSONResponse{Items: out, NextCursor: cursorOf(next)}, nil
 }
 
-// CreateExpense implements POST /v1/expenses.
+// CreateExpense implements POST /v1/expenses. req holds the new expense. It returns 201 with the
+// stored one, or 400 for a bad field or refund link.
 func (s *Server) CreateExpense(ctx context.Context, req api.CreateExpenseRequestObject) (api.CreateExpenseResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -77,7 +79,9 @@ func (s *Server) CreateExpense(ctx context.Context, req api.CreateExpenseRequest
 	return api.CreateExpense201JSONResponse(toAPIExpense(exp)), nil
 }
 
-// CreateExpensesBatch implements POST /v1/expenses/batch: all or nothing.
+// CreateExpensesBatch implements POST /v1/expenses/batch: all or nothing. req holds 1 to 200 new
+// expenses. It returns 201 with the stored ones in the same order, or 400 naming the first bad
+// item.
 func (s *Server) CreateExpensesBatch(ctx context.Context, req api.CreateExpensesBatchRequestObject) (api.CreateExpensesBatchResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -106,7 +110,8 @@ func (s *Server) CreateExpensesBatch(ctx context.Context, req api.CreateExpenses
 	return api.CreateExpensesBatch201JSONResponse{Items: out}, nil
 }
 
-// GetExpense implements GET /v1/expenses/{id}.
+// GetExpense implements GET /v1/expenses/{id}. req names the expense; one that isn't the user's is
+// a 404.
 func (s *Server) GetExpense(ctx context.Context, req api.GetExpenseRequestObject) (api.GetExpenseResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -128,7 +133,10 @@ func (s *Server) GetExpense(ctx context.Context, req api.GetExpenseRequestObject
 	return api.GetExpense200JSONResponse(toAPIExpense(exp)), nil
 }
 
-// UpdateExpense implements PATCH /v1/expenses/{id}.
+// UpdateExpense implements PATCH /v1/expenses/{id}. req names the expense and holds the fields to
+// change; a null note or refund link clears it. It returns the updated expense, 400 for a bad
+// field, 404 when it isn't the user's, or 409 when making the amount negative while refunds link to
+// it.
 func (s *Server) UpdateExpense(ctx context.Context, req api.UpdateExpenseRequestObject) (api.UpdateExpenseResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -174,7 +182,8 @@ func (s *Server) UpdateExpense(ctx context.Context, req api.UpdateExpenseRequest
 	return api.UpdateExpense200JSONResponse(toAPIExpense(exp)), nil
 }
 
-// DeleteExpense implements DELETE /v1/expenses/{id}.
+// DeleteExpense implements DELETE /v1/expenses/{id}. req names the expense; one that isn't the
+// user's is a 404. Refunds linked to it are unlinked.
 func (s *Server) DeleteExpense(ctx context.Context, req api.DeleteExpenseRequestObject) (api.DeleteExpenseResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -198,7 +207,7 @@ func (s *Server) DeleteExpense(ctx context.Context, req api.DeleteExpenseRequest
 
 // expenseError maps a store error to an HTTP status and error body. A failing
 // batch item has its fields prefixed with items[i]. ok is false for nil and
-// for unexpected errors, which become 500.
+// for unexpected errors, which become 500. err is what the expense store returned.
 func expenseError(err error) (int, api.Error, bool) {
 	if err == nil {
 		return 0, api.Error{}, false
@@ -227,6 +236,8 @@ func expenseError(err error) (int, api.Error, bool) {
 	return 0, api.Error{}, false
 }
 
+// newExpenseFrom converts the request body b to the store's input. An expense is confirmed unless b
+// says otherwise, and an id that isn't one of ours becomes 0, which the store rejects.
 func newExpenseFrom(b api.ExpenseCreate) store.NewExpense {
 	return store.NewExpense{
 		Date:              dateString(b.Date),
@@ -239,6 +250,7 @@ func newExpenseFrom(b api.ExpenseCreate) store.NewExpense {
 	}
 }
 
+// toAPIExpense converts exp to the response shape.
 func toAPIExpense(exp store.Expense) api.Expense {
 	typ := api.ExpenseType(exp.Type)
 	var refunded, apply, imp *string
@@ -277,7 +289,8 @@ func toAPIExpense(exp store.Expense) api.Expense {
 	}
 }
 
-// linkID reads refunded_expense_id from a body: nil when null or omitted.
+// linkID reads refunded_expense_id from a body: nil when null or omitted. n is the field. A value
+// that isn't one of our ids gives 0, which the store rejects.
 func linkID(n nullable.Nullable[string]) *int64 {
 	raw := ptrOf(n)
 	if raw == nil {
