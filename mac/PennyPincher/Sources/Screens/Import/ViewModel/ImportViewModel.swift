@@ -30,6 +30,12 @@ final class ImportViewModel {
     /// Set by the window: "Open Yearly" after a finished import.
     @ObservationIgnored var openYearly: () -> Void = {}
 
+    /// Creates the view model; nothing loads until `load()`.
+    /// - Parameters:
+    ///   - api: The import, category and merchant calls.
+    ///   - tracker: Follows the running import.
+    ///   - saver: Asks where to save downloaded files; tests pass a fake.
+    ///   - readFile: Reads a picked file; tests pass a fake.
     init(api: ImportReviewAPI, tracker: ImportTracker, saver: FileSaver = .savePanel,
          readFile: @escaping @MainActor (URL) throws -> Data = ImportViewModel.readSelectedFile) {
         self.api = api
@@ -39,6 +45,9 @@ final class ImportViewModel {
     }
 
     /// Reads a file the person picked (the sandbox needs the security scope).
+    /// - Parameter url: The picked or dropped file.
+    /// - Returns: The file's bytes.
+    /// - Throws: The file system's error when it can't be read.
     static func readSelectedFile(_ url: URL) throws -> Data {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -58,6 +67,7 @@ final class ImportViewModel {
 
     // MARK: Loading
 
+    /// Loads the import history, leaving out imports still in review.
     func load() async {
         do {
             history = try await api.listImports(status: nil).filter { $0.status != .review }
@@ -68,6 +78,7 @@ final class ImportViewModel {
 
     // MARK: Template and upload
 
+    /// Downloads the template and asks where to save it.
     func downloadTemplate() async {
         await perform {
             let file = try await api.downloadImportTemplate()
@@ -76,6 +87,8 @@ final class ImportViewModel {
     }
 
     /// Reads, uploads and checks a picked `.xlsx`. Nothing is saved until the person starts it.
+    /// A file that isn't `.xlsx`, can't be read or is over 10 MB is refused here with a message.
+    /// - Parameter url: The picked or dropped file.
     func upload(url: URL) async {
         guard url.pathExtension.lowercased() == "xlsx" else {
             errorMessage = String(localized: "import.error.notXLSX")
@@ -106,19 +119,24 @@ final class ImportViewModel {
         }
     }
 
+    /// Clears the error and the confirmation.
     func dismissMessage() {
         errorMessage = nil
         statusMessage = nil
     }
 
+    /// Downloads the problem rows of the file in review.
     func downloadReviewProblems() async {
         if let id = reviewing?.id { await downloadProblems(id: id) }
     }
 
+    /// Downloads the rows the finished import left out because of problems.
     func downloadSkippedRows() async {
         if let id = tracker.finished?.id { await downloadProblems(id: id) }
     }
 
+    /// Downloads an import's problem rows and asks where to save them.
+    /// - Parameter id: The import.
     func downloadProblems(id: String) async {
         await perform {
             let file = try await api.downloadImportProblems(id: id)
@@ -128,6 +146,10 @@ final class ImportViewModel {
 
     // MARK: Review
 
+    /// Builds the review list for a checked import and ties its results to this screen: counts, a
+    /// reload of the figures, and following the server when the review is over.
+    /// - Parameter detail: The import, in `review`.
+    /// - Returns: The review list's view model.
     private func makeReviewer(_ detail: ImportDetail) -> ImportReviewViewModel {
         let reviewer = ImportReviewViewModel(api: api, importID: detail.id)
         reviewer.onSummary = { [weak self] summary in self?.reviewing?.summary = summary }
@@ -153,7 +175,9 @@ final class ImportViewModel {
 
     var canUndoReviewEdit: Bool { stage == .review && (reviewer?.canUndo ?? false) }
     var canRedoReviewEdit: Bool { stage == .review && (reviewer?.canRedo ?? false) }
+    /// Edit ▸ Undo during a review: takes back its last step.
     func undoReviewEdit() { Task { await reviewer?.undo() } }
+    /// Edit ▸ Redo during a review: repeats the step undone last.
     func redoReviewEdit() { Task { await reviewer?.redo() } }
 
     var fileName: String { reviewing?.summary.fileName ?? "" }
@@ -200,10 +224,15 @@ final class ImportViewModel {
     }
 
     /// Unknown categories and income sources can be mapped to an existing one.
+    /// - Parameter code: The issue's code.
+    /// - Returns: True for those two codes.
     func canMap(_ code: String) -> Bool { code == "unknown_category" || code == "unknown_income_source" }
 
     var hasMoreProblemsThanListed: Bool { reviewing?.issuesTruncated ?? false }
 
+    /// Says where a group's problems are: the first five as sheet and row, then how many more.
+    /// - Parameter issues: The group's issues.
+    /// - Returns: The localized text.
     static func references(_ issues: [ImportIssue]) -> String {
         let shown = issues.prefix(referencesShown).map { issue in
             let sheet = issue.sheet == .expenses ? String(localized: "import.sheet.expenses") : String(localized: "import.sheet.income")
@@ -215,6 +244,7 @@ final class ImportViewModel {
 
     // MARK: Run
 
+    /// Starts importing the ready rows. The tracker follows it from then on.
     func startImport() async {
         guard let reviewing, canStart else { return }
         await perform {
@@ -223,21 +253,27 @@ final class ImportViewModel {
         }
     }
 
+    /// Cancels the running import, which removes what it added, then reloads the history.
     func cancelImport() async {
         isConfirmingCancel = false
         await perform { try await tracker.cancel() }
         await load()
     }
 
+    /// Goes back to the upload stage and reloads the history.
     func importAnother() {
         tracker.clearFinished()
         reviewing = nil
         Task { await load() }
     }
 
+    /// Opens the undo confirmation for an import.
+    /// - Parameter summary: The import.
     func askUndo(_ summary: ImportSummary) { undoCandidate = summary }
 
     /// Takes what the dialog showed: it clears the pending value as it closes, before a task runs this.
+    /// Undoes the import, which deletes every entry it added, then reloads the history.
+    /// - Parameter candidate: What the dialog asked about; nil uses `undoCandidate`.
     func undo(_ candidate: ImportSummary? = nil) async {
         guard let candidate = candidate ?? undoCandidate else { return }
         undoCandidate = nil
@@ -264,6 +300,9 @@ final class ImportViewModel {
 
     var timeLeftText: String? { Self.timeLeft(progress?.etaSeconds) }
 
+    /// Puts the server's estimate into words: almost done, seconds, or minutes rounded up.
+    /// - Parameter seconds: The estimate, or nil when there is none yet.
+    /// - Returns: The localized text, or nil without an estimate.
     static func timeLeft(_ seconds: Int?) -> String? {
         guard let seconds else { return nil }
         if seconds < 5 { return String(localized: "import.progress.almostDone") }
@@ -297,6 +336,8 @@ final class ImportViewModel {
 
     var canDownloadSkipped: Bool { (tracker.finished?.summary.rowsWithProblems ?? 0) > 0 }
 
+    /// Runs one action at a time, showing its error. Does nothing while another is running.
+    /// - Parameter work: The action.
     private func perform(_ work: () async throws -> Void) async {
         guard !isBusy else { return }
         isBusy = true

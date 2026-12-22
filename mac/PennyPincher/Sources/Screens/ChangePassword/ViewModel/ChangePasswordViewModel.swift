@@ -19,6 +19,11 @@ final class ChangePasswordViewModel {
     @ObservationIgnored private let session: SessionService
     @ObservationIgnored private let onChanged: @MainActor () -> Void
 
+    /// Creates an empty form.
+    /// - Parameters:
+    ///   - session: Changes the password and signs out.
+    ///   - mode: Forced by an admin's password, or opened as a sheet.
+    ///   - onChanged: Runs after a change and on Cancel; the sheet closes itself with it.
     init(session: SessionService, mode: ChangePasswordMode, onChanged: @escaping @MainActor () -> Void = {}) {
         self.session = session
         self.mode = mode
@@ -70,6 +75,8 @@ final class ChangePasswordViewModel {
 
     // MARK: Actions
 
+    /// Changes the password when every rule is met. Success clears the fields; a refusal keeps them
+    /// and shows why.
     func submit() async {
         guard canSubmit else { return }
         let old = current, next = new
@@ -91,11 +98,13 @@ final class ChangePasswordViewModel {
         if mode == .forced { session.signOut() } else { onChanged() }
     }
 
+    /// Clears the fields and the error.
     func reset() {
         clear()
         error = nil
     }
 
+    /// Empties the three password fields.
     private func clear() {
         current = ""
         new = ""

@@ -7,6 +7,10 @@ struct IncomeForm: Equatable, Sendable {
     var net = ""
     var label = ""
 
+    /// Checks the form the way the server will: every amount is required, not negative, and taxable
+    /// and net are at most gross.
+    /// - Returns: A localized message for each field with a problem; empty when the entry can be
+    ///   saved.
     func validate() -> [IncomeField: String] {
         var errors: [IncomeField: String] = [:]
         if sourceID.isEmpty { errors[.source] = String(localized: "income.error.source") }
@@ -28,6 +32,12 @@ struct IncomeForm: Equatable, Sendable {
     }
 
     /// Parses one money field: required, not negative.
+    /// - Parameters:
+    ///   - text: The amount as typed.
+    ///   - required: Whether an empty field is a mistake.
+    ///   - field: The field to report a problem on.
+    ///   - errors: Gains a message when the amount can't be used.
+    /// - Returns: Integer cents, or nil for an empty field or one with a problem.
     private static func amount(_ text: String, required: Bool, field: IncomeField,
                                into errors: inout [IncomeField: String]) -> Int? {
         if text.trimmed.isEmpty {

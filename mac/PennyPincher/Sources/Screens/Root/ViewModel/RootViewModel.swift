@@ -11,6 +11,8 @@ final class RootViewModel {
     @ObservationIgnored private var signIn: SignInViewModel?
     @ObservationIgnored private var changePassword: ChangePasswordViewModel?
 
+    /// Creates the view model.
+    /// - Parameter setup: The services and main window, or what is wrong with the config.
     init(setup: AppSetup) {
         self.setup = setup
     }
@@ -33,10 +35,12 @@ final class RootViewModel {
         }
     }
 
+    /// Asks for the account again after it couldn't be loaded.
     func retryAccount() {
         session?.retryAccount()
     }
 
+    /// Signs out. Does nothing on the setup screen.
     func signOut() {
         session?.signOut()
     }
@@ -45,6 +49,9 @@ final class RootViewModel {
         if case .ready(let session, _) = setup { session } else { nil }
     }
 
+    /// The sign-in form, kept while signed out.
+    /// - Parameter session: The session it signs in to.
+    /// - Returns: The current form, or a new one.
     private func signInViewModel(_ session: SessionService) -> SignInViewModel {
         if let signIn { return signIn }
         let created = SignInViewModel(session: session)
@@ -52,6 +59,9 @@ final class RootViewModel {
         return created
     }
 
+    /// The forced change-password form, kept while it is required.
+    /// - Parameter session: The session whose password changes.
+    /// - Returns: The current form, or a new one.
     private func changePasswordViewModel(_ session: SessionService) -> ChangePasswordViewModel {
         if let changePassword { return changePassword }
         let created = ChangePasswordViewModel(session: session, mode: .forced)

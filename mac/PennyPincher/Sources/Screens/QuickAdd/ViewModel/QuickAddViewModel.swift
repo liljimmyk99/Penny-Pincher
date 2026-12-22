@@ -28,6 +28,12 @@ final class QuickAddViewModel {
     /// Bumped when the merchant field should take focus (opened, saved).
     private(set) var focusRequest = 0
 
+    /// Creates an empty form dated today.
+    /// - Parameters:
+    ///   - target: Returns the signed-in account and its API, or nil when signed out.
+    ///   - today: Returns today as `YYYY-MM-DD`; tests fix it.
+    ///   - searchDelay: How long typing must pause before merchants are searched.
+    ///   - savedDuration: How long "Saved" shows.
     init(target: @escaping @MainActor () -> QuickAddTarget?, today: @escaping () -> String = { CalendarDate.today() },
          searchDelay: Duration = .milliseconds(200), savedDuration: Duration = .seconds(3)) {
         self.target = target
@@ -83,6 +89,9 @@ final class QuickAddViewModel {
         }
     }
 
+    /// The message to show on a field.
+    /// - Parameter field: The field.
+    /// - Returns: The message, or nil.
     func error(_ field: ExpenseField) -> String? { errors[field] }
 
     // MARK: Actions
@@ -99,6 +108,7 @@ final class QuickAddViewModel {
         focusRequest += 1
     }
 
+    /// Loads the categories again after a failure.
     func retry() async {
         guard let target = target() else { return }
         await load(target)
@@ -132,6 +142,9 @@ final class QuickAddViewModel {
 
     // MARK: Private
 
+    /// Loads the categories and clears a chosen one that is gone. A failure shows only when there
+    /// are none from before.
+    /// - Parameter target: The account to load for.
     private func load(_ target: QuickAddTarget) async {
         do throws(APIError) {
             let loaded = try await target.api.categories()
@@ -149,6 +162,8 @@ final class QuickAddViewModel {
         }
     }
 
+    /// Empties the form and its errors.
+    /// - Parameter date: The date to start on, `YYYY-MM-DD`.
     private func reset(date: String) {
         search?.cancel()
         row = ExpenseRow(date: date)
@@ -157,12 +172,15 @@ final class QuickAddViewModel {
         errorMessage = nil
     }
 
+    /// Clears a field's error, and the messages, once it is edited.
+    /// - Parameter field: The field.
     private func edited(_ field: ExpenseField) {
         errors[field] = nil
         errorMessage = nil
         statusMessage = nil
     }
 
+    /// Shows "Saved" for a moment.
     private func showSaved() {
         statusMessage = String(localized: "quickAdd.saved")
         statusTimer?.cancel()
@@ -196,6 +214,11 @@ final class QuickAddViewModel {
         }
     }
 
+    /// Fetches suggestions. Drops the answer if the text has changed since; a failure leaves the
+    /// old ones.
+    /// - Parameters:
+    ///   - text: The trimmed text to search for.
+    ///   - api: The account's API.
     private func search(_ text: String, api: any CategoriesAPI & EntriesAPI) async {
         guard let found = try? await api.merchants(prefix: text), row.merchant.trimmed == text else { return }
         suggestions = found
@@ -204,6 +227,8 @@ final class QuickAddViewModel {
         }
     }
 
+    /// The form names a known merchant: uses its usual category, unless the person chose one.
+    /// - Parameter merchant: The merchant.
     private func resolve(_ merchant: Merchant) {
         row.merchantID = merchant.id
         guard !row.categoryTouched, let top = merchant.topCategoryID,

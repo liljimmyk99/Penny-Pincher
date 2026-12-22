@@ -61,6 +61,9 @@ struct ManagedRowView: View {
         }
     }
 
+    /// Click on the swatch: opens this row's palette.
     private func openColor() { onOpenColor(row.id) }
+    /// A colour was picked: passes it on with this row's id.
+    /// - Parameter hex: `#RRGGBB`, or nil for automatic.
     private func pickColor(_ hex: String?) { onPickColor(row.id, hex) }
 }
