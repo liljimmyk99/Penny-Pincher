@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -198,6 +199,92 @@ func TestDue(t *testing.T) {
 	}
 	check(at(2026, 11, 8, 9)) // already taken today
 	check(at(2026, 11, 15, 3), Weekly)
+}
+
+// TestDueRetriesFailedCheck: a snapshot that failed its check isn't that day's
+// snapshot, retries leave one failed file, and a good one ends them.
+func TestDueRetriesFailedCheck(t *testing.T) {
+	ctx := context.Background()
+	s, b, _, now := newService(t)
+	*now = time.Date(2026, 11, 8, 3, 0, 0, 0, time.UTC) // Sunday
+	isDue := func() bool {
+		t.Helper()
+		kinds, err := s.due(ctx, *now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(kinds) == 1 && kinds[0] == Weekly
+	}
+
+	s.Bucket = corruptBucket{b}
+	manual, err := s.Run(ctx, Manual)
+	if err == nil {
+		t.Fatal("manual: want a failed check")
+	}
+	var bad Result
+	for i := 0; i < 3; i++ {
+		if !isDue() {
+			t.Fatalf("after %d failed checks: want weekly due", i)
+		}
+		if bad, err = s.Run(ctx, Weekly); err == nil {
+			t.Fatal("want a failed check")
+		}
+		*now = now.Add(15 * time.Minute)
+	}
+	checks, err := store.BackupVerifications(ctx, s.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.objs) != 2 || len(checks) != 2 || b.objs[bad.Key] == nil || b.objs[manual.Key] == nil {
+		t.Fatalf("want the manual and the newest weekly file: %d objects, checks %v", len(b.objs), checks)
+	}
+
+	s.Bucket = b
+	if !isDue() {
+		t.Fatal("want weekly due until a check passes")
+	}
+	if _, err := s.Run(ctx, Weekly); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(15 * time.Minute)
+	if isDue() {
+		t.Fatal("a good snapshot must not be repeated")
+	}
+	if b.objs[bad.Key] == nil {
+		t.Fatal("the last failed file stays for inspection")
+	}
+}
+
+// TestDueCountsGoodFileOfFailedRun: when only the upload or prune step failed,
+// the stored file is good, so the schedule doesn't take another.
+func TestDueCountsGoodFileOfFailedRun(t *testing.T) {
+	ctx := context.Background()
+	for name, breakRun := range map[string]func(*Service, *memBucket){
+		"upload":        func(s *Service, _ *memBucket) { s.Mirror = &failPut{memBucket: *newMem()} },
+		"upload verify": func(s *Service, _ *memBucket) { s.Mirror = corruptBucket{newMem()} },
+		"prune":         func(s *Service, b *memBucket) { s.Bucket = failList{b} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, b, _, now := newService(t)
+			*now = time.Date(2026, 11, 8, 3, 0, 0, 0, time.UTC) // Sunday
+			breakRun(s, b)
+			if _, err := s.Run(ctx, Weekly); err == nil {
+				t.Fatal("want a failed run")
+			}
+			s.Bucket = b
+			if kinds, err := s.due(ctx, *now); err != nil || len(kinds) != 0 {
+				t.Fatalf("due = %v, %v; want none", kinds, err)
+			}
+		})
+	}
+}
+
+// failList can't be listed, so pruning fails.
+type failList struct{ *memBucket }
+
+// List always fails.
+func (failList) List(context.Context, string) ([]Object, error) {
+	return nil, errors.New("list failed")
 }
 
 func TestBusy(t *testing.T) {
