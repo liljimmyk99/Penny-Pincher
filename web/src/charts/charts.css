@@ -277,6 +277,7 @@ button.paired__group:hover {
   align-items: center;
   gap: 10px;
   width: 100%;
+  min-height: 44px; /* touch target (WCAG, web/AGENTS.md) */
   padding: 6px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
