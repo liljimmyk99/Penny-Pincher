@@ -19,6 +19,11 @@ export interface BackupStreamHandlers {
  * (`EventSource` cannot send the bearer token). Resolves `true` after
  * `finished`, or `false` if the stream could not be opened or dropped first;
  * the caller then falls back to polling the backups list.
+ * @param api - The API client.
+ * @param id - The running backup's id.
+ * @param handlers - Called for each `progress` event, and once for `finished`.
+ * @param signal - Aborting it closes the stream; the result is then `false`.
+ * @returns Whether the stream reached `finished`. It never rejects.
  */
 export async function followBackup(
   api: ApiClient,
@@ -53,7 +58,11 @@ export interface BackupEvents {
   dropped: boolean;
 }
 
-/** Follows a backup's progress. On `finished`, swaps the final backup into the list and refreshes the status. */
+/**
+ * Follows a backup's progress. On `finished`, swaps the final backup into the list and refreshes the status.
+ * @param id - The backup to follow, or null to follow none. A change of id closes the old stream.
+ * @returns The latest streamed backup and whether its stream dropped, for this id only.
+ */
 export function useBackupEvents(id: string | null): BackupEvents {
   const api = useApi();
   const qc = useQueryClient();

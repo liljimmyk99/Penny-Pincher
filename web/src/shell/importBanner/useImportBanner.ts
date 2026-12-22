@@ -18,6 +18,8 @@ export type ImportBannerState =
  * App-wide import tracking. Finds a running import on load (and when one is
  * started from the Import screen), follows its stream, and keeps the outcome
  * until the user dismisses it.
+ * When the import ends it refetches everything an import can change.
+ * @returns What the banner shows (null for nothing), and `dismiss`, which drops the outcome.
  */
 export function useImportBanner(): { state: ImportBannerState | null; dismiss: () => void } {
   const api = useApi();
@@ -49,6 +51,7 @@ export function useImportBanner(): { state: ImportBannerState | null; dismiss: (
     return () => controller.abort();
   }, [api, qc, runningId]);
 
+  /** Forgets the outcome. It doesn't touch the import. */
   const dismiss = useCallback(() => setOutcome(null), []);
 
   if (running && outcome?.id !== running.id) {

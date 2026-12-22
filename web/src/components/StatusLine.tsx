@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 /**
  * A quiet one-line status (loading, empty, "nothing saved yet") in muted text.
  * `inset` pads it to a flush SectionCard's 20px edge.
+ * @param props - The text and how it is shown and announced.
+ * @returns A paragraph.
  */
 export function StatusLine({
   children,

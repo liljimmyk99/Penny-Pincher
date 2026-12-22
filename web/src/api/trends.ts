@@ -15,7 +15,12 @@ export interface TrendRange {
 
 type Definition = Pick<Schemas["SavedTrend"], "match_type" | "merchant_id" | "category_id" | "match_text" | "split_by_category">;
 
-/** The filter the API wants for a saved trend: its matching field, its narrowing category and the split. */
+/**
+ * The filter the API wants for a saved trend: its matching field, its narrowing category and the split.
+ * @param t - The trend's definition.
+ * @returns The query parameters, or null when the matched merchant, category or text is missing. A
+ *   category trend is never narrowed or split.
+ */
 function filterOf(t: Definition) {
   const narrow = t.category_id ? { category_id: t.category_id } : {};
   const split = t.split_by_category ? { split_by: "category" as const } : {};
@@ -25,9 +30,20 @@ function filterOf(t: Definition) {
   return null;
 }
 
+/**
+ * Cache key for a trend's series. Trends with the same filter and range share it, whatever their
+ * names.
+ * @param t - The trend's definition.
+ * @param range - The period charted.
+ * @returns The query key.
+ */
 export const customTrendQueryKey = (t: Definition, range: TrendRange) =>
   ["trends", "custom", filterOf(t), range.from, range.to] as const;
 
+/**
+ * The user's saved trends.
+ * @returns The trends query.
+ */
 export function useSavedTrends() {
   const api = useApi();
   return useQuery<Schemas["SavedTrend"][]>({
@@ -36,7 +52,12 @@ export function useSavedTrends() {
   });
 }
 
-/** Both measures per month over `range`, zero-filled (and per category for a split trend). */
+/**
+ * Both measures per month over `range`, zero-filled (and per category for a split trend).
+ * @param trend - The trend's definition. One without a usable filter fetches nothing.
+ * @param range - The period, both dates inclusive.
+ * @returns The series query, with the latest matching purchase date.
+ */
 export function useCustomTrend(trend: Definition, range: TrendRange) {
   const api = useApi();
   const filter = filterOf(trend);
@@ -53,6 +74,12 @@ export function useCustomTrend(trend: Definition, range: TrendRange) {
   });
 }
 
+/**
+ * Create, edit and delete saved trends. Each one refetches the saved trends on success; no entry
+ * changes.
+ * @returns One mutation per action. `create` takes the definition, `update` the id and the changed
+ *   fields, `remove` the id.
+ */
 export function useSavedTrendMutations() {
   const api = useApi();
   const qc = useQueryClient();
@@ -72,9 +99,18 @@ export function useSavedTrendMutations() {
   return { create, update, remove };
 }
 
+/**
+ * Cache key for the By category view's money figures.
+ * @param year - The year shown.
+ * @returns The query key.
+ */
 export const categoryTrendsQueryKey = (year: number) => ["trends", "by-category", year] as const;
 
-/** Twelve monthly totals for `year` and `year - 1`, per category and all spending. */
+/**
+ * Twelve monthly totals for `year` and `year - 1`, per category and all spending.
+ * @param year - The four-digit year.
+ * @returns The trends query. Amounts are integer cents, January first.
+ */
 export function useCategoryTrends(year: number) {
   const api = useApi();
   return useQuery<Schemas["CategoryTrends"]>({
@@ -87,6 +123,11 @@ export function useCategoryTrends(year: number) {
  * Count measure for By category. `/v1/trends/custom` needs a filter, so every category is
  * one call (both years in one range) and All spending is their sum. The result has the shape
  * of `CategoryTrends`; its `*_cents` arrays hold counts of expenses.
+ * @param year - The year shown; the year before is fetched with it.
+ * @param categories - The categories to count, or undefined until they load.
+ * @param enabled - False fetches nothing and returns no data.
+ * @returns The counts once every category has loaded, whether any is still loading, the first
+ *   error, and a refetch of them all.
  */
 export function useCategoryCounts(year: number, categories: Schemas["CategoryTrendSeries"][] | undefined, enabled: boolean) {
   const api = useApi();
@@ -111,6 +152,11 @@ export function useCategoryCounts(year: number, categories: Schemas["CategoryTre
       const counts = results[i].data!.buckets.map((b) => b.count);
       return { ...c, last_year_cents: counts.slice(0, 12), this_year_cents: counts.slice(12, 24) };
     });
+    /**
+     * Adds up every category, month by month.
+     * @param key - Which year's figures to add.
+     * @returns Twelve counts, January first.
+     */
     const total = (key: "this_year_cents" | "last_year_cents") => Array.from({ length: 12 }, (_, m) => rows.reduce((a, r) => a + r[key][m], 0));
     data = {
       year,

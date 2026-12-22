@@ -1,6 +1,10 @@
 import { DEFAULT_PREFERENCES, type Schemas } from "../api";
 
-/** A month with nothing in it, as `GET /v1/summaries/monthly/{month}` returns it. */
+/**
+ * A month with nothing in it, as `GET /v1/summaries/monthly/{month}` returns it.
+ * @param month - `YYYY-MM`.
+ * @returns The summary, all zeros.
+ */
 export function emptySummary(month: string): Schemas["MonthlySummary"] {
   const none = { gross_cents: 0, gross_taxable_cents: 0, net_cents: 0, entry_count: 0 };
   return {
@@ -17,6 +21,9 @@ export function emptySummary(month: string): Schemas["MonthlySummary"] {
 /**
  * For tests that render the whole app on `/summary` but only care about the shell:
  * `/v1/me` gets `me`, the summary is empty, and every other list is empty.
+ * The admin status is healthy and the preferences are the defaults.
+ * @param me - What `/v1/me` answers.
+ * @returns The fake `fetch`.
  */
 export function shellFetch(me: unknown) {
   return async (req: Request): Promise<Response> => {
@@ -37,7 +44,11 @@ export function shellFetch(me: unknown) {
   };
 }
 
-/** A year with nothing in it, as `GET /v1/summaries/yearly/{year}` returns it. */
+/**
+ * A year with nothing in it, as `GET /v1/summaries/yearly/{year}` returns it.
+ * @param year - The four-digit year.
+ * @returns The summary, with twelve empty months.
+ */
 export function emptyYearly(year: number): Schemas["YearlySummary"] {
   return {
     year,
@@ -57,7 +68,10 @@ export function emptyYearly(year: number): Schemas["YearlySummary"] {
   };
 }
 
-/** A healthy `GET /v1/admin/status`, for tests that open the admin page. */
+/**
+ * A healthy `GET /v1/admin/status`, for tests that open the admin page.
+ * @returns The status, with no backup run yet.
+ */
 function adminStatus(): Schemas["AdminStatus"] {
   const at = "2026-11-01T10:00:00Z";
   return {

@@ -30,16 +30,28 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 /** jsdom has no constructed stylesheets; this records what would be adopted. */
 class FakeSheet {
   css = "";
+  /**
+   * Keeps the CSS text instead of parsing it.
+   * @param css - The sheet's whole new content.
+   */
   replaceSync(css: string) {
     this.css = css;
   }
 }
 
+/**
+ * The text of every stylesheet the document has adopted.
+ * @returns The sheets' CSS joined with newlines.
+ */
 const adoptedCss = () =>
   (document as unknown as { adoptedStyleSheets: FakeSheet[] }).adoptedStyleSheets.map((s) => s.css).join("\n");
 
 /** Every <style> element added to the document, even one removed again before the test looks. */
 let added: string[] = [];
+/**
+ * Adds any `<style>` element in the mutations, or an element containing one, to `added`.
+ * @param records - What the MutationObserver reported.
+ */
 function record(records: MutationRecord[]) {
   for (const r of records)
     for (const node of r.addedNodes)
@@ -64,6 +76,7 @@ beforeEach(() => {
 
 afterEach(() => observer.disconnect());
 
+/** Fails if a `<style>` element was added since the test began, or is in the document now. */
 function expectNoStyleElements() {
   record(observer.takeRecords());
   expect(added, "<style> elements added").toEqual([]);

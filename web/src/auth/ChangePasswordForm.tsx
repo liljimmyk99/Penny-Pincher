@@ -13,6 +13,9 @@ import { useSession } from "./context";
  * The Change password form, shared by the forced full-page screen and the
  * account-menu dialog: current, new and repeat fields with a live checklist.
  * `secondary` is the Cancel or Sign out button, placed beside the submit button.
+ * @param props - The first field's label, the second button, and `onChanged`, called after the API
+ *   accepts the new password.
+ * @returns The form.
  */
 export function ChangePasswordForm({
   currentLabel,
@@ -35,6 +38,11 @@ export function ChangePasswordForm({
   const checks = newPasswordRules({ next, current, repeat });
   const ready = current !== "" && checks.every((c) => c.ok);
 
+  /**
+   * Sends the change. A wrong current password and a weak new one show under their fields, anything
+   * else above the form.
+   * @param e - The form's submit event.
+   */
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!ready || busy) return;
@@ -56,6 +64,16 @@ export function ChangePasswordForm({
     }
   }
 
+  /**
+   * One of the three password fields. New password holds the toggle for all of them.
+   * @param key - Which field it is.
+   * @param label - The field's label.
+   * @param value - The typed text.
+   * @param set - Stores new text.
+   * @param autoComplete - What password managers should fill in.
+   * @param error - The message under the field, if any.
+   * @returns The labelled field.
+   */
   const input = (
     key: "current" | "next" | "repeat",
     label: string,

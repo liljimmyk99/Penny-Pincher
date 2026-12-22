@@ -27,6 +27,11 @@ import { isApplePlatform } from "./platform";
 /** Links inside the menu keep the menu's text colour, not the link colour. */
 const linkItem = "text-inherit no-underline";
 
+/**
+ * The quiet text at the right of a menu item, such as its shortcut. Hidden from assistive tech.
+ * @param props - The text.
+ * @returns The hint.
+ */
 function Hint({ children }: { children: string }) {
   return (
     <span className="ml-auto text-xs font-semibold text-muted-foreground" aria-hidden="true">
@@ -35,7 +40,12 @@ function Hint({ children }: { children: string }) {
   );
 }
 
-/** A round initial for the signed-in user. Decorative: the name is always shown next to it. */
+/**
+ * A round initial for the signed-in user. Decorative: the name is always shown next to it.
+ * @param props - The name the initial comes from (its first letter or digit, "?" without one) and
+ *   the size.
+ * @returns The avatar.
+ */
 function UserAvatar({ name, size = "default" }: { name: string; size?: "default" | "lg" }) {
   const initial = name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?";
   return (
@@ -53,6 +63,7 @@ function UserAvatar({ name, size = "default" }: { name: string; size?: "default"
  * Export data, Admin dashboard (admins only), Change
  * password, Sign out. Radix supplies the menu behaviour (focus, arrow keys,
  * Esc, outside click).
+ * @returns The button with its menu, and the Change password dialog while it is open.
  */
 export function AccountMenu() {
   const me = useMe().data;

@@ -37,6 +37,8 @@ interface Props {
  * `role="alertdialog"`, focus trapped and starting on Cancel, Esc cancels, and
  * a danger button that names the outcome. The dialog stays open while the
  * action runs; the caller closes it on success.
+ * @param props - The dialog's texts and state. Closing is ignored while `pending`.
+ * @returns The dialog, or nothing visible while `open` is false.
  */
 export function DeleteDialog({ open, title, body, extra, icon: Icon = Trash2Icon, confirmLabel, cancelLabel = "Cancel", pending, confirmDisabled, error, onConfirm, onCancel }: Props) {
   return (

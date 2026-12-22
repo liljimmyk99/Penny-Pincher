@@ -4,7 +4,11 @@ import { TableHead } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { firstOrder, nextSort, orderLabel, type SortColumn, type SortOrder, type SortState } from "../lib/sort";
 
-/** A column heading that sorts by its column: the first click uses the column's first order, the next reverses it. */
+/**
+ * A column heading that sorts by its column: the first click uses the column's first order, the next reverses it.
+ * @param props - The column, the table's current sort, and what to do with the next one.
+ * @returns The heading cell, with `aria-sort` on the active column.
+ */
 export function SortableHead<K extends string>({
   column,
   sort,
@@ -46,7 +50,11 @@ export function SortableHead<K extends string>({
   );
 }
 
-/** Phones have no table headings: every column, both ways, in one menu. */
+/**
+ * Phones have no table headings: every column, both ways, in one menu.
+ * @param props - The table's columns, its current sort, and what to do with the next one.
+ * @returns The select.
+ */
 export function SortMenu<K extends string>({
   columns,
   sort,

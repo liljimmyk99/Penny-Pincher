@@ -7,12 +7,19 @@ export type ToastAction = { label: string; onClick: () => void };
  * Confirms a finished background action ("Refund linked to …", "Backup
  * finished"). Announced politely by the Toaster's live region. A toast never
  * holds the only copy of something the user needs; the screen shows it too.
+ * @param message - What happened.
+ * @param options - An optional action button.
+ * @returns Sonner's id for the toast.
  */
 function confirm(message: string, options: { action?: ToastAction } = {}) {
   return sonner.success(message, { action: options.action });
 }
 
-/** Reports a failed background action. Announced assertively. */
+/**
+ * Reports a failed background action. Announced assertively.
+ * @param message - What went wrong, in words for the user.
+ * @returns Sonner's id for the toast.
+ */
 function error(message: string) {
   return sonner.error(<span role="alert">{message}</span>);
 }

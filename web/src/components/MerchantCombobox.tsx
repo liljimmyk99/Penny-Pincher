@@ -42,6 +42,8 @@ interface Props {
  * aria-expanded and takes Enter, which would stop Enter moving to the next
  * row when nothing is highlighted. The input drives cmdk's highlight
  * through Command's controlled `value` ("" is none).
+ * @param props - The field's text and ids, and what to do when the user types, picks or leaves.
+ * @returns The field and its popup list.
  */
 export function MerchantCombobox({
   id,
@@ -63,7 +65,11 @@ export function MerchantCombobox({
   const search = useMerchantSearch(open ? value : "");
   const found = search.data ?? [];
   const categories = useCategories();
-  /** What follows the name in a suggestion: " · Category · N entries". */
+  /**
+   * What follows the name in a suggestion: " · Category · N entries".
+   * @param m - The merchant.
+   * @returns The text, leaving out what isn't known; empty when neither is.
+   */
   const details = (m: Schemas["Merchant"]) => {
     const category = categories.data?.find((c) => c.id === m.top_category_id)?.name;
     const n = m.entry_count;
@@ -103,27 +109,45 @@ export function MerchantCombobox({
     option?.scrollIntoView?.({ block: "nearest" });
   }, [expanded, listEl, highlighted, valuesKey]);
 
+  /** Closes the list and clears the highlight. The text stays. */
   function close() {
     setOpen(false);
     setActive("");
   }
 
+  /**
+   * Closes the list and reports the chosen merchant. The caller fills in its name.
+   * @param m - The merchant chosen.
+   */
   function pick(m: Schemas["Merchant"]) {
     close();
     onPick(m);
   }
 
+  /**
+   * Closes the list and keeps the typed name. The merchant itself is created when the entry is
+   * saved.
+   */
   function create() {
     close();
     onCommit();
   }
 
+  /**
+   * Acts on a list item by its value.
+   * @param v - A merchant's id, or `CREATE`.
+   */
   function choose(v: string) {
     if (v === CREATE) return create();
     const m = options.find((o) => o.id === v);
     if (m) pick(m);
   }
 
+  /**
+   * Arrows move the highlight, Enter takes it, Escape closes the list and Arrow Down reopens it.
+   * Other keys go to `onKeyDown`.
+   * @param e - The key press in the field.
+   */
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (expanded && !e.metaKey && !e.ctrlKey) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -243,6 +267,12 @@ export function MerchantCombobox({
   );
 }
 
+/**
+ * Sets an attribute, or removes it when there is no value.
+ * @param el - The element.
+ * @param name - The attribute's name.
+ * @param value - The value; empty or undefined removes it.
+ */
 function setAttr(el: HTMLElement, name: string, value: string | undefined) {
   if (value) el.setAttribute(name, value);
   else el.removeAttribute(name);

@@ -9,6 +9,9 @@ import { AuthHeading, AuthLayout } from "./SignInScreen";
 /**
  * The forced Change password page: shown full-page, with nothing else
  * reachable, to a user whose password an admin set or reset.
+ * On success it clears the cached "must change" flag before calling `onChanged`.
+ * @param props - `onChanged`, called once the new password is set.
+ * @returns The full page, with Sign out as the only other way on.
  */
 export function ChangePasswordScreen({ onChanged }: { onChanged: () => void }) {
   const session = useSession();

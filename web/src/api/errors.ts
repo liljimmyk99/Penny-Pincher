@@ -21,6 +21,13 @@ export class ApiError extends Error {
   /** Seconds to wait before retrying, from a 429's `Retry-After`; null otherwise. */
   retryAfter: number | null = null;
 
+  /**
+   * Creates the error from its parts. Most callers use `fromResponse` or `network`.
+   * @param status - The HTTP status, or 0 when there was no response.
+   * @param code - The server's code, or one of the client's own.
+   * @param message - The server's message, or ours. Show `errorMessage(err)` instead of this.
+   * @param details - Field-level problems, when the server sent any.
+   */
   constructor(status: number, code: ApiErrorCode, message: string, details: ErrorDetail[] = []) {
     super(message);
     this.name = "ApiError";
@@ -29,7 +36,13 @@ export class ApiError extends Error {
     this.details = details;
   }
 
-  /** Builds an ApiError from a non-2xx response's parsed body, whatever it is. */
+  /**
+   * Builds an ApiError from a non-2xx response's parsed body, whatever it is.
+   * @param status - The HTTP status.
+   * @param body - The parsed body, or undefined when it wasn't JSON.
+   * @param headers - The response's headers, read for `Retry-After` in seconds.
+   * @returns The error, to be thrown by the caller.
+   */
   static fromResponse(status: number, body: unknown, headers?: Headers): ApiError {
     const err = ApiError.fromBody(status, body);
     const retryAfter = Number(headers?.get("Retry-After"));
@@ -37,6 +50,12 @@ export class ApiError extends Error {
     return err;
   }
 
+  /**
+   * Uses the standard error body when there is one, else a code picked from the status.
+   * @param status - The HTTP status.
+   * @param body - The parsed body, whatever it is.
+   * @returns The error, without `retryAfter`.
+   */
   private static fromBody(status: number, body: unknown): ApiError {
     if (isErrorBody(body)) {
       const { code, message, details } = body.error;
@@ -48,6 +67,11 @@ export class ApiError extends Error {
     return new ApiError(status, "unexpected_response", `Unexpected response (HTTP ${status})`);
   }
 
+  /**
+   * The error for a request that never got a response.
+   * @param cause - What `fetch` threw; kept as the error's `cause`.
+   * @returns An ApiError with status 0 and code `network_error`.
+   */
   static network(cause: unknown): ApiError {
     const err = new ApiError(0, "network_error", "Network request failed");
     (err as { cause?: unknown }).cause = cause;
@@ -55,6 +79,12 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Whether a parsed body has the API's standard error shape. The code itself isn't checked against
+ * the known ones.
+ * @param body - The parsed body, whatever it is.
+ * @returns True when it has an `error` with a text code and message.
+ */
 export function isErrorBody(body: unknown): body is ErrorBody {
   if (typeof body !== "object" || body === null || !("error" in body)) return false;
   const inner = (body as { error: unknown }).error;
@@ -66,7 +96,11 @@ export function isErrorBody(body: unknown): body is ErrorBody {
   );
 }
 
-/** True for errors the session store handles: sign out, or route to Change password. */
+/**
+ * True for errors the session store handles: sign out, or route to Change password.
+ * @param err - The failed call.
+ * @returns False for every other error, `admin_required` included.
+ */
 export function isSessionError(err: ApiError): boolean {
   return (
     err.code === "unauthenticated" ||
@@ -99,7 +133,11 @@ const MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   internal: "Something went wrong on the server. Please try again.",
 };
 
-/** A message safe to show the user for any thrown value. */
+/**
+ * A message safe to show the user for any thrown value.
+ * @param err - Whatever was thrown.
+ * @returns Our wording for the code, else the server's message, else a generic line.
+ */
 export function errorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return GENERIC;
   return MESSAGES[err.code] ?? (err.message || GENERIC);
@@ -108,6 +146,8 @@ export function errorMessage(err: unknown): string {
 /**
  * Field-level validation issues keyed by field path (e.g. `items[3].amount_cents`),
  * for showing next to form inputs. The first issue per field wins.
+ * @param err - Whatever was thrown.
+ * @returns Issue text by field path; empty when the error has no details.
  */
 export function fieldErrors(err: unknown): Record<string, string> {
   if (!(err instanceof ApiError)) return {};

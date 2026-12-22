@@ -14,6 +14,9 @@ export interface PairedGroup {
  * Income vs. spent per period as paired vertical bars (an approved chart type).
  * Each pair is a button when `onSelect` is given; its accessible name is the
  * group's text alternative, and the chart has a text summary too.
+ * @param props - The groups (`a` and `b` in cents), the two series' names, optional selection, and
+ *   the text alternatives.
+ * @returns The chart with its legend.
  */
 export function PairedBars({
   groups,
@@ -37,6 +40,11 @@ export function PairedBars({
   summary: string;
 }) {
   const max = Math.max(0, ...groups.flatMap((g) => [g.a, g.b]));
+  /**
+   * Bar height as a percent of the tallest bar, at least 2 for any positive amount.
+   * @param cents - The bar's amount.
+   * @returns 0 to 100; 0 for zero or a negative amount.
+   */
   const height = (cents: number) => (cents <= 0 || max <= 0 ? 0 : Math.max(2, Math.round((cents / max) * 100)));
   return (
     <div className={`paired${variant ? ` paired--${variant}` : ""}`}>

@@ -14,6 +14,10 @@
  */
 import { useEffect } from "react";
 
+/**
+ * Whether this browser supports constructed stylesheets.
+ * @returns False where they are missing; the page then doesn't lock scrolling.
+ */
 function canAdopt(): boolean {
   return (
     typeof document !== "undefined" &&
@@ -23,10 +27,19 @@ function canAdopt(): boolean {
   );
 }
 
+/**
+ * One reference-counted stylesheet, as the package's function of the same name.
+ * @returns `add` and `remove`, to be called in pairs.
+ */
 export function stylesheetSingleton() {
   let counter = 0;
   let sheet: CSSStyleSheet | null = null;
   return {
+    /**
+     * Counts a user. The first one adopts the CSS; later ones share that sheet and their `style` is
+     * ignored.
+     * @param style - The CSS text.
+     */
     add(style: string) {
       if (counter === 0 && canAdopt()) {
         sheet = new CSSStyleSheet();
@@ -35,6 +48,7 @@ export function stylesheetSingleton() {
       }
       counter++;
     },
+    /** Drops a user. The last one takes the sheet out of the document. */
     remove() {
       counter--;
       if (counter === 0 && sheet) {
@@ -46,6 +60,11 @@ export function stylesheetSingleton() {
   };
 }
 
+/**
+ * Makes a hook whose instances share one stylesheet.
+ * @returns A hook that adds `styles` while its component is mounted. With `isDynamic` it is
+ *   re-added when `styles` goes from empty to set or back.
+ */
 export function styleHookSingleton() {
   const sheet = stylesheetSingleton();
   return function useStyle(styles: string, isDynamic?: boolean) {
@@ -61,6 +80,10 @@ export function styleHookSingleton() {
   };
 }
 
+/**
+ * Makes a component whose instances share one stylesheet.
+ * @returns A component that renders nothing and applies its `styles` prop while mounted.
+ */
 export function styleSingleton() {
   const useStyle = styleHookSingleton();
   return function Sheet({ styles, dynamic }: { styles: string; dynamic?: boolean }) {

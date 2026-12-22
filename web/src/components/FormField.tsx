@@ -18,6 +18,8 @@ export interface FieldControlProps {
  *   <FormField label="Note" error={errors.note}>
  *     {(control) => <Input {...control} value={note} onChange={…} />}
  *   </FormField>
+ * @param props - The label, hint and error, and a function that renders the control.
+ * @returns The label, the control, then the hint and the error.
  */
 export function FormField({
   label,
