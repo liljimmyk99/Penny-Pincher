@@ -8,6 +8,10 @@ import { expect, signIn, submitSignIn, test } from "../support/fixtures";
 import { monthOf, todayIn } from "../support/dates";
 import { Api, BASE_URL, createAccount } from "../support/stack";
 
+/**
+ * Today on this machine.
+ * @returns `YYYY-MM-DD`.
+ */
 const today = () => todayIn(undefined);
 
 // Runs as its own Playwright project (see playwright.config.ts).
@@ -20,6 +24,11 @@ const SAME_ON_EVERY_RESPONSE: Record<string, string> = {
   "cross-origin-opener-policy": "same-origin",
 };
 
+/**
+ * Splits a Content-Security-Policy. It fails the test when the header is missing.
+ * @param header - The header's value.
+ * @returns The sources by directive.
+ */
 function parseCsp(header: string | undefined): Record<string, string[]> {
   expect(header, "Content-Security-Policy header").toBeTruthy();
   return Object.fromEntries(
@@ -31,6 +40,10 @@ function parseCsp(header: string | undefined): Record<string, string[]> {
   );
 }
 
+/**
+ * Checks the browser security headers and the policy's directives on a response.
+ * @param res - The response.
+ */
 function expectSecurityHeaders(res: APIResponse) {
   const headers = res.headers();
   const where = `${res.status()} ${new URL(res.url()).pathname}`;
@@ -56,7 +69,11 @@ function expectSecurityHeaders(res: APIResponse) {
   expect(csp["script-src"].join(" ")).not.toMatch(/unsafe-inline|data:/);
 }
 
-/** Every CSP violation the page reports, kept across navigations and reloads. */
+/**
+ * Every CSP violation the page reports, kept across navigations and reloads.
+ * @param page - The page. Call this before it opens the app.
+ * @returns The violations so far; the array keeps growing.
+ */
 async function watchCsp(page: Page): Promise<string[]> {
   const violations: string[] = [];
   const record = (v: string) => violations.push(v);
@@ -136,6 +153,10 @@ test.describe("under the Content-Security-Policy", () => {
 
       // Charts and dialogs: Radix menus and dialogs add their own styles while open.
       await page.getByRole("radio", { name: "Donut", exact: true }).click();
+      /**
+       * The body's computed `overflow`.
+       * @returns The CSS value.
+       */
       const bodyOverflow = () => page.evaluate(() => getComputedStyle(document.body).overflow);
       await page.getByRole("button", { name: /^Policy Job, / }).click();
       await expect(page.getByRole("dialog", { name: "Policy Job" })).toBeVisible();

@@ -13,12 +13,21 @@ import { expect, request, type APIRequestContext } from "@playwright/test";
 export const BASE_URL = "https://localhost:18443";
 const E2E_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
 
-/** `docker compose ...` for this stack (project pp-e2e). */
+/**
+ * `docker compose ...` for this stack (project pp-e2e).
+ * @param args - The arguments after `docker compose`.
+ * @returns What it printed on stdout. It throws when the command fails.
+ */
 export function compose(...args: string[]): string {
   return composeWithInput(undefined, ...args);
 }
 
-/** Like `compose`, with `input` on the command's stdin. */
+/**
+ * Like `compose`, with `input` on the command's stdin.
+ * @param input - The text for stdin; undefined gives it none.
+ * @param args - The arguments after `docker compose`.
+ * @returns What it printed on stdout. It throws when the command fails.
+ */
 export function composeWithInput(input: string | undefined, ...args: string[]): string {
   return execFileSync("docker", ["compose", ...args], {
     cwd: E2E_DIR,
@@ -35,12 +44,19 @@ export interface TestAccount {
   name?: string;
 }
 
-/** A fresh username, unique per call: `label-xxxxxxxx`. */
+/**
+ * A fresh username, unique per call: `label-xxxxxxxx`.
+ * @param label - The part before the dash.
+ * @returns The username.
+ */
 export function newUsername(label = "user"): string {
   return `${label}-${randomUUID().slice(0, 8)}`;
 }
 
-/** A generated test password (never a real one), well over the 12-character minimum. */
+/**
+ * A generated test password (never a real one), well over the 12-character minimum.
+ * @returns The password.
+ */
 export function newPassword(): string {
   return `pw-${randomBytes(12).toString("base64url")}`;
 }
@@ -57,6 +73,8 @@ export interface AccountOptions {
  * Adds a user with the real admin CLI, `api user add`, the way the first admin
  * is made. The password goes in on stdin, as the CLI reads it when not on a terminal.
  * Throws with the CLI's message (for example "is already taken") on failure.
+ * @param account - The username and password.
+ * @param opts - The role (member by default) and the other options.
  */
 export function addUser(account: Pick<TestAccount, "username" | "password">, opts: AccountOptions = {}): void {
   const args = ["exec", "-T", "api", "/api", "user", "add", "--username", account.username, "--role", opts.role ?? "member"];
@@ -71,7 +89,12 @@ export function addUser(account: Pick<TestAccount, "username" | "password">, opt
   }
 }
 
-/** A new user with a generated username and test password, added with the CLI. */
+/**
+ * A new user with a generated username and test password, added with the CLI.
+ * @param label - The start of the username.
+ * @param opts - The role (member by default) and the other options.
+ * @returns The account, with its password in plain text for signing in.
+ */
 export function createAccount(label = "user", opts: AccountOptions = {}): TestAccount {
   const account: TestAccount = { username: newUsername(label), password: newPassword(), email: opts.email, name: opts.name };
   addUser(account, opts);
@@ -83,7 +106,12 @@ export interface LoginResult {
   must_change_password: boolean;
 }
 
-/** `POST /v1/auth/login`, as is: the response, for checking refusals. */
+/**
+ * `POST /v1/auth/login`, as is: the response, for checking refusals.
+ * @param username - The username.
+ * @param password - The password.
+ * @returns The status, headers and JSON body (null when it isn't JSON).
+ */
 export async function login(username: string, password: string) {
   const ctx = await request.newContext({ baseURL: BASE_URL, ignoreHTTPSErrors: true });
   try {
@@ -94,6 +122,11 @@ export async function login(username: string, password: string) {
   }
 }
 
+/**
+ * Signs in and throws when it is refused.
+ * @param account - Who signs in.
+ * @returns The session token.
+ */
 async function token(account: Pick<TestAccount, "username" | "password">): Promise<string> {
   const res = await login(account.username, account.password);
   if (res.status !== 200) throw new Error(`sign-in as ${account.username} failed: ${res.status} ${JSON.stringify(res.body)}`);
@@ -105,6 +138,8 @@ async function token(account: Pick<TestAccount, "username" | "password">): Promi
  * compose `dbtool` service (Node's built-in SQLite on the API's volume, while
  * the API keeps running; WAL allows the second writer). Sessions are found by
  * the SHA-256 of their token, as the API stores them.
+ * @param sessionToken - The session's token. It throws when no session has it.
+ * @param days - How many days before now the session starts.
  */
 export function ageSession(sessionToken: string, days: number): void {
   const out = compose(
@@ -142,18 +177,35 @@ export interface IncomeEntry { id: string; date: string; income_source_id: strin
 
 export interface ImportRecord { id: string; file_name: string; status: string }
 
+/**
+ * The entries of a list answer.
+ * @param body - The answer: an array, or an object with `items`.
+ * @returns The entries.
+ */
 const items = <T>(body: unknown): T[] => (Array.isArray(body) ? body : (body as { items: T[] }).items);
 
 /** The API as one signed-in user, for arranging data and checking what was saved. */
 export class Api {
+  /**
+   * Use `Api.as` or `Api.withToken` instead.
+   * @param ctx - The request context that carries the session token.
+   */
   private constructor(private readonly ctx: APIRequestContext) {}
 
-  /** Signs in with the account's password (its own session, separate from any browser's). */
+  /**
+   * Signs in with the account's password (its own session, separate from any browser's).
+   * @param account - Who signs in. It throws when the sign-in is refused.
+   * @returns The API; call `dispose` when done.
+   */
   static async as(account: Pick<TestAccount, "username" | "password">): Promise<Api> {
     return Api.withToken(await token(account));
   }
 
-  /** The API as whoever holds this session token. */
+  /**
+   * The API as whoever holds this session token.
+   * @param sessionToken - The token. It isn't checked here.
+   * @returns The API; call `dispose` when done.
+   */
   static async withToken(sessionToken: string): Promise<Api> {
     const ctx = await request.newContext({
       baseURL: BASE_URL,
@@ -163,12 +215,24 @@ export class Api {
     return new Api(ctx);
   }
 
-  /** One request, with no retry on 429 (for checking the rate limits themselves). */
+  /**
+   * One request, with no retry on 429 (for checking the rate limits themselves).
+   * @param method - The HTTP method.
+   * @param path - The path, from `/v1`.
+   * @param data - The JSON body, if any.
+   * @returns The response, whatever its status.
+   */
   async once(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, data?: unknown) {
     return this.ctx.fetch(path, { method, data });
   }
 
-  /** Like any well-behaved client, waits for Retry-After and tries again on 429 (#106). */
+  /**
+   * Like any well-behaved client, waits for Retry-After and tries again on 429 (#106).
+   * @param method - The HTTP method.
+   * @param path - The path, from `/v1`.
+   * @param data - The JSON body, if any.
+   * @returns The response, whatever its status; a 429 only after ten retries.
+   */
   async raw(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, data?: unknown) {
     for (let attempt = 0; ; attempt++) {
       const res = await this.ctx.fetch(path, { method, data });
@@ -178,26 +242,80 @@ export class Api {
     }
   }
 
+  /**
+   * One request that must succeed. It throws with the answer's text otherwise.
+   * @param method - The HTTP method.
+   * @param path - The path, from `/v1`.
+   * @param data - The JSON body, if any.
+   * @returns The answer's body; undefined for a 204.
+   */
   private async json<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, data?: unknown): Promise<T> {
     const res = await this.raw(method, path, data);
     if (!res.ok()) throw new Error(`${method} ${path}: ${res.status()} ${await res.text()}`);
     return res.status() === 204 ? (undefined as T) : ((await res.json()) as T);
   }
 
+  /**
+   * The user's categories.
+   * @returns The list.
+   */
   async categories() { return items<Category>(await this.json("GET", "/v1/categories")); }
+  /**
+   * A category by its exact name. It throws when there is none.
+   * @param name - The category's name.
+   * @returns The category.
+   */
   async category(name: string) {
     const c = (await this.categories()).find((x) => x.name === name);
     if (!c) throw new Error(`no category ${name}`);
     return c;
   }
+  /**
+   * The user's income sources.
+   * @returns The list.
+   */
   async sources() { return items<IncomeSource>(await this.json("GET", "/v1/income-sources")); }
+  /**
+   * Adds an income source.
+   * @param name - Its name.
+   * @returns The source.
+   */
   async createSource(name: string) { return this.json<IncomeSource>("POST", "/v1/income-sources", { name }); }
+  /**
+   * The user's merchants, the first 200.
+   * @returns The list.
+   */
   async merchants() { return items<Merchant>(await this.json("GET", "/v1/merchants?limit=200")); }
+  /**
+   * A month's expenses and refunds, the first 200.
+   * @param month - `YYYY-MM`.
+   * @returns The list.
+   */
   async expenses(month: string) { return items<Expense>(await this.json("GET", `/v1/expenses?month=${month}&limit=200`)); }
+  /**
+   * One expense or refund.
+   * @param id - Its id.
+   * @returns The expense.
+   */
   async expense(id: string) { return this.json<Expense>("GET", `/v1/expenses/${id}`); }
+  /**
+   * The user's import history.
+   * @returns The list.
+   */
   async imports() { return items<ImportRecord>(await this.json("GET", "/v1/imports")); }
+  /**
+   * A month's income entries, the first 200.
+   * @param month - `YYYY-MM`.
+   * @returns The list.
+   */
   async income(month: string) { return items<IncomeEntry>(await this.json("GET", `/v1/income-entries?month=${month}&limit=200`)); }
 
+  /**
+   * Adds an expense, or a refund when the amount is negative.
+   * @param e - The entry: amounts in integer cents, the category by name, and a merchant name that
+   *   is matched or created.
+   * @returns The saved expense.
+   */
   async createExpense(e: { date: string; amount_cents: number; category: string; merchant: string; note?: string; refunded_expense_id?: string }) {
     const category = await this.category(e.category);
     return this.json<Expense>("POST", "/v1/expenses", {
@@ -210,6 +328,11 @@ export class Api {
     });
   }
 
+  /**
+   * Adds an income entry.
+   * @param e - The entry, with its amounts in integer cents.
+   * @returns The saved entry.
+   */
   async createIncome(e: { date: string; source: IncomeSource; gross: number; taxable: number; net: number; note?: string }) {
     return this.json<IncomeEntry>("POST", "/v1/income-entries", {
       date: e.date,
@@ -222,16 +345,23 @@ export class Api {
   }
 
   /**
-   * Uploads a workbook, starts the import and waits for it to finish: a finished
-   * import to arrange, without driving the Import screen (import.spec does that).
+   * Uploads a file and leaves the import in review (not started), for the review screens.
+   * @param file - The workbook, as `asFile` makes it.
+   * @returns The import.
    */
-  /** Uploads a file and leaves the import in review (not started), for the review screens. */
   async uploadImport(file: { name: string; mimeType: string; buffer: Buffer }) {
     const uploaded = await this.ctx.fetch("/v1/imports", { method: "POST", multipart: { file } });
     if (!uploaded.ok()) throw new Error(`POST /v1/imports: ${uploaded.status()} ${await uploaded.text()}`);
     return (await uploaded.json()) as ImportRecord;
   }
 
+  /**
+   * Uploads a workbook, starts the import and waits for it to finish: a finished import to arrange,
+   * without driving the Import screen (import.spec does that). It fails when the import isn't
+   * completed within 30 seconds.
+   * @param file - The workbook, as `asFile` makes it.
+   * @returns The finished import.
+   */
   async importFile(file: { name: string; mimeType: string; buffer: Buffer }) {
     const uploaded = await this.ctx.fetch("/v1/imports", { method: "POST", multipart: { file } });
     if (!uploaded.ok()) throw new Error(`POST /v1/imports: ${uploaded.status()} ${await uploaded.text()}`);
@@ -243,5 +373,6 @@ export class Api {
     return this.json<ImportRecord>("GET", `/v1/imports/${id}`);
   }
 
+  /** Closes the request context. The session itself stays signed in. */
   async dispose() { await this.ctx.dispose(); }
 }

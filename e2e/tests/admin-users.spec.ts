@@ -9,7 +9,11 @@ import { monthOf, todayIn } from "../support/dates";
 import { pickOption } from "../support/select";
 import { Api, createAccount, login, newPassword, newUsername, type TestAccount } from "../support/stack";
 
-/** The first admin still comes from the CLI; everyone after can be added from the panel. */
+/**
+ * The first admin still comes from the CLI; everyone after can be added from the panel.
+ * @param page - The page, which ends up signed in as the admin.
+ * @returns The admin's account.
+ */
 async function adminOnUsersTab(page: Page): Promise<TestAccount> {
   const admin = createAccount("admin", { role: "admin" });
   await signIn(page, admin, "/admin"); // redirects to Settings › Admin
@@ -18,10 +22,26 @@ async function adminOnUsersTab(page: Page): Promise<TestAccount> {
   return admin;
 }
 
+/**
+ * The table of accounts.
+ * @param page - The page.
+ * @returns The locator.
+ */
 const usersTable = (page: Page) => page.getByRole("table", { name: "Accounts, oldest first" });
+/**
+ * An account's row.
+ * @param page - The page.
+ * @param username - The username, or any text in the row.
+ * @returns The locator.
+ */
 const userRow = (page: Page, username: string) => usersTable(page).locator("tbody tr").filter({ hasText: username });
 
-/** Fills and submits the Add user dialog. The caller checks what happens next. */
+/**
+ * Fills and submits the Add user dialog. The caller checks what happens next.
+ * @param page - The page, on the admin section.
+ * @param user - What to type. `mustChange: false` unticks "Ask them to choose their own password".
+ * @returns The open dialog, whatever it shows next.
+ */
 async function addUser(
   page: Page,
   user: { username: string; password: string; email?: string; name?: string; mustChange?: boolean },

@@ -10,6 +10,10 @@ import { todayIn } from "../support/dates";
 import { Api, createAccount, type TestAccount } from "../support/stack";
 import { asFile, oneOfEachIssue, overlapping, workbook } from "../support/workbooks";
 
+/**
+ * Today on this machine.
+ * @returns `YYYY-MM-DD`.
+ */
 const today = () => todayIn(undefined);
 
 /** Every screen, with a heading that shows once it has loaded. */
@@ -32,7 +36,11 @@ const SCREENS = [
 /** Every Settings section's id (web/src/pages/settings/sections.ts). */
 const SETTINGS_SECTIONS = ["account", "preferences", "categories", "merchants", "templates", "data", "server"] as const;
 
-/** An admin (so the admin panel is reachable) with an expense, a refund, Saving and income. */
+/**
+ * An admin (so the admin panel is reachable) with an expense, a refund, Saving and income.
+ * @param label - The start of the username.
+ * @returns The account and its API.
+ */
 async function seededAdmin(label: string): Promise<{ account: TestAccount; api: Api }> {
   const account = createAccount(label, { role: "admin" });
   const api = await Api.as(account);
@@ -44,18 +52,33 @@ async function seededAdmin(label: string): Promise<{ account: TestAccount; api: 
   return { account, api };
 }
 
-/** Esc closes the open dialog or menu; wait until it is gone, exit animation and all. */
+/**
+ * Esc closes the open dialog or menu; wait until it is gone, exit animation and all.
+ * @param page - The page.
+ */
 async function closeOverlay(page: Page) {
   await page.keyboard.press("Escape");
   await expect(page.locator("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")).toHaveCount(0);
 }
 
-/** Signs in on `path` and waits for its heading. */
+/**
+ * Signs in on `path` and waits for its heading.
+ * @param page - The page.
+ * @param account - Who signs in.
+ * @param path - The address to open.
+ * @param heading - The screen's title.
+ */
 async function signInTo(page: Page, account: TestAccount, path: string, heading: string) {
   await signIn(page, account, path);
   await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
 }
 
+/**
+ * Opens a screen and waits until it has loaded.
+ * @param page - The page, already signed in.
+ * @param path - The address to open.
+ * @param heading - A heading on the screen.
+ */
 async function openScreen(page: Page, path: string, heading: string) {
   await page.goto(path);
   await expect(page.getByRole("heading", { name: heading, exact: true }).first(), path).toBeVisible();
@@ -68,6 +91,13 @@ async function openScreen(page: Page, path: string, heading: string) {
   test.describe("axe in the dark theme", () => {
     test.use({ colorScheme });
 
+    /**
+     * The page is dark and passes axe.
+     * @param page - The page.
+     * @param testInfo - The running test, which gets the screenshot.
+     * @param label - What is checked.
+     * @param options - Where to look and which rules to skip.
+     */
     const check = async (page: Page, testInfo: TestInfo, label: string, options?: AxeOptions) => {
       await expectDark(page);
       await expectAccessible(page, testInfo, `dark ${label}`, options);
@@ -227,10 +257,19 @@ test.describe("Settings in the dark theme", () => {
       const f = overlapping("2024-05", source);
       await api.importFile(asFile("past-years.xlsx", await workbook(f.expenses, f.income)));
 
+      /**
+       * The page is dark and passes axe.
+       * @param label - What is checked.
+       * @param options - Where to look and which rules to skip.
+       */
       const check = async (label: string, options?: AxeOptions) => {
         await expectDark(page);
         await expectAccessible(page, testInfo, `dark settings ${label}`, options);
       };
+      /**
+       * Opens a Settings section and waits until it has loaded.
+       * @param id - The section's id.
+       */
       const openSection = async (id: string) => {
         await page.goto(`/settings/${id}`);
         await expect(page.locator(`section[data-section="${id}"]`)).toBeVisible();
@@ -293,7 +332,12 @@ test.describe("Settings in the dark theme", () => {
   });
 });
 
-/** Whether the focused element draws a focus indicator: an outline or a box-shadow ring. */
+/**
+ * Whether the focused element draws a focus indicator: an outline or a box-shadow ring.
+ * @param page - The page.
+ * @returns The element's name for messages, and whether it does. No focused element counts as
+ *   visible.
+ */
 function focusIndicator(page: Page) {
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
@@ -493,6 +537,11 @@ test.describe("reduced motion", () => {
   test("dialogs and menus don't animate when reduced motion is asked for", async ({ signedIn: page, api }) => {
     await api.createExpense({ date: today(), amount_cents: 1200, category: "Food", merchant: "Still Shop" });
     await page.reload();
+    /**
+     * How long an element's animation or transition takes, whichever is longer.
+     * @param selector - Finds the element; the first match is used.
+     * @returns Seconds.
+     */
     const duration = (selector: string) =>
       page.locator(selector).first().evaluate((el) => {
         const s = getComputedStyle(el);

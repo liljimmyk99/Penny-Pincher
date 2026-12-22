@@ -8,8 +8,13 @@ import { monthOf, todayIn } from "../support/dates";
 import { pickOption } from "../support/select";
 import { BASE_URL, compose } from "../support/stack";
 
+/**
+ * Today on this machine.
+ * @returns `YYYY-MM-DD`.
+ */
 const today = () => todayIn(undefined);
 
+/** Waits until the API answers `/healthz` again. It throws after about a minute. */
 async function waitForApi() {
   const ctx = await request.newContext({ baseURL: BASE_URL, ignoreHTTPSErrors: true });
   try {
