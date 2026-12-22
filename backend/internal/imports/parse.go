@@ -248,8 +248,8 @@ func (c *checker) expense(vals, headers []string, _ int) (store.ImportRow, []sto
 	return row, r.issues
 }
 
-// income checks one Income row the way expense does, with the same vals and headers. The three amounts are set only when all of them are
-// valid and neither gross taxable nor net is more than gross.
+// income checks one Income row the way expense does, with the same vals and headers. The three amounts are
+// set only when all of them are valid and neither gross taxable nor net is more than gross.
 func (c *checker) income(vals, headers []string, _ int) (store.ImportRow, []store.ImportIssue) {
 	r := &rowCheck{headers: headers, vals: vals}
 	var row store.ImportRow

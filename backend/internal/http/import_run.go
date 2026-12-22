@@ -40,8 +40,8 @@ func (s *Server) importOf(ctx context.Context, uid int64, rawID string) (id int6
 }
 
 // StartImport implements POST /v1/imports/{id}/start. req names the import. It returns 202 with the
-// running import, 404 when it isn't the user's, or 409 when it isn't in review or another import is
-// running.
+// running import, or with a failed one when a category or source in the file is gone; 404 when it
+// isn't the user's; or 409 when it isn't in review or another import is running.
 func (s *Server) StartImport(ctx context.Context, req api.StartImportRequestObject) (api.StartImportResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
