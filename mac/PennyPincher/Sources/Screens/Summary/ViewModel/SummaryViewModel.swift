@@ -16,6 +16,10 @@ final class SummaryViewModel {
     private(set) var phase: LoadPhase = .loading
     private(set) var summary: MonthlySummary?
     var chartMode: ChartMode = .bars
+    /// The label shown in "Labelled spending"; nil is the first.
+    var selectedLabelID: String?
+    /// Opens Transactions filtered to a label (set by the window).
+    @ObservationIgnored var openLabel: @MainActor (String) -> Void = { _ in }
     /// Which income figure the first tile and the source rows lead with:
     /// Settings › Preferences' "Default income view".
     var incomeView: Preferences.IncomeView { preferences?.preferences.incomeView ?? .net }
@@ -288,6 +292,26 @@ final class SummaryViewModel {
                         ? String(localized: "summary.category.accessibility \(category.name) \(Money.format(category.totalCents)) \(share) \(change.words)")
                         : String(localized: "summary.category.accessibility.noChange \(category.name) \(Money.format(category.totalCents)) \(share)"))
             }
+    }
+
+    /// Each label's spending this month (§6.18), with its share of spending.
+    var labelSpending: [LabelSpending] {
+        guard let summary else { return [] }
+        let compares = preferences?.preferences.compareLastMonth ?? true
+        let categories = Dictionary(uniqueKeysWithValues: summary.categories.map { ($0.id, $0) })
+        return summary.labels.map { label in
+            LabelSpending(
+                id: label.id, name: label.name, totalText: Money.format(label.totalCents),
+                detailText: summary.totalCents > 0
+                    ? String(localized: "labels.spending.share \(Percent.share(label.totalCents, of: summary.totalCents))")
+                    : nil,
+                change: compares ? Change(current: label.totalCents, previous: label.previousMonthTotalCents) : nil,
+                categories: label.categories.map { total in
+                    let category = categories[total.categoryID]
+                    return LabelSpending.bar(total, name: category?.name ?? "", hex: category?.color,
+                                             isSaving: category?.isSaving ?? false)
+                })
+        }
     }
 
     var spendingTotalText: String { Money.format(summary?.totalCents ?? 0) }

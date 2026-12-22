@@ -10,6 +10,7 @@ struct CategoryTrendsPane: View {
     let onYearChanged: () -> Void
     let onSelectMonth: (String) -> Void
     let onToggleCategory: (String) -> Void
+    let onLabelChanged: () -> Void
 
     var body: some View {
         Group {
@@ -28,6 +29,13 @@ struct CategoryTrendsPane: View {
                             }
                         }
                         .frame(maxWidth: 320)
+                        if !viewModel.labels.isEmpty {
+                            Picker("labels.filter", selection: $viewModel.labelID) {
+                                Text("labels.filter.any").tag(String?.none)
+                                ForEach(viewModel.labels) { Text($0.name).tag(String?.some($0.id)) }
+                            }
+                            .frame(maxWidth: 320)
+                        }
                         TrendTiles(tiles: viewModel.tiles)
                         HStack(alignment: .top, spacing: 16) {
                             TrendSection(title: viewModel.pairsTitle, description: viewModel.pairsDescription) {
@@ -62,5 +70,6 @@ struct CategoryTrendsPane: View {
             }
         }
         .onChange(of: viewModel.year, onYearChanged)
+        .onChange(of: viewModel.labelID, onLabelChanged)
     }
 }

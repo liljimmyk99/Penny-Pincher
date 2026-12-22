@@ -60,7 +60,8 @@ struct TransactionsView: View {
                                              sortOrder: $viewModel.sortOrder, onEdit: editExpense,
                                              onConfirm: confirmExpense, onLink: linkRefund, onDelete: deleteExpense,
                                              onShowOriginal: showOriginal, onPrimary: editExpenseSelection,
-                                             onDeleteSelection: deleteSelection)
+                                             onDeleteSelection: deleteSelection,
+                                             labels: viewModel.labels, onLabels: setLabels)
                                     .frame(height: remainingHeight(of: page.size.height))
                                     .overlay {
                                         if viewModel.rows.isEmpty {
@@ -85,6 +86,14 @@ struct TransactionsView: View {
             if viewModel.hasRefunds {
                 ToolbarItem {
                     RefundFilterPicker(refundFilter: $viewModel.refundFilter)
+                }
+            }
+            if !viewModel.labels.isEmpty {
+                ToolbarItem {
+                    Picker("labels.filter", selection: $viewModel.labelFilter) {
+                        Text("labels.filter.any").tag(String?.none)
+                        ForEach(viewModel.labels) { Text($0.name).tag(String?.some($0.id)) }
+                    }
                 }
             }
             ToolbarItem {

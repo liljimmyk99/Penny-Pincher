@@ -11,6 +11,10 @@ final class CategoriesViewModel {
     private(set) var phase: LoadPhase = .loading
     private(set) var categories: [ExpenseCategory] = []
     private(set) var sources: [IncomeSource] = []
+    private(set) var labels: [SpendingLabel] = []
+    var newLabelName = ""
+    private(set) var addLabelError: String?
+    var pendingLabelDelete: SpendingLabel?
     private var categoryStats: [String: CategoryStats] = [:]
     private var sourceStats: [String: IncomeSourceStats] = [:]
 
@@ -59,6 +63,7 @@ final class CategoriesViewModel {
             let categoryStats = try await api.categoryStats(year: year)
             let sources = try await api.incomeSources()
             let sourceStats = try await api.incomeSourceStats(year: year)
+            labels = try await api.labels()
             self.categories = categories
             self.sources = sources
             self.categoryStats = Dictionary(categoryStats.map { ($0.categoryID, $0) }, uniquingKeysWith: { a, _ in a })
@@ -472,5 +477,67 @@ final class CategoriesViewModel {
         if name.isEmpty { return String(localized: "categories.error.nameRequired") }
         if name.count > FieldLimits.name { return String(localized: "categories.error.nameTooLong \(FieldLimits.name)") }
         return nil
+    }
+
+    // MARK: Labels
+
+    /// The add button: adds the typed label.
+    func requestAddLabel() {
+        Task { await addLabel() }
+    }
+
+    /// Return in a label's name field.
+    /// - Parameters:
+    ///   - id: The label.
+    ///   - name: The typed name.
+    func requestRenameLabel(_ id: String, to name: String) {
+        Task { await renameLabel(id, to: name) }
+    }
+
+    /// The delete confirmation's button.
+    /// - Parameter id: The label.
+    func requestDeleteLabel(_ id: String) {
+        Task { await deleteLabel(id) }
+    }
+
+    /// Adds the typed label and clears the field; a refusal shows under it.
+    func addLabel() async {
+        let name = newLabelName.trimmed
+        guard !name.isEmpty else { return }
+        addLabelError = nil
+        do throws(APIError) {
+            _ = try await api.createLabel(name: name)
+            newLabelName = ""
+            labels = try await api.labels()
+        } catch {
+            addLabelError = error.message
+        }
+    }
+
+    /// Renames a label; an empty or unchanged name does nothing.
+    /// - Parameters:
+    ///   - id: The label.
+    ///   - name: The new name.
+    func renameLabel(_ id: String, to name: String) async {
+        let name = name.trimmed
+        guard !name.isEmpty, labels.first(where: { $0.id == id })?.name != name else { return }
+        do throws(APIError) {
+            _ = try await api.renameLabel(id: id, name: name)
+            labels = try await api.labels()
+        } catch {
+            errorMessage = error.message
+        }
+    }
+
+    /// Deletes a label; its expenses stay.
+    /// - Parameter id: The label.
+    func deleteLabel(_ id: String) async {
+        pendingLabelDelete = nil
+        do throws(APIError) {
+            try await api.deleteLabel(id: id)
+            labels = try await api.labels()
+        } catch {
+            errorMessage = error.message
+        }
     }
 }

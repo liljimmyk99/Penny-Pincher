@@ -71,6 +71,8 @@ tags:
     description: Expense categories. "Other" is protected; Saving is flagged with `is_saving`.
   - name: income-sources
     description: Where income comes from. "Other" is protected; a source with entries can only be renamed.
+  - name: labels
+    description: Marks on expenses, for example "Unnecessary".
   - name: merchants
     description: Per-user merchants for autocomplete and the Settings list. Created implicitly from `merchant_name`; renamed, merged or (when unused) deleted from Settings.
   - name: expenses
@@ -689,6 +691,83 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
 
   # ---------------------------------------------------------------------------
+  # Labels
+  # ---------------------------------------------------------------------------
+  /v1/labels:
+    get:
+      tags: [labels]
+      operationId: listLabels
+      summary: List labels
+      description: Oldest first.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Label' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [labels]
+      operationId: createLabel
+      summary: Add a label
+      description: A name already used (case-insensitively) returns `409 name_taken`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabelWrite' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Label' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/labels/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [labels]
+      operationId: updateLabel
+      summary: Rename a label
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabelWrite' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Label' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [labels]
+      operationId: deleteLabel
+      summary: Delete a label
+      description: Removes it from every expense. The expenses stay.
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------------------
   # Merchants
   # ---------------------------------------------------------------------------
   /v1/merchants:
@@ -1096,6 +1175,32 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /v1/expenses/{id}/labels:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [expenses]
+      operationId: setExpenseLabels
+      summary: Set an expense's labels
+      description: |
+        Replaces the expense's labels. It does not confirm the entry. A refund returns
+        `400 invalid_request`: it inherits the labels of the expense it is linked to.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpenseLabels' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Expense' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   # ---------------------------------------------------------------------------
   # Income entries
   # ---------------------------------------------------------------------------
@@ -1258,6 +1363,10 @@ paths:
         - name: refunds_only
           in: query
           schema: { type: boolean }
+        - name: label_id
+          in: query
+          description: Only expenses with this label (and the refunds linked to them); no income.
+          schema: { $ref: '#/components/schemas/Id' }
         - name: sort
           in: query
           schema: { $ref: '#/components/schemas/SearchSort' }
@@ -1953,6 +2062,10 @@ paths:
           in: query
           required: true
           schema: { $ref: '#/components/schemas/Year' }
+        - name: label_id
+          in: query
+          description: Count only expenses with this label (and the refunds linked to them).
+          schema: { $ref: '#/components/schemas/Id' }
       responses:
         '200':
           description: OK
@@ -3409,6 +3522,7 @@ components:
         min_amount_cents: { type: integer, format: int64, minimum: 0 }
         max_amount_cents: { type: integer, format: int64, minimum: 0 }
         refunds_only: { type: boolean }
+        label_id: { $ref: '#/components/schemas/Id' }
     SearchEntry:
       type: object
       required: [type, id, date, confirmed]
@@ -3486,6 +3600,15 @@ components:
         gross_taxable_cents: { type: integer, format: int64, minimum: 0 }
         net_cents: { type: integer, format: int64, minimum: 0 }
         note: { type: string, maxLength: 500, description: An empty string clears the note. }
+        add_label_ids:
+          type: array
+          maxItems: 50
+          description: Labels to add to expenses; refunds in the selection are left alone. Refused when it has income.
+          items: { $ref: '#/components/schemas/Id' }
+        remove_label_ids:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/Id' }
     BulkEditRequest:
       type: object
       required: [target]
@@ -3534,6 +3657,7 @@ components:
         confirmed: { type: boolean }
         category_id: { $ref: '#/components/schemas/Id' }
         merchant: { type: string }
+        label_ids: { type: array, items: { $ref: '#/components/schemas/Id' } }
         amount_cents: { $ref: '#/components/schemas/Cents' }
         income_source_id: { $ref: '#/components/schemas/Id' }
         gross_cents: { $ref: '#/components/schemas/NonNegativeCents' }
@@ -4126,6 +4250,7 @@ components:
         - refunded_total_cents
         - last_refund_date
         - confirmed
+        - label_ids
         - template_apply_id
         - import_id
         - created_at
@@ -4134,6 +4259,11 @@ components:
         id: { $ref: '#/components/schemas/Id' }
         date: { $ref: '#/components/schemas/Date' }
         amount_cents: { $ref: '#/components/schemas/Cents' }
+        label_ids:
+          type: array
+          readOnly: true
+          description: The expense's labels; on a refund, those of the expense it is linked to.
+          items: { $ref: '#/components/schemas/Id' }
         type:
           $ref: '#/components/schemas/ExpenseType'
           readOnly: true
@@ -4168,6 +4298,62 @@ components:
           description: The import that created this entry, if any. Undoing that import deletes it.
         created_at: { $ref: '#/components/schemas/Timestamp' }
         updated_at: { $ref: '#/components/schemas/Timestamp' }
+    ExpenseLabels:
+      type: object
+      required: [label_ids]
+      properties:
+        label_ids:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/Id' }
+    Label:
+      type: object
+      required: [id, name, expense_count]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        expense_count: { type: integer, minimum: 0, description: Expenses carrying the label, all time. }
+    LabelWrite:
+      type: object
+      required: [name]
+      properties:
+        name: { $ref: '#/components/schemas/Name' }
+    MonthLabel:
+      type: object
+      required: [label_id, name, total_cents, expense_count, previous_month_total_cents, categories]
+      properties:
+        label_id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        total_cents: { $ref: '#/components/schemas/Cents' }
+        expense_count: { type: integer, minimum: 0 }
+        previous_month_total_cents: { $ref: '#/components/schemas/Cents' }
+        categories:
+          type: array
+          description: Categories with labelled entries this month, largest first.
+          items: { $ref: '#/components/schemas/LabelCategory' }
+    YearLabel:
+      type: object
+      required: [label_id, name, total_cents, expense_count, month_cents, categories]
+      properties:
+        label_id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        total_cents: { $ref: '#/components/schemas/Cents' }
+        expense_count: { type: integer, minimum: 0 }
+        month_cents:
+          type: array
+          minItems: 12
+          maxItems: 12
+          items: { $ref: '#/components/schemas/Cents' }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/LabelCategory' }
+    LabelCategory:
+      type: object
+      required: [category_id, total_cents, expense_count]
+      properties:
+        category_id: { $ref: '#/components/schemas/Id' }
+        total_cents: { $ref: '#/components/schemas/Cents' }
+        expense_count: { type: integer, minimum: 0 }
     ExpenseCreate:
       type: object
       required: [date, amount_cents, category_id, merchant_name]
@@ -4446,9 +4632,13 @@ components:
         entry_count: { type: integer, minimum: 0 }
     MonthlySummary:
       type: object
-      required: [month, income, spending, left_over_cents, unconfirmed, template_applies, is_empty]
+      required: [month, income, spending, labels, left_over_cents, unconfirmed, template_applies, is_empty]
       properties:
         month: { $ref: '#/components/schemas/YearMonth' }
+        labels:
+          type: array
+          description: Every label, oldest first.
+          items: { $ref: '#/components/schemas/MonthLabel' }
         income:
           type: object
           required: [sources, combined]
@@ -4544,9 +4734,13 @@ components:
         has_entries: { type: boolean }
     YearlySummary:
       type: object
-      required: [year, months, categories, totals, average_month_count]
+      required: [year, months, categories, labels, totals, average_month_count]
       properties:
         year: { $ref: '#/components/schemas/Year' }
+        labels:
+          type: array
+          description: Every label, oldest first.
+          items: { $ref: '#/components/schemas/YearLabel' }
         months:
           type: array
           minItems: 12

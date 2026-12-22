@@ -23,6 +23,7 @@ type Server struct {
 	version       string
 	db            Pinger
 	categories    store.Categories
+	labels        store.Labels
 	incomeSources store.IncomeSources
 	incomeEntries store.IncomeEntries
 	expenses      store.Expenses
@@ -87,6 +88,7 @@ func NewRouter(d Deps) http.Handler {
 		version:       d.Version,
 		db:            d.DB,
 		categories:    store.Categories{DB: d.Data, Now: d.Now},
+		labels:        store.Labels{DB: d.Data},
 		incomeSources: store.IncomeSources{DB: d.Data},
 		incomeEntries: store.IncomeEntries{DB: d.Data},
 		expenses:      store.Expenses{DB: d.Data},

@@ -62,6 +62,12 @@ func (s *Server) GetMonthlySummary(ctx context.Context, req api.GetMonthlySummar
 	out.Spending.SavingCents = sum.SavingCents
 	out.Spending.PreviousMonthTotalCents = sum.PreviousMonthSpentCents
 	out.LeftOverCents = sum.LeftOverCents
+	out.Labels = make([]api.MonthLabel, len(sum.Labels))
+	for i, l := range sum.Labels {
+		out.Labels[i] = api.MonthLabel{LabelId: formatID(l.LabelID), Name: l.Name, TotalCents: l.TotalCents,
+			ExpenseCount: l.ExpenseCount, PreviousMonthTotalCents: l.PreviousTotalCents,
+			Categories: toAPILabelCategories(l.Categories)}
+	}
 	out.Unconfirmed.ExpenseCount = sum.UnconfirmedExpenseCount
 	out.Unconfirmed.IncomeEntryCount = sum.UnconfirmedIncomeEntryCount
 	out.TemplateApplies = make([]api.TemplateApply, len(applies))
@@ -109,10 +115,24 @@ func (s *Server) GetYearlySummary(ctx context.Context, req api.GetYearlySummaryR
 		o.TotalCents = r.TotalCents
 		o.MonthlyAverageCents = r.MonthlyAverageCents
 	}
+	out.Labels = make([]api.YearLabel, len(sum.Labels))
+	for i, l := range sum.Labels {
+		out.Labels[i] = api.YearLabel{LabelId: formatID(l.LabelID), Name: l.Name, TotalCents: l.TotalCents,
+			ExpenseCount: l.ExpenseCount, MonthCents: l.MonthCents[:], Categories: toAPILabelCategories(l.Categories)}
+	}
 	t := sum.Totals
 	out.Totals.GrossCents, out.Totals.GrossTaxableCents, out.Totals.NetCents = t.GrossCents, t.GrossTaxableCents, t.NetCents
 	out.Totals.SpentCents, out.Totals.SavingCents, out.Totals.LeftOverCents = t.SpentCents, t.SavingCents, t.LeftOverCents
 	return api.GetYearlySummary200JSONResponse(out), nil
+}
+
+// toAPILabelCategories converts in to the response shape, keeping the order.
+func toAPILabelCategories(in []store.LabelCategory) []api.LabelCategory {
+	out := make([]api.LabelCategory, len(in))
+	for i, c := range in {
+		out[i] = api.LabelCategory{CategoryId: formatID(c.CategoryID), TotalCents: c.TotalCents, ExpenseCount: c.ExpenseCount}
+	}
+	return out
 }
 
 // toAPIIncomeTotals converts t to the response shape.

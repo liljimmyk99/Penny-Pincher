@@ -24,6 +24,7 @@ type Expense struct {
 	RefundedTotalCents int64   // sum of refunds linked to this expense (<= 0); never stored
 	LastRefundDate     *string // date of the latest linked refund (YYYY-MM-DD); never stored
 	Confirmed          bool
+	LabelIDs           []int64 // on a refund, those of the expense it is linked to
 	TemplateApplyID    *int64
 	ImportID           *int64 // the import that created it, if any
 	CreatedAt          time.Time
@@ -86,7 +87,9 @@ const expenseCols = `e.id, e.occurred_on, e.amount_cents, e.type, e.category_id,
 	           WHERE r.user_id = e.user_id AND r.refunded_expense_id = e.id), 0),
 	(SELECT MAX(r.occurred_on) FROM expenses r
 	  WHERE r.user_id = e.user_id AND r.refunded_expense_id = e.id),
-	e.confirmed, e.template_apply_id, e.import_id, e.created_at, e.updated_at`
+	e.confirmed, e.template_apply_id, e.import_id, e.created_at, e.updated_at,
+	COALESCE((SELECT group_concat(x.label_id) FROM expense_labels x
+	           WHERE x.user_id = e.user_id AND x.expense_id = COALESCE(e.refunded_expense_id, e.id)), '')`
 
 const expenseFrom = ` FROM expenses e JOIN merchants m ON m.id = e.merchant_id AND m.user_id = e.user_id`
 
@@ -234,6 +237,36 @@ func (x Expenses) Update(ctx context.Context, userID, id int64, p ExpensePatch) 
 		next.Date, next.AmountCents, next.CategoryID, next.Merchant.ID, next.Note,
 		next.RefundedExpenseID, next.Confirmed, id, userID); err != nil {
 		return Expense{}, mapConstraint(err)
+	}
+	exp, err := getExpense(ctx, tx, userID, id)
+	if err != nil {
+		return Expense{}, err
+	}
+	return exp, tx.Commit()
+}
+
+// SetLabels replaces the labels of userID's expense id and returns it. It does not confirm the
+// expense. ErrNotFound means there is no such expense; a refund, or a label that isn't the user's,
+// is a validation error.
+func (x Expenses) SetLabels(ctx context.Context, userID, id int64, labelIDs []int64) (Expense, error) {
+	tx, err := x.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Expense{}, err
+	}
+	defer tx.Rollback()
+
+	cur, err := getExpense(ctx, tx, userID, id)
+	if err != nil {
+		return Expense{}, err
+	}
+	if cur.AmountCents < 0 {
+		return Expense{}, invalid("label_ids", "cannot be set on a refund; it takes its expense's labels")
+	}
+	if err := checkLabels(ctx, tx, userID, labelIDs, "label_ids"); err != nil {
+		return Expense{}, err
+	}
+	if err := setLabels(ctx, tx, userID, id, labelIDs); err != nil {
+		return Expense{}, err
 	}
 	exp, err := getExpense(ctx, tx, userID, id)
 	if err != nil {
@@ -475,6 +508,7 @@ func getExpense(ctx context.Context, q querier, userID, id int64) (Expense, erro
 func scanExpense(s interface{ Scan(...any) error }) (Expense, error) {
 	var (
 		exp              Expense
+		labels           string
 		note, lastRefund sql.NullString
 		refunded, apply  sql.NullInt64
 		importID         sql.NullInt64
@@ -482,9 +516,10 @@ func scanExpense(s interface{ Scan(...any) error }) (Expense, error) {
 	)
 	if err := s.Scan(&exp.ID, &exp.Date, &exp.AmountCents, &exp.Type, &exp.CategoryID,
 		&exp.Merchant.ID, &exp.Merchant.Name, &note, &refunded, &exp.RefundedTotalCents, &lastRefund,
-		&exp.Confirmed, &apply, &importID, &created, &updated); err != nil {
+		&exp.Confirmed, &apply, &importID, &created, &updated, &labels); err != nil {
 		return Expense{}, err
 	}
+	exp.LabelIDs = parseIDs(labels)
 	if note.Valid {
 		exp.Note = &note.String
 	}

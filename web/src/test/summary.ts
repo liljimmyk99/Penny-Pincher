@@ -14,6 +14,7 @@ export function emptySummary(month: string): Schemas["MonthlySummary"] {
     left_over_cents: 0,
     unconfirmed: { expense_count: 0, income_entry_count: 0 },
     template_applies: [],
+    labels: [],
     is_empty: true,
   };
 }
@@ -65,6 +66,7 @@ export function emptyYearly(year: number): Schemas["YearlySummary"] {
     categories: [],
     totals: { gross_cents: 0, gross_taxable_cents: 0, net_cents: 0, spent_cents: 0, saving_cents: 0, left_over_cents: 0 },
     average_month_count: 0,
+    labels: [],
   };
 }
 

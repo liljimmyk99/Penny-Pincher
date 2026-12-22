@@ -31,6 +31,8 @@ export function filterFromParams(p: URLSearchParams): SearchFilter {
   if (month !== undefined) filter.month = month;
   const category = p.get("category");
   if (category) filter.category_id = category;
+  const label = p.get("label");
+  if (label) filter.label_id = label;
   const source = p.get("source");
   if (source) filter.source_id = source;
   const min = int("min", 0, Number.MAX_SAFE_INTEGER);
@@ -38,8 +40,8 @@ export function filterFromParams(p: URLSearchParams): SearchFilter {
   const max = int("max", 0, Number.MAX_SAFE_INTEGER);
   if (max !== undefined) filter.max_amount_cents = max;
   if (p.get("refunds") === "1") filter.refunds_only = true;
-  // Category and refunds only belong to Transactions, a source to Incomes: an old link with them picks the tab.
-  return withType(filter, filter.type ?? (filter.category_id || filter.refunds_only ? "expense" : filter.source_id ? "income" : undefined));
+  // Category, label and refunds only belong to Transactions, a source to Incomes: an old link with them picks the tab.
+  return withType(filter, filter.type ?? (filter.category_id || filter.label_id || filter.refunds_only ? "expense" : filter.source_id ? "income" : undefined));
 }
 
 /**
@@ -52,6 +54,7 @@ export function withType(f: SearchFilter, type: SearchFilter["type"]): SearchFil
   const next = { ...f, type };
   if (type !== "expense") {
     delete next.category_id;
+    delete next.label_id;
     delete next.refunds_only;
   }
   if (type !== "income") delete next.source_id;
@@ -71,6 +74,7 @@ export function paramsFromFilter(f: SearchFilter): URLSearchParams {
   if (f.year != null) p.set("year", String(f.year));
   if (f.month != null) p.set("month", String(f.month));
   if (f.category_id) p.set("category", f.category_id);
+  if (f.label_id) p.set("label", f.label_id);
   if (f.source_id) p.set("source", f.source_id);
   if (f.min_amount_cents != null) p.set("min", String(f.min_amount_cents));
   if (f.max_amount_cents != null) p.set("max", String(f.max_amount_cents));

@@ -41,6 +41,13 @@ protocol EntriesAPI: Sendable {
     /// - Throws: `APIError` when the server refuses it or can't be reached.
     func deleteExpense(id: String) async throws(APIError)
 
+    /// Replaces an expense's labels without confirming it. Refunds are refused.
+    /// - Parameters:
+    ///   - expenseID: The expense.
+    ///   - labelIDs: Every label it should carry.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
+    func setExpenseLabels(expenseID: String, labelIDs: [String]) async throws(APIError)
+
     /// The month's income entries (every page), newest first.
     /// - Parameter month: `YYYY-MM`.
     /// - Returns: The entries from every source.

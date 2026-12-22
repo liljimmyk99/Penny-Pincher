@@ -7,6 +7,7 @@ import {
   useEntryMutations,
   useExpensesById,
   useIncomeSources,
+  useLabelMutations,
   useMonthExpenses,
   useMonthIncome,
   usePreferences,
@@ -14,6 +15,7 @@ import {
 } from "../../api";
 import { CheckIcon, CopyIcon, LinkIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { DeleteDialog } from "../../components/DeleteDialog";
+import { LabelBadges, LabelPicker, LabelSelect } from "../../components/LabelControls";
 import { ErrorAlert, LoadError } from "../../components/LoadError";
 import { MonthSwitcher } from "../../components/MonthSwitcher";
 import { SectionCard } from "../../components/SectionCard";
@@ -141,6 +143,7 @@ interface Filters {
   order: string | null;
   categoryFilter: string | null;
   refundFilter: RefundFilter | null;
+  labelFilter: string | null;
 }
 
 /**
@@ -162,6 +165,7 @@ export function TransactionsPage() {
     order: params.get("order"),
     categoryFilter: params.get("category"),
     refundFilter: asRefundFilter(params.get("show")),
+    labelFilter: params.get("label"),
   };
   const [editing, setEditing] = useState<Target | null>(null);
   const [deleting, setDeleting] = useState<Target | null>(null);
@@ -411,6 +415,9 @@ function Controls({
           </SelectContent>
         </Select>
       )}
+      {tab === "expenses" && (
+        <LabelSelect value={filters.labelFilter ?? undefined} onChange={(id) => onParam("label", id ?? null)} className="w-full md:w-[180px]" />
+      )}
       {/* The refund filter sits with the other filters, and only in months that have refunds. */}
       {tab === "expenses" && refunds > 0 && (
         <div role="group" aria-label="Filter by refund" className="flex flex-wrap gap-2">
@@ -467,6 +474,7 @@ function NoMatch({ noun, search, type }: { noun: string; search: string; type: "
  */
 function RowActions({
   name,
+  labelFor,
   onDelete,
   onLink,
   onConfirm,
@@ -476,6 +484,8 @@ function RowActions({
   onLink?: () => void;
   /** Only for unconfirmed template copies. */
   onConfirm?: () => void;
+  /** Offers the label picker; not on refunds, which take their expense's labels. */
+  labelFor?: Schemas["Expense"];
 }) {
   return (
     <div className="inline-flex items-center justify-end gap-1 max-md:flex-wrap" onClick={(e) => e.stopPropagation()}>
@@ -485,6 +495,7 @@ function RowActions({
           Confirm
         </Button>
       )}
+      {labelFor && !isRefund(labelFor) && <ExpenseLabels expense={labelFor} name={name} />}
       {onLink && (
         <Button variant="ghost" size="sm" aria-label={`Link ${name}`} onClick={onLink}>
           <LinkIcon aria-hidden="true" />
@@ -502,6 +513,27 @@ function RowActions({
         <Trash2Icon aria-hidden="true" />
       </Button>
     </div>
+  );
+}
+
+/**
+ * The row's label picker; each tick saves at once.
+ * @param props - The expense and its name for assistive tech.
+ * @returns The picker, and an error when saving fails.
+ */
+function ExpenseLabels({ expense, name }: { expense: Schemas["Expense"]; name: string }) {
+  const { set } = useLabelMutations();
+  return (
+    <LabelPicker
+      name={`Labels for ${name}`}
+      value={expense.label_ids}
+      onChange={(label_ids) =>
+        set.mutate(
+          { id: expense.id, label_ids },
+          { onError: (err) => toast.error(`Couldn’t save the label. ${errorMessage(err)}`) },
+        )
+      }
+    />
   );
 }
 
@@ -846,7 +878,11 @@ function ExpenseSection({
   }[sort.key];
   const shown = sortRows(
     expenses.filter(
-      (e) => (!selected || e.category_id === selected) && matchesRefundFilter(e, refundFilter) && matchesSearch(e, search),
+      (e) =>
+        (!selected || e.category_id === selected) &&
+        (!filters.labelFilter || e.label_ids.includes(filters.labelFilter)) &&
+        matchesRefundFilter(e, refundFilter) &&
+        matchesSearch(e, search),
     ),
     sort,
     expenseValue,
@@ -926,6 +962,7 @@ function ExpenseSection({
             </Badge>
           )}
           {flag(e) && <UnconfirmedBadge />}
+          <LabelBadges ids={e.label_ids} />
         </div>
         {original && (
           <p data-slot="refund-for" className="mt-1 mb-0 flex items-center gap-1.5 text-xs font-semibold text-refund-text" onClick={(ev) => ev.stopPropagation()}>
@@ -973,6 +1010,7 @@ function ExpenseSection({
   const actions = (e: Schemas["Expense"]) => (
     <RowActions
       name={nameOf(e)}
+      labelFor={e}
       onDelete={() => onDelete(e)}
       onLink={isRefund(e) && !e.refunded_expense_id ? () => onLink(e) : undefined}
       onConfirm={e.confirmed ? undefined : () => onConfirm(e)}

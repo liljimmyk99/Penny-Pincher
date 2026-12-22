@@ -53,12 +53,14 @@ extension APIClient: TrendsAPI {
     }
 
     /// Reads each category's monthly totals (`GET /v1/trends/by-category`).
-    /// - Parameter year: The year; the year before comes with it.
+    /// - Parameters:
+    ///   - year: The year; the year before comes with it.
+    ///   - labelID: Count only this label's expenses, or nil for everything.
     /// - Returns: The totals.
     /// - Throws: `APIError` when the server refuses it or can't be reached.
-    func categoryTrends(year: Int) async throws(APIError) -> CategoryTrends {
+    func categoryTrends(year: Int, labelID: String?) async throws(APIError) -> CategoryTrends {
         try await perform {
-            CategoryTrends(try await client.getCategoryTrends(query: .init(year: year)).ok.body.json)
+            CategoryTrends(try await client.getCategoryTrends(query: .init(year: year, labelId: labelID)).ok.body.json)
         }
     }
 }

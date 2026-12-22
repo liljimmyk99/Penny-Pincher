@@ -22,6 +22,7 @@ function expense(id: string, extra: Partial<Schemas["Expense"]> = {}): Schemas["
     refunded_expense_id: null,
     refunded_total_cents: 0,
     last_refund_date: null,
+    label_ids: [],
     confirmed: true,
     template_apply_id: null,
     import_id: null,

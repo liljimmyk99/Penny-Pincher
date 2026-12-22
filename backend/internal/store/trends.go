@@ -606,8 +606,9 @@ type CategoryTrends struct {
 // ByCategory returns monthly totals for year and year-1 for every category
 // plus an "all spending" series (Saving included). Refunds are netted into the
 // month of their own date. Zero-filled; clients derive changes and colours. userID is whose
-// spending to total. A year outside 2000 to 2100 is a validation error.
-func (t Trends) ByCategory(ctx context.Context, userID int64, year int) (CategoryTrends, error) {
+// spending to total, and labelID, when set, counts only that label's entries. A year outside 2000
+// to 2100 is a validation error.
+func (t Trends) ByCategory(ctx context.Context, userID int64, year int, labelID *int64) (CategoryTrends, error) {
 	if err := checkYear(year); err != nil {
 		return CategoryTrends{}, err
 	}
@@ -626,12 +627,20 @@ func (t Trends) ByCategory(ctx context.Context, userID int64, year int) (Categor
 		index[c.ID] = i
 	}
 
-	rows, err := t.DB.QueryContext(ctx, `
-		SELECT category_id, CAST(substr(year_month, 1, 4) AS INTEGER),
+	query := `SELECT category_id, CAST(substr(year_month, 1, 4) AS INTEGER),
 		       CAST(substr(year_month, 6, 2) AS INTEGER), total_cents
 		  FROM v_monthly_category_spend
-		 WHERE user_id = ? AND CAST(substr(year_month, 1, 4) AS INTEGER) IN (?, ?)`,
-		userID, year, year-1)
+		 WHERE user_id = ? AND CAST(substr(year_month, 1, 4) AS INTEGER) IN (?, ?)`
+	args := []any{userID, year, year - 1}
+	if labelID != nil {
+		query = `SELECT category_id, CAST(substr(occurred_on, 1, 4) AS INTEGER) AS y,
+			       CAST(substr(occurred_on, 6, 2) AS INTEGER), SUM(amount_cents)
+			  FROM labelled_expenses
+			 WHERE user_id = ? AND CAST(substr(occurred_on, 1, 4) AS INTEGER) IN (?, ?) AND label_id = ?
+			 GROUP BY 1, 2, 3`
+		args = append(args, *labelID)
+	}
+	rows, err := t.DB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return CategoryTrends{}, err
 	}

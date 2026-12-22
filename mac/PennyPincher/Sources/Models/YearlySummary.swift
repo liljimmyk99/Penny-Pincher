@@ -34,10 +34,21 @@ struct YearlySummary: Equatable, Sendable {
         var leftOverCents: Int
     }
 
+    /// One label's spending in the year, with twelve monthly totals.
+    struct LabelTotal: Identifiable, Equatable, Sendable {
+        var id: String
+        var name: String
+        var totalCents: Int
+        var expenseCount: Int
+        var monthCents: [Int]
+        var categories: [LabelCategoryTotal]
+    }
+
     var year: Int
     var months: [Month]
     var categories: [Category]
     var totals: Totals
     /// Months with any entries: the divisor for monthly averages.
     var averageMonthCount: Int
+    var labels: [LabelTotal] = []
 }

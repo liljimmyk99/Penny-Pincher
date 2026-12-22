@@ -23,6 +23,7 @@ import { DeleteDialog } from "../../../components/DeleteDialog";
 import { ManageTable, type Column } from "./ManageTable";
 import { ColorPicker, SavingSwatch } from "./ColorPicker";
 import { EditCategoryDialog } from "./EditCategoryDialog";
+import { LabelsSection } from "./LabelsSection";
 
 type CategoryRow = Schemas["Category"] & { locked: boolean; stats?: Schemas["CategoryStats"] };
 type SourceRow = Schemas["IncomeSource"] & { locked: boolean; stats?: Schemas["IncomeSourceStats"] };
@@ -103,6 +104,7 @@ export function CategoriesSettings({ year = new Date().getFullYear() }: { year?:
         <CategoriesSection year={year} onDelete={(row) => askDelete({ kind: "category", row })} />
         <SourcesSection year={year} onDelete={(row) => askDelete({ kind: "source", row })} />
       </TooltipProvider>
+      <LabelsSection />
       <DeleteDialog
         open={target !== null}
         {...(target ? deleteCopy(target) : { title: "", body: "" })}

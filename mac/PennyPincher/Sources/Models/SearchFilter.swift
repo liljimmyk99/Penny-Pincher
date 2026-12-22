@@ -16,6 +16,8 @@ struct SearchFilter: Equatable, Sendable {
     var minAmountCents: Int?
     var maxAmountCents: Int?
     var refundsOnly = false
+    /// Only expenses carrying this spending label.
+    var labelID: String?
 
     var isEmpty: Bool { self == SearchFilter() }
 
@@ -31,6 +33,7 @@ struct SearchFilter: Equatable, Sendable {
         next.kind = kind
         if kind != .expense {
             next.categoryID = nil
+            next.labelID = nil
             next.refundsOnly = false
         }
         if kind != .income { next.sourceID = nil }
@@ -40,7 +43,7 @@ struct SearchFilter: Equatable, Sendable {
     /// The kinds of entry this filter can match: a category or refunds limit it to expenses, a source to income.
     var matchableKinds: [SearchKind] {
         if let kind { return [kind] }
-        if categoryID != nil && sourceID == nil || refundsOnly { return [.expense] }
+        if categoryID != nil && sourceID == nil || refundsOnly || labelID != nil { return [.expense] }
         if sourceID != nil && categoryID == nil { return [.income] }
         return SearchKind.allCases
     }

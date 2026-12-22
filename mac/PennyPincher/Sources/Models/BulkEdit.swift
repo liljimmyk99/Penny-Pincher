@@ -18,6 +18,8 @@ struct BulkEditChanges: Equatable, Sendable {
     var netCents: Int?
     /// An empty string clears the note.
     var note: String?
+    var addLabelIDs: [String]?
+    var removeLabelIDs: [String]?
 
     var isEmpty: Bool { self == BulkEditChanges() }
 }
@@ -34,6 +36,7 @@ struct BulkEditValues: Equatable, Sendable {
     var grossCents: Int?
     var grossTaxableCents: Int?
     var netCents: Int?
+    var labelIDs: [String] = []
 }
 
 /// An entry before and after an edit (`BulkEditItem`).

@@ -42,6 +42,7 @@ final class SearchViewModel {
 
     private(set) var categories: [ExpenseCategory] = []
     private(set) var sources: [IncomeSource] = []
+    private(set) var labels: [SpendingLabel] = []
     private(set) var storedMerchants: [String] = []
 
     /// One row's edit, in the month view's editors.
@@ -91,6 +92,7 @@ final class SearchViewModel {
     private func loadLists() async {
         categories = (try? await api.categories()) ?? categories
         sources = (try? await api.incomeSources()) ?? sources
+        labels = (try? await api.labels()) ?? labels
         if let merchants = try? await api.merchantList(search: "") { storedMerchants = merchants.map(\.name) }
     }
 
@@ -242,6 +244,9 @@ final class SearchViewModel {
         }
         if let id = filter.categoryID {
             add("category", categories.first { $0.id == id }?.name ?? String(localized: "search.filter.category")) { $0.categoryID = nil }
+        }
+        if let id = filter.labelID {
+            add("label", labels.first { $0.id == id }?.name ?? String(localized: "labels.filter")) { $0.labelID = nil }
         }
         if let id = filter.sourceID {
             add("source", sources.first { $0.id == id }?.name ?? String(localized: "search.filter.source")) { $0.sourceID = nil }
@@ -494,7 +499,9 @@ final class SearchViewModel {
         let taxable = values.grossTaxableCents.map { String(localized: "search.preview.taxable \(Money.format($0))") }
         let net = values.netCents.map { String(localized: "search.preview.net \(Money.format($0))") }
         let note = values.note.isEmpty ? nil : values.note
-        return [CalendarDate.shortDate(values.date), values.merchant, source, category, amount, gross, taxable, net, note]
+        let marked = labels.filter { values.labelIDs.contains($0.id) }.map(\.name)
+        return ([CalendarDate.shortDate(values.date), values.merchant, source, category, amount, gross, taxable, net, note]
+            + marked)
             .compactMap { $0 }.joined(separator: " · ")
     }
 

@@ -68,6 +68,7 @@ function expense(id: string, merchant: Schemas["Merchant"], extra: Partial<Schem
     refunded_expense_id: null,
     refunded_total_cents: 0,
     last_refund_date: null,
+    label_ids: [],
     confirmed: true,
     template_apply_id: null,
     import_id: null,
@@ -145,10 +146,17 @@ function fakeBackend(setup?: (state: State) => void) {
     const url = new URL(req.url);
     const path = url.pathname;
     const q = url.searchParams;
-    const body = req.method === "PATCH" ? await req.json() : undefined;
+    const body = req.method === "PATCH" || req.method === "PUT" ? await req.json() : undefined;
     if (req.method !== "GET") calls.push({ method: req.method, path, body });
 
     if (req.method === "GET" && path === "/v1/me/preferences") return Response.json({ ...DEFAULT_PREFERENCES, show_unconfirmed: state.showUnconfirmed });
+    if (req.method === "GET" && path === "/v1/labels") return Response.json({ items: [{ id: "l1", name: "Unnecessary", expense_count: 0 }] });
+    const labelled = /^\/v1\/expenses\/(\w+)\/labels$/.exec(path);
+    if (labelled && req.method === "PUT") {
+      const e = state.expenses.find((x) => x.id === labelled[1])!;
+      Object.assign(e, { label_ids: (body as { label_ids: string[] }).label_ids });
+      return Response.json(view(e));
+    }
     if (req.method === "GET" && path === "/v1/categories") return Response.json({ items: state.categories });
     if (req.method === "GET" && path === "/v1/income-sources") return Response.json({ items: state.sources });
     if (req.method === "GET" && path === "/v1/merchants") return Response.json({ items: [], next_cursor: null });
@@ -789,5 +797,23 @@ describe("TransactionsPage: refunds", () => {
     await user.click(within(dialog).getByRole("button", { name: "Link refund" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/^Not linked\./);
     expect(screen.queryByText(/Refund linked/)).not.toBeInTheDocument();
+  });
+});
+
+describe("TransactionsPage: labels", () => {
+  it("labels an expense from its row, and offers no labels on a refund", async () => {
+    const { user, backend } = renderPage();
+    await user.click(await screen.findByRole("button", { name: "Labels for expense Corner Coffee, Mar 20" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Unnecessary" }));
+    await waitFor(() => expect(backend.calls).toContainEqual({ method: "PUT", path: "/v1/expenses/e1/labels", body: { label_ids: ["l1"] } }));
+    expect(screen.queryByRole("button", { name: /^Labels for refund/, hidden: true })).toBeNull();
+  });
+
+  it("shows only the labelled expenses for ?label=", async () => {
+    renderPage(`/transactions?month=${MONTH}&label=l1`, (state) => {
+      state.expenses[1].label_ids.push("l1");
+    });
+    await screen.findByRole("button", { name: /^Edit expense Corner Store/ });
+    expect(screen.queryByRole("button", { name: /^Edit expense Corner Coffee/ })).toBeNull();
   });
 });

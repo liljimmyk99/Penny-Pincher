@@ -82,7 +82,7 @@ export function useIncomeSourceStats(year: number) {
  * @param qc - The query cache.
  * @returns Resolves when the active queries have refetched.
  */
-function invalidateData(qc: QueryClient) {
+export function invalidateData(qc: QueryClient) {
   return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== meQueryKey[0] });
 }
 

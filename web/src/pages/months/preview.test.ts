@@ -60,6 +60,7 @@ function expense(id: string, merchantId: string, amount: number, confirmed = tru
     refunded_expense_id: null,
     refunded_total_cents: 0,
     last_refund_date: null,
+    label_ids: [],
     confirmed,
     template_apply_id: null,
     import_id: null,

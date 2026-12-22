@@ -6,9 +6,11 @@ struct SearchFiltersPopover: View {
     let filter: SearchFilter
     let categories: [ExpenseCategory]
     let sources: [IncomeSource]
+    let labels: [SpendingLabel]
     @Binding var category: String?
     @Binding var source: String?
     @Binding var refunds: Bool
+    @Binding var label: String?
     let onChange: (SearchFilter) -> Void
 
     var body: some View {
@@ -18,6 +20,12 @@ struct SearchFiltersPopover: View {
                 Picker("search.filter.category", selection: $category) {
                     Text("search.filter.anyCategory").tag(String?.none)
                     ForEach(categories) { Text($0.name).tag(String?.some($0.id)) }
+                }
+                if !labels.isEmpty {
+                    Picker("labels.filter", selection: $label) {
+                        Text("labels.filter.any").tag(String?.none)
+                        ForEach(labels) { Text($0.name).tag(String?.some($0.id)) }
+                    }
                 }
                 Toggle("search.filter.refunds", isOn: $refunds)
             case .income:

@@ -238,4 +238,12 @@ extension TransactionsView {
         viewModel.incomeEditor = nil
         viewModel.linker = nil
     }
+
+    /// A tick in the row's Labels menu.
+    /// - Parameters:
+    ///   - id: The expense.
+    ///   - labelIDs: Every label it should carry.
+    func setLabels(_ id: String, _ labelIDs: [String]) {
+        Task { await viewModel.setLabels(id, labelIDs) }
+    }
 }

@@ -24,7 +24,7 @@ struct APIClientLedgerTests {
     ///   - cents: Its amount in integer cents.
     /// - Returns: The JSON object.
     private static func expenseJSON(_ id: String, cents: Int) -> String {
-        #"{"id":"\#(id)","date":"2026-10-03","amount_cents":\#(cents),"type":"expense","category_id":"c1","merchant":{"id":"m1","name":"Corner Store"},"note":null,"refunded_expense_id":null,"refunded_total_cents":-100,"last_refund_date":"2026-10-05","confirmed":false,"template_apply_id":"a1","import_id":null,"created_at":"2026-10-03T10:00:00Z","updated_at":"2026-10-03T10:00:00Z"}"#
+        #"{"id":"\#(id)","date":"2026-10-03","amount_cents":\#(cents),"type":"expense","category_id":"c1","label_ids":[],"merchant":{"id":"m1","name":"Corner Store"},"note":null,"refunded_expense_id":null,"refunded_total_cents":-100,"last_refund_date":"2026-10-05","confirmed":false,"template_apply_id":"a1","import_id":null,"created_at":"2026-10-03T10:00:00Z","updated_at":"2026-10-03T10:00:00Z"}"#
     }
 
     @Test("Reads every page of a month's expenses")

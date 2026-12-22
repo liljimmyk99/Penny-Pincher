@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -47,6 +48,7 @@ type MonthlySummary struct {
 	SavingCents                 int64
 	PreviousMonthSpentCents     int64
 	LeftOverCents               int64
+	Labels                      []LabelMonth // every label, oldest first
 	UnconfirmedExpenseCount     int
 	UnconfirmedIncomeEntryCount int
 	IsEmpty                     bool
@@ -80,6 +82,7 @@ type YearlySummary struct {
 	Year              int
 	Months            []MonthTotals // January to December
 	Categories        []CategoryYear
+	Labels            []LabelYear // every label, oldest first
 	Totals            MonthTotals // Month is empty
 	AverageMonthCount int
 }
@@ -193,6 +196,32 @@ func (s Summaries) Monthly(ctx context.Context, userID int64, month string) (Mon
 		return MonthlySummary{}, err
 	}
 	out.IsEmpty = expenseEntries == 0 && out.Combined.EntryCount == 0
+
+	labels, err := listLabels(ctx, s.DB, userID)
+	if err != nil {
+		return MonthlySummary{}, err
+	}
+	labelled, err := labelRows(ctx, s.DB, userID, prev+"-01", to)
+	if err != nil {
+		return MonthlySummary{}, err
+	}
+	out.Labels = make([]LabelMonth, len(labels))
+	for i, l := range labels {
+		m := LabelMonth{LabelID: l.ID, Name: l.Name, Categories: []LabelCategory{}}
+		for _, r := range labelled {
+			switch {
+			case r.label != l.ID:
+			case r.month == month:
+				m.TotalCents += r.cents
+				m.ExpenseCount += r.count
+				m.Categories = addCategory(m.Categories, r)
+			default:
+				m.PreviousTotalCents += r.cents
+			}
+		}
+		sortCategories(m.Categories)
+		out.Labels[i] = m
+	}
 	return out, nil
 }
 
@@ -266,6 +295,31 @@ func (s Summaries) Yearly(ctx context.Context, userID int64, year int) (YearlySu
 	}
 	if err := closeRows(rows); err != nil {
 		return YearlySummary{}, err
+	}
+
+	labels, err := listLabels(ctx, s.DB, userID)
+	if err != nil {
+		return YearlySummary{}, err
+	}
+	labelled, err := labelRows(ctx, s.DB, userID, yearPrefix(year)+"01-01", yearPrefix(year)+"12-31")
+	if err != nil {
+		return YearlySummary{}, err
+	}
+	out.Labels = make([]LabelYear, len(labels))
+	for i, l := range labels {
+		y := LabelYear{LabelID: l.ID, Name: l.Name, Categories: []LabelCategory{}}
+		for _, r := range labelled {
+			if r.label != l.ID {
+				continue
+			}
+			m, _ := strconv.Atoi(r.month[5:])
+			y.MonthCents[m-1] += r.cents
+			y.TotalCents += r.cents
+			y.ExpenseCount += r.count
+			y.Categories = addCategory(y.Categories, r)
+		}
+		sortCategories(y.Categories)
+		out.Labels[i] = y
 	}
 	return out, nil
 }

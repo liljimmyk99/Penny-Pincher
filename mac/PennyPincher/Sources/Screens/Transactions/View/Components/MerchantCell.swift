@@ -8,7 +8,12 @@ struct MerchantCell: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(row.merchant)
+            HStack(spacing: 4) {
+                Text(row.merchant)
+                ForEach(row.labelNames, id: \.self) { name in
+                    Pill(text: Text(name), foreground: .secondary, background: Color.secondary.opacity(0.15))
+                }
+            }
             if let text = row.refundForText {
                 Button(text) { onShowOriginal(row.id) }
                     .buttonStyle(.link)

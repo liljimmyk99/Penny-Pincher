@@ -19,6 +19,8 @@ struct TransactionRow: Identifiable, Equatable {
     var refundForText: String?
     /// What happened to an expense that refunds point at.
     var originalStatus: OriginalStatus?
+    var labelIDs: [String] = []
+    var labelNames: [String] = []
 
     /// An unlinked refund offers "Link…".
     var canLink: Bool { isRefund && tag == .unlinked }

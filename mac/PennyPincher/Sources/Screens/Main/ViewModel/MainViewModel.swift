@@ -169,6 +169,15 @@ final class MainViewModel {
             workspace?.transactions.showUnconfirmedOnly = true
             self?.selection = .transactions
         }
+        workspace.summary.openLabel = { [weak self, weak workspace] id in
+            guard let transactions = workspace?.transactions else { return }
+            transactions.showUnconfirmedOnly = false
+            transactions.refundFilter = nil
+            transactions.categoryFilter = nil
+            transactions.search = ""
+            transactions.labelFilter = id
+            self?.selection = .transactions
+        }
         workspace.yearly.openMonth = { [weak self, weak workspace] month in
             workspace?.month.month = month
             self?.selection = .summary
@@ -182,6 +191,7 @@ final class MainViewModel {
             guard let workspace else { return }
             workspace.transactions.showUnconfirmedOnly = false
             workspace.transactions.refundFilter = nil
+            workspace.transactions.labelFilter = nil
             workspace.transactions.categoryFilter = link.categoryID
             workspace.transactions.search = link.search ?? ""
             workspace.month.month = link.month

@@ -287,11 +287,60 @@ func toAPIExpense(exp store.Expense) api.Expense {
 		RefundedTotalCents: &exp.RefundedTotalCents,
 		LastRefundDate:     nullableOf(lastRefund),
 		Confirmed:          exp.Confirmed,
+		LabelIds:           ptrTo(formatIDs(exp.LabelIDs)),
 		TemplateApplyId:    nullableOf(apply),
 		ImportId:           nullableOf(imp),
 		CreatedAt:          &exp.CreatedAt,
 		UpdatedAt:          &exp.UpdatedAt,
 	}
+}
+
+// formatIDs converts ids to their request and response form.
+func formatIDs(ids []int64) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = formatID(id)
+	}
+	return out
+}
+
+// parseIDList converts request ids. A value that isn't one of ours gives 0, which the store
+// rejects. p may be nil.
+func parseIDList(p *[]api.Id) []int64 {
+	if p == nil {
+		return nil
+	}
+	out := make([]int64, len(*p))
+	for i, raw := range *p {
+		out[i] = idOrZero(raw)
+	}
+	return out
+}
+
+// SetExpenseLabels implements PUT /v1/expenses/{id}/labels. req names the expense and holds its new
+// labels. It returns the expense, 400 for a refund or an unknown label, or 404.
+func (s *Server) SetExpenseLabels(ctx context.Context, req api.SetExpenseLabelsRequestObject) (api.SetExpenseLabelsResponseObject, error) {
+	uid, ok := userID(ctx)
+	if !ok {
+		return nil, errNoIdentity
+	}
+	notFound := api.SetExpenseLabels404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+		newError(api.ErrorErrorCodeNotFound, msgExpenseNotFound))}
+	id, ok := parseID(req.Id)
+	if !ok {
+		return notFound, nil
+	}
+	exp, err := s.expenses.SetLabels(ctx, uid, id, parseIDList(&req.Body.LabelIds))
+	if status, e, ok := expenseError(err); ok {
+		if status == http.StatusNotFound {
+			return notFound, nil
+		}
+		return api.SetExpenseLabels400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(e)}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.SetExpenseLabels200JSONResponse(toAPIExpense(exp)), nil
 }
 
 // linkID reads refunded_expense_id from a body: nil when null or omitted. n is the field. A value
@@ -304,3 +353,6 @@ func linkID(n nullable.Nullable[string]) *int64 {
 	id := idOrZero(*raw)
 	return &id
 }
+
+// ptrTo returns a pointer to a copy of v.
+func ptrTo[T any](v T) *T { return &v }

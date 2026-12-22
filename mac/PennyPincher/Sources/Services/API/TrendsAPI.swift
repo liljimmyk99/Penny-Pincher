@@ -27,8 +27,10 @@ protocol TrendsAPI: Sendable {
     /// - Throws: `APIError` when the server refuses it or can't be reached.
     func customTrend(_ query: CustomTrendQuery) async throws(APIError) -> CustomTrend
     /// Monthly totals for every category and for all spending.
-    /// - Parameter year: The year; the year before comes with it.
+    /// - Parameters:
+    ///   - year: The year; the year before comes with it.
+    ///   - labelID: Count only this spending label's expenses, or nil for everything.
     /// - Returns: Twelve months for each year, in integer cents.
     /// - Throws: `APIError` when the server refuses it or can't be reached.
-    func categoryTrends(year: Int) async throws(APIError) -> CategoryTrends
+    func categoryTrends(year: Int, labelID: String?) async throws(APIError) -> CategoryTrends
 }

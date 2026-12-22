@@ -437,6 +437,53 @@ export interface paths {
         patch: operations["updateIncomeSource"];
         trace?: never;
     };
+    "/v1/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List labels
+         * @description Oldest first.
+         */
+        get: operations["listLabels"];
+        put?: never;
+        /**
+         * Add a label
+         * @description A name already used (case-insensitively) returns `409 name_taken`.
+         */
+        post: operations["createLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/labels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a label
+         * @description Removes it from every expense. The expenses stay.
+         */
+        delete: operations["deleteLabel"];
+        options?: never;
+        head?: never;
+        /** Rename a label */
+        patch: operations["updateLabel"];
+        trace?: never;
+    };
     "/v1/merchants": {
         parameters: {
             query?: never;
@@ -687,6 +734,29 @@ export interface paths {
          *     Making the amount negative on an expense that refunds point at returns `409 has_linked_refunds`.
          */
         patch: operations["updateExpense"];
+        trace?: never;
+    };
+    "/v1/expenses/{id}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set an expense's labels
+         * @description Replaces the expense's labels. It does not confirm the entry. A refund returns
+         *     `400 invalid_request`: it inherits the labels of the expense it is linked to.
+         */
+        put: operations["setExpenseLabels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/income-entries": {
@@ -2260,6 +2330,7 @@ export interface components {
             /** Format: int64 */
             max_amount_cents?: number;
             refunds_only?: boolean;
+            label_id?: components["schemas"]["Id"];
         };
         /**
          * @description One result. `type` is `expense` (which includes refunds: `amount_cents` is negative) or
@@ -2325,6 +2396,9 @@ export interface components {
             net_cents?: number;
             /** @description An empty string clears the note. */
             note?: string;
+            /** @description Labels to add to expenses; refunds in the selection are left alone. Refused when it has income. */
+            add_label_ids?: components["schemas"]["Id"][];
+            remove_label_ids?: components["schemas"]["Id"][];
         };
         /** @description Exactly one of `changes` and `delete`. */
         BulkEditRequest: {
@@ -2362,6 +2436,7 @@ export interface components {
             confirmed: boolean;
             category_id?: components["schemas"]["Id"];
             merchant?: string;
+            label_ids?: components["schemas"]["Id"][];
             amount_cents?: components["schemas"]["Cents"];
             income_source_id?: components["schemas"]["Id"];
             gross_cents?: components["schemas"]["NonNegativeCents"];
@@ -2753,6 +2828,8 @@ export interface components {
             id: components["schemas"]["Id"];
             date: components["schemas"]["Date"];
             amount_cents: components["schemas"]["Cents"];
+            /** @description The expense's labels; on a refund, those of the expense it is linked to. */
+            readonly label_ids: components["schemas"]["Id"][];
             readonly type: components["schemas"]["ExpenseType"];
             category_id: components["schemas"]["Id"];
             merchant: components["schemas"]["Merchant"];
@@ -2777,6 +2854,40 @@ export interface components {
             readonly import_id: string | null;
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
+        };
+        ExpenseLabels: {
+            label_ids: components["schemas"]["Id"][];
+        };
+        Label: {
+            id: components["schemas"]["Id"];
+            name: string;
+            /** @description Expenses carrying the label */
+            expense_count: number;
+        };
+        LabelWrite: {
+            name: components["schemas"]["Name"];
+        };
+        MonthLabel: {
+            label_id: components["schemas"]["Id"];
+            name: string;
+            total_cents: components["schemas"]["Cents"];
+            expense_count: number;
+            previous_month_total_cents: components["schemas"]["Cents"];
+            /** @description Categories with labelled entries this month, largest first. */
+            categories: components["schemas"]["LabelCategory"][];
+        };
+        YearLabel: {
+            label_id: components["schemas"]["Id"];
+            name: string;
+            total_cents: components["schemas"]["Cents"];
+            expense_count: number;
+            month_cents: components["schemas"]["Cents"][];
+            categories: components["schemas"]["LabelCategory"][];
+        };
+        LabelCategory: {
+            category_id: components["schemas"]["Id"];
+            total_cents: components["schemas"]["Cents"];
+            expense_count: number;
         };
         ExpenseCreate: {
             date: components["schemas"]["Date"];
@@ -2961,6 +3072,8 @@ export interface components {
         };
         MonthlySummary: {
             month: components["schemas"]["YearMonth"];
+            /** @description Every label, oldest first. */
+            labels: components["schemas"]["MonthLabel"][];
             income: {
                 /** @description Every income source, zero-filled, in `sort_order`. */
                 sources: (components["schemas"]["IncomeTotals"] & {
@@ -3014,6 +3127,8 @@ export interface components {
         };
         YearlySummary: {
             year: components["schemas"]["Year"];
+            /** @description Every label, oldest first. */
+            labels: components["schemas"]["YearLabel"][];
             /** @description January to December, zero-filled. */
             months: components["schemas"]["MonthTotals"][];
             /** @description Every category, in `sort_order`. */
@@ -4122,6 +4237,112 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    listLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Label"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelWrite"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Label"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelWrite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Label"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     listMerchants: {
         parameters: {
             query?: {
@@ -4585,6 +4806,36 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    setExpenseLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseLabels"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Expense"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listIncomeEntries: {
         parameters: {
             query?: {
@@ -4741,6 +4992,8 @@ export interface operations {
                 min_amount_cents?: number;
                 max_amount_cents?: number;
                 refunds_only?: boolean;
+                /** @description Only expenses with this label (and the refunds linked to them); no income. */
+                label_id?: components["schemas"]["Id"];
                 sort?: components["schemas"]["SearchSort"];
                 order?: components["schemas"]["SortOrder"];
                 limit?: components["parameters"]["Limit"];
@@ -5482,6 +5735,8 @@ export interface operations {
         parameters: {
             query: {
                 year: components["schemas"]["Year"];
+                /** @description Count only expenses with this label (and the refunds linked to them). */
+                label_id?: components["schemas"]["Id"];
             };
             header?: never;
             path?: never;

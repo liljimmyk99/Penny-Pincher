@@ -27,6 +27,7 @@ type SearchFilter struct {
 	MinAmount   *int64
 	MaxAmount   *int64
 	RefundsOnly bool
+	LabelID     *int64 // expenses with the label, and the refunds linked to them; no income
 	Sort        string // "" (date), "date", "name", "category", "note" or "amount"
 	Order       string // "", "asc" or "desc"; "" is desc for date and amount, asc otherwise
 }
@@ -148,7 +149,7 @@ func (f SearchFilter) includes(kind string, ignoreKind bool) bool {
 		return false
 	}
 	if kind == KindIncome {
-		return !f.RefundsOnly && !(f.CategoryID != nil && f.SourceID == nil)
+		return !f.RefundsOnly && f.LabelID == nil && !(f.CategoryID != nil && f.SourceID == nil)
 	}
 	return !(f.SourceID != nil && f.CategoryID == nil)
 }
@@ -213,6 +214,11 @@ func (f SearchFilter) conds(b searchBranch, withQ bool) ([]string, []any) {
 		}
 		if f.RefundsOnly {
 			conds = append(conds, "e.amount_cents < 0")
+		}
+		if f.LabelID != nil {
+			conds = append(conds, `EXISTS (SELECT 1 FROM expense_labels x WHERE x.user_id = e.user_id
+				AND x.expense_id = COALESCE(e.refunded_expense_id, e.id) AND x.label_id = ?)`)
+			args = append(args, *f.LabelID)
 		}
 	} else if f.SourceID != nil {
 		conds = append(conds, b.ref+" = ?")

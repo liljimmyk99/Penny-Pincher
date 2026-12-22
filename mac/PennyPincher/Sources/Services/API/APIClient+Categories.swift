@@ -79,6 +79,51 @@ extension APIClient: CategoriesAPI {
         }
     }
 
+    /// Reads every label (`GET /v1/labels`).
+    /// - Returns: The labels, oldest first.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
+    func labels() async throws(APIError) -> [SpendingLabel] {
+        try await perform { try await client.listLabels().ok.body.json.items.map(SpendingLabel.init) }
+    }
+
+    /// Adds a label (`POST /v1/labels`).
+    /// - Parameter name: The new label's name.
+    /// - Returns: The new label.
+    /// - Throws: `APIError`, with `name_taken` for a name in use.
+    func createLabel(name: String) async throws(APIError) -> SpendingLabel {
+        try await perform { SpendingLabel(try await client.createLabel(body: .json(.init(name: name))).created.body.json) }
+    }
+
+    /// Renames a label.
+    /// - Parameters:
+    ///   - id: The label.
+    ///   - name: The new name.
+    /// - Returns: The renamed label.
+    /// - Throws: `APIError`, with `name_taken` for a name in use.
+    func renameLabel(id: String, name: String) async throws(APIError) -> SpendingLabel {
+        try await perform {
+            SpendingLabel(try await client.updateLabel(path: .init(id: id), body: .json(.init(name: name))).ok.body.json)
+        }
+    }
+
+    /// Deletes a label.
+    /// - Parameter id: The label.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
+    func deleteLabel(id: String) async throws(APIError) {
+        try await perform { _ = try await client.deleteLabel(path: .init(id: id)).noContent }
+    }
+
+    /// Sets an expense's labels (`PUT /v1/expenses/{id}/labels`).
+    /// - Parameters:
+    ///   - expenseID: The expense.
+    ///   - labelIDs: Every label it should carry.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
+    func setExpenseLabels(expenseID: String, labelIDs: [String]) async throws(APIError) {
+        try await perform {
+            _ = try await client.setExpenseLabels(path: .init(id: expenseID), body: .json(.init(labelIds: labelIDs))).ok
+        }
+    }
+
     /// Reads every income source (`GET /v1/income-sources`).
     /// - Returns: The sources, in the user's order.
     /// - Throws: `APIError` when the server refuses it or can't be reached.
@@ -134,5 +179,21 @@ extension APIClient: CategoriesAPI {
         try await perform {
             try await client.reorderIncomeSources(body: .json(.init(ids: ids))).ok.body.json.items.map(IncomeSource.init)
         }
+    }
+}
+
+extension SpendingLabel {
+    /// Maps a label.
+    /// - Parameter schema: The API's label.
+    init(_ schema: Components.Schemas.Label) {
+        self.init(id: schema.id, name: schema.name, expenseCount: schema.expenseCount)
+    }
+}
+
+extension LabelCategoryTotal {
+    /// Maps a label's category total.
+    /// - Parameter schema: The API's total.
+    init(_ schema: Components.Schemas.LabelCategory) {
+        self.init(categoryID: schema.categoryId, totalCents: Int(schema.totalCents), expenseCount: schema.expenseCount)
     }
 }

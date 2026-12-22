@@ -54,7 +54,13 @@ extension MonthlySummary {
             unconfirmedExpenseCount: schema.unconfirmed.expenseCount,
             unconfirmedIncomeCount: schema.unconfirmed.incomeEntryCount,
             applies: schema.templateApplies.map(TemplateApply.init),
-            isEmpty: schema.isEmpty
+            isEmpty: schema.isEmpty,
+            labels: schema.labels.map { label in
+                LabelTotal(id: label.labelId, name: label.name, totalCents: Int(label.totalCents),
+                           expenseCount: label.expenseCount,
+                           previousMonthTotalCents: Int(label.previousMonthTotalCents),
+                           categories: label.categories.map(LabelCategoryTotal.init))
+            }
         )
     }
 }
@@ -79,7 +85,12 @@ extension YearlySummary {
             totals: Totals(grossCents: Int(schema.totals.grossCents), grossTaxableCents: Int(schema.totals.grossTaxableCents),
                            netCents: Int(schema.totals.netCents), spentCents: Int(schema.totals.spentCents),
                            savingCents: Int(schema.totals.savingCents), leftOverCents: Int(schema.totals.leftOverCents)),
-            averageMonthCount: schema.averageMonthCount
+            averageMonthCount: schema.averageMonthCount,
+            labels: schema.labels.map { label in
+                LabelTotal(id: label.labelId, name: label.name, totalCents: Int(label.totalCents),
+                           expenseCount: label.expenseCount, monthCents: label.monthCents.map { Int($0) },
+                           categories: label.categories.map(LabelCategoryTotal.init))
+            }
         )
     }
 }

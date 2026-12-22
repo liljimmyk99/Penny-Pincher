@@ -30,7 +30,7 @@ struct APIClientSummariesTests {
          "left_over_cents":196000,
          "unconfirmed":{"expense_count":1,"income_entry_count":2},
          "template_applies":[{"id":"a1","template_id":"t1","template_name":"Typical","month":"2026-10","applied_at":"2026-10-01T10:00:00Z","created_expense_count":1,"created_income_entry_count":2,"unconfirmed_count":3,"restorable":false}],
-         "is_empty":false}
+         "is_empty":false,"labels":[]}
         """
         let (client, transport) = client([.init(status: 200, json: json)])
         let summary = try await client.monthlySummary(month: "2026-10")
@@ -54,7 +54,7 @@ struct APIClientSummariesTests {
         {"year":2026,"months":[\(months)],
          "categories":[{"category_id":"c1","name":"Food","color":"#112233","is_saving":false,"is_protected":false,"total_cents":1001,"monthly_average_cents":501}],
          "totals":{"gross_cents":2000,"gross_taxable_cents":1800,"net_cents":1400,"spent_cents":1000,"saving_cents":200,"left_over_cents":400},
-         "average_month_count":2}
+         "average_month_count":2,"labels":[]}
         """
         let (client, transport) = client([.init(status: 200, json: json)])
         let summary = try await client.yearlySummary(year: 2026)

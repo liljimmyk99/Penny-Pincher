@@ -75,6 +75,7 @@ export {
   type SearchResult,
 } from "./search";
 export { useMe, meQueryKey } from "./me";
+export { labelsQueryKey, useLabels, useLabelMutations } from "./labels";
 export { createQueryClient } from "./queryClient";
 export {
   categoriesQueryKey,

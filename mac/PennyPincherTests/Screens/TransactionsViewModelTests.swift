@@ -256,3 +256,23 @@ struct TransactionsViewModelTests {
         #expect(viewModel.incomeEntries.isEmpty)
     }
 }
+
+@MainActor
+@Suite("Transactions view model: labels")
+struct TransactionsLabelTests {
+    @Test("Labels an expense and filters to the label")
+    func labels() async {
+        let api = Fixture.ledger { state in
+            state.labels = [SpendingLabel(id: "l1", name: "Unnecessary", expenseCount: 0)]
+            state.expenses = [Fixture.expense("a", "2026-10-03", 500), Fixture.expense("b", "2026-10-04", 700)]
+        }
+        let viewModel = TransactionsViewModel(api: api, month: MonthSelection(month: "2026-10"))
+        await viewModel.load()
+
+        await viewModel.setLabels("a", ["l1"])
+        #expect(api.calls.contains("setExpenseLabels:a"))
+        viewModel.labelFilter = "l1"
+        #expect(viewModel.rows.map(\.id) == ["a"])
+        #expect(viewModel.rows.first?.labelNames == ["Unnecessary"])
+    }
+}

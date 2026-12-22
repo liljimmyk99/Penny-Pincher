@@ -14,6 +14,9 @@ final class ExpenseEditorViewModel: Identifiable {
     var categoryID: String
     var amount: String
     var note: String
+    /// Empty where the entry's labels aren't known (Search), which offers none.
+    let labels: [SpendingLabel]
+    var labelIDs: [String]
     private(set) var errors: [ExpenseField: String] = [:]
     private(set) var errorMessage: String?
     private(set) var isSaving = false
@@ -25,11 +28,14 @@ final class ExpenseEditorViewModel: Identifiable {
     /// - Parameters:
     ///   - expense: The expense or refund to edit.
     ///   - categories: The categories to pick from.
+    ///   - labels: The labels to offer; empty offers none.
     ///   - api: Saves the changes.
     ///   - onSaved: Runs after a save, before the sheet closes.
-    init(expense: Expense, categories: [ExpenseCategory], api: EntriesAPI,
+    init(expense: Expense, categories: [ExpenseCategory], labels: [SpendingLabel] = [], api: EntriesAPI,
          onSaved: @escaping @MainActor () async -> Void) {
         original = expense
+        self.labels = labels
+        labelIDs = expense.labelIDs
         self.categories = categories
         self.api = api
         self.onSaved = onSaved
@@ -76,11 +82,14 @@ final class ExpenseEditorViewModel: Identifiable {
         errorMessage = nil
         guard errors.isEmpty else { return false }
         let changes = changes
-        guard !changes.isEmpty else { return true }
+        // Labels go on their own route, so labelling alone doesn't confirm a template copy.
+        let relabelled = !isRefund && Set(labelIDs) != Set(original.labelIDs)
+        guard !changes.isEmpty || relabelled else { return true }
         isSaving = true
         defer { isSaving = false }
         do throws(APIError) {
-            _ = try await api.updateExpense(id: original.id, changes)
+            if !changes.isEmpty { _ = try await api.updateExpense(id: original.id, changes) }
+            if relabelled { try await api.setExpenseLabels(expenseID: original.id, labelIDs: labelIDs) }
             await onSaved()
             return true
         } catch {

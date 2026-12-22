@@ -104,18 +104,19 @@ export function useSavedTrendMutations() {
  * @param year - The year shown.
  * @returns The query key.
  */
-export const categoryTrendsQueryKey = (year: number) => ["trends", "by-category", year] as const;
+export const categoryTrendsQueryKey = (year: number, labelId?: string) => ["trends", "by-category", year, labelId ?? null] as const;
 
 /**
  * Twelve monthly totals for `year` and `year - 1`, per category and all spending.
  * @param year - The four-digit year.
+ * @param labelId - Count only this label's expenses, when given.
  * @returns The trends query. Amounts are integer cents, January first.
  */
-export function useCategoryTrends(year: number) {
+export function useCategoryTrends(year: number, labelId?: string) {
   const api = useApi();
   return useQuery<Schemas["CategoryTrends"]>({
-    queryKey: categoryTrendsQueryKey(year),
-    queryFn: ({ signal }) => unwrap(api.GET("/v1/trends/by-category", { params: { query: { year } }, signal })),
+    queryKey: categoryTrendsQueryKey(year, labelId),
+    queryFn: ({ signal }) => unwrap(api.GET("/v1/trends/by-category", { params: { query: { year, label_id: labelId } }, signal })),
   });
 }
 

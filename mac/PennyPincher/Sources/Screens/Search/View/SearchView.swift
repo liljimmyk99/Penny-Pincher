@@ -18,7 +18,7 @@ struct SearchView: View {
             }
             SearchFilterBar(filter: viewModel.filter, counts: viewModel.counts, years: viewModel.years(),
                             periodLabel: viewModel.periodLabel, chips: viewModel.activeFilters,
-                            categories: viewModel.categories, sources: viewModel.sources,
+                            categories: viewModel.categories, sources: viewModel.sources, labels: viewModel.labels,
                             onChange: setFilter, onClear: clearFilters)
             if !viewModel.merchants.isEmpty {
                 SearchMerchantsStrip(merchants: viewModel.merchants, onChoose: chooseMerchant)

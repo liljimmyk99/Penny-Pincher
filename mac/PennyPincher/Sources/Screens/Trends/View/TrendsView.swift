@@ -28,7 +28,8 @@ struct TrendsView: View {
             case .byCategory:
                 CategoryTrendsPane(viewModel: viewModel.byCategory, onRetry: load, onPreviousYear: previousYear,
                                    onNextYear: nextYear, onYearChanged: yearChanged, onSelectMonth: selectYearMonth,
-                                   onToggleCategory: toggleCategory)
+                                   onToggleCategory: toggleCategory,
+                                   onLabelChanged: labelChanged)
             }
         }
         .navigationTitle(Text("sidebar.trends"))

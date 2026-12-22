@@ -60,7 +60,8 @@ extension Expense {
             refundedTotalCents: Int(schema.refundedTotalCents.value1),
             lastRefundDate: schema.lastRefundDate,
             confirmed: schema.confirmed,
-            templateApplyID: schema.templateApplyId
+            templateApplyID: schema.templateApplyId,
+            labelIDs: schema.labelIds
         )
     }
 }

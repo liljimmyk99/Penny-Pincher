@@ -35,6 +35,7 @@ type snapExpense struct {
 	ImportID        *int64  `json:"import_id"`
 	CreatedAt       string  `json:"created_at"`
 	UpdatedAt       string  `json:"updated_at"`
+	LabelIDs        []int64 `json:"label_ids,omitempty"`
 }
 
 type snapIncome struct {
@@ -67,14 +68,17 @@ func takeSnapshot(ctx context.Context, tx *sql.Tx, userID int64, expWhere string
 	incWhere string, incArgs []any) (s applySnapshot, err error) {
 	if err := scanAll(ctx, tx, func(rows *sql.Rows) error {
 		var e snapExpense
+		var labels string
 		err := rows.Scan(&e.ID, &e.CategoryID, &e.CategoryCreated, &e.MerchantID, &e.MerchantCreated, &e.Merchant,
 			&e.Date, &e.Amount, &e.Note, &e.RefundedID, &e.RefundedCreated, &e.Confirmed, &e.ApplyID, &e.ImportID,
-			&e.CreatedAt, &e.UpdatedAt)
+			&e.CreatedAt, &e.UpdatedAt, &labels)
+		e.LabelIDs = parseIDs(labels)
 		s.Expenses = append(s.Expenses, e)
 		return err
 	}, `SELECT e.id, e.category_id, c.created_at, e.merchant_id, m.created_at, m.name, e.occurred_on, e.amount_cents,
 		e.note, e.refunded_expense_id, o.created_at, e.confirmed, e.template_apply_id, e.import_id,
-		e.created_at, e.updated_at
+		e.created_at, e.updated_at,
+		COALESCE((SELECT group_concat(label_id) FROM expense_labels x WHERE x.expense_id = e.id AND x.user_id = e.user_id), '')
 		FROM (SELECT * FROM expenses WHERE`+expWhere+`) e
 		JOIN categories c ON c.id = e.category_id AND c.user_id = e.user_id
 		JOIN merchants m ON m.id = e.merchant_id AND m.user_id = e.user_id
@@ -227,6 +231,9 @@ func restoreSnapshot(ctx context.Context, tx *sql.Tx, userID int64, raw string) 
 				return nil, nil, mapConstraint(err)
 			}
 			if newID[e.ID], err = res.LastInsertId(); err != nil {
+				return nil, nil, err
+			}
+			if err := setLabels(ctx, tx, userID, newID[e.ID], e.LabelIDs); err != nil {
 				return nil, nil, err
 			}
 		}

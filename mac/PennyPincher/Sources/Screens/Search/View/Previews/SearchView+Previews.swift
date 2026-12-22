@@ -7,7 +7,7 @@ import SwiftUI
 
 #Preview("Edit sheet", traits: .dark) {
     BulkEditSheet(
-        draft: .constant(BulkEditDraft(scope: .expenses, entryCount: 2)), categories: [], sources: [], suggestions: [],
+        draft: .constant(BulkEditDraft(scope: .expenses, entryCount: 2)), categories: [], sources: [], labels: [], suggestions: [],
         createsMerchant: true, datePreview: nil, preview: nil, previewLines: [], previewError: nil, isPreviewing: false,
         canApply: false, onApply: {}, onCancel: {}
     )

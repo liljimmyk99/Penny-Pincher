@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -49,6 +50,8 @@ type BulkChanges struct {
 	Taxable    *int64
 	Net        *int64
 	Note       *string
+	// Labels to add to and remove from expenses. Refunds are left alone.
+	AddLabels, RemoveLabels []int64
 }
 
 // fields lists the names of the fields set, in a fixed order.
@@ -69,6 +72,8 @@ func (c BulkChanges) fields() []string {
 	add(c.Taxable != nil, "gross_taxable_cents")
 	add(c.Net != nil, "net_cents")
 	add(c.Note != nil, "note")
+	add(len(c.AddLabels) > 0, "add_label_ids")
+	add(len(c.RemoveLabels) > 0, "remove_label_ids")
 	return f
 }
 
@@ -85,6 +90,8 @@ type EntryValues struct {
 	Gross      int64   `json:"gross_cents,omitempty"`
 	Taxable    int64   `json:"gross_taxable_cents,omitempty"`
 	Net        int64   `json:"net_cents,omitempty"`
+	// LabelIDs is set only by an edit that changes labels; nil leaves them alone.
+	LabelIDs *[]int64 `json:"label_ids,omitempty"`
 }
 
 // sameData compares everything an edit can change (not Confirmed). It reports whether v and o are
@@ -96,6 +103,10 @@ func (v EntryValues) sameData(o EntryValues) bool {
 		return false
 	}
 	a.Note, b.Note = nil, nil
+	if (a.LabelIDs == nil) != (b.LabelIDs == nil) || (a.LabelIDs != nil && !slices.Equal(*a.LabelIDs, *b.LabelIDs)) {
+		return false
+	}
+	a.LabelIDs, b.LabelIDs = nil, nil
 	return a == b
 }
 
@@ -367,7 +378,8 @@ func (b BulkEdits) Apply(ctx context.Context, userID int64, t BulkTarget, ch Bul
 		hasExp = hasExp || e.kind == KindExpense
 		hasInc = hasInc || e.kind == KindIncome
 	}
-	expOnly := ch.CategoryID != nil || ch.Merchant != nil || ch.Amount != nil
+	labelling := len(ch.AddLabels) > 0 || len(ch.RemoveLabels) > 0
+	expOnly := ch.CategoryID != nil || ch.Merchant != nil || ch.Amount != nil || labelling
 	incOnly := ch.SourceID != nil || ch.Gross != nil || ch.Taxable != nil || ch.Net != nil
 	switch {
 	case hasExp && hasInc && (expOnly || incOnly):
@@ -395,6 +407,12 @@ func (b BulkEdits) Apply(ctx context.Context, userID int64, t BulkTarget, ch Bul
 		if _, ok := srcs[*ch.SourceID]; !ok {
 			return BulkResult{}, invalid("changes.source_id", "is not one of your income sources")
 		}
+	}
+	if err := checkLabels(ctx, tx, userID, ch.AddLabels, "changes.add_label_ids"); err != nil {
+		return BulkResult{}, err
+	}
+	if err := checkLabels(ctx, tx, userID, ch.RemoveLabels, "changes.remove_label_ids"); err != nil {
+		return BulkResult{}, err
 	}
 	var merchant Merchant
 	if ch.Merchant != nil {
@@ -454,12 +472,26 @@ func (b BulkEdits) Apply(ctx context.Context, userID int64, t BulkTarget, ch Bul
 				after.Net = *ch.Net
 			}
 		}
-		if after.sameData(e.vals) {
+		before := e.vals
+		// Labelling alone never confirms an entry.
+		edited := !after.sameData(before)
+		if labelling && e.kind == KindExpense && before.Amount > 0 {
+			cur, next, err := editedLabels(ctx, tx, userID, e.id, ch.AddLabels, ch.RemoveLabels)
+			if err != nil {
+				return BulkResult{}, err
+			}
+			if !slices.Equal(cur, next) {
+				before.LabelIDs, after.LabelIDs = &cur, &next
+			}
+		}
+		if after.sameData(before) {
 			res.Unchanged++
 			continue
 		}
-		after.Confirmed = true
-		changed = append(changed, bulkItem{e.kind, e.id, e.vals, after})
+		if edited {
+			after.Confirmed = true
+		}
+		changed = append(changed, bulkItem{e.kind, e.id, before, after})
 	}
 	res.Changed = len(changed)
 
@@ -541,7 +573,25 @@ func writeEntry(ctx context.Context, tx *sql.Tx, userID int64, kind string, id i
 	_, err := tx.ExecContext(ctx, `UPDATE expenses SET occurred_on = ?, amount_cents = ?, category_id = ?,
 		merchant_id = ?, note = ?, confirmed = ?, updated_at = `+nowSQL+` WHERE id = ? AND user_id = ?`,
 		v.Date, v.Amount, v.CategoryID, v.MerchantID, v.Note, v.Confirmed, id, userID)
-	return err
+	if err != nil || v.LabelIDs == nil {
+		return err
+	}
+	return setLabels(ctx, tx, userID, id, *v.LabelIDs)
+}
+
+// editedLabels returns the labels userID's expense id has, and what they become after adding add
+// and removing remove. Both lists are sorted.
+func editedLabels(ctx context.Context, tx *sql.Tx, userID, id int64, add, remove []int64) (cur, next []int64, err error) {
+	var s string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(group_concat(label_id), '') FROM expense_labels
+		WHERE expense_id = ? AND user_id = ?`, id, userID).Scan(&s); err != nil {
+		return nil, nil, err
+	}
+	cur = parseIDs(s)
+	next = append(append([]int64{}, cur...), add...)
+	next = slices.DeleteFunc(next, func(x int64) bool { return slices.Contains(remove, x) })
+	slices.Sort(next)
+	return cur, slices.Compact(next), nil
 }
 
 // insertBatch adds a batch to the history, dropping the one waiting for redo

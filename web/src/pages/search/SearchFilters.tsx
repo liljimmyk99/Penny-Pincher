@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MoneyInput } from "@/components/MoneyInput";
-import { useCategories, useIncomeSources, type SearchFilter } from "../../api";
+import { LabelSelect } from "@/components/LabelControls";
+import { useCategories, useIncomeSources, useLabels, type SearchFilter } from "../../api";
 import { centsToInput, formatCents, parseCents } from "../../lib/money";
 import { hasFilters, withType } from "./filters";
 import { PeriodPicker } from "./PeriodPicker";
@@ -22,6 +23,7 @@ const ANY = "__any__";
 export function SearchFilters({ filter, onChange }: { filter: SearchFilter; onChange: (next: SearchFilter) => void }) {
   const categories = useCategories();
   const sources = useIncomeSources();
+  const labels = useLabels();
   /**
    * Changes some of the filters. An undefined or false one is removed.
    * @param patch - The filters to change.
@@ -50,6 +52,8 @@ export function SearchFilters({ filter, onChange }: { filter: SearchFilter; onCh
   const { min_amount_cents: lo, max_amount_cents: hi } = filter;
   const chips: { label: string; clear: () => void }[] = [];
   if (filter.category_id) chips.push({ label: category?.name ?? "Category", clear: () => set({ category_id: undefined }) });
+  if (filter.label_id)
+    chips.push({ label: labels.data?.find((l) => l.id === filter.label_id)?.name ?? "Label", clear: () => set({ label_id: undefined }) });
   if (filter.source_id) chips.push({ label: source?.name ?? "Source", clear: () => set({ source_id: undefined }) });
   if (filter.refunds_only) chips.push({ label: "Refunds only", clear: () => set({ refunds_only: undefined }) });
   if (lo != null || hi != null)
@@ -89,6 +93,7 @@ export function SearchFilters({ filter, onChange }: { filter: SearchFilter; onCh
                   ))}
                 </SelectContent>
               </Select>
+              <LabelSelect value={filter.label_id} onChange={(label_id) => set({ label_id })} className="w-full" />
               <div className="flex items-center gap-2">
                 <Checkbox id="search-refunds-only" checked={filter.refunds_only === true} onCheckedChange={(on) => set({ refunds_only: on === true })} />
                 <Label htmlFor="search-refunds-only">Refunds only</Label>

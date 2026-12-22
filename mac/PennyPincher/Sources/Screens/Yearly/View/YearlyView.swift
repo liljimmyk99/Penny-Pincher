@@ -27,6 +27,7 @@ struct YearlyView: View {
                             Text("yearly.chart.averages")
                                 .font(.headline)
                             RankedBarsChart(items: viewModel.averageItems, highlightedID: nil, onSelect: ignore)
+                            LabelSpendingSection(items: viewModel.labelSpending, selection: $viewModel.selectedLabelID)
                         } else {
                             ContentUnavailableView(String(localized: "yearly.empty"), systemImage: "calendar")
                                 .frame(maxWidth: .infinity)

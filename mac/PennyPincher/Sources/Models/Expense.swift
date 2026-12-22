@@ -16,6 +16,8 @@ struct Expense: Identifiable, Equatable, Hashable, Sendable {
     /// False for template copies the user hasn't reviewed yet.
     var confirmed: Bool
     var templateApplyID: String?
+    /// Its spending labels; on a linked refund, the labels of the expense it refunds.
+    var labelIDs: [String] = []
 
     var isRefund: Bool { amountCents < 0 }
 

@@ -57,6 +57,44 @@ struct PreviewLedgerAPI: LedgerAPI {
          expense("e6", "03", 6_450, "c2", "Power Co")]
     }
 
+    /// One made-up label.
+    /// - Returns: "Unnecessary".
+    /// - Throws: A network `APIError` when `failing` is set.
+    func labels() async throws(APIError) -> [SpendingLabel] {
+        if failing { throw failure }
+        return [SpendingLabel(id: "l1", name: "Unnecessary", expenseCount: 2)]
+    }
+
+    /// Answers as if the label was added.
+    /// - Parameter name: The label's name.
+    /// - Returns: The label.
+    /// - Throws: Never; the protocol requires the declaration.
+    func createLabel(name: String) async throws(APIError) -> SpendingLabel {
+        SpendingLabel(id: "l2", name: name, expenseCount: 0)
+    }
+
+    /// Answers as if the label was renamed.
+    /// - Parameters:
+    ///   - id: The label.
+    ///   - name: The new name.
+    /// - Returns: The label.
+    /// - Throws: Never; the protocol requires the declaration.
+    func renameLabel(id: String, name: String) async throws(APIError) -> SpendingLabel {
+        SpendingLabel(id: id, name: name, expenseCount: 0)
+    }
+
+    /// Does nothing.
+    /// - Parameter id: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
+    func deleteLabel(id: String) async throws(APIError) {}
+
+    /// Does nothing.
+    /// - Parameters:
+    ///   - expenseID: Ignored.
+    ///   - labelIDs: Ignored.
+    /// - Throws: Never; the protocol requires the declaration.
+    func setExpenseLabels(expenseID: String, labelIDs: [String]) async throws(APIError) {}
+
     /// The default categories.
     /// - Returns: The categories, with ids "c0" to "c7".
     /// - Throws: A network `APIError` when `failing` is set.
@@ -622,7 +660,7 @@ struct PreviewLedgerAPI: LedgerAPI {
     /// - Parameter year: Echoed in the answer.
     /// - Returns: The totals, with all spending as their sum.
     /// - Throws: A network `APIError` when `failing` is set.
-    func categoryTrends(year: Int) async throws(APIError) -> CategoryTrends {
+    func categoryTrends(year: Int, labelID: String?) async throws(APIError) -> CategoryTrends {
         if failing { throw failure }
         let series = categoryList.enumerated().map { index, category in
             let base = [40_000, 120_000, 13_000, 52_000, 18_000, 9_000, 0, 3_000][index]

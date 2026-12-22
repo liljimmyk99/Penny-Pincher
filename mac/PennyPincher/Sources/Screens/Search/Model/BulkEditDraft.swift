@@ -20,6 +20,8 @@ struct BulkEditDraft: Equatable {
     var grossTaxable = ""
     var net = ""
     var note = ""
+    var addLabelIDs: [String] = []
+    var removeLabelIDs: [String] = []
     var clearNote = false
     var dateMode: DateMode
     var exactDate = ""
@@ -96,6 +98,8 @@ struct BulkEditDraft: Equatable {
             changes.categoryID = categoryID.isEmpty ? nil : categoryID
             changes.merchant = text(merchant)
             changes.amountCents = cents(amount)
+            changes.addLabelIDs = addLabelIDs.isEmpty ? nil : addLabelIDs
+            changes.removeLabelIDs = removeLabelIDs.isEmpty ? nil : removeLabelIDs
         } else {
             changes.sourceID = sourceID.isEmpty ? nil : sourceID
             changes.grossCents = cents(gross)

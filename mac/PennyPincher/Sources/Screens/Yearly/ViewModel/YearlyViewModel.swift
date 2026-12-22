@@ -11,6 +11,8 @@ import SwiftUI
 final class YearlyViewModel {
     private(set) var phase: LoadPhase = .loading
     private(set) var summary: YearlySummary?
+    /// The label shown in "Labelled spending"; nil is the first.
+    var selectedLabelID: String?
     var year: Int
     /// A month picked in the table; it opens that month's Summary, then clears.
     var selectedMonth: String?
@@ -130,6 +132,24 @@ final class YearlyViewModel {
                     detailText: nil, change: nil,
                     accessibilityLabel: String(localized: "yearly.average.accessibility \(category.name) \(Money.format(category.monthlyAverageCents))"))
             }
+    }
+
+    /// Each label used this year, with a bar per month and its categories.
+    var labelSpending: [LabelSpending] {
+        guard let summary else { return [] }
+        let categories = Dictionary(uniqueKeysWithValues: summary.categories.map { ($0.id, $0) })
+        return summary.labels.filter { !$0.categories.isEmpty }.map { label in
+            LabelSpending(
+                id: label.id, name: label.name, totalText: Money.format(label.totalCents),
+                categories: label.categories.map { total in
+                    let category = categories[total.categoryID]
+                    return LabelSpending.bar(total, name: category?.name ?? "", hex: category?.color,
+                                             isSaving: category?.isSaving ?? false)
+                },
+                months: zip(summary.months, label.monthCents).map { month, cents in
+                    LabelSpending.Month(id: month.month, title: CalendarDate.shortMonthName(month.month), cents: cents)
+                })
+        }
     }
 
     var hasData: Bool { (summary?.averageMonthCount ?? 0) > 0 }

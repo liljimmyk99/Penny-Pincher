@@ -81,6 +81,7 @@ struct CategoriesView: View {
                     } footer: {
                         Text("categories.footer.sources")
                     }
+                    LabelsSection(viewModel: viewModel)
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
                 // Outside the rows, so ⌘Z still works when the list is scrolled.
