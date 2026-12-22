@@ -14,11 +14,6 @@ enum Money {
 
     /// `123456` → `"$1,234.56"` (or `"€1.234,56"`), `-500` → `"−$5.00"`.
     /// - Parameters:
-    ///   - showPlus: prefix positive amounts with "+" (zero never gets a sign).
-    ///   - hideSymbol: omit the currency symbol.
-    ///   - formats: formats other than the current ones (the Preferences preview).
-    ///   - keepCents: show cents even when the person hides them (editable fields).
-    /// - Parameters:
     ///   - cents: Integer cents; negative for a refund.
     ///   - showPlus: prefix positive amounts with "+" (zero never gets a sign).
     ///   - hideSymbol: omit the currency symbol.

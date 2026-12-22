@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// The month that Add entries and Transactions show, shared so switching
-/// screens keeps it (the web app keeps it in `?month=`). View ▸ Previous and
+/// The month that Summary, Transactions and Add entries show, shared so
+/// switching screens keeps it (the web app keeps it in `?month=`). View ▸ Previous and
 /// Next Month change it.
 @MainActor
 @Observable
