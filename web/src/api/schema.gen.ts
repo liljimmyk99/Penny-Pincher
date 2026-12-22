@@ -2861,7 +2861,7 @@ export interface components {
         Label: {
             id: components["schemas"]["Id"];
             name: string;
-            /** @description Expenses carrying the label */
+            /** @description Expenses carrying the label, all time. */
             expense_count: number;
         };
         LabelWrite: {

@@ -2002,7 +2002,7 @@ type IncomeView string
 
 // Label defines model for Label.
 type Label struct {
-	// ExpenseCount Expenses carrying the label
+	// ExpenseCount Expenses carrying the label, all time.
 	ExpenseCount int `json:"expense_count"`
 
 	// Id Opaque identifier.
