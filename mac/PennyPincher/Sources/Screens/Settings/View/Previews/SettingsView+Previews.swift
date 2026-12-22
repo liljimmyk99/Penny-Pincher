@@ -41,6 +41,10 @@ import SwiftUI
     MergeMerchantsSheet(viewModel: PreviewData.merging(), onMerge: {}, onCancel: {})
 }
 
+#Preview("Edit merchant", traits: .dark) {
+    MerchantsSectionView(viewModel: PreviewData.editingMerchant())
+}
+
 #Preview("Delete merchant", traits: .dark) {
     MerchantsSectionView(viewModel: PreviewData.deletingMerchant())
 }

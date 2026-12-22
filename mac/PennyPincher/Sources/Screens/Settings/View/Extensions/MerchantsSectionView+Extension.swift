@@ -11,30 +11,20 @@ extension MerchantsSectionView {
         Task { await viewModel.load() }
     }
 
-    /// Rename on a row: opens the rename field.
+    /// Edit on a row: opens the edit sheet.
     /// - Parameter id: The merchant.
-    func rename(_ id: String) {
-        viewModel.beginRename(id)
+    func edit(_ id: String) {
+        viewModel.beginEdit(id)
     }
 
-    /// Rename in the toolbar: opens the rename field for the one selected merchant.
-    func renameSelected() {
-        viewModel.renameSelected()
+    /// Edit in the toolbar: opens the edit sheet for the one selected merchant.
+    func editSelected() {
+        viewModel.editSelected()
     }
 
-    /// Typing in the rename field: clears its error.
-    func renameEdited() {
-        viewModel.renameEdited()
-    }
-
-    /// Save in the rename field: saves the new name.
+    /// Save name in the edit sheet: saves the new name.
     func commitRename() {
         Task { await viewModel.commitRename() }
-    }
-
-    /// Cancel in the rename field: keeps the old name.
-    func cancelRename() {
-        viewModel.cancelRename()
     }
 
     /// Merge: opens the merge sheet for the selected merchants.

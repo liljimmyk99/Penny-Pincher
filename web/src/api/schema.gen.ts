@@ -627,6 +627,8 @@ export interface paths {
          * List expenses
          * @description Give either `month`, or `from` and/or `to`; not both. Sorted by `date` descending, then
          *     newest first. The month's details view is `GET /v1/expenses?month=YYYY-MM`.
+         *     `merchant_id` lists one merchant's expenses and refunds; `404 not_found` when it isn't one of
+         *     the user's merchants.
          */
         get: operations["listExpenses"];
         put?: never;
@@ -4443,6 +4445,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     createExpense: {

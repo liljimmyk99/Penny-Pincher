@@ -953,6 +953,8 @@ paths:
       description: |
         Give either `month`, or `from` and/or `to`; not both. Sorted by `date` descending, then
         newest first. The month's details view is `GET /v1/expenses?month=YYYY-MM`.
+        `merchant_id` lists one merchant's expenses and refunds; `404 not_found` when it isn't one of
+        the user's merchants.
       parameters:
         - $ref: '#/components/parameters/MonthQuery'
         - $ref: '#/components/parameters/FromQuery'
@@ -987,6 +989,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [expenses]
       operationId: createExpense

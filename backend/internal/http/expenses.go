@@ -20,7 +20,8 @@ const (
 )
 
 // ListExpenses implements GET /v1/expenses. req holds the filters and the page. It returns the
-// matching expenses and the next cursor, or 400 for a bad filter or cursor.
+// matching expenses and the next cursor, 400 for a bad filter or cursor, or 404 for a merchant that
+// isn't the user's.
 func (s *Server) ListExpenses(ctx context.Context, req api.ListExpensesRequestObject) (api.ListExpensesResponseObject, error) {
 	uid, ok := userID(ctx)
 	if !ok {
@@ -49,6 +50,10 @@ func (s *Server) ListExpenses(ctx context.Context, req api.ListExpensesRequestOb
 		f.Type = string(*p.Type)
 	}
 	exps, next, err := s.expenses.List(ctx, uid, f, pageOf(p.Limit, p.Cursor))
+	if errors.Is(err, store.ErrNotFound) {
+		return api.ListExpenses404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse(
+			newError(api.ErrorErrorCodeNotFound, msgMerchantNotFound))}, nil
+	}
 	if status, e, ok := expenseError(err); ok && status == http.StatusBadRequest {
 		return api.ListExpenses400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse(e)}, nil
 	}

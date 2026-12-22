@@ -45,7 +45,8 @@ const contentClass =
  * Radix only returns focus to a `DialogTrigger`, and our dialogs open from
  * state (a row's Edit button, a menu item), so remember what had focus when
  * the dialog opened and focus it again on close. Skipped when another dialog
- * has opened in its place (apply a template → the reset confirmation), or when
+ * has opened in its place (apply a template → the reset confirmation), unless the
+ * opener is in that dialog (a dialog over a dialog, #420), or when
  * that element has left the page. The caller's handlers still run first and can
  * opt out with `preventDefault()`.
  */
@@ -70,10 +71,10 @@ function useReturnFocus({
       event.preventDefault()
       const target = returnTo.current
       returnTo.current = null
-      const otherDialogOpen = document.querySelector(
-        '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
-      )
-      if (target?.isConnected && !otherDialogOpen) target.focus()
+      const top = [
+        ...document.querySelectorAll('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'),
+      ].at(-1)
+      if (target?.isConnected && (!top || top.contains(target))) target.focus()
     },
   }
 }

@@ -221,6 +221,14 @@ func TestListExpensesHTTP(t *testing.T) {
 	if len(items) != 1 || items[0].Id != mar.Id {
 		t.Fatalf("merchant filter = %+v", items)
 	}
+	wantError(t, a.call("GET", "/v1/expenses?merchant_id=999999", tokMember, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+
+	// A merchant whose last entry is gone is still a merchant: an empty list, not a 404.
+	gone := a.createExpense(tokMember, a.expenseBody(tokMember, "2026-01-01", 100, "Kiosk"))
+	a.call("DELETE", "/v1/expenses/"+gone.Id, tokMember, "")
+	if items, _ = a.listExpenses(tokMember, "?merchant_id="+gone.Merchant.Id); len(items) != 0 {
+		t.Fatalf("merchant without entries = %+v", items)
+	}
 
 	// Pages: limit 2 then the rest.
 	items, next = a.listExpenses(tokMember, "?limit=2")
@@ -244,6 +252,7 @@ func TestExpensesTenancyHTTP(t *testing.T) {
 	wantError(t, a.call("GET", "/v1/expenses/"+exp.Id, tokAdmin, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
 	wantError(t, a.call("PATCH", "/v1/expenses/"+exp.Id, tokAdmin, `{"amount_cents":1}`), http.StatusNotFound, api.ErrorErrorCodeNotFound)
 	wantError(t, a.call("DELETE", "/v1/expenses/"+exp.Id, tokAdmin, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
+	wantError(t, a.call("GET", "/v1/expenses?merchant_id="+exp.Merchant.Id, tokAdmin, ""), http.StatusNotFound, api.ErrorErrorCodeNotFound)
 	if items, _ := a.listExpenses(tokAdmin, ""); len(items) != 0 {
 		t.Fatalf("admin sees %d of the member's expenses", len(items))
 	}

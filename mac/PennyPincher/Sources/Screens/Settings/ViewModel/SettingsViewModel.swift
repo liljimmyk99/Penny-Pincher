@@ -96,6 +96,7 @@ final class SettingsViewModel {
         created.onChange = { [weak workspace] in
             Task { await workspace?.merchantsChanged() }
         }
+        created.onEntriesChanged = { [weak workspace] in workspace?.entriesChanged() }
         cachedMerchants = created
         return created
     }

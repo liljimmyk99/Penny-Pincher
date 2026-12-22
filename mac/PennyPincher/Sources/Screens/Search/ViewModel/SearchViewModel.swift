@@ -12,6 +12,8 @@ final class SearchViewModel {
     static let pageSize = 50
 
     @ObservationIgnored private let api: SearchScreenAPI
+    /// Set in Settings › Merchants: the entries are this merchant's, all of them, instead of a search.
+    @ObservationIgnored private let merchantID: String?
     /// Set by `Workspace`: entries changed (an edit, undo or redo), so other screens reload.
     @ObservationIgnored var onEntriesChanged: () -> Void = {}
     @ObservationIgnored private var searchGeneration = 0
@@ -63,9 +65,12 @@ final class SearchViewModel {
     var wantsFocus = false
 
     /// Creates the view model; nothing loads until `load()`.
-    /// - Parameter api: Searches, edits and deletes entries, and fills the pickers.
-    init(api: SearchScreenAPI) {
+    /// - Parameters:
+    ///   - api: Searches, edits and deletes entries, and fills the pickers.
+    ///   - merchantID: Lists every expense and refund of this merchant instead of searching.
+    init(api: SearchScreenAPI, merchantID: String? = nil) {
         self.api = api
+        self.merchantID = merchantID
     }
 
     /// Asks the view to focus the search field.
@@ -103,6 +108,16 @@ final class SearchViewModel {
         isLoading = true
         defer { if generation == searchGeneration { isLoading = false } }
         do {
+            if let merchantID {
+                let found = try await api.expenses(ExpenseQuery(merchantID: merchantID)).map(SearchEntry.init(expense:))
+                guard generation == searchGeneration else { return }
+                entries = sorted(found)
+                counts = SearchCounts(expenses: found.count, income: 0, total: found.count)
+                loadFailed = false
+                hasSearched = true
+                dropSelectionOfMissing()
+                return
+            }
             var page = try await api.searchEntries(filter, sort: sort, cursor: nil, limit: Self.pageSize)
             var items = page.items
             // After an edit, reload as many pages as were showing so scroll position and context stay.
@@ -124,6 +139,33 @@ final class SearchViewModel {
             hasSearched = true
             errorMessage = (error as? APIError)?.message ?? String(localized: "search.error.load")
         }
+    }
+
+    /// Sorts a merchant's entries as the server sorts a search: entries without a note come last, and
+    /// ties are newest first.
+    /// - Parameter found: The entries, newest first.
+    /// - Returns: The entries in the order of `sort`.
+    private func sorted(_ found: [SearchEntry]) -> [SearchEntry] {
+        /// Compares two entries by the sorted column, ascending.
+        /// - Parameters:
+        ///   - lhs: One entry.
+        ///   - rhs: The other.
+        /// - Returns: Their order; the same for the name, which every entry shares.
+        func compare(_ lhs: SearchEntry, _ rhs: SearchEntry) -> ComparisonResult {
+            switch sort.key {
+            case .date: lhs.date.compare(rhs.date)
+            case .name: .orderedSame
+            case .category: categoryName(for: lhs).localizedCaseInsensitiveCompare(categoryName(for: rhs))
+            case .note: lhs.note.localizedCaseInsensitiveCompare(rhs.note)
+            case .amount: KeyPathComparator(\SearchEntry.amountCents).compare(lhs, rhs)
+            }
+        }
+        return found.enumerated().sorted { lhs, rhs in
+            if sort.key == .note, lhs.element.note.isEmpty != rhs.element.note.isEmpty { return rhs.element.note.isEmpty }
+            let result = compare(lhs.element, rhs.element)
+            if result == .orderedSame { return lhs.offset < rhs.offset }
+            return (result == .orderedAscending) == (sort.order == .forward)
+        }.map(\.element)
     }
 
     /// Adds the next page to the results. Does nothing on the last page or while loading; an answer
@@ -294,9 +336,16 @@ final class SearchViewModel {
 
     // MARK: Edit sheet
 
-    /// Opens the month view's editor for one entry. Saving there is not in the edit history.
+    /// Opens the month view's editor for one entry. Saving there is not in the edit history. A
+    /// merchant's entry opens the bulk edit sheet instead, so the edit can be undone.
     /// - Parameter entry: The entry.
     func edit(entry: SearchEntry) {
+        if merchantID != nil {
+            var one = SearchSelection.empty
+            one.toggle(entry.ref)
+            openEdit(for: one)
+            return
+        }
         let onSaved: @MainActor () async -> Void = { [weak self] in await self?.entrySaved() }
         switch entry.kind {
         case .expense:
@@ -318,10 +367,16 @@ final class SearchViewModel {
         incomeEditor = nil
     }
 
-    /// Opens the bulk edit sheet for the selection, with its target fixed. It works out whether the
-    /// entries may span months, assuming they do when some aren't loaded.
+    /// Opens the bulk edit sheet for the selection.
     func editSelected() {
         guard hasSelection else { return }
+        openEdit(for: selection)
+    }
+
+    /// Opens the bulk edit sheet with its target fixed. It works out whether the entries may span
+    /// months, assuming they do when some aren't loaded.
+    /// - Parameter selection: The entries to edit.
+    private func openEdit(for selection: SearchSelection) {
         let chosen = selection.isAllMatching ? entries : entries.filter { selection.contains($0.ref) }
         draftTarget = selection.target
         let scope: BulkEditDraft.Scope = selection.isMixed ? .mixed : (selection.kinds.first == .income ? .income : .expenses)
@@ -329,7 +384,7 @@ final class SearchViewModel {
         let spans = selection.isAllMatching
             ? selection.count > 1 && (filter.year == nil || filter.month == nil)
             : months.count > 1 || chosen.count < selection.count
-        draft = BulkEditDraft(scope: scope, entryCount: selectedCount, maySpanMonths: spans)
+        draft = BulkEditDraft(scope: scope, entryCount: selection.count, maySpanMonths: spans)
         similarMerchants = []
         resetPreview()
     }

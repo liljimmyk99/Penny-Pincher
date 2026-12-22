@@ -8363,6 +8363,20 @@ func (response ListExpenses403JSONResponse) VisitListExpensesResponse(w http.Res
 	return err
 }
 
+type ListExpenses404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListExpenses404JSONResponse) VisitListExpensesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateExpenseRequestObject struct {
 	Body *CreateExpenseJSONRequestBody
 }

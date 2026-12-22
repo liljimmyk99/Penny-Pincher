@@ -84,6 +84,44 @@ test("merging merchants changes their entries", async ({ signedIn: page, api }) 
   expect((await api.merchants()).map((m) => m.name).sort()).toEqual(["Corner Store", "Corner Store #2"]);
 });
 
+test("a merchant's transactions can be edited and moved from its edit dialog", async ({ signedIn: page, api }) => {
+  const date = today();
+  await api.createExpense({ date, amount_cents: 500, category: "Food", merchant: "Bakery" });
+  for (const amount_cents of [700, 300]) await api.createExpense({ date, amount_cents, category: "Food", merchant: "Cafe" });
+
+  await page.goto("/settings/merchants");
+  const rows = page.getByRole("list", { name: "Merchants" }).getByRole("listitem");
+  await expect(rows.first()).toContainText("Bakery");
+  await page.getByRole("combobox", { name: "Sort" }).click();
+  await page.getByRole("option", { name: "Entries: largest first" }).click();
+  await expect(rows.first()).toContainText("Cafe");
+
+  await page.getByRole("button", { name: "Edit Cafe" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit “Cafe”" });
+  // One row: only its note changes.
+  await dialog.getByRole("button", { name: /^Edit expense Cafe/ }).first().click();
+  await page.getByRole("dialog", { name: "Edit 1 entry" }).getByRole("textbox", { name: /^Note/ }).fill("fixed");
+  await page.getByRole("button", { name: "Preview changes" }).click();
+  await page.getByRole("button", { name: "Apply to 1 entry" }).click();
+  await expect(dialog.getByText("Updated 1 entry.")).toBeVisible();
+  await expect(dialog.getByRole("cell", { name: "fixed" })).toHaveCount(1);
+
+  // Both: moved to the other merchant, then undone.
+  await dialog.getByRole("checkbox", { name: "Select all results on this page" }).check();
+  await dialog.getByRole("button", { name: "Edit merchant" }).click();
+  await page.getByRole("dialog", { name: "Edit 2 entries" }).getByRole("combobox", { name: "Merchant" }).fill("Bakery");
+  await page.getByRole("button", { name: "Preview changes" }).click();
+  await page.getByRole("button", { name: "Apply to 2 entries" }).click();
+  await expect(dialog.getByText("No transactions use this merchant.")).toBeVisible();
+  expect((await api.expenses(monthOf(date))).every((e) => e.merchant.name === "Bakery")).toBe(true);
+  await dialog.getByRole("button", { name: "Undo" }).click();
+  await expect(dialog.getByRole("button", { name: /^Edit expense Cafe/ })).toHaveCount(2);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(rows.first()).toContainText("2 entries");
+});
+
 test("similar merchant names can be dismissed or merged", async ({ signedIn: page, api }) => {
   const date = today();
   for (const merchant of ["Corner Store", "Corner Stor", "Bakery", "Bakery."]) {

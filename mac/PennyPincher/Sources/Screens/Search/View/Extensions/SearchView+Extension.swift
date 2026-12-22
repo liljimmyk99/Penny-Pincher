@@ -31,11 +31,6 @@ extension SearchView {
     func clearSelection() { viewModel.clearSelection() }
     /// Delete selected: counts what would go, then asks for confirmation.
     func requestDelete() { Task { await viewModel.requestDelete() } }
-    /// Delete in the dialog: deletes what it asked about.
-    /// - Parameter pending: What the dialog showed.
-    func confirmDelete(_ pending: PendingDeletion) { Task { await viewModel.confirmDelete(pending) } }
-    /// Cancel in the bulk edit sheet: closes it.
-    func cancelEdit() { viewModel.cancelEdit() }
     /// Save in the expense editor: closes it when saving worked.
     func saveExpenseEditor() {
         guard let editor = viewModel.expenseEditor else { return }
@@ -48,8 +43,6 @@ extension SearchView {
     }
     /// Cancel in an editor: closes it.
     func closeEditors() { viewModel.closeEditors() }
-    /// Apply in the bulk edit sheet: makes the edit.
-    func apply() { Task { await viewModel.applyEdit() } }
     /// Undo: takes back the newest edit or delete.
     func undo() { Task { await viewModel.undo() } }
     /// Redo: repeats the one undone last.
@@ -89,34 +82,7 @@ extension SearchView {
         viewModel.wantsFocus = false
     }
 
-    /// Near matches for the typed merchant, once typing pauses.
-    @Sendable func suggestMerchants() async {
-        try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled else { return }
-        await viewModel.loadSimilarMerchants(for: viewModel.draft?.merchant ?? "")
-    }
-
-    /// The sheet's dry run, 300 ms after the fields settle.
-    @Sendable func previewDraft() async {
-        try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled else { return }
-        await viewModel.refreshPreview()
-    }
-
     var pageSelected: Binding<Bool> {
         Binding(get: { viewModel.pageIsSelected }, set: { viewModel.selectPage($0) })
-    }
-
-    var sheetPresented: Binding<Bool> {
-        Binding(get: { viewModel.draft != nil }, set: { if !$0 { viewModel.cancelEdit() } })
-    }
-
-    var deletePresented: Binding<Bool> {
-        Binding(get: { viewModel.pendingDeletion != nil }, set: { if !$0 { viewModel.cancelDelete() } })
-    }
-
-    var draftBinding: Binding<BulkEditDraft>? {
-        guard viewModel.draft != nil else { return nil }
-        return Binding(get: { viewModel.draft ?? BulkEditDraft(scope: .expenses) }, set: { viewModel.draft = $0 })
     }
 }
