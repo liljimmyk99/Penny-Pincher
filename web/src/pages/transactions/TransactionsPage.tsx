@@ -58,6 +58,13 @@ type Target = { kind: "expense"; item: Schemas["Expense"] } | { kind: "income"; 
 type Tab = "expenses" | "income";
 
 const count = { format: formatCount };
+/**
+ * A count with the right noun.
+ * @param n - How many.
+ * @param one - The noun for one.
+ * @param many - The noun for any other number.
+ * @returns For example "3 entries".
+ */
 const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;
 
 const REFUND_FILTERS: { value: RefundFilter | null; label: string }[] = [
@@ -65,6 +72,11 @@ const REFUND_FILTERS: { value: RefundFilter | null; label: string }[] = [
   { value: "refunds", label: "Refunds" },
   { value: "unlinked", label: "Not linked" },
 ];
+/**
+ * Reads the refund filter from the address.
+ * @param v - The `?show=` value.
+ * @returns The filter, or null for all entries (also when the value is unknown).
+ */
 const asRefundFilter = (v: string | null): RefundFilter | null => (v === "refunds" || v === "unlinked" ? v : null);
 
 type ExpenseKey = "date" | "merchant" | "category" | "note" | "amount";
@@ -83,9 +95,20 @@ const INCOME_COLUMNS: SortColumn<IncomeKey>[] = [
   { key: "gross", label: "Gross", kind: "amount" },
   { key: "net", label: "Net", kind: "amount" },
 ];
+/**
+ * Finds a column.
+ * @param columns - The tab's columns.
+ * @param key - The column's key.
+ * @returns The column.
+ */
 const col = <K extends string>(columns: SortColumn<K>[], key: K) => columns.find((c) => c.key === key)!;
 
-/** A tab's sort from the address; `?sort=oldest|amount` are links from before column sorting. */
+/**
+ * A tab's sort from the address; `?sort=oldest|amount` are links from before column sorting.
+ * @param columns - The tab's columns.
+ * @param filters - The filters, with the raw sort from the address.
+ * @returns The column and direction.
+ */
 function tabSort<K extends string>(columns: SortColumn<K>[], filters: Filters): SortState<K> {
   if (filters.sort === "oldest") return { key: columns[0].key, order: "asc" };
   // Old `?sort=amount` (no order) was largest first on the last column: Amount, or Net on income.
@@ -103,7 +126,11 @@ const TAG_VARIANT = {
   unlinked: "secondary",
 } as const satisfies Record<NonNullable<ReturnType<typeof refundTag>>["kind"], string>;
 
-/** Where a refund's "Refund for" link points: the original's row in its own month. */
+/**
+ * Where a refund's "Refund for" link points: the original's row in its own month.
+ * @param id - The expense's id.
+ * @returns The row's element id, without "#".
+ */
 const expenseAnchor = (id: string) => `expense-${id}`;
 
 /** Filters shared by both tabs and the list under them. */
@@ -123,6 +150,7 @@ interface Filters {
  * refund filter (`?show=refunds|unlinked`), the search (`?q=`) and the sort
  * (`?sort=merchant&order=desc`, any column). Totals are summed here from the month's entries,
  * so an edit or delete refreshes them with the lists.
+ * @returns The page with its dialogs.
  */
 export function TransactionsPage() {
   const [month, setMonth] = useMonthParam();
@@ -143,6 +171,11 @@ export function TransactionsPage() {
   const [blank, setBlank] = useState<ReadonlySet<string>>(() => new Set());
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const categories = useCategories();
+  /**
+   * A category's name by id.
+   * @param id - The category's id.
+   * @returns The name, or "—".
+   */
   const categoryName = (id: string) => categories.data?.find((c) => c.id === id)?.name ?? "—";
   const expenses = useMonthExpenses(month);
   const income = useMonthIncome(month);
@@ -151,7 +184,10 @@ export function TransactionsPage() {
   const { updateExpense, updateIncome } = useEntryMutations();
 
 
-  /** Per-row Confirm: marks one template copy as checked, as-is. */
+  /**
+   * Per-row Confirm: marks one template copy as checked, as-is.
+   * @param target - The entry. A failure shows above the list.
+   */
   async function confirmOne(target: Target) {
     setConfirmError(null);
     try {
@@ -162,6 +198,11 @@ export function TransactionsPage() {
     }
   }
 
+  /**
+   * Changes one filter in the address, without a new history entry.
+   * @param key - The query parameter.
+   * @param value - Its value; null or "" removes it.
+   */
   function setParam(key: string, value: string | null) {
     setParams(
       (p) => {
@@ -173,6 +214,11 @@ export function TransactionsPage() {
     );
   }
 
+  /**
+   * Puts the sort order in the address. The default order is left out.
+   * @param columns - The tab's columns.
+   * @param next - The column and direction.
+   */
   const setSort: OnSort = (columns, next) => {
     const { sort, order } = sortParams(columns, next);
     setParams(
@@ -284,13 +330,22 @@ export function TransactionsPage() {
 const muted = "text-muted-foreground";
 const statusLine = "m-0 px-5 pb-1 text-muted-foreground";
 
-/** The category with entries this month that `id` names, or null (a stale `?category=`). */
+/**
+ * The category with entries this month that `id` names, or null (a stale `?category=`).
+ * @param totals - The month's categories with entries.
+ * @param id - The category from the address.
+ * @returns The id, or null.
+ */
 const activeCategory = (totals: ReturnType<typeof categoryTotals>, id: string | null) =>
   id && totals.some((t) => t.category.id === id) ? id : null;
 
 /* ---- Controls ----------------------------------------------------------- */
 
-/** Expenses | Income, the filter field, the category select (expenses only) and the sort. */
+/**
+ * Expenses | Income, the filter field, the category select (expenses only) and the sort.
+ * @param props - The month (`YYYY-MM`), the tab, the filters and what to do with new ones.
+ * @returns The toolbar row.
+ */
 function Controls({
   month,
   tab,
@@ -311,6 +366,11 @@ function Controls({
   const selected = activeCategory(totals, filters.categoryFilter);
   const all = expenses.data ?? [];
   const refunds = all.filter((e) => matchesRefundFilter(e, "refunds")).length;
+  /**
+   * How many of the month's expenses a refund filter would show, ignoring the other filters.
+   * @param v - The filter, or null for all.
+   * @returns The number of entries.
+   */
   const refundCount = (v: RefundFilter | null) => (v === null ? all.length : all.filter((e) => matchesRefundFilter(e, v)).length);
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -372,7 +432,11 @@ function Controls({
 
 /* ---- Shared row pieces -------------------------------------------------- */
 
-/** Nothing in this month matches; a text filter can carry on in Search across every month. */
+/**
+ * Nothing in this month matches; a text filter can carry on in Search across every month.
+ * @param props - What the list holds, the filter text, and the type to search for.
+ * @returns The line.
+ */
 function NoMatch({ noun, search, type }: { noun: string; search: string; type: "expense" | "income" }) {
   const q = search.trim();
   return (
@@ -387,7 +451,12 @@ function NoMatch({ noun, search, type }: { noun: string; search: string; type: "
   );
 }
 
-/** Confirm, Link… and Delete; they sit beside the row, so a click on them never opens the editor. */
+/**
+ * Confirm, Link… and Delete; they sit beside the row, so a click on them never opens the editor.
+ * @param props - The entry's name for the buttons' labels, and the actions. Link… and Confirm show
+ *   only when given.
+ * @returns The buttons.
+ */
 function RowActions({
   name,
   onDelete,
@@ -431,7 +500,11 @@ function RowActions({
 // min-h-6: a dense table control is at least 24px (web/AGENTS.md "Touch targets"); the whole row is the large target.
 const openButton = "min-h-6 cursor-pointer bg-transparent p-0 text-left font-inherit text-inherit focus-visible:outline-2 focus-visible:outline-offset-2";
 
-/** Phone lists: rows under a heading for each day ("Sat, Dec 12"). Consecutive entries of one date share a heading. */
+/**
+ * Phone lists: rows under a heading for each day ("Sat, Dec 12"). Consecutive entries of one date share a heading.
+ * @param props - The list's name, the entries already in order, `flat`, and how to draw one.
+ * @returns The list.
+ */
 function DayGroups<T extends { id: string; date: string }>({
   label,
   items,
@@ -478,7 +551,12 @@ function DayGroups<T extends { id: string; date: string }>({
   );
 }
 
-/** The "38 entries · $4,812" line under the controls. */
+/**
+ * The "38 entries · $4,812" line under the controls.
+ * @param props - How many entries are shown and in the month, the shown ones' total in integer
+ *   cents, and a word after it.
+ * @returns The line, which is announced when it changes.
+ */
 function CountLine({ shown, total, cents, noun }: { shown: number; total: number; cents: number; noun?: string }) {
   const entries = shown === total ? plural(total, "entry", "entries") : `Showing ${count.format(shown)} of ${plural(total, "entry", "entries")}`;
   return (
@@ -491,6 +569,11 @@ function CountLine({ shown, total, cents, noun }: { shown: number; total: number
 
 /* ---- Income ------------------------------------------------------------- */
 
+/**
+ * The Income tab's list: a table on desktop, day groups on a phone.
+ * @param props - The month (`YYYY-MM`), the filters and the actions on an entry.
+ * @returns The card.
+ */
 function IncomeSection({
   month,
   filters,
@@ -510,6 +593,11 @@ function IncomeSection({
   const sources = useIncomeSources();
   const isMobile = useIsMobile();
   const flag = useUnconfirmedFlag();
+  /**
+   * An income source's name by id.
+   * @param id - The source's id.
+   * @returns The name, or "—".
+   */
   const sourceName = (id: string) => sources.data?.find((s) => s.id === id)?.name ?? "—";
   const all = income.data ?? [];
   const sort = tabSort(INCOME_COLUMNS, filters);
@@ -525,9 +613,20 @@ function IncomeSection({
     sort,
     incomeValue,
   );
+  /**
+   * A sortable column heading.
+   * @param key - The column.
+   * @param props - Its alignment and classes.
+   * @returns The heading cell.
+   */
   const head = (key: IncomeKey, props?: { numeric?: boolean; className?: string }) => (
     <SortableHead column={col(INCOME_COLUMNS, key)} sort={sort} onSort={(n) => onSort(INCOME_COLUMNS, n)} {...props} />
   );
+  /**
+   * What an entry is called to assistive tech.
+   * @param e - The entry.
+   * @returns For example "income Employer Paycheck, Mar 15".
+   */
   const nameOf = (e: Schemas["IncomeEntry"]) => `income ${sourceName(e.income_source_id)}${e.note ? ` ${e.note}` : ""}, ${formatShortDate(e.date)}`;
 
   let body;
@@ -618,7 +717,10 @@ function IncomeSection({
 /** The Expenses | Income tab already says which list this is, so the card's title is for screen readers. */
 const HEADER_FOR_READERS = "[&>[data-slot=card-header]]:sr-only";
 
-/** Whether an entry is marked as unconfirmed (never, if Preferences turns the flags off). */
+/**
+ * Whether an entry is marked as unconfirmed (never, if Preferences turns the flags off).
+ * @returns A function that says whether to mark an entry.
+ */
 function useUnconfirmedFlag() {
   const show = usePreferences().data?.show_unconfirmed !== false;
   return (e: { confirmed: boolean }) => show && !e.confirmed;
@@ -636,6 +738,12 @@ interface SpendingProps {
   onConfirm: (expense: Schemas["Expense"]) => void;
 }
 
+/**
+ * The Expenses tab: the refund figures and the list, once the month's expenses and the categories
+ * have loaded.
+ * @param props - The month (`YYYY-MM`), the filters and the actions on an entry.
+ * @returns The sections, or a loading or error state.
+ */
 function SpendingSections({ month, filters, ...rest }: SpendingProps) {
   const expenses = useMonthExpenses(month);
   const categories = useCategories();
@@ -668,7 +776,12 @@ function SpendingSections({ month, filters, ...rest }: SpendingProps) {
   );
 }
 
-/** Refunds this month, and spending before and after them; only in a month with refunds (web/AGENTS.md "Refunds"). */
+/**
+ * Refunds this month, and spending before and after them; only in a month with refunds (web/AGENTS.md "Refunds").
+ * @param props - The month (`YYYY-MM`) and all its expenses; the filters don't change these
+ *   figures.
+ * @returns The tiles, or null.
+ */
 function RefundTiles({ month, expenses }: { month: string; expenses: Schemas["Expense"][] }) {
   const t = refundTotals(expenses);
   if (t.refundCount === 0) return null;
@@ -686,6 +799,13 @@ function RefundTiles({ month, expenses }: { month: string; expenses: Schemas["Ex
   );
 }
 
+/**
+ * The expenses and refunds that pass the filters: a table on desktop, day groups on a phone. When
+ * the address points at an entry (`#expense-<id>`), its row is scrolled to and focused.
+ * @param props - The month (`YYYY-MM`), all its expenses, the categories by id, the category to
+ *   show (null for all), the filters and the actions.
+ * @returns The card.
+ */
 function ExpenseSection({
   month,
   expenses,
@@ -722,6 +842,12 @@ function ExpenseSection({
     sort,
     expenseValue,
   );
+  /**
+   * A sortable column heading.
+   * @param key - The column.
+   * @param props - Its alignment and classes.
+   * @returns The heading cell.
+   */
   const head = (key: ExpenseKey, props?: { numeric?: boolean; className?: string }) => (
     <SortableHead column={col(EXPENSE_COLUMNS, key)} sort={sort} onSort={(n) => onSort(EXPENSE_COLUMNS, n)} {...props} />
   );
@@ -734,6 +860,11 @@ function ExpenseSection({
     ),
   ];
   const fetched = useExpensesById(elsewhere);
+  /**
+   * The expense a refund is linked to, from this month or fetched.
+   * @param refund - The refund.
+   * @returns The expense, or undefined when it isn't linked or hasn't loaded.
+   */
   const originalOf = (refund: Schemas["Expense"]) =>
     refund.refunded_expense_id ? (inMonth.get(refund.refunded_expense_id) ?? fetched.get(refund.refunded_expense_id)) : undefined;
 
@@ -752,9 +883,19 @@ function ExpenseSection({
     unlinked: expenses.filter((e) => matchesRefundFilter(e, "unlinked")).length,
   };
 
+  /**
+   * What an entry is called to assistive tech.
+   * @param e - The entry.
+   * @returns For example "refund Corner Store, Mar 14".
+   */
   const nameOf = (e: Schemas["Expense"]) => `${isRefund(e) ? "refund" : "expense"} ${e.merchant.name}, ${formatShortDate(e.date)}`;
 
-  /** The merchant, its badges and the refund lines: the same on the table and the phone row. */
+  /**
+   * The merchant, its badges and the refund lines: the same on the table and the phone row.
+   * @param e - The entry.
+   * @param open - Whether the merchant is a button that opens the editor.
+   * @returns The cell's content.
+   */
   const merchantCell = (e: Schemas["Expense"], open: boolean) => {
     const refund = isRefund(e);
     const original = refund ? originalOf(e) : undefined;
@@ -798,6 +939,11 @@ function ExpenseSection({
     );
   };
 
+  /**
+   * An entry's amount, struck through when it was refunded in full.
+   * @param e - The entry.
+   * @returns The cell's content.
+   */
   const amountCell = (e: Schemas["Expense"]) => {
     const status = originalStatus(e);
     return status?.full ? (
@@ -810,6 +956,11 @@ function ExpenseSection({
     );
   };
 
+  /**
+   * An entry's buttons. Link… is only for unlinked refunds, Confirm only for unconfirmed entries.
+   * @param e - The entry.
+   * @returns The buttons.
+   */
   const actions = (e: Schemas["Expense"]) => (
     <RowActions
       name={nameOf(e)}
@@ -819,6 +970,11 @@ function ExpenseSection({
     />
   );
 
+  /**
+   * Which tint a row gets.
+   * @param e - The entry.
+   * @returns The table row variant.
+   */
   const rowVariant = (e: Schemas["Expense"]) =>
     // Unconfirmed wins the tint: it is the state that needs action. A refund keeps its badge and green amount.
     flag(e) ? "unconfirmed" : isRefund(e) ? "refund" : "default";
@@ -946,6 +1102,12 @@ function ExpenseSection({
 
 /* ---- Delete ------------------------------------------------------------- */
 
+/**
+ * The confirm before deleting an entry. A deleted expense's refunds stay, unlinked.
+ * @param props - The entry (null keeps it closed), and `onDone`, called on Cancel and after the
+ *   delete.
+ * @returns The dialog.
+ */
 function ConfirmDelete({ target, onDone }: { target: Target | null; onDone: () => void }) {
   const { deleteExpense, deleteIncome } = useEntryMutations();
   const sources = useIncomeSources();
@@ -958,6 +1120,7 @@ function ConfirmDelete({ target, onDone }: { target: Target | null; onDone: () =
     setError(null);
   }
 
+  /** Deletes the entry. A failure shows in the dialog, which stays open. */
   async function confirm() {
     if (!target) return;
     setError(null);

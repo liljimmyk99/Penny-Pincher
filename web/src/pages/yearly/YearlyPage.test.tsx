@@ -7,6 +7,12 @@ import { YearlyPage } from "./YearlyPage";
 
 type Yearly = Schemas["YearlySummary"];
 
+/**
+ * A year's summary as the API returns it.
+ * @param year - The year.
+ * @param filled - True gives January and February entries; false leaves the year empty.
+ * @returns The summary.
+ */
 function summary(year: number, filled: boolean): Yearly {
   const months = Array.from({ length: 12 }, (_, i) => {
     const has = filled && i < 2;
@@ -38,6 +44,10 @@ function summary(year: number, filled: boolean): Yearly {
   };
 }
 
+/**
+ * February 2020's summary, with one source and one category.
+ * @returns The summary.
+ */
 function monthly(): Schemas["MonthlySummary"] {
   const totals = { gross_cents: 400000, gross_taxable_cents: 380000, net_cents: 300000, entry_count: 1 };
   return {
@@ -59,11 +69,21 @@ function monthly(): Schemas["MonthlySummary"] {
   } as unknown as Schemas["MonthlySummary"];
 }
 
+/**
+ * Shows the current address, so a test can read it.
+ * @returns A line of text.
+ */
 function Where() {
   const l = useLocation();
   return <p data-testid="where">{l.pathname + l.search}</p>;
 }
 
+/**
+ * Renders Yearly with a fake API.
+ * @param filled - Whether the years have entries.
+ * @param path - The address to open.
+ * @returns A user to act with and the `fetch` mock.
+ */
 function renderPage(filled = true, path = "/yearly?year=2020") {
   const fetchMock = vi.fn(async (req: Request) => {
     const path = new URL(req.url).pathname;
@@ -93,6 +113,11 @@ function renderPage(filled = true, path = "/yearly?year=2020") {
   return { user: userEvent.setup(), fetchMock };
 }
 
+/**
+ * One of the monthly averages.
+ * @param label - The tile's label.
+ * @returns The element.
+ */
 const tile = (label: string) =>
   within(screen.getByRole("group", { name: /monthly averages$/ })).getByText(label).closest("[data-slot=stat-tile]") as HTMLElement;
 

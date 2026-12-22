@@ -31,6 +31,9 @@ const ANY = "any";
 /**
  * "New trend", or "Edit trend" when `trend` is given: name, what to match (merchant / category / note text), for a merchant or note an
  * optional narrowing category or a split by category (never both), the time range and the measure.
+ * @param props - Whether it is open, the trend to edit with its merchant's name, and the actions.
+ *   `onCreated` gets the saved trend, after an edit too.
+ * @returns The dialog.
  */
 export function NewTrendDialog({
   open,
@@ -67,6 +70,10 @@ export function NewTrendDialog({
   const [alert, setAlert] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
 
+  /**
+   * Checks and saves the trend. A typed merchant name that wasn't picked from the list is looked up
+   * first. After a failure the form stays, with the errors on the fields.
+   */
   async function submit() {
     setAlert(null);
     const next: typeof errors = {};
