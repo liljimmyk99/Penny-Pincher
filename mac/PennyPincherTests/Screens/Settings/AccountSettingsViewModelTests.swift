@@ -7,11 +7,19 @@ import Testing
 struct AccountSettingsViewModelTests {
     let api = FakeLedgerAPI()
 
+    /// The Account section for the signed-in member, on the suite's API.
+    /// - Returns: The view model, its session and the fake behind it.
     private func make() async -> (AccountSettingsViewModel, SessionService, FakeAuth) {
         let (session, auth) = await makeSession(.member)
         return (AccountSettingsViewModel(session: session, api: api), session, auth)
     }
 
+    /// A session signed in at a fixed time, ending 30 days later.
+    /// - Parameters:
+    ///   - id: Its id.
+    ///   - current: Whether it is this Mac's.
+    ///   - client: What it signed in from.
+    /// - Returns: The session.
     private static func session(_ id: String, current: Bool = false,
                                 client: UserSession.Client = .unknown) -> UserSession {
         let date = Date(timeIntervalSince1970: 1_790_000_000)

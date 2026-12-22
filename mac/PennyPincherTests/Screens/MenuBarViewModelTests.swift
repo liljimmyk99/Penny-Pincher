@@ -12,6 +12,12 @@ struct MenuBarViewModelTests {
         var id: String? = "u1"
     }
 
+    /// A month's summary with one income entry and no categories.
+    /// - Parameters:
+    ///   - month: `YYYY-MM`.
+    ///   - net: Net income in integer cents.
+    ///   - spent: Total spent in integer cents.
+    /// - Returns: The summary.
     static func summary(month: String = "2026-10", net: Int = 300_000, spent: Int = 120_050) -> MonthlySummary {
         MonthlySummary(month: month, sources: [],
                        combined: IncomeTotals(grossCents: net + 50_000, grossTaxableCents: net + 40_000, netCents: net, entryCount: 1),
@@ -20,6 +26,12 @@ struct MenuBarViewModelTests {
                        applies: [], isEmpty: false)
     }
 
+    /// A menu bar view model on 14 October 2026. Nothing is loaded yet.
+    /// - Parameters:
+    ///   - summary: The summary its API returns.
+    ///   - account: Who is signed in; its id can change or be nil during a test.
+    ///   - change: Changes the API's data further.
+    /// - Returns: The view model and its API.
     private func make(_ summary: MonthlySummary = Self.summary(), account: Account = Account(),
                       change: (inout FakeLedgerAPI.State) -> Void = { _ in }) -> (MenuBarViewModel, FakeLedgerAPI) {
         let api = Fixture.ledger { state in

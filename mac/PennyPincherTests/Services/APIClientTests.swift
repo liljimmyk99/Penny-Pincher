@@ -8,6 +8,12 @@ import Testing
 struct APIClientTests {
     private let server = URL(string: "https://spend.example.test")!
 
+    /// A client over scripted answers, with a fixed token.
+    /// - Parameters:
+    ///   - replies: The answers, one per request.
+    ///   - tokens: Counts how often the token is read.
+    ///   - errors: Collects the session errors it reports.
+    /// - Returns: The client and its transport.
     private func client(_ replies: [ScriptedTransport.Reply], tokens: TokenLog = TokenLog(), errors: ErrorLog = ErrorLog())
         -> (APIClient, ScriptedTransport) {
         let transport = ScriptedTransport(replies)
@@ -20,6 +26,9 @@ struct APIClientTests {
         return (client, transport)
     }
 
+    /// Runs a call and reads its error.
+    /// - Parameter call: The call.
+    /// - Returns: The error's code, or nil when it worked.
     private func code(of call: () async throws(APIError) -> Account) async -> String? {
         do {
             _ = try await call()
@@ -85,6 +94,14 @@ struct APIClientTests {
 }
 
 private struct FailingTransport: ClientTransport {
+    /// Fails as when the Mac is offline.
+    /// - Parameters:
+    ///   - request: Unused.
+    ///   - body: Unused.
+    ///   - baseURL: Unused.
+    ///   - operationID: Unused.
+    /// - Returns: Never; it always throws.
+    /// - Throws: `URLError.notConnectedToInternet`.
     func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
         throw URLError(.notConnectedToInternet)
     }

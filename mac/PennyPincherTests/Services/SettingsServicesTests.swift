@@ -75,11 +75,18 @@ struct JSONNullMiddlewareTests {
 private final class SentLog: @unchecked Sendable {
     private(set) var length: String?
     private(set) var count = 0
+    /// Keeps what the request was sent with.
+    /// - Parameters:
+    ///   - length: Its `Content-Length` header, or nil when it had none.
+    ///   - count: The body's size in bytes.
     func record(_ length: String?, _ count: Int) { self.length = length; self.count = count }
 }
 
 @Suite("API client: settings")
 struct APIClientSettingsTests {
+    /// A client over scripted answers, with a fixed token.
+    /// - Parameter replies: The answers, one per request.
+    /// - Returns: The client and its transport.
     private func client(_ replies: [ScriptedTransport.Reply]) -> (APIClient, ScriptedTransport) {
         let transport = ScriptedTransport(replies)
         let tokens = TokenLog()

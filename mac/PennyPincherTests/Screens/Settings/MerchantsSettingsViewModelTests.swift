@@ -13,6 +13,8 @@ struct MerchantsSettingsViewModelTests {
         ]
     }
 
+    /// A loaded view model on the suite's API. Later searches don't wait.
+    /// - Returns: The view model.
     private func loaded() async -> MerchantsSettingsViewModel {
         let viewModel = MerchantsSettingsViewModel(api: api, accountID: "u1", debounce: .zero)
         await viewModel.searchChanged()

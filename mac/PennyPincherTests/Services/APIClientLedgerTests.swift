@@ -6,6 +6,9 @@ import Testing
 
 @Suite("API client: categories and entries")
 struct APIClientLedgerTests {
+    /// A client over scripted answers, with a fixed token.
+    /// - Parameter replies: The answers, one per request.
+    /// - Returns: The client and its transport.
     private func client(_ replies: [ScriptedTransport.Reply]) -> (APIClient, ScriptedTransport) {
         let transport = ScriptedTransport(replies)
         let tokens = TokenLog()
@@ -15,6 +18,11 @@ struct APIClientLedgerTests {
         return (client, transport)
     }
 
+    /// An expense as the API sends it, unconfirmed and partly refunded.
+    /// - Parameters:
+    ///   - id: Its id.
+    ///   - cents: Its amount in integer cents.
+    /// - Returns: The JSON object.
     private static func expenseJSON(_ id: String, cents: Int) -> String {
         #"{"id":"\#(id)","date":"2026-10-03","amount_cents":\#(cents),"type":"expense","category_id":"c1","merchant":{"id":"m1","name":"Corner Store"},"note":null,"refunded_expense_id":null,"refunded_total_cents":-100,"last_refund_date":"2026-10-05","confirmed":false,"template_apply_id":"a1","import_id":null,"created_at":"2026-10-03T10:00:00Z","updated_at":"2026-10-03T10:00:00Z"}"#
     }
@@ -103,10 +111,20 @@ final class BodyRecordingTransport: ClientTransport, @unchecked Sendable {
     private var _body: Data?
     let json: String
 
+    /// Creates a transport that always gives the same answer.
+    /// - Parameter json: The body to answer with.
     init(json: String) { self.json = json }
 
     var body: Data? { lock.withLock { _body } }
 
+    /// Records the body and answers 200.
+    /// - Parameters:
+    ///   - request: Unused.
+    ///   - body: The body to record.
+    ///   - baseURL: Unused.
+    ///   - operationID: Unused.
+    /// - Returns: A 200 with `json`.
+    /// - Throws: An error when the body can't be read or is over 1 MB.
     func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
         let data: Data? = if let body { try await Data(collecting: body, upTo: 1_000_000) } else { nil }
         lock.withLock { _body = data }

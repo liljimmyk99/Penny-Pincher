@@ -10,6 +10,7 @@ struct MacAppSettingsViewModelTests {
     let settings: MacAppSettings
     let viewModel: MacAppSettingsViewModel
 
+    /// Builds the section over a fake login item and key capture, with empty defaults.
     init() {
         settings = MacAppSettings(defaults: makeTestDefaults(), loginItem: item)
         viewModel = MacAppSettingsViewModel(settings: settings, keys: keys)

@@ -11,6 +11,8 @@ struct DataSettingsViewModelTests {
         state.importHistory = [ImportFixtures.summary(.completed, entries: 10)]
     }
 
+    /// The Data section on the suite's API; saving an export always works.
+    /// - Returns: The view model and a count of the reloads it asked for.
     private func make() -> (DataSettingsViewModel, Counter) {
         let viewModel = DataSettingsViewModel(api: api, accountID: "u1",
                                               exporter: ExportViewModel(api: api, saver: FileSaver { _ in true }))
