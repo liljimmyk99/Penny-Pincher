@@ -2,6 +2,14 @@ import Foundation
 import OpenAPIRuntime
 
 extension APIClient: SearchAPI {
+    /// Reads one page of search results (`GET /v1/search`).
+    /// - Parameters:
+    ///   - filter: The text and filters.
+    ///   - sort: The column and direction; the server sorts over every page.
+    ///   - cursor: The last page's `nextCursor`, or nil for the first page.
+    ///   - limit: How many entries a page holds.
+    /// - Returns: The page, with counts per kind and the matching merchants.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func searchEntries(_ filter: SearchFilter, sort: SearchSort, cursor: String?, limit: Int) async throws(APIError) -> SearchPage {
         try await perform {
             let query = Operations.SearchEntries.Input.Query(
@@ -23,10 +31,21 @@ extension APIClient: SearchAPI {
         }
     }
 
+    /// Reads the latest bulk edits and deletes.
+    /// - Returns: The history, newest first.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func listBulkEdits() async throws(APIError) -> BulkEditHistory {
         try await perform { BulkEditHistory(try await client.listBulkEdits().ok.body.json) }
     }
 
+    /// Previews or applies a bulk edit.
+    /// - Parameters:
+    ///   - target: The entries, listed or by filter.
+    ///   - changes: The fields to set; nil ones stay.
+    ///   - dryRun: True only previews; nothing is written.
+    /// - Returns: The entries before and after, the problems, and the stored batch when it was
+    ///   applied.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func applyBulkEdit(target: BulkEditTarget, changes: BulkEditChanges, dryRun: Bool) async throws(APIError) -> BulkEditResult {
         try await perform {
             let body = Components.Schemas.BulkEditRequest(target: target.schema, changes: changes.schema, dryRun: dryRun)
@@ -34,6 +53,12 @@ extension APIClient: SearchAPI {
         }
     }
 
+    /// Previews or applies a bulk delete, through the same route as an edit.
+    /// - Parameters:
+    ///   - target: The entries, listed or by filter.
+    ///   - dryRun: True only counts what would go; nothing is written.
+    /// - Returns: The counts and totals in `deletion`, and the stored batch when it was applied.
+    /// - Throws: `APIError` when the server refuses it or can't be reached.
     func deleteEntries(target: BulkEditTarget, dryRun: Bool) async throws(APIError) -> BulkEditResult {
         try await perform {
             let body = Components.Schemas.BulkEditRequest(target: target.schema, delete: true, dryRun: dryRun)
@@ -41,10 +66,18 @@ extension APIClient: SearchAPI {
         }
     }
 
+    /// Undoes a bulk edit or delete.
+    /// - Parameter id: The newest batch that is not undone.
+    /// - Returns: How many entries were put back and skipped, and the new history.
+    /// - Throws: `APIError`, with `not_latest_batch` when a newer batch comes first.
     func undoBulkEdit(id: String) async throws(APIError) -> BulkEditUndoResult {
         try await perform { BulkEditUndoResult(try await client.undoBulkEdit(path: .init(id: id)).ok.body.json) }
     }
 
+    /// Repeats the batch undone last.
+    /// - Parameter id: That batch.
+    /// - Returns: How many entries were changed again and skipped, and the new history.
+    /// - Throws: `APIError`, with `nothing_to_redo` when it can't be repeated.
     func redoBulkEdit(id: String) async throws(APIError) -> BulkEditUndoResult {
         try await perform { BulkEditUndoResult(try await client.redoBulkEdit(path: .init(id: id)).ok.body.json) }
     }
@@ -53,6 +86,8 @@ extension APIClient: SearchAPI {
 // MARK: Mapping
 
 extension SearchEntry {
+    /// Maps a search result. A missing note reads as empty.
+    /// - Parameter schema: The API's entry; its expense fields or its income fields are set.
     init(_ schema: Components.Schemas.SearchEntry) {
         self.init(
             kind: SearchKind(rawValue: schema._type.rawValue) ?? .expense,
@@ -75,6 +110,8 @@ extension SearchEntry {
 }
 
 extension SearchPage {
+    /// Maps a page of results.
+    /// - Parameter schema: The API's result.
     init(_ schema: Components.Schemas.SearchResult) {
         self.init(
             items: schema.items.map(SearchEntry.init),
@@ -88,6 +125,8 @@ extension SearchPage {
 }
 
 extension BulkEditBatch {
+    /// Maps a stored edit or delete.
+    /// - Parameter schema: The API's batch.
     init(_ schema: Components.Schemas.BulkEditBatch) {
         self.init(id: schema.id, createdAt: schema.createdAt, fields: schema.fields,
                   entriesChanged: schema.entriesChanged, undone: schema.undone, isDelete: schema.action == .delete)
@@ -95,12 +134,16 @@ extension BulkEditBatch {
 }
 
 extension BulkEditHistory {
+    /// Maps the edit history.
+    /// - Parameter schema: The API's history.
     init(_ schema: Components.Schemas.BulkEditHistory) {
         self.init(items: schema.items.map(BulkEditBatch.init), canUndo: schema.canUndo, canRedo: schema.canRedo)
     }
 }
 
 extension BulkEditValues {
+    /// Maps an entry's values on one side of an edit. A missing note reads as empty.
+    /// - Parameter schema: The API's values.
     init(_ schema: Components.Schemas.BulkEditEntryValues) {
         self.init(date: schema.date, note: schema.note ?? "", confirmed: schema.confirmed, categoryID: schema.categoryId,
                   merchant: schema.merchant, amountCents: schema.amountCents.map { Int($0) },
@@ -110,6 +153,8 @@ extension BulkEditValues {
 }
 
 extension BulkEditResult {
+    /// Maps a preview or an applied edit.
+    /// - Parameter schema: The API's result.
     init(_ schema: Components.Schemas.BulkEditResult) {
         self.init(
             dryRun: schema.dryRun, matched: schema.matched, changed: schema.changed, unchanged: schema.unchanged,
@@ -130,6 +175,8 @@ extension BulkEditResult {
 }
 
 extension BulkDeletion {
+    /// Maps what a bulk delete removes.
+    /// - Parameter schema: The API's counts and totals.
     init(_ schema: Components.Schemas.BulkDeletion) {
         self.init(expenseCount: schema.expenseCount, expenseCents: Int(schema.expenseCents), refundCount: schema.refundCount,
                   refundCents: Int(schema.refundCents), incomeCount: schema.incomeCount, grossCents: Int(schema.grossCents),
@@ -139,6 +186,8 @@ extension BulkDeletion {
 }
 
 extension BulkEditUndoResult {
+    /// Maps what undo or redo did.
+    /// - Parameter schema: The API's result.
     init(_ schema: Components.Schemas.BulkEditUndoResult) {
         self.init(restored: schema.restored, skipped: schema.skipped, history: BulkEditHistory(schema.history))
     }

@@ -1,6 +1,8 @@
 /// Generated `Components.Schemas` types to the app's own models. The generated
 /// types stay inside `Services/API`.
 extension ExpenseCategory {
+    /// Maps a category.
+    /// - Parameter schema: The API's category.
     init(_ schema: Components.Schemas.Category) {
         self.init(id: schema.id, name: schema.name, color: schema.color, isSaving: schema.isSaving,
                   isProtected: schema.isProtected, sortOrder: schema.sortOrder)
@@ -8,6 +10,8 @@ extension ExpenseCategory {
 }
 
 extension IncomeSource {
+    /// Maps an income source.
+    /// - Parameter schema: The API's income source.
     init(_ schema: Components.Schemas.IncomeSource) {
         self.init(id: schema.id, name: schema.name, isProtected: schema.isProtected,
                   hasEntries: schema.hasEntries, sortOrder: schema.sortOrder)
@@ -15,6 +19,8 @@ extension IncomeSource {
 }
 
 extension CategoryStats {
+    /// Maps a category's counts and totals.
+    /// - Parameter schema: The API's category stats.
     init(_ schema: Components.Schemas.CategoryStats) {
         self.init(categoryID: schema.categoryId, entryCount: schema.entryCount,
                   totalCents: Int(schema.totalCents.value1), yearTotalCents: Int(schema.yearTotalCents.value1))
@@ -22,6 +28,8 @@ extension CategoryStats {
 }
 
 extension IncomeSourceStats {
+    /// Maps an income source's count and year totals.
+    /// - Parameter schema: The API's income source stats.
     init(_ schema: Components.Schemas.IncomeSourceStats) {
         self.init(incomeSourceID: schema.incomeSourceId, entryCount: schema.entryCount,
                   yearGrossCents: Int(schema.yearGrossCents), yearGrossTaxableCents: Int(schema.yearGrossTaxableCents),
@@ -30,12 +38,16 @@ extension IncomeSourceStats {
 }
 
 extension Merchant {
+    /// Maps a merchant. The count and usual category are nil unless they were asked for.
+    /// - Parameter schema: The API's merchant.
     init(_ schema: Components.Schemas.Merchant) {
         self.init(id: schema.id, name: schema.name, entryCount: schema.entryCount, topCategoryID: schema.topCategoryId?.value1)
     }
 }
 
 extension Expense {
+    /// Maps an expense or refund.
+    /// - Parameter schema: The API's expense.
     init(_ schema: Components.Schemas.Expense) {
         self.init(
             id: schema.id,
@@ -54,6 +66,8 @@ extension Expense {
 }
 
 extension IncomeEntry {
+    /// Maps an income entry.
+    /// - Parameter schema: The API's income entry.
     init(_ schema: Components.Schemas.IncomeEntry) {
         self.init(id: schema.id, date: schema.date, incomeSourceID: schema.incomeSourceId,
                   grossCents: Int(schema.grossCents), grossTaxableCents: Int(schema.grossTaxableCents),
