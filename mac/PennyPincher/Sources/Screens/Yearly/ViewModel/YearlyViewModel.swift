@@ -33,18 +33,17 @@ final class YearlyViewModel {
     /// Loads the year on screen. A failure shows the failed state.
     func load() async {
         if summary == nil { phase = .loading }
-        await fetch(showFailure: true)
+        await fetch()
     }
 
-    /// Loads the new year. A failure shows only when there is nothing on screen yet.
+    /// Loads the new year. A failure replaces the old year's figures, which would sit under the
+    /// new year's title.
     func yearChanged() async {
-        await fetch(showFailure: summary == nil)
+        await fetch()
     }
 
-    /// Reads the year on screen. Drops the answer if the year changed meanwhile.
-    /// - Parameter showFailure: Whether to show the failed state; false keeps the old figures on
-    ///   screen.
-    private func fetch(showFailure: Bool) async {
+    /// Reads the year on screen. Drops the answer, or the failure, if the year changed meanwhile.
+    private func fetch() async {
         let requested = year
         do throws(APIError) {
             let found = try await api.yearlySummary(year: requested)
@@ -52,7 +51,8 @@ final class YearlyViewModel {
             summary = found
             phase = .loaded
         } catch {
-            if showFailure { phase = .failed(error.message) }
+            guard requested == year else { return }
+            phase = .failed(error.message)
         }
     }
 

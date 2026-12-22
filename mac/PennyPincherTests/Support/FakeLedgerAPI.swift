@@ -16,6 +16,8 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
         var expenses: [Expense] = []
         var income: [IncomeEntry] = []
         var failures: [String: APIError] = [:]
+        /// Runs while `expense(id:)` is in flight, to change something mid-load.
+        var duringExpense: (@MainActor @Sendable () async -> Void)?
         var calls: [String] = []
         var createdDrafts: [[ExpenseDraft]] = []
         var expenseChanges: [(String, ExpenseChanges)] = []
@@ -318,6 +320,7 @@ final class FakeLedgerAPI: LedgerAPI, @unchecked Sendable {
     /// - Throws: `not_found` when it isn't stored, or the error `failures` holds for this call.
     func expense(id: String) async throws(APIError) -> Expense {
         try record("expense:\(id)")
+        await with { $0.duringExpense }?()
         guard let found = with({ $0.expenses.first { $0.id == id } }) else {
             throw APIError.code("not_found", status: 404)
         }

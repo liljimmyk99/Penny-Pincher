@@ -144,4 +144,25 @@ struct CategoryTrendsViewModelTests {
         await viewModel.load()
         #expect(viewModel.phase.errorMessage != nil)
     }
+
+    /// The old year's figures must not stay under the new year's title.
+    @Test("A failed year switch shows the error; Retry or going back recovers")
+    func failedYearSwitch() async {
+        let (viewModel, api) = make()
+        await viewModel.load()
+        api.with { $0.failures["categoryTrends:2025"] = APIError.network() }
+        viewModel.previousYear()
+        await viewModel.yearChanged()
+        #expect(viewModel.phase.errorMessage != nil)
+
+        viewModel.nextYear()
+        await viewModel.yearChanged()
+        #expect(viewModel.phase == .loaded && viewModel.trends?.year == 2026)
+
+        viewModel.previousYear()
+        await viewModel.yearChanged()
+        api.with { $0.failures = [:] }
+        await viewModel.load()
+        #expect(viewModel.phase == .loaded && viewModel.trends?.year == 2025)
+    }
 }

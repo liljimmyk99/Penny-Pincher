@@ -239,4 +239,20 @@ struct TransactionsViewModelTests {
         await viewModel.monthChanged()
         #expect(viewModel.selection == ["sept"])
     }
+
+    /// The older load finishes last here, so it must not overwrite the newer month.
+    @Test("Switching month while a refund's original loads keeps the new month's entries")
+    func monthSwitchDuringOriginals() async {
+        let viewModel = TransactionsViewModel(api: api, month: month)
+        api.with { state in
+            state.duringExpense = { [month] in
+                month.month = "2026-09"
+                await viewModel.monthChanged()
+            }
+        }
+        await viewModel.load()
+        #expect(api.calls.contains("expense:sept"))
+        #expect(viewModel.expenses.map(\.id) == ["sept"])
+        #expect(viewModel.incomeEntries.isEmpty)
+    }
 }

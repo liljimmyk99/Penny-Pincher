@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/liljimmyk99/penny-pincher/backend/internal/api"
@@ -26,9 +27,11 @@ func openBackupEvents(t *testing.T, srv *httptest.Server, id, tok string) *http.
 
 func TestBackupEventStream(t *testing.T) {
 	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
 	a := newBackupAPI(t, release) // Put blocks until release
 	srv := httptest.NewServer(a.h)
 	defer srv.Close()
+	defer unblock() // srv.Close waits for the stream, so a failure must end the backup first
 
 	rec := a.call("POST", "/v1/admin/backups", tokAdmin, "")
 	if rec.Code != 202 {
@@ -44,6 +47,13 @@ func TestBackupEventStream(t *testing.T) {
 	if first.name != "progress" {
 		t.Fatalf("first = %+v", first)
 	}
+	// The run may not have reached its first step yet: that event has no phase.
+	for !strings.Contains(first.data, `"phase":"`) {
+		var ok bool
+		if first, ok = <-events; !ok || first.name != "progress" {
+			t.Fatalf("no progress event with a phase, last = %+v", first)
+		}
+	}
 	var p api.Backup
 	if err := json.Unmarshal([]byte(first.data), &p); err != nil || p.Status != "running" || p.Id != started.Id {
 		t.Fatalf("first progress = %s, %v", first.data, err)
@@ -51,7 +61,7 @@ func TestBackupEventStream(t *testing.T) {
 	if ph, err := p.Phase.Get(); err != nil || ph == "" {
 		t.Fatalf("phase = %v, %v", ph, err)
 	}
-	close(release)
+	unblock()
 
 	var names []string
 	var fin api.Backup
