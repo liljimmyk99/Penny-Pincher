@@ -1,14 +1,14 @@
 # Security
 
-Policy: AGENTS.md §4 (tenancy), §8 (non-functional requirements) and §10 (decisions). This page lists the security measures in the project, what is still planned, and the risks we accept. Encryption is covered in more depth in `docs/encryption.md`, and backups in `docs/backups.md`.
+Policy: AGENTS.md §4 (tenancy), §8 (non-functional requirements) and §10 (decisions). This page lists the security measures in the project, the server runbooks, and the risks we accept. Encryption is covered in more depth in `docs/encryption.md`, and backups in `docs/backups.md`.
 
-Last audit: 2026-11-06, a code and configuration review against a widely used list of 100 common web vulnerabilities (scorecard below). It is not a penetration test. The scorecard is updated as M6 issues close (so far: #105, #106, #107, #108, #109, #110). Server settings live outside the repo, so they are checked through the runbooks below, not the code. Sign-in moved from Firebase to the app's own username and password in M10 (#182); the rows below describe the new model.
+Last audit: 2026-11-06, a code and configuration review against a widely used list of 100 common web vulnerabilities (scorecard below). It is not a penetration test. The scorecard includes the M6 · Cyber Security issues that followed it (#105 to #110). Server settings live outside the repo, so they are checked through the runbooks below, not the code. Sign-in moved from Firebase to the app's own username and password in M10 (#182); the rows below describe the new model.
 
-Remaining work is tracked in the **M6 · Cyber Security** milestone, which must be done before the first deployment (#42).
+Every M6 issue is done, and the first deployment (#42) was closed on 2026-12-10. The dates of the server checks were not recorded, so rerun the [checks](#checks) after any server change and note the date there.
 
 ## Threat model in one paragraph
 
-Penny Pincher holds personal financial data for a handful of allowlisted users on one self-hosted server. The main threats are:
+Penny Pincher holds personal financial data for a handful of users on one self-hosted server. The main threats are:
 - someone on the internet reading or changing a user's data
 - one user seeing another user's data
 - stolen sessions or passwords
@@ -30,7 +30,7 @@ The design doesn't try to protect a running, unlocked server from someone who al
 | **Session lifetime:** a session lasts 30 days from its creation (not extended by use); after that `401 session_expired`. An hourly job deletes expired rows. | `backend/internal/store/sessions.go`, `backend/cmd/api/main.go` |
 | **Login protection:** a wrong password and an unknown username get the same `401 invalid_credentials`, and an unknown username still costs one argon2id hash, so neither the response nor its timing reveals which usernames exist. Logins are rate limited per client IP (the general limit) and per username, known or not, lower-cased (burst 8, then one per 12 s, `429 rate_limited` with `Retry-After`). After 10 failed sign-ins in a row for one username it is locked for 15 minutes (the same `429`, even with the right password); a success resets the count. Known and unknown usernames get identical answers. Failed and refused sign-ins are logged as `auth_failure` (reasons `invalid_credentials`, `rate_limited`) with the client IP and, only for a known user, the user id; never the username or password. Trade-off: anyone can lock out a known username for 15 minutes by guessing; the per-IP limit bounds how often one address can do it, and an admin reset does not clear the lock (it expires). | `backend/internal/http/auth.go`, `backend/internal/http/limits.go` |
 | **Accounts and passwords:** there is no sign-up. Accounts are created only by an admin, with the `api user add` CLI or the admin panel (`POST /v1/admin/users`), which set the initial password; an admin can reset one (`POST /v1/admin/users/{id}/password`, or `api user set-password`), which signs that user out everywhere. A user with `must_change_password` can do nothing but change it, read `/v1/me` and sign out (`403 password_change_required`). Changing a password revokes every session and issues a new one. Admin actions are logged with ids only, never a username, email or password. | `backend/internal/auth/middleware.go`, `backend/internal/http/admin.go`, `backend/cmd/api/user.go` |
-| **Roles:** `/v1/admin/*` requires the `admin` role, checked on the server. The web hides admin pages from members and shows them "Page not found". A role can only be changed with the CLI, never through the API. | `backend/internal/auth/middleware.go`, `web/src/pages/AdminOnly.tsx` |
+| **Roles:** `/v1/admin/*` requires the `admin` role, checked on the server. The web hides admin pages from members and shows them "Page not found". A role is set when the account is created (CLI or an admin's Add user); no command or route changes it afterwards. | `backend/internal/auth/middleware.go`, `web/src/pages/settings/SettingsPage.tsx` |
 | Routes not built yet return `501`, but only after authentication, so unfinished routes are never open. | `backend/internal/http/server.go` |
 | `BACKUP_S3_INSECURE=1` and other test-only relaxations need `APP_TEST_MODE=1`, which only the e2e stack sets. | `backend/internal/config/config.go` |
 | **Mac app tokens (#44, #191):** the session token is stored only by `SessionTokenStore`, in the data-protection Keychain under the app's own keychain access group (which is why the app is signed with a development team). Nothing else stores, caches or logs a token, and passwords are never kept after the call returns. There is no refresh and no retry: a `401 unauthenticated` or `session_expired` signs the app out and forgets the token, and a `403 password_change_required` shows Change password. | `mac/PennyPincher/Sources/Services/Auth/SessionTokenStore.swift`, `mac/PennyPincher/Sources/Services/API/AuthMiddleware.swift` |
@@ -112,7 +112,7 @@ The public proxy adds these to every response, from the web app and the API alik
 | **Slow clients at the edge:** Caddy times out request headers after 10 s and bodies after 2 min, and closes idle connections after 2 min. It has no write timeout, so long streams keep working. | `deploy/Caddyfile` |
 | **Slow clients at the API:** besides `ReadHeaderTimeout`, `ReadTimeout` and `IdleTimeout` are 2 min. There is no server-wide `WriteTimeout`: each response gets a 30 s write deadline through `http.ResponseController`, except the streaming routes (import progress over SSE, backup download, export), which clear both deadlines (backup progress over SSE, #308, too). | `backend/cmd/api/main.go`, `backend/internal/http/limits.go` |
 | **Per-IP rate limit, before the token is verified:** a token bucket of 20 requests a second, burst 40. A flood of bad tokens is refused without verifying them. The client IP is the address Caddy appends to `X-Forwarded-For`; that is trusted only because the API port is never published. Behind a shared host's edge proxy that address is the Docker gateway for every device, so the limit applies to the whole home network at once (`docs/shared-host.md`). | `backend/internal/http/limits.go` |
-| **Per-user rate limit, after auth:** 10 requests a second, burst 60, plus 5 in a row then one every 10 s on expensive routes (back up now, import upload, export). One user's burst never affects another. | `backend/internal/http/limits.go` |
+| **Per-user rate limit, after auth:** 10 requests a second, burst 60, plus 5 in a row then one every 10 s on expensive routes (back up now, add a user, reset a password, import upload, export). One user's burst never affects another. | `backend/internal/http/limits.go` |
 | Over a limit, the API answers `429 rate_limited` with `Retry-After` in seconds, and the web shows "Too many requests, try again in a moment". Buckets live in memory (one process) and idle ones are evicted after 10 minutes. | `backend/internal/ratelimit`, `web/src/api/errors.ts` |
 | The per-IP, per-user and per-username sign-in limits can be overridden with `RATE_LIMIT_PER_IP` / `RATE_LIMIT_PER_USER` / `RATE_LIMIT_LOGIN` (`rate/burst`). Production leaves them unset. Only the e2e stack raises them, because all its tests come from one address. | `backend/internal/config`, `e2e/compose.yml` |
 | Web queries that get a 429 retry once `Retry-After` has passed, so a page that loads during a burst recovers by itself. Saves are never retried automatically. | `web/src/api/queryClient.ts` |
@@ -161,13 +161,11 @@ The public proxy adds these to every response, from the web app and the API alik
 | The API server has a 5-second `ReadHeaderTimeout` against slow-header attacks. | `backend/cmd/api/main.go` |
 | CI runs vet, tests, lint, type checks, spec lint, the generated-code checks, the end-to-end suite and the vulnerability scans on every PR. GitHub Actions has read-only `contents` permission. | `.github/workflows/ci.yml` |
 
-## Planned: M6 · Cyber Security
+### Excel uploads (#95)
 
-Every M6 issue is done in the code. Before the first deployment (#42), set up [alerting](#alerting) on the server. When a later issue closes a scorecard item, update its row below.
+`.xlsx` files are zipped XML, so an upload could be a zip or XML bomb (audit items 39 and 65). In `backend/internal/imports` and `backend/internal/http/imports.go`, uploads are opened with `UnzipSizeLimit` 100 MB and `UnzipXMLSizeLimit` 20 MB and read with the streaming `Rows` iterator. A file over 10 MB answers `413 file_too_large`; more than 50,000 data rows (blank rows are skipped, and scanning stops at 200,000 rows) or a file that is not a template answers `400 invalid_import_file`. Cell values, file contents and file names are never logged, and error text is never logged, only its type. Text echoed back into the problem-rows workbook goes through the same formula-injection guard as export, except dates and dollar amounts, which are written back as found so a fixed file can be uploaded again. Review imports expire after 24 hours, on read and from a 15-minute sweep, and their checked rows are deleted.
 
-**Excel import (M8)** brings file uploads into scope. `.xlsx` files are zipped XML, so the library chosen in #93 must cap the unzipped size and the XML size (for example excelize's `UnzipSizeLimit` and `UnzipXMLSizeLimit`), on top of the 10 MB / 50,000-row limits in AGENTS.md §10. This covers audit items 39 and 65.
-
-*Implemented in #95* (`backend/internal/imports`, `internal/http/imports.go`): uploads are opened with `UnzipSizeLimit` 100 MB and `UnzipXMLSizeLimit` 20 MB and read with the streaming `Rows` iterator. A file over 10 MB answers `413 file_too_large`; more than 50,000 data rows (blank rows are skipped, and scanning stops at 200,000 rows) or a file that is not a template answers `400 invalid_import_file`. Cell values, file contents and file names are never logged, and error text is never logged, only its type. Text echoed back into the problem-rows workbook goes through the same formula-injection guard as export, except dates and dollar amounts, which are written back as found so a fixed file can be uploaded again. Review imports expire after 24 hours, on read and from a 15-minute sweep, and their checked rows are deleted.
+## Runbooks
 
 ### Lock someone out now
 
@@ -210,7 +208,7 @@ For a server that ran a release from before #182, when users signed in with Fire
    ```bash
    docker compose exec api /api backup now
    ```
-   Then download that snapshot from the bucket (`manual/` prefix) to your own machine.
+   Then copy that snapshot (`manual/` in the backup folder or bucket) to your own machine ([docs/backups.md](backups.md)).
 2. **Deploy:**
    ```bash
    git pull && docker compose up -d --build --wait
@@ -236,7 +234,7 @@ Once the new release is verified (everyone has signed in with a password, on web
 
 ## Server hardening (one-time setup)
 
-Do this on the server, together with `docs/encryption.md`, **before** the first deployment (#42). Commands are for Debian or Ubuntu. Keep a second SSH session open while changing SSH or the firewall, so a mistake can't lock you out.
+Do this on the server, together with `docs/encryption.md`, **before** the app goes live on it. Commands are for Debian or Ubuntu. Keep a second SSH session open while changing SSH or the firewall, so a mistake can't lock you out.
 
 ### 1. A non-root sudo user
 
@@ -340,7 +338,9 @@ Turn on MFA for the cloud provider's console account (and the DNS registrar's, a
 
 ### Checks
 
-Run these after setup and after any server change, and record the date in #42.
+Run these after setup and after any server change, and record the date here.
+
+- Last done: not recorded.
 
 - **Ports:** from another machine, `nmap -Pn -p- <server>` shows only 22, 80 and 443 open. On the server, `sudo ss -tlnp` lists nothing else on a public address apart from Docker's `docker-proxy` on 80/443.
 - **Docker bypass is closed:** `sudo docker run --rm -d -p 9999:80 --name fwtest caddy:2.11`, then from another machine `curl -m 5 http://<server>:9999` times out. Remove it with `sudo docker rm -f fwtest`.
@@ -367,7 +367,7 @@ Run these after setup and after any server change, and record the date in #42.
 
 ✅ guarded · ⚠️ partly guarded · ❌ not guarded · — doesn't apply.
 
-**Totals: 78 ✅ · 1 ⚠️ · 1 ❌ · 20 —.** Of the 80 that apply, 97.5% are fully guarded (70% at the audit; #105 closed 8 items, #106 closed 5, #107 closed 2, #108 closed 3, #109 closed 2 and #110 closed 2). The two left, items 21 and 61, are accepted risks.
+**Totals: 82 ✅ · 1 ⚠️ · 1 ❌ · 16 —.** Of the 84 that apply, 97.6% are fully guarded (70% at the audit; the M6 issues #105 to #110 closed most of the rest). The two left, items 21 and 61, are accepted risks.
 
 | # | Item | Status | Notes / issue |
 |---|---|---|---|
@@ -377,7 +377,7 @@ Run these after setup and after any server change, and record the date in #42.
 | 3 | CSRF | ✅ | Bearer header, no cookies |
 | 4 | Remote code execution | ✅ | No exec, templates or dynamic code; distroless image |
 | 5 | Command injection | ✅ | No `os/exec` |
-| 6 | XML injection | — | No XML (see M8 note) |
+| 6 | XML injection | — | No XML except inside `.xlsx` files ([Excel uploads](#excel-uploads-95)) |
 | 7 | LDAP injection | — | |
 | 8 | XPath injection | — | |
 | 9 | HTML injection | ✅ | React escaping |
@@ -413,11 +413,11 @@ Run these after setup and after any server change, and record the date in #42.
 | 36 | Security headers misconfiguration | ✅ | One policy for every response, checked in e2e (#105) |
 | **XML** ||||
 | 37 | XXE | — | No XML. Go's parser doesn't load external entities |
-| 38 | XML entity expansion | — | See M8 note |
-| 39 | XML bomb | — | See M8 note |
+| 38 | XML entity expansion | — | Go's parser doesn't expand custom entities |
+| 39 | XML bomb | ✅ | Unzipped and XML size limits on uploads ([Excel uploads](#excel-uploads-95)) |
 | **Broken access control** ||||
 | 40 | Inadequate authorization | ✅ | |
-| 41 | Privilege escalation | ✅ | Roles set only by the CLI |
+| 41 | Privilege escalation | ✅ | Roles set only by an admin or the CLI, when the account is created |
 | 42 | IDOR (repeat) | ✅ | |
 | 43 | Forceful browsing | ✅ | API enforces; web shows "Page not found" |
 | 44 | Missing function-level access control | ✅ | `/v1/admin/*` checked in middleware |
@@ -427,7 +427,7 @@ Run these after setup and after any server change, and record the date in #42.
 | 47 | Object injection | ✅ | |
 | **API security** ||||
 | 48 | Insecure API endpoints | ✅ | |
-| 49 | API key exposure | ✅ | Secrets git-ignored. Web key public by design (restrict in #110) |
+| 49 | API key exposure | ✅ | Secrets git-ignored; no key is built into the clients |
 | 50 | Lack of rate limiting | ✅ | Per-IP and per-user token buckets, tighter on expensive routes (#106) |
 | 51 | Inadequate input validation | ✅ | Spec-generated parsing + server limits |
 | **Insecure communication** ||||
@@ -440,13 +440,13 @@ Run these after setup and after any server change, and record the date in #42.
 | 57 | Insecure cross-origin communication | ✅ | No `postMessage` |
 | 58 | Browser cache poisoning | ✅ | No reflected headers. API responses `no-store` (#105) |
 | 59 | Clickjacking | ✅ | `frame-ancestors 'none'` + `X-Frame-Options: DENY` (#105) |
-| 60 | HTML5 security issues | ✅ | Storage holds UI preferences only |
+| 60 | HTML5 security issues | ✅ | Storage holds UI preferences and the session token, never financial data |
 | **Denial of service** ||||
 | 61 | DDoS | ❌ | Accepted risk |
 | 62 | Application-layer DoS | ✅ | Rate limits, body caps and timeouts (#106) |
 | 63 | Resource exhaustion | ✅ | Body caps in the API and Caddy (#106) |
 | 64 | Slowloris | ✅ | Header, body and idle timeouts in Caddy and the API (#106) |
-| 65 | XML denial of service | — | See M8 note |
+| 65 | XML denial of service | ✅ | Unzipped and XML size limits on uploads ([Excel uploads](#excel-uploads-95)) |
 | **Other** ||||
 | 66 | SSRF | ✅ | Outbound hosts come from config only |
 | 67 | HTTP parameter pollution | ✅ | Generated typed parameter binding |
@@ -457,7 +457,7 @@ Run these after setup and after any server change, and record the date in #42.
 | 72 | Inadequate session timeout | ✅ | 30 days from sign-in, enforced by the API (#108, #185); idle sign-out is v2 |
 | 73 | Insufficient logging and monitoring | ✅ | Auth-failure and admin-action logs, access logs, rotation, uptime and hourly alerts (#110) |
 | 74 | Business logic | ✅ | Triggers + transactions + tests |
-| 75 | API abuse | ✅ | Allowlist plus per-user rate limits (#106) |
+| 75 | API abuse | ✅ | Accounts only created by an admin, plus per-user rate limits (#106) |
 | **Mobile** ||||
 | 76 | Insecure data storage on mobile | ✅ | No mobile app. The Mac app keeps its session token only in the Keychain and no financial data on disk, since v1 is online-only (#44) |
 | 77 | Insecure data transmission on mobile | ✅ | Mac app: HTTPS only, enforced by its config check and App Transport Security; plain HTTP only to local names, for development (#44) |
@@ -480,7 +480,7 @@ Run these after setup and after any server change, and record the date in #42.
 | 93 | Race conditions | ✅ | SQLite transactions, unique constraints, backup lock |
 | 94 | Order processing | — | |
 | 95 | Price manipulation | — | |
-| 96 | Account enumeration | ✅ | UI and reset hide it. Email enumeration protection in the console checklist (#110) |
+| 96 | Account enumeration | ✅ | One `invalid_credentials` answer for an unknown username or a wrong password, with matching timing (#185); no sign-up or email reset |
 | 97 | User-based flaws | ✅ | |
 | **Zero-day** ||||
 | 98 | Unknown vulnerabilities | ✅ | Containers read-only, no capabilities, `no-new-privileges`, resource limits; non-root API and web (#109) |

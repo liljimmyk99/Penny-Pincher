@@ -1,6 +1,18 @@
-# Spend Tracker
+# Penny Pincher
 
-See `AGENTS.md` for requirements and scope.
+A self-hosted, manual-entry spend tracker. You record income by source and expenses by category, then see totals and trends by month and year. There is no bank syncing. A web app and a native macOS app share one Go API with a SQLite database.
+
+| Folder | What's in it |
+|---|---|
+| `backend/` | Go API, SQLite migrations, Dockerfile |
+| `web/` | React app |
+| `mac/` | SwiftUI macOS app |
+| `api/` | OpenAPI spec, the contract the backend and both clients build against |
+| `e2e/` | Playwright end-to-end suite and the demo stack |
+| `deploy/`, `scripts/` | Caddy config and server alert script; local run scripts |
+| `docs/` | Runbooks (listed under [Documentation](#documentation)) |
+
+`AGENTS.md` holds the requirements, scope and decisions. Most folders have their own `AGENTS.md` with local rules.
 
 ## Running the stack
 
@@ -15,7 +27,7 @@ docker compose up
   ```bash
   curl -k https://localhost:8443/healthz
   ```
-- **Production** (`COMPOSE_PROFILES=prod`): set `DOMAIN` and `ACME_EMAIL` in `.env`, point DNS at the server, and open ports 80/443. Caddy obtains and renews certificates automatically. On the server, also set `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml`, which keeps the database, certificates and `.env` on the encrypted `/srv/penny-pincher` folder (add `docker-compose.lan.yml` on a home-LAN host) ([docs/encryption.md](docs/encryption.md)).
+- **Production** (`COMPOSE_PROFILES=prod`): set `DOMAIN` and `ACME_EMAIL` in `.env`, point DNS at the server, and open ports 80/443. Caddy obtains and renews certificates automatically. On the server, also set `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml`, which keeps the database, certificates and `.env` on the encrypted `/srv/penny-pincher` folder ([docs/encryption.md](docs/encryption.md)). Add `docker-compose.lan.yml` on a home-LAN host, or `docker-compose.edge.yml` behind another proxy on a shared host ([docs/shared-host.md](docs/shared-host.md)).
 
 The SQLite file lives on the `api-data` volume (in production, `/srv/penny-pincher/data`); certificates on `caddy-data`/`caddy-dev-data`. The `api` service is built from `backend/`. The `web` service is built from `web/` (static files served by Caddy); the proxy sends `/v1/*` and `/healthz` to the API and everything else to the web app.
 
@@ -44,7 +56,7 @@ It prompts twice for a password (at least 12 characters, not echoed). Then sign 
 - Upgrading a server that used Firebase sign-in: follow the one-time [migration runbook](docs/security.md#moving-from-firebase-to-passwords-one-time).
 - Serving it next to other apps on a shared home server (the Mac mini), and why each infrastructure change was needed: [docs/shared-host.md](docs/shared-host.md).
 - Serving it on a tailnet-only host: [docs/tailscale.md](docs/tailscale.md).
-- Running the API and web app natively for development (it creates a local `demo` admin for you): [docs/running-locally.md](docs/running-locally.md).
+- Running the API with the web or Mac app natively for development (it creates a local `demo` admin for you): [docs/running-locally.md](docs/running-locally.md).
 
 ## Web app
 
@@ -66,9 +78,19 @@ The component lands in `web/src/components/ui/` and is ours to keep. Check that 
 
 `web/.npmrc` sets `legacy-peer-deps` because npm's peer resolver currently crashes on the Vitest 4 peer set.
 
+## Mac app
+
+Needs macOS 26, Xcode 26 or later and [Tuist](https://tuist.dev). Copy `mac/Config/Local.example.xcconfig` to `mac/Config/Local.xcconfig`, set `PP_SERVER_URL` and `DEVELOPMENT_TEAM`, then:
+
+```bash
+scripts/mac.sh
+```
+
+It starts a local API when `PP_SERVER_URL` points at `localhost`, generates the Xcode project, then builds and opens the app. Details: [docs/running-locally.md](docs/running-locally.md) and `mac/AGENTS.md`.
+
 ## Backups
 
-Encrypted snapshots go to an S3-compatible bucket. Take one now with `docker compose exec api /api backup now`; restore with `api backup restore --in <file> --identity <key> --out restored.db`. Setup and the full restore runbook: [docs/backups.md](docs/backups.md).
+The API takes weekly and monthly snapshots, encrypts them with [age](https://age-encryption.org) and saves them to a folder on the server. An S3-compatible bucket can hold an extra copy. Backups are off until `BACKUP_AGE_RECIPIENT` is set. Take one now with `docker compose exec api /api backup now`; restore with `api backup restore --in <file> --identity <key> --out restored.db`. Setup and the full restore runbook: [docs/backups.md](docs/backups.md).
 
 ## CI
 
@@ -77,4 +99,20 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pu
 - backend: `go vet ./...`, `go test ./...`, and `make check-generate`
 - web: `npm run lint`, `npm run typecheck`, `npm test`, and `npm run check:api`
 - api: Redocly lint (`recommended-strict`, so warnings fail too)
+- end-to-end: the Playwright suite against the Docker stack, split over three runners
+- security: `govulncheck`, `npm audit` (runtime dependencies) and a Trivy scan of both images
 - Docker builds of the `backend` and `web` images (not pushed)
+
+The Mac app isn't built in CI; run its tests locally (`mac/AGENTS.md`, "Running it").
+
+## Documentation
+
+| Page | What it covers |
+|---|---|
+| [LOCAL_DEMO.md](LOCAL_DEMO.md) | The demo stack and its sample data |
+| [docs/running-locally.md](docs/running-locally.md) | Running the API with the web or Mac app for development |
+| [docs/security.md](docs/security.md) | Security measures, server hardening, locking someone out, accepted risks |
+| [docs/encryption.md](docs/encryption.md) | Encryption at rest and in transit, server setup, unlocking after a reboot |
+| [docs/backups.md](docs/backups.md) | Backup setup and the restore runbook |
+| [docs/shared-host.md](docs/shared-host.md) | Hosting next to other apps on a home server |
+| [docs/tailscale.md](docs/tailscale.md) | Serving the app on a tailnet-only host |

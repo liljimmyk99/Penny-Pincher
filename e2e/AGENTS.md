@@ -1,6 +1,6 @@
 # AGENTS.md — /e2e
 
-Read the root `AGENTS.md` first. This folder is the end-to-end suite: Playwright driving the real Docker stack. It automates the **M1 testing gate**'s smoke checklist, the **M2 acceptance tests** (AT-1 to AT-24), the **M3 acceptance tests** (MS, RB, YS, ED) the M6 security headers (#105) and request limits (#106), the **M8 import gate** (#100), the admin panel's **Users tab** (#157, #190), **username and password sign-in** (#182, #192), the **accessibility pass** after the shadcn/ui migration (#179), and the **Settings** screens with the dark-only theme (#247, #263).
+Read the root `AGENTS.md` first. This folder is the end-to-end suite: Playwright driving the real Docker stack. It automates the **M1 testing gate**'s smoke checklist, the **M2 acceptance tests** (AT-1 to AT-24), the **M3 acceptance tests** (MS, RB, YS, ED) the M6 security headers (#105) and request limits (#106), the **M8 import gate** (#100), the admin panel's **Users tab** (#157, #190), **username and password sign-in** (#182, #192), the **accessibility pass** after the shadcn/ui migration (#179), the **Settings** screens with the dark-only theme (#247, #263), **Back up now** (#308), **Search** (#292) and **Trends** (#403).
 
 ## Running it
 
@@ -53,7 +53,7 @@ npm test                 # builds + starts compose.yml, runs every spec, removes
 | New screens in dark mode, including the sign-in screen with its error, the forced Change password screen and the account menu's Change password dialog | `app` · dark mode (axe WCAG A/AA + screenshots) |
 | **Categories & sources (#23)** | |
 | Reorder persists across a reload | `categories` · reorder |
-| "Other" recolorable, not renamable or deletable | `categories` · Other (recolour via API, see below) |
+| "Other" recolorable, not renamable or deletable | `categories` · Other (recolour from the palette, reorder by keyboard) |
 | Deleting a category moves its expenses to Other | `categories` · delete |
 | Source with entries: renamable, not deletable | `categories` · source |
 
@@ -148,7 +148,7 @@ Every axe check in the suite goes through `support/a11y.ts`: all WCAG 2.0, 2.1 a
 
 | Check | Test |
 | --- | --- |
-| Every screen (Summary with bars and donut, Add entries, Transactions, Yearly, Trends both tabs, Templates, Settings › Categories & income, Import, Settings › Data, Settings, Admin both tabs, Page not found) and the sign-in screen with its error pass axe in the dark theme, with a light system preference (dark only, #247) | `a11y` · every screen passes axe |
+| Every screen (Summary with bars and donut, Add entries, Transactions, Yearly, Trends both tabs, Settings › Templates, Settings › Categories & income, Import, Settings › Data, Settings, Settings › Admin, Settings › Backups, Page not found) and the sign-in screen with its error pass axe in the dark theme, with a light system preference (dark only, #247) | `a11y` · every screen passes axe |
 | The income modal, account menu, edit dialog, delete confirmation, a toast, the merchant suggestions and the Add user dialog pass axe in the dark theme | `a11y` · dialogs, menus, the combobox and toasts |
 | Every Tab stop on every screen draws a focus ring (outline or the 3px ring) | `a11y` · keyboard only · focus ring |
 | The account menu, a dialog (focus trapped, returned to its trigger), the merchant combobox, the Bars / Donut toggle and the dock links work with the keyboard alone | `a11y` · keyboard only · menus and dialogs |
@@ -210,7 +210,8 @@ The stack backs up to the `backups` volume only (no S3), with a throwaway age pu
 | Merging merchants moves their entries to the kept one | `settings` · merging merchants |
 | Deleting an unused merchant removes it; a merchant entries use has a disabled Delete that says why | `settings` · deleting an unused merchant |
 | Undo after deleting a template restores it | `settings` · Undo after deleting a template |
-| Undoing an import from Settings › Data removes its entries and keeps a hand-added one | `settings` · undoing an import from Settings › Data |
+| Undoing an import from the Import page removes its entries and keeps a hand-added one | `settings` · undoing an import from the Import page |
+| Similar merchant names can be dismissed or merged | `settings` · similar merchant names |
 | Delete all data needs `DELETE` typed and keeps categories | `settings` · delete all data |
 | Sessions, categories, merchants and import history each show a loading state, then their empty state; a failed load shows an error whose Try again loads the list | `settings` · loading, empty and error states |
 | Every section, the phone list of sections and the confirm dialogs (sign out others, delete category, merge merchants, undo import, delete all data) pass axe in the dark theme at desktop and phone width | `a11y` · every Settings section and its dialogs |
@@ -232,7 +233,6 @@ A merchant trend narrowed to one category, since a date: the definition shows th
 
 - **Sign-in is the real thing**, with test-generated passwords. What stays manual: signing in on the deployed tailnet host (its `ts.net` certificate and HSTS, `docs/tailscale.md`), the Mac app's sign-in and Keychain, and the copy button in the sign-in details (the browser's clipboard permission).
 - **Time zone:** the browser runs in a zone whose calendar date differs from UTC's at the moment of the run (`Pacific/Pago_Pago` or `Pacific/Kiritimati`). That catches the same `new Date()` / `toISOString()` bug as "after 7 pm Eastern", at any hour.
-- **Recolouring "Other"** is checked on the API because the Categories screen has no colour control yet.
 - **Dark only (#247):** there is no light theme to check. The axe passes run with a light system preference and first assert the page is still dark (`expectDark`), then every WCAG A/AA rule, with screenshots attached to the report. Whether it *looks right* is still a human call.
 - **The batch error** is caught by client validation before any request, so the API's all-or-nothing batch is covered by the backend tests, not here.
 - **Not automatable:** entering the golden month by hand, and the "would you still use the spreadsheet?" usability judgement.
