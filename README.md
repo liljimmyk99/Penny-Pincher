@@ -78,6 +78,10 @@ The component lands in `web/src/components/ui/` and is ours to keep. Check that 
 
 `web/.npmrc` sets `legacy-peer-deps` because npm's peer resolver currently crashes on the Vitest 4 peer set.
 
+## Keyboard shortcuts
+
+Listed with what each does in [web/README.md](web/README.md) and [mac/README.md](mac/README.md), and in each app under Settings.
+
 ## Mac app
 
 Needs macOS 26, Xcode 26 or later and [Tuist](https://tuist.dev). Copy `mac/Config/Local.example.xcconfig` to `mac/Config/Local.xcconfig`, set `PP_SERVER_URL` and `DEVELOPMENT_TEAM`, then:

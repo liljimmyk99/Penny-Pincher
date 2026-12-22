@@ -47,7 +47,7 @@ export function TabBar() {
       <div className="flex flex-1 items-center justify-center">
         <button
           type="button"
-          onClick={openAdd}
+          onClick={() => openAdd()}
           aria-label={ADD_ITEM.label}
           className="inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground no-underline hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >

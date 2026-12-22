@@ -1,6 +1,7 @@
 import {
   Database,
   HardDriveDownload,
+  Keyboard,
   LayoutTemplate,
   Server,
   ShieldCheck,
@@ -14,6 +15,7 @@ import {
 export type SettingsSectionId =
   | "account"
   | "preferences"
+  | "shortcuts"
   | "categories"
   | "merchants"
   | "templates"
@@ -41,6 +43,7 @@ export interface SettingsSection {
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "account", label: "Account", Icon: UserRound, group: "You", hint: "Profile, password, sessions" },
   { id: "preferences", label: "Preferences", Icon: SlidersHorizontal, group: "You", hint: "Currency, number and date formats" },
+  { id: "shortcuts", label: "Keyboard shortcuts", Icon: Keyboard, group: "You", hint: "What each key does, and on or off" },
   { id: "categories", label: "Categories & income", Icon: Tags, group: "Your lists", hint: "Expense categories and income sources" },
   { id: "merchants", label: "Merchants", Icon: Store, group: "Your lists", hint: "Rename and merge spellings" },
   { id: "templates", label: "Templates", Icon: LayoutTemplate, group: "Your lists", hint: "Default, rename, delete" },

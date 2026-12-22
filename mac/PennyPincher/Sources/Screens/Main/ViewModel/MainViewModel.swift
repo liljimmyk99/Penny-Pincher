@@ -21,6 +21,8 @@ final class MainViewModel {
     let navigator: SettingsNavigator
     let exporter: ExportViewModel
     var showsExport = false
+    /// Asks which template to apply (⇧⌘T).
+    var choosesTemplate = false
     private(set) var passwordChanger: ChangePasswordViewModel?
     var showsChangePassword: Bool {
         get { passwordChanger != nil }

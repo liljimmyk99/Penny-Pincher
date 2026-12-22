@@ -190,6 +190,13 @@ Rules:
       - Undo puts the entries back as they were and relinks refunds that are still unlinked. A category or source deleted since becomes "Other", a deleted merchant is created again, and a template apply or import that no longer exists is dropped from the entry. Entries of an import undone, cancelled or failed since stay gone.
     - **Not in v1:** fuzzy matching, saved searches, searching templates, categories or settings.
 
+17. **Keyboard shortcuts** (#419, after v1; web and Mac). Create entries, move between screens and months, search and work through lists without the mouse. The bindings are listed in `web/README.md` and `mac/README.md`, which tests keep in step with the apps.
+   - **Settings › Keyboard shortcuts** on both lists every shortcut, grouped and searchable. `?` (web) and ⌘/ (Mac, also the Help menu) show the same list.
+   - **Web:** single keys and two-key sequences are ignored while typing or while a dialog is open, and can be turned off (on by default, **saved in this browser only**). Mod+K opens a command palette. Browser-reserved keys are not used.
+   - **Mac:** menu-bar shortcuts, always on.
+   - Delete is never on a bare key and still asks first.
+   - **Not in v1:** custom bindings, system-wide hotkeys beyond quick add (6.15).
+
 ## 7. Scope
 
 **In v1:** everything in section 6; web + Mac clients; online-only; Dockerized backend.
@@ -238,6 +245,12 @@ Rules:
 ## 10. Decisions and open decisions
 
 ### Decided
+
+- **Keyboard shortcuts** (decided 2026-12-22, #419; picked up after v1, §6.17)
+  - **Web uses single keys** (GitHub style) with Mod+K, not modifier combos only; no library.
+  - The on/off switch is **in browser storage**, not a server preference, so there is no API or schema change.
+  - **Differences on the Mac:** ⌘N still opens Add entries (the Mac has no quick-add dialog for income or refunds), so there is no separate batch-page key and no "Save and add another". There is no command palette (the menu bar covers it) and no ⌥⌘S, since the Mac can't save a month as a template.
+  - A delete shortcut shows the usual confirm, not the issue's Undo toast.
 
 - **Trends by merchant and category, split by category, and a time range** (decided 2026-12-16, #403; picked up after v1, so §6.11 and §5 record it)
   - **Saved trends** gain an optional narrowing `category_id` on merchant and note trends, `split_by_category`, `range` and `since_date` (API). Migration 0016 rebuilds `saved_trends`; the column is `range_kind` because RANGE is an SQLite keyword.

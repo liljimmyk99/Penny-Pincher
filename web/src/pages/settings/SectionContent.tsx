@@ -8,6 +8,7 @@ import { DataSection } from "./data/DataSection";
 import { MerchantsSection } from "./merchants/MerchantsSection";
 import { PreferencesSection } from "./PreferencesSection";
 import { findSection, type SettingsSectionId } from "./sections";
+import { ShortcutsSection } from "./ShortcutsSection";
 import { ServerSection } from "./ServerSection";
 import { TemplatesSection } from "./templates/TemplatesSection";
 
@@ -22,6 +23,8 @@ export function SectionContent({ id }: { id: SettingsSectionId }) {
       return <AccountSection />;
     case "preferences":
       return <PreferencesSection />;
+    case "shortcuts":
+      return <ShortcutsSection />;
     case "server":
       return <ServerSection />;
     case "categories":

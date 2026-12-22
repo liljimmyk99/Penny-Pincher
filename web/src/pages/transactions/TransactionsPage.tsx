@@ -167,6 +167,14 @@ export function TransactionsPage() {
   const [deleting, setDeleting] = useState<Target | null>(null);
   const [linking, setLinking] = useState<Schemas["Expense"] | null>(null);
   const [monthDialog, setMonthDialog] = useState<"apply" | "save" | null>(null);
+  // "a t" and "a s" arrive as router state; each navigation is taken once.
+  const location = useLocation();
+  const [seenKey, setSeenKey] = useState("");
+  const asked = (location.state as { monthDialog?: "apply" | "save" } | null)?.monthDialog;
+  if (asked && seenKey !== location.key) {
+    setSeenKey(location.key);
+    setMonthDialog(asked);
+  }
   // Months the user chose to start blank (this visit only; it's not data).
   const [blank, setBlank] = useState<ReadonlySet<string>>(() => new Set());
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -311,7 +319,7 @@ export function TransactionsPage() {
         onClose={() => setMonthDialog(null)}
         onApplied={() => setMonthDialog(null)}
       />
-      {monthDialog === "save" && (
+      {monthDialog === "save" && loaded && !isEmpty && (
         <SaveAsTemplateDialog
           month={month}
           open
@@ -472,7 +480,7 @@ function RowActions({
   return (
     <div className="inline-flex items-center justify-end gap-1 max-md:flex-wrap" onClick={(e) => e.stopPropagation()}>
       {onConfirm && (
-        <Button variant="outline" size="sm" className="border-brand text-unconfirmed-text hover:text-unconfirmed-text" aria-label={`Confirm ${name}`} onClick={onConfirm}>
+        <Button variant="outline" size="sm" className="border-brand text-unconfirmed-text hover:text-unconfirmed-text" data-row-action="confirm" aria-label={`Confirm ${name}`} onClick={onConfirm}>
           <CheckIcon aria-hidden="true" />
           Confirm
         </Button>
@@ -487,6 +495,7 @@ function RowActions({
         variant="ghost"
         size="icon-sm"
         className="hover:bg-danger-alert hover:text-danger-alert-foreground"
+        data-row-action="delete"
         aria-label={`Delete ${name}`}
         onClick={onDelete}
       >
@@ -644,8 +653,8 @@ function IncomeSection({
     body = (
       <DayGroups label="Income entries" items={shown} flat={sort.key !== "date"}>
         {(e) => (
-          <div data-variant={flag(e) ? "unconfirmed" : "default"} className={cn("px-5 py-2", flag(e) && "bg-unconfirmed-tint")}>
-            <button type="button" className={cn(openButton, "flex w-full items-start justify-between gap-3 min-h-11")} aria-label={`Edit ${nameOf(e)}`} onClick={() => onEdit(e)}>
+          <div data-row tabIndex={-1} data-variant={flag(e) ? "unconfirmed" : "default"} className={cn("px-5 py-2", flag(e) && "bg-unconfirmed-tint")}>
+            <button type="button" className={cn(openButton, "flex w-full items-start justify-between gap-3 min-h-11")} data-row-action="edit" aria-label={`Edit ${nameOf(e)}`} onClick={() => onEdit(e)}>
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Badge variant="income">{sourceName(e.income_source_id)}</Badge>
@@ -680,7 +689,7 @@ function IncomeSection({
         </TableHeader>
         <TableBody>
           {shown.map((e) => (
-            <TableRow key={e.id} variant={flag(e) ? "unconfirmed" : "default"} className="cursor-pointer" onClick={() => onEdit(e)}>
+            <TableRow key={e.id} data-row data-row-action="edit" tabIndex={-1} variant={flag(e) ? "unconfirmed" : "default"} className="cursor-pointer" onClick={() => onEdit(e)}>
               <TableCell className={cn("pl-6", muted)}>{formatShortDate(e.date)}</TableCell>
               <TableCell>
                 <button type="button" className={openButton} aria-label={`Edit ${nameOf(e)}`} onClick={(ev) => { ev.stopPropagation(); onEdit(e); }}>
@@ -999,7 +1008,8 @@ function ExpenseSection({
           return (
             <div
               id={anchor}
-              tabIndex={anchor === target ? -1 : undefined}
+              data-row
+              tabIndex={-1}
               data-variant={variant}
               data-refund={refund || undefined}
               data-target={anchor === target || undefined}
@@ -1009,7 +1019,7 @@ function ExpenseSection({
                 variant === "refund" && "bg-refund-row",
               )}
             >
-              <div className="flex items-start justify-between gap-3 min-h-11" onClick={() => onEdit(e)}>
+              <div data-row-action="edit" className="flex items-start justify-between gap-3 min-h-11" onClick={() => onEdit(e)}>
                 <div className="min-w-0">
                   {merchantCell(e, true)}
                   <p className={cn("m-0 mt-1 text-[13px]", muted)}>
@@ -1053,7 +1063,9 @@ function ExpenseSection({
               <TableRow
                 key={e.id}
                 id={anchor}
-                tabIndex={isTarget ? -1 : undefined}
+                data-row
+                data-row-action="edit"
+                tabIndex={-1}
                 variant={rowVariant(e)}
                 data-refund={refund || undefined}
                 data-target={isTarget || undefined}

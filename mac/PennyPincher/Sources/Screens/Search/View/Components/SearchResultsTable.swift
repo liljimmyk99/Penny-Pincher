@@ -10,9 +10,11 @@ struct SearchResultsTable: View {
     let isSelected: (SearchEntry) -> Bool
     let onSelect: (SearchEntry, Bool) -> Void
     let onEdit: (SearchEntry) -> Void
+    /// The rows the keyboard is on: ↑ and ↓ move, ⌘A takes all, Return edits, Space checks.
+    @State private var highlighted: Set<SearchEntry.ID> = []
 
     var body: some View {
-        Table(entries, sortOrder: Binding(get: { [sort] }, set: onSort)) {
+        Table(entries, selection: $highlighted, sortOrder: Binding(get: { [sort] }, set: onSort)) {
             TableColumn("") { entry in
                 Toggle(isOn: Binding(get: { isSelected(entry) }, set: { onSelect(entry, $0) })) {
                     Text("search.row.select \(entry.accessibilityName)")
@@ -58,6 +60,27 @@ struct SearchResultsTable: View {
             }
             .width(30)
         }
+        .contextMenu(forSelectionType: SearchEntry.ID.self) { _ in
+        } primaryAction: { ids in
+            edit(ids)
+        }
+        .onKeyPress(.space, action: toggleHighlighted)
         .frame(minHeight: 200)
+    }
+
+    /// Return or double-click: edits the row when one is highlighted.
+    /// - Parameter ids: The highlighted rows.
+    private func edit(_ ids: Set<SearchEntry.ID>) {
+        if ids.count == 1, let entry = entries.first(where: { ids.contains($0.id) }) { onEdit(entry) }
+    }
+
+    /// Space: checks the highlighted rows for bulk edit, or unchecks them when all are checked.
+    /// - Returns: Whether there was a highlighted row to act on.
+    private func toggleHighlighted() -> SwiftUI.KeyPress.Result {
+        let rows = entries.filter { highlighted.contains($0.id) }
+        guard !rows.isEmpty else { return .ignored }
+        let select = !rows.allSatisfy(isSelected)
+        rows.forEach { onSelect($0, select) }
+        return .handled
     }
 }

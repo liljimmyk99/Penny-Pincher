@@ -424,7 +424,13 @@ function SpendingPanel({ month, data }: { month: string; data: Summary }) {
     <SectionCard
       title="Spending by category"
       description={`Percent of net income${compare ? ", and change vs. last month" : ""}. Saving is counted in Spent.`}
-      action={ranked.length > 0 && <Segmented label="Chart type" value={view} options={VIEWS} onChange={setView} />}
+      action={
+        ranked.length > 0 && (
+          <div data-shortcut="chart-type">
+            <Segmented label="Chart type" value={view} options={VIEWS} onChange={setView} />
+          </div>
+        )
+      }
     >
       {body}
     </SectionCard>

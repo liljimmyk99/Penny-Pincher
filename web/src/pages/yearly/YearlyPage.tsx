@@ -59,6 +59,7 @@ export function YearlyPage() {
           <Button
             variant="ghost"
             size="icon"
+            data-shortcut="prev-year"
             aria-label={`Previous year, ${year - 1}`}
             disabled={year <= MIN_YEAR}
             onClick={() => setYear(year - 1)}
@@ -69,6 +70,7 @@ export function YearlyPage() {
           <Button
             variant="ghost"
             size="icon"
+            data-shortcut="next-year"
             aria-label={`Next year, ${year + 1}`}
             disabled={year >= MAX_YEAR}
             onClick={() => setYear(year + 1)}

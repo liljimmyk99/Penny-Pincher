@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Cancel (Escape) and the sheet's default action (Return).
+/// Cancel (Escape) and the sheet's default action (Return, or ⌘↩).
 struct SheetButtons: View {
     let isSaving: Bool
     let canSave: Bool
@@ -19,6 +19,14 @@ struct SheetButtons: View {
             Button(saveTitle, action: onSave)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isSaving || !canSave)
+        }
+        // A button takes one shortcut, so ⌘↩ has an unseen twin.
+        .background {
+            Button(saveTitle, action: onSave)
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(isSaving || !canSave)
+                .opacity(0)
+                .accessibilityHidden(true)
         }
     }
 }

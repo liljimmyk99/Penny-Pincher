@@ -161,6 +161,12 @@ The domain values are v1's, re-checked against the Zinc neutrals in #167. Change
 
 **Theme:** dark only (root §10, #247). There is no theme choice. `<html>` always carries the `dark` class (shadcn's convention, and what Tailwind's `dark:` reads) and `data-theme="dark"`, set in `index.html` so nothing flashes and no script runs first. `tokens.css` has one `:root` block, the dark palette; the light palette, `src/theme` and `public/theme-init.js` were removed in #254.
 
+## Keyboard shortcuts (#419)
+
+- `src/shortcuts/registry.ts` is the one list: the handler (`useShortcuts`), Settings › Keyboard shortcuts, the `?` sheet, the Mod+K palette and the dock hints read it. A new shortcut goes there and in `web/README.md` (a test compares them).
+- A shortcut **clicks the control that already does the job**: `data-shortcut="…"` for page controls, `data-row` on a list row and `data-row-action="edit|select|confirm|delete"` on its controls. Don't write a second code path.
+- Single keys are off while typing, with a dialog open, or when switched off (`localStorage` `pp.shortcuts`).
+
 ## Layout and navigation
 
 Redesign v2 (root §10, #331). Desktop dock built in #334 (`src/shell/Dock.tsx`); the phone tab bar (`TabBar.tsx`) and the More list (`pages/more`, route `/more`) are #335. On pages reached from More the More tab is active and the top bar shows a back link to More. The dock's Add opens the Add dialog (#338). The account menu is an avatar pinned top right on desktop.

@@ -23,9 +23,9 @@ struct SettingsViewModelTests {
     @Test("Sections in order, with Categories & income in Settings")
     func sections() async {
         let (viewModel, _, _) = await make()
-        #expect(viewModel.sections == [.account, .preferences, .categories, .merchants, .templates, .data, .layout, .macApp, .server])
+        #expect(viewModel.sections == [.account, .preferences, .shortcuts, .categories, .merchants, .templates, .data, .layout, .macApp, .server])
         #expect(viewModel.sections.map { String(localized: $0.title) }
-            == ["Account", "Preferences", "Categories & income", "Merchants", "Templates", "Data", "Layout", "Mac app", "Server"])
+            == ["Account", "Preferences", "Keyboard Shortcuts", "Categories & income", "Merchants", "Templates", "Data", "Layout", "Mac app", "Server"])
         #expect(!SidebarItem.allCases.map(\.rawValue).contains("categories"))
     }
 

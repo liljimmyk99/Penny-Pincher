@@ -323,9 +323,8 @@ describe("SearchPage", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select all results on this page" }));
     await user.click(screen.getByRole("button", { name: "Edit note" }));
     expect(screen.getByRole("spinbutton", { name: "Day of month" })).toBeInTheDocument();
-    // "Edit note" moves focus to Note just after the dialog opens; typing before that lands would
-    // be split between Merchant and Note.
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Note" })).toHaveFocus());
+    // No waiting: focus that arrived later would take over whatever was being typed.
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveFocus();
     await user.type(screen.getByRole("combobox", { name: "Merchant" }), "Corner Cofee");
     await user.click(await screen.findByRole("button", { name: "Corner Coffee" }));
     await user.click(screen.getByRole("button", { name: "Preview changes" }));

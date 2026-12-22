@@ -165,3 +165,9 @@
   --color-chart-7: var(--chart-7);
   --color-chart-8: var(--chart-8);
 }
+
+/* The highlighted list row (j / k, issue 419). Unlayered, so it beats `outline-none`. */
+[data-row]:focus {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}

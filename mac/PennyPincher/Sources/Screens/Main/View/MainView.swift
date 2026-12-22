@@ -35,6 +35,13 @@ struct MainView: View {
                 .task(id: viewModel.viewedMonth, recordViewedMonth)
         }
         .onChange(of: viewModel.navigator.openRequests, showSettings)
+        .confirmationDialog("menu.applyTemplate.title", isPresented: $viewModel.choosesTemplate,
+                            titleVisibility: .visible) {
+            ForEach(viewModel.applicableTemplates) { template in
+                Button(template.name) { applyTemplate(template.id) }
+            }
+            Button("common.cancel", role: .cancel) {}
+        }
         .sheet(isPresented: $viewModel.showsExport) {
             ExportSheet(viewModel: viewModel.exporter, onExport: export, onCancel: closeExport)
         }

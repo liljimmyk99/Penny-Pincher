@@ -29,7 +29,7 @@ export function EntryFooter({
         <Button variant="outline" type="button" disabled={pending} onClick={onCancel}>
           Cancel
         </Button>
-        <Button variant="outline" type="button" disabled={pending} onClick={onSaveAnother}>
+        <Button variant="outline" type="button" data-shortcut="save-another" disabled={pending} onClick={onSaveAnother}>
           Save and add another
         </Button>
         <Button type="submit" disabled={pending}>

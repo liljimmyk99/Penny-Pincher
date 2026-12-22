@@ -108,6 +108,7 @@ export function ResultsList({
         <li className="flex items-center gap-2 px-1">
           <Checkbox
             id="search-select-page"
+            data-shortcut="select-page"
             aria-label="Select all results on this page"
             checked={all ? true : selectedOnPage > 0 ? "indeterminate" : false}
             disabled={filterMode}
@@ -122,10 +123,13 @@ export function ResultsList({
           <li
             key={`${e.type}:${e.id}`}
             data-state={isSelected(selection, e) ? "selected" : undefined}
+            data-row
+            tabIndex={-1}
             className="flex gap-3 rounded-lg border border-solid border-border bg-card p-3 data-[state=selected]:border-primary"
           >
             <Checkbox
-              aria-label={`Select ${entryLabel(e)}`}
+              data-row-action="select"
+                aria-label={`Select ${entryLabel(e)}`}
               checked={isSelected(selection, e)}
               disabled={filterMode}
               onCheckedChange={() => onToggle(e)}
@@ -150,7 +154,7 @@ export function ResultsList({
                 {formatCents(amount(e))}
               </span>
               <GrossLine e={e} />
-              <Button type="button" size="icon-sm" variant="ghost" aria-label={`Edit ${entryLabel(e)}`} onClick={() => onEdit(e)}>
+              <Button type="button" size="icon-sm" variant="ghost" data-row-action="edit" aria-label={`Edit ${entryLabel(e)}`} onClick={() => onEdit(e)}>
                 <Pencil aria-hidden="true" />
               </Button>
             </div>
@@ -166,7 +170,8 @@ export function ResultsList({
         <TableRow className="hover:bg-transparent">
           <TableHead scope="col" className="w-10">
             <Checkbox
-              aria-label="Select all results on this page"
+              data-shortcut="select-page"
+            aria-label="Select all results on this page"
               checked={all ? true : selectedOnPage > 0 ? "indeterminate" : false}
               disabled={filterMode}
               onCheckedChange={onTogglePage}
@@ -186,9 +191,12 @@ export function ResultsList({
             key={`${e.type}:${e.id}`}
             variant={isRefund(e) ? "refund" : flag && !e.confirmed ? "unconfirmed" : undefined}
             data-state={isSelected(selection, e) ? "selected" : undefined}
+            data-row
+            tabIndex={-1}
           >
             <TableCell>
               <Checkbox
+                data-row-action="select"
                 aria-label={`Select ${entryLabel(e)}`}
                 checked={isSelected(selection, e)}
                 disabled={filterMode}
@@ -220,7 +228,7 @@ export function ResultsList({
               <GrossLine e={e} />
             </TableCell>
             <TableCell className="text-right">
-              <Button type="button" size="icon-sm" variant="ghost" aria-label={`Edit ${entryLabel(e)}`} onClick={() => onEdit(e)}>
+              <Button type="button" size="icon-sm" variant="ghost" data-row-action="edit" aria-label={`Edit ${entryLabel(e)}`} onClick={() => onEdit(e)}>
                 <Pencil aria-hidden="true" />
               </Button>
             </TableCell>

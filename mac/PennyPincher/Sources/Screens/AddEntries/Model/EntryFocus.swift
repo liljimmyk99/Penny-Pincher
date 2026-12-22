@@ -7,3 +7,10 @@ enum EntryFocus: Hashable {
     case note(UUID)
     case incomeGross
 }
+
+/// What File ▸ New … starts on Add entries.
+enum NewEntryKind {
+    case expense
+    case income
+    case refund
+}

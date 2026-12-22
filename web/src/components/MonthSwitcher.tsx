@@ -51,6 +51,7 @@ export function MonthSwitcher({ month, onChange }: { month: string; onChange: (m
       <Button
         variant="ghost"
         size="icon"
+        data-shortcut="prev-month"
         aria-label={`Previous month, ${formatMonth(shiftMonth(month, -1))}`}
         onClick={() => onChange(shiftMonth(month, -1))}
       >
@@ -97,6 +98,7 @@ export function MonthSwitcher({ month, onChange }: { month: string; onChange: (m
       <Button
         variant="ghost"
         size="icon"
+        data-shortcut="next-month"
         aria-label={`Next month, ${formatMonth(shiftMonth(month, 1))}`}
         onClick={() => onChange(shiftMonth(month, 1))}
       >
