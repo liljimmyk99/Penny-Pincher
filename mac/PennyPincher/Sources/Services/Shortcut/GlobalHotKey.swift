@@ -11,12 +11,15 @@ final class GlobalHotKey {
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
 
+    /// Creates the hot key; nothing is live until `register`.
+    /// - Parameter onPress: Runs when the shortcut is pressed in any app.
     init(onPress: @escaping @MainActor () -> Void) {
         self.onPress = onPress
     }
 
-    /// Replaces the registered shortcut (nil: none). Returns false when macOS
-    /// refuses it, usually because another app already uses it.
+    /// Replaces the registered shortcut. After a refusal none is registered.
+    /// - Parameter shortcut: The shortcut to make live, or nil for none.
+    /// - Returns: False when macOS refuses it, usually because another app already uses it.
     @discardableResult
     func register(_ shortcut: KeyShortcut?) -> Bool {
         unregister()
@@ -31,11 +34,15 @@ final class GlobalHotKey {
         return true
     }
 
+    /// Lets the shortcut go. Does nothing when none is registered.
     func unregister() {
         if let hotKey { UnregisterEventHotKey(hotKey) }
         hotKey = nil
     }
 
+    /// Translates modifiers into Carbon's flags.
+    /// - Parameter modifiers: The shortcut's modifiers.
+    /// - Returns: The flags combined.
     static func carbonModifiers(_ modifiers: KeyShortcut.Modifiers) -> UInt32 {
         var flags = 0
         if modifiers.contains(.command) { flags |= cmdKey }
@@ -45,6 +52,7 @@ final class GlobalHotKey {
         return UInt32(flags)
     }
 
+    /// Called by the Carbon handler when the shortcut is pressed.
     fileprivate func pressed() {
         onPress()
     }
@@ -58,6 +66,11 @@ final class GlobalHotKey {
     }
 }
 
+/// The C callback Carbon runs, on the main thread, when the hot key is pressed.
+/// - Parameters:
+///   - event: Unused.
+///   - context: The `GlobalHotKey` given to `InstallEventHandler`, unretained.
+/// - Returns: `noErr`, or `eventNotHandledErr` without a context.
 private func hotKeyPressed(_: EventHandlerCallRef?, _ event: EventRef?, _ context: UnsafeMutableRawPointer?) -> OSStatus {
     guard let context else { return OSStatus(eventNotHandledErr) }
     let hotKey = Unmanaged<GlobalHotKey>.fromOpaque(context).takeUnretainedValue()

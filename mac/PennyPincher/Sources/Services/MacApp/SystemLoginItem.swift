@@ -13,14 +13,19 @@ struct SystemLoginItem: LoginItemService {
         }
     }
 
+    /// Registers the app with `SMAppService`.
+    /// - Throws: The system's error when it refuses.
     func register() throws {
         try SMAppService.mainApp.register()
     }
 
+    /// Unregisters the app with `SMAppService`.
+    /// - Throws: The system's error when it refuses.
     func unregister() throws {
         try SMAppService.mainApp.unregister()
     }
 
+    /// Opens System Settings › General › Login Items.
     func openSystemSettings() {
         SMAppService.openSystemSettingsLoginItems()
     }

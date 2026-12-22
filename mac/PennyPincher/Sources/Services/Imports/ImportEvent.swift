@@ -6,7 +6,10 @@ enum ImportEvent: Equatable, Sendable {
     /// The final import (completed, cancelled or failed); the server then closes the stream.
     case finished(ImportDetail)
 
-    /// nil for an event the app doesn't know, which it ignores.
+    /// Decodes one message from the stream.
+    /// - Parameter message: The event's name and JSON.
+    /// - Returns: The event, or nil for one the app doesn't know, which it ignores.
+    /// - Throws: `DecodingError` when a known event's JSON can't be read.
     static func decode(_ message: SSEMessage) throws -> ImportEvent? {
         let data = Data(message.data.utf8)
         switch message.event {
