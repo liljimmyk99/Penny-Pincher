@@ -81,11 +81,13 @@ export function donutGradient(slices: DonutSlice[]): string {
 }
 
 /**
- * The hero bar's three parts as percents (not rounded) of what they add up to; a negative part counts as 0.
+ * The hero bar's parts as percents (not rounded) of what they add up to; a negative part counts as 0.
+ * In an overspent month `over` is the share of the bar beyond net income, and saving and other
+ * spending are scaled into the rest.
  * @param savingCents - What was saved, in integer cents.
  * @param totalSpentCents - Everything spent, saving included.
  * @param leftOverCents - Net income minus everything spent; may be negative.
- * @returns The three percents; all 0 when there is nothing.
+ * @returns The four percents; all 0 when there is nothing.
  */
 export function barSegments(savingCents: number, totalSpentCents: number, leftOverCents: number) {
   const saving = Math.max(savingCents, 0);
@@ -98,5 +100,7 @@ export function barSegments(savingCents: number, totalSpentCents: number, leftOv
    * @returns A percent, 0 when the bar is empty.
    */
   const pct = (n: number) => (sum > 0 ? (n / sum) * 100 : 0);
-  return { saving: pct(saving), other: pct(other), left: pct(left) };
+  const over = Math.min(pct(Math.max(-leftOverCents, 0)), 100);
+  const covered = 1 - over / 100;
+  return { saving: pct(saving) * covered, other: pct(other) * covered, left: pct(left), over };
 }

@@ -58,11 +58,14 @@ describe("summary helpers", () => {
 
 describe("barSegments", () => {
   it("splits saving, other spending and left over", () => {
-    expect(barSegments(100, 300, 700)).toEqual({ saving: 10, other: 20, left: 70 });
+    expect(barSegments(100, 300, 700)).toEqual({ saving: 10, other: 20, left: 70, over: 0 });
   });
-  it("counts an overspent month's left over as 0 and handles an empty one", () => {
-    expect(barSegments(0, 300, -100)).toEqual({ saving: 0, other: 100, left: 0 });
-    expect(barSegments(0, 0, 0)).toEqual({ saving: 0, other: 0, left: 0 });
+  it("ends an overspent month's bar with the part beyond net income", () => {
+    expect(barSegments(100, 400, -100)).toEqual({ saving: 18.75, other: 56.25, left: 0, over: 25 });
+    expect(barSegments(0, 300, -300)).toEqual({ saving: 0, other: 0, left: 0, over: 100 });
+  });
+  it("handles an empty month", () => {
+    expect(barSegments(0, 0, 0)).toEqual({ saving: 0, other: 0, left: 0, over: 0 });
   });
 });
 
