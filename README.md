@@ -144,3 +144,7 @@ Both apps are built against one [OpenAPI spec](api/openapi.yaml). Money is store
 | [docs/shared-host.md](docs/shared-host.md) | Hosting next to other apps on a home server |
 | [docs/tailscale.md](docs/tailscale.md) | Serving the app on a tailnet-only host |
 | [AGENTS.md](AGENTS.md) | Requirements, scope and decisions; most folders have their own with local rules |
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): you may use, change and share Penny Pincher for any noncommercial purpose. Commercial use needs separate permission.

@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: Penny Pincher API
-  version: 2.6.1
+  version: 2.6.2
   license:
-    name: Proprietary
-    identifier: LicenseRef-Proprietary
+    name: PolyForm Noncommercial License 1.0.0
+    identifier: PolyForm-Noncommercial-1.0.0
   summary: The contract between the Go backend, the React web app, and the SwiftUI Mac app.
   description: |
     Read `/AGENTS.md` and `/api/AGENTS.md` first. This file is the single source of truth
