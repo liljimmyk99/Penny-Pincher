@@ -9,7 +9,7 @@ struct WelcomeStepRow: View {
         HStack(spacing: 10) {
             Image(systemName: step.isDone ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(step.isDone ? Color.income : .secondary)
-                .accessibilityHidden(true)
+                .accessibilityLabel(Text(step.isDone ? "summary.welcome.done" : "summary.welcome.todo"))
             VStack(alignment: .leading, spacing: 2) {
                 Text(step.title).fontWeight(.medium)
                 Text(step.detail)
@@ -20,6 +20,5 @@ struct WelcomeStepRow: View {
             Button("summary.welcome.open", action: onOpen)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityValue(Text(step.isDone ? "summary.welcome.done" : "summary.welcome.todo"))
     }
 }

@@ -16,5 +16,6 @@ struct TrendLoadFailed: View {
         }
         .padding(10)
         .background(.red.opacity(0.08), in: .rect(cornerRadius: 8))
+        .announced(message)
     }
 }

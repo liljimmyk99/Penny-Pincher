@@ -57,7 +57,7 @@ describe("Settings on a desktop", () => {
     const links = within(sectionsNav()).getAllByRole("link");
     expect(links.map((l) => l.textContent)).toEqual([...SECTIONS.slice(0, 7), `Server · ${window.location.host} (read-only)`]);
     expect(within(sectionsNav()).getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getAllByRole("region", { name: "Account" })[0]).toHaveAttribute("data-section", "account");
+    expect(document.querySelector("section[data-section]")).toHaveAttribute("data-section", "account");
   });
 
   it("shows no Admin or Backups tab to members", () => {

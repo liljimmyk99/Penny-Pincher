@@ -17,5 +17,6 @@ struct AppliedEditBanner: View {
         .padding(10)
         .background(.quaternary, in: .rect(cornerRadius: 8))
         .accessibilityElement(children: .contain)
+        .announced(message)
     }
 }

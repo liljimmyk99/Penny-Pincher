@@ -38,10 +38,10 @@ type Limits struct {
 	// Expensive applies per user, on top of PerUser, to expensiveRoute.
 	Expensive ratelimit.Rule
 	// Login applies per username (lowercased, known or not) to POST
-	// /v1/auth/login, on top of PerIP. A zero Burst uses DefaultLimits.Login.
+	// /v1/auth/login and /v1/auth/password, on top of PerIP. A zero Burst uses DefaultLimits.Login.
 	Login ratelimit.Rule
 	// Lockout locks a username (known or not) after Threshold failed sign-ins
-	// in a row, until Duration passes; a success resets the count. A zero
+	// or wrong current passwords in a row, until Duration passes; a success resets the count. A zero
 	// Threshold uses DefaultLimits.Lockout.
 	Lockout ratelimit.LockoutRule
 }
@@ -92,17 +92,18 @@ func isImportUpload(r *http.Request) bool {
 	return r.Method == http.MethodPost && r.URL.Path == "/v1/imports"
 }
 
-// expensiveRoute: back up now, add a user, reset a password, import upload and export.
+// expensiveRoute: back up now, add a user, reset a password, import upload and export (HEAD too:
+// the mux sends it to the GET handler, which builds the whole file).
 func expensiveRoute(r *http.Request) bool {
 	return isImportUpload(r) ||
 		(r.Method == http.MethodPost && (r.URL.Path == "/v1/admin/backups" || r.URL.Path == "/v1/admin/users" ||
 			(strings.HasPrefix(r.URL.Path, "/v1/admin/users/") && strings.HasSuffix(r.URL.Path, "/password")))) ||
-		(r.Method == http.MethodGet && r.URL.Path == "/v1/export")
+		((r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == "/v1/export")
 }
 
 // streamingRoute: responses that can take minutes to write.
 func streamingRoute(r *http.Request) bool {
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
 	p := r.URL.Path

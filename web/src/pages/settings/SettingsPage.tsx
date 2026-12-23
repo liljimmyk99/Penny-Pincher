@@ -63,13 +63,14 @@ export function SettingsPage() {
 }
 
 /**
- * One section's content as a labelled region.
+ * One section's content. Its cards are the labelled regions, so the wrapper isn't one:
+ * a second region of the same name would only repeat it.
  * @param props - The section.
- * @returns The region.
+ * @returns The wrapper.
  */
 function SectionPanel({ section }: { section: SettingsSection }) {
   return (
-    <section aria-label={section.label} className="flex min-w-0 flex-col gap-6" data-section={section.id}>
+    <section className="flex min-w-0 flex-col gap-6" data-section={section.id}>
       <SectionContent id={section.id} />
     </section>
   );

@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { FormField } from "@/components/FormField";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -114,11 +114,14 @@ export function SignInScreen({ notice }: { notice: SessionNotice | null }) {
 }
 
 /**
- * The title and lead line at the top of the auth card.
+ * The title (which also names the browser tab) and lead line at the top of the auth card.
  * @param props - The title, and the lead line as children.
  * @returns The page's `h1` and a paragraph.
  */
 export function AuthHeading({ title, children }: { title: string; children: ReactNode }) {
+  useEffect(() => {
+    document.title = `${title} · Penny Pincher`;
+  }, [title]);
   return (
     <div className="flex flex-col gap-1.5">
       <h1 className="m-0 text-[28px] font-semibold tracking-[-0.02em] focus:outline-none">{title}</h1>

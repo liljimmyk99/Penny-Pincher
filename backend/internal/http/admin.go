@@ -461,7 +461,7 @@ func (s *Server) ResetUserPassword(ctx context.Context, req api.ResetUserPasswor
 	if err != nil {
 		return nil, err
 	}
-	if err := store.SetPassword(ctx, s.admin.DB, uid, hash, must); errors.Is(err, store.ErrNoUser) {
+	if err := store.SetPassword(ctx, s.admin.DB, uid, "", hash, must); errors.Is(err, store.ErrNoUser) {
 		return notFound, nil
 	} else if err != nil {
 		return nil, err

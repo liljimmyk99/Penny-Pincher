@@ -326,3 +326,24 @@ func TestLoginFailureLogsLeakNothing(t *testing.T) {
 		}
 	}
 }
+
+// Guessing the current password with a stolen session is held back like guessing at sign-in, and
+// counts toward the same lock-out.
+func TestChangePasswordSharesTheLoginLockout(t *testing.T) {
+	a, clock := newLimitedAPI(t, bigLimits())
+	guess := `{"current_password":"wrong","new_password":"an entirely new password"}`
+	for range 3 {
+		wantError(t, a.call("POST", "/v1/auth/password", tokMember, guess), 401, api.ErrorErrorCodeInvalidCredentials)
+	}
+	right := `{"current_password":"` + testPassword + `","new_password":"an entirely new password"}`
+	rec := a.call("POST", "/v1/auth/password", tokMember, right)
+	wantError(t, rec, 429, api.ErrorErrorCodeRateLimited)
+	if rec.Header().Get("Retry-After") != "900" {
+		t.Errorf("Retry-After = %q", rec.Header().Get("Retry-After"))
+	}
+	wantError(t, a.call("POST", "/v1/auth/login", "", loginBody("member", testPassword)), 429, api.ErrorErrorCodeRateLimited)
+	clock.Add(15 * time.Minute)
+	if rec := a.call("POST", "/v1/auth/password", tokMember, right); rec.Code != 200 {
+		t.Fatalf("after the lock-out = %d %s", rec.Code, rec.Body)
+	}
+}

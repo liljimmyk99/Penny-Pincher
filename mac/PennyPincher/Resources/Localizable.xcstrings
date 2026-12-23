@@ -4983,6 +4983,16 @@
         }
       }
     },
+    "trends.chart.noMonth": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
     "trends.chart.perMonth %@": {
       "localizations": {
         "en": {

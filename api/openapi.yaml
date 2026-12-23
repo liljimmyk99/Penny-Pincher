@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Penny Pincher API
-  version: 2.6.0
+  version: 2.6.1
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -175,7 +175,8 @@ paths:
         Needs the current password. Revokes every other session of this user, clears
         `must_change_password`, and returns a fresh token for this device (the old one stops working).
         A new password under 12 characters gets `400 weak_password` with a `details` entry for `new_password`.
-        A wrong current password gets `401 invalid_credentials`.
+        A wrong current password gets `401 invalid_credentials` and counts as a failed sign-in: attempts share
+        sign-in's per-username rate limit and 15-minute lock-out (`429 rate_limited` with `Retry-After`).
       requestBody:
         required: true
         content:
@@ -189,6 +190,7 @@ paths:
               schema: { $ref: '#/components/schemas/LoginResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /v1/me:
     get:

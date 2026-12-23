@@ -17,5 +17,6 @@ struct OfflineBanner: View {
         .padding(10)
         .background(.orange.opacity(0.12))
         .accessibilityElement(children: .contain)
+        .announced(String(localized: "settings.offline.message"))
     }
 }

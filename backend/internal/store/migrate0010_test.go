@@ -64,7 +64,11 @@ func TestMigrate0010LastActive(t *testing.T) {
 
 	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
 	s := Sessions{DB: db, Now: func() time.Time { return now }}
-	token, _, err := s.Create(ctx, ids[1], "web")
+	var hash string
+	if err := db.QueryRow(`SELECT password_hash FROM users WHERE id = ?`, ids[1]).Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := s.Create(ctx, ids[1], hash, "web")
 	if err != nil {
 		t.Fatal(err)
 	}

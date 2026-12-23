@@ -15,5 +15,6 @@ struct LoadFailedView: View {
             Button("common.retry", action: onRetry)
                 .keyboardShortcut(.defaultAction)
         }
+        .announced(message)
     }
 }

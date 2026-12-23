@@ -24,5 +24,6 @@ struct UndoBanner: View {
         .padding(10)
         .background(Color.secondary.opacity(0.12), in: .rect(cornerRadius: 8))
         .accessibilityElement(children: .contain)
+        .announced(message)
     }
 }

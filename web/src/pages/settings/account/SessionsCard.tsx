@@ -59,7 +59,7 @@ export function SessionsCard() {
       description="Every sign-in to your account. Sessions end on their own 30 days after sign-in; signing one out ends it right away."
       action={
         otherCount > 0 ? (
-          <Button variant="outline" onClick={() => setConfirmOthers(true)}>
+          <Button variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => setConfirmOthers(true)}>
             Sign out all other sessions
           </Button>
         ) : undefined

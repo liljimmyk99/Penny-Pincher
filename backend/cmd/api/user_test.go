@@ -66,7 +66,7 @@ func TestRunUserAddSetPasswordRevoke(t *testing.T) {
 		t.Fatal("stored hash does not match the password")
 	}
 	sess := store.Sessions{DB: db}
-	tok, _, err := sess.Create(context.Background(), u.ID, "web")
+	tok, _, err := sess.Create(context.Background(), u.ID, u.PasswordHash, "web")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestRunUserAddSetPasswordRevoke(t *testing.T) {
 		t.Error("set-password for an unknown user succeeded")
 	}
 
-	tok, _, _ = sess.Create(context.Background(), u.ID, "web")
+	tok, _, _ = sess.Create(context.Background(), u.ID, u.PasswordHash, "web")
 	if out, err := runCLI(t, path, "", "revoke", "--username", "cli-admin"); err != nil || !strings.Contains(out, "signed") {
 		t.Fatalf("revoke: %q, %v", out, err)
 	}

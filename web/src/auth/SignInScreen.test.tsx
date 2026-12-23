@@ -36,7 +36,9 @@ async function submit(user: ReturnType<typeof userEvent.setup>, name = "sam", pw
 
 describe("SignInScreen", () => {
   it("asks for a username and password, with no Google, reset link or sign-up", () => {
+    document.title = "Summary · Penny Pincher"; // what signing out leaves behind
     renderScreen();
+    expect(document.title).toBe("Sign in · Penny Pincher");
     expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
     expect(screen.getByLabelText("Username")).toHaveAttribute("type", "text");
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");

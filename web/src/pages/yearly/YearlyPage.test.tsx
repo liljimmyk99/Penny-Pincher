@@ -182,8 +182,7 @@ describe("YearlyPage", () => {
     const total = within(table).getByRole("row", { name: /^Total$|^Total / });
     expect(total).toHaveTextContent("$6,000.00$4,000.00$2,000.00");
     expect(within(table).getByRole("row", { name: /^Monthly average/ })).toHaveTextContent("$3,000.00$2,000.00$1,000.00");
-    const feb = within(table).getByRole("row", { name: /^February/ });
-    feb.focus();
+    within(table).getByRole("button", { name: "February" }).focus();
     await user.keyboard("{Enter}");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Read-only")).toBeInTheDocument();

@@ -48,9 +48,14 @@ struct TrendDetailPane: View {
                             .font(.headline)
                         TrendBarsChart(items: viewModel.bars, selectedID: viewModel.selectedMonth,
                                        title: viewModel.chartTitle, onSelect: onSelectMonth)
-                        Text("trends.chart.hint")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        // The chart takes only clicks; this is its keyboard and VoiceOver equivalent.
+                        Picker("trends.chart.hint", selection: monthSelection) {
+                            Text("trends.chart.noMonth").tag(String?.none)
+                            ForEach(viewModel.bars) { bar in
+                                Text(CalendarDate.monthTitle(bar.id)).tag(String?.some(bar.id))
+                            }
+                        }
+                        .fixedSize()
                         if viewModel.isSplit {
                             TrendSplitSection(title: viewModel.splitTitle, bars: viewModel.categoryBars,
                                               rows: viewModel.categoryRows,
