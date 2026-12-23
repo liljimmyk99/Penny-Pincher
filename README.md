@@ -1,6 +1,125 @@
+<div align="center">
+
+<img src="web/public/favicon.svg" width="72" alt="">
+
 # Penny Pincher
 
-A self-hosted, manual-entry spend tracker. You record income by source and expenses by category, then see totals and trends by month and year. There is no bank syncing. A web app and a native macOS app share one Go API with a SQLite database.
+**Know where your money goes, without handing over your bank login.**
+
+A self-hosted spend tracker for the web and macOS. You enter your income and expenses;<br>
+it shows you what's left, what changed, and where it all went.
+
+[Try the demo](#try-it-in-one-command) · [Features](#what-it-does) · [Setup guide](docs/setup.md) · [Security](docs/security.md)
+
+<img src="docs/images/summary.webp" width="860" alt="Monthly summary: what's left over, income by source with tax rate, and spending ranked by category">
+
+</div>
+
+There is no bank syncing, on purpose. Bills that repeat come from a template, the rest takes a few seconds to type, and the data stays in one SQLite file on a server you own.
+
+> Every screenshot here shows the built-in demo account. All names and amounts are made up.
+
+## What it does
+
+### See the month at a glance
+
+What's left over, what you saved, and every category's share of your income, with the change from last month. Income shows gross, taxable and net for each source, and works out the tax rate for you.
+
+### Start each month from a template
+
+Save a typical month once, then copy it into a new one. The copies stay marked **Unconfirmed** until you check them, and applying a template can be undone.
+
+<img src="docs/images/transactions.webp" width="860" alt="Transactions for a month started from a template, with unconfirmed bills highlighted and some purchases labelled Unnecessary">
+
+### Spot what's changing
+
+Compare this year with last, see which categories moved the most, or follow one thing over time: a merchant, a category, or any word in your notes.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/trends.webp" alt="Trends by category: this year against last year, and the biggest movers"></td>
+<td width="50%"><img src="docs/images/custom-trend.webp" alt="A saved trend of food spending per month, with average and peak month"></td>
+</tr>
+<tr>
+<td align="center"><b>By category</b>: year over year and biggest movers</td>
+<td align="center"><b>Custom trends</b>: saved, by amount or by count</td>
+</tr>
+</table>
+
+### Step back to the whole year
+
+Income against spending, what was left over each month, monthly averages and category totals.
+
+<img src="docs/images/yearly.webp" width="860" alt="Yearly view: income against spending per month, and left over by month">
+
+### Find anything, fix it in bulk
+
+Search every entry, then change the merchant, category, date or note on many at once. You see a preview first, and you can undo it afterwards.
+
+<img src="docs/images/search.webp" width="860" alt="Search results with four entries selected and the bulk edit actions shown">
+
+### Bring your old spreadsheet
+
+Fill in the Excel template and upload it. Every row is checked, and you can fix problems in the app before anything is saved. A finished import can be undone as one batch.
+
+<img src="docs/images/import.webp" width="860" alt="Import review listing the rows that need attention, grouped by problem">
+
+### Use it on your phone
+
+The web app adapts to small screens, with adding an entry one tap away.
+
+<table>
+<tr>
+<td width="25%"><img src="docs/images/phone-summary.webp" alt="Summary on a phone"></td>
+<td width="25%"><img src="docs/images/phone-add.webp" alt="Adding an entry on a phone"></td>
+<td width="25%"><img src="docs/images/phone-trends.webp" alt="Saved trends on a phone"></td>
+<td width="25%"><img src="docs/images/phone-yearly.webp" alt="Yearly view on a phone"></td>
+</tr>
+</table>
+
+### And also
+
+- **A native Mac app** in SwiftUI, with quick add from the menu bar.
+- **Labels** such as "Unnecessary", to track purchases you regret across categories.
+- **Refunds**, full or partial, linked to the original purchase.
+- **Keyboard shortcuts** throughout, plus a command palette on the web ([web](web/README.md), [Mac](mac/README.md)).
+- **Merchant clean-up**: rename, merge, and suggestions for likely duplicates.
+- **Export** to CSV or Excel.
+- **Several users**, each with fully private data. Admins manage accounts but never see anyone's entries.
+
+## Try it in one command
+
+With Docker running and Node 24 installed:
+
+```bash
+git clone https://github.com/liljimmyk99/Penny-Pincher.git && cd Penny-Pincher/e2e && npm ci && npm run seed
+```
+
+Open **https://localhost:18443**, accept the local certificate warning, and sign in as `demo` with the password `demo-password-123`. The first run takes a few minutes to build. You get almost two years of sample data to explore; [LOCAL_DEMO.md](LOCAL_DEMO.md) says what's in it and how to reset it.
+
+Ready to use it for real? The [setup guide](docs/setup.md) covers running the stack, HTTPS and creating your first account.
+
+## Private by design
+
+- **Your server, your data.** No bank connection and no outside sign-in service.
+- **Passwords** are hashed with argon2id. Sign-in attempts are rate limited, and sessions can be revoked.
+- **Encrypted backups**, weekly and monthly once you set a key. The server never holds the key that opens them.
+- **Locked-down containers**, HTTPS and a strict Content-Security-Policy.
+
+[docs/security.md](docs/security.md) has the details, including the accepted risks.
+
+## How it's built
+
+```mermaid
+flowchart LR
+  W[Web app<br/>React, Tailwind, shadcn/ui] --> P[Caddy<br/>HTTPS]
+  M[Mac app<br/>SwiftUI] --> P
+  P --> A[Go API]
+  A --> D[(SQLite)]
+  A --> B[Encrypted backups]
+```
+
+Both apps are built against one [OpenAPI spec](api/openapi.yaml). Money is stored as integer cents, never as floats.
 
 | Folder | What's in it |
 |---|---|
@@ -10,109 +129,13 @@ A self-hosted, manual-entry spend tracker. You record income by source and expen
 | `api/` | OpenAPI spec, the contract the backend and both clients build against |
 | `e2e/` | Playwright end-to-end suite and the demo stack |
 | `deploy/`, `scripts/` | Caddy config and server alert script; local run scripts |
-| `docs/` | Runbooks (listed under [Documentation](#documentation)) |
-
-`AGENTS.md` holds the requirements, scope and decisions. Most folders have their own `AGENTS.md` with local rules.
-
-## Running the stack
-
-Requires Docker with Compose v2.
-
-```bash
-cp .env.example .env
-docker compose up
-```
-
-- **Local dev** (`COMPOSE_PROFILES=dev`, the default in `.env.example`): the proxy serves `https://localhost:8443` using Caddy's internal CA. Your browser will warn until you trust it (`docker compose exec proxy-dev caddy trust`, or use `curl -k`).
-  ```bash
-  curl -k https://localhost:8443/healthz
-  ```
-- **Production** (`COMPOSE_PROFILES=prod`): set `DOMAIN` and `ACME_EMAIL` in `.env`, point DNS at the server, and open ports 80/443. Caddy obtains and renews certificates automatically. On the server, also set `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml`, which keeps the database, certificates and `.env` on the encrypted `/srv/penny-pincher` folder ([docs/encryption.md](docs/encryption.md)). Add `docker-compose.lan.yml` on a home-LAN host, or `docker-compose.edge.yml` behind another proxy on a shared host ([docs/shared-host.md](docs/shared-host.md)).
-
-The SQLite file lives on the `api-data` volume (in production, `/srv/penny-pincher/data`); certificates on `caddy-data`/`caddy-dev-data`. The `api` service is built from `backend/`. The `web` service is built from `web/` (static files served by Caddy); the proxy sends `/v1/*` and `/healthz` to the API and everything else to the web app.
-
-## Running locally without the live service
-
-To try the app on your own machine with sample data:
-
-```bash
-cd e2e
-npm ci
-npm run seed
-```
-
-Then sign in at `https://localhost:18443` as `demo` / `demo-password-123`. It runs the end-to-end stack (the same images and Caddy config as production) and never touches your dev stack, `.env` or `secrets/`. See **[LOCAL_DEMO.md](LOCAL_DEMO.md)** for what the data contains, resetting, signing in as other accounts, and troubleshooting.
-
-## Signing in
-
-Sign-in is the app's own username and password; there is no external identity provider and no secret to set up. There is no sign-up either: create the first admin with the API's CLI once the stack is up.
-
-```bash
-docker compose exec api /api user add --username <you> --role admin
-```
-
-It prompts twice for a password (at least 12 characters, not echoed). Then sign in at `https://localhost:8443` (or your domain). Add everyone else from the admin panel's **Users** tab, which sets their initial password. A forgotten password is reset there (**Reset password**) or with `docker compose exec api /api user set-password --username <name>`.
-
-- Upgrading a server that used Firebase sign-in: follow the one-time [migration runbook](docs/security.md#moving-from-firebase-to-passwords-one-time).
-- Serving it next to other apps on a shared home server (the Mac mini), and why each infrastructure change was needed: [docs/shared-host.md](docs/shared-host.md).
-- Serving it on a tailnet-only host: [docs/tailscale.md](docs/tailscale.md).
-- Running the API with the web or Mac app natively for development (it creates a local `demo` admin for you): [docs/running-locally.md](docs/running-locally.md).
-
-## Web app
-
-```bash
-cd web
-npm ci
-npm run dev        # Vite dev server, proxies /v1 and /healthz to localhost:8080
-npm run lint && npm run typecheck && npm test
-```
-
-### Adding a shadcn/ui component
-
-```bash
-cd web
-npx shadcn@latest add <name>
-```
-
-The component lands in `web/src/components/ui/` and is ours to keep. Check that its `cn` import is still `@/lib/utils`, keep the file as generated unless an app-wide rule needs an edit, and wrap it outside `ui/` for app-specific looks. Radix is imported only inside `ui/` (ESLint enforces it). The full rules are in `web/AGENTS.md`, "Adding a component".
-
-`web/.npmrc` sets `legacy-peer-deps` because npm's peer resolver currently crashes on the Vitest 4 peer set.
-
-## Keyboard shortcuts
-
-Listed with what each does in [web/README.md](web/README.md) and [mac/README.md](mac/README.md), and in each app under Settings.
-
-## Mac app
-
-Needs macOS 26, Xcode 26 or later and [Tuist](https://tuist.dev). Copy `mac/Config/Local.example.xcconfig` to `mac/Config/Local.xcconfig`, set `PP_SERVER_URL` and `DEVELOPMENT_TEAM`, then:
-
-```bash
-scripts/mac.sh
-```
-
-It starts a local API when `PP_SERVER_URL` points at `localhost`, generates the Xcode project, then builds and opens the app. Details: [docs/running-locally.md](docs/running-locally.md) and `mac/AGENTS.md`.
-
-## Backups
-
-The API takes weekly and monthly snapshots, encrypts them with [age](https://age-encryption.org) and saves them to a folder on the server. An S3-compatible bucket can hold an extra copy. Backups are off until `BACKUP_AGE_RECIPIENT` is set. Take one now with `docker compose exec api /api backup now`; restore with `api backup restore --in <file> --identity <key> --out restored.db`. Setup and the full restore runbook: [docs/backups.md](docs/backups.md).
-
-## CI
-
-GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `master`:
-
-- backend: `go vet ./...`, `go test ./...`, and `make check-generate`
-- web: `npm run lint`, `npm run typecheck`, `npm test`, and `npm run check:api`
-- api: Redocly lint (`recommended-strict`, so warnings fail too)
-- end-to-end: the Playwright suite against the Docker stack, split over three runners
-- security: `govulncheck`, `npm audit` (runtime dependencies) and a Trivy scan of both images
-- Docker builds of the `backend` and `web` images (not pushed)
-
-The Mac app isn't built in CI; run its tests locally (`mac/AGENTS.md`, "Running it").
+| `docs/` | Guides and runbooks |
 
 ## Documentation
 
 | Page | What it covers |
 |---|---|
+| [docs/setup.md](docs/setup.md) | Running the stack, creating accounts, web and Mac development, CI |
 | [LOCAL_DEMO.md](LOCAL_DEMO.md) | The demo stack and its sample data |
 | [docs/running-locally.md](docs/running-locally.md) | Running the API with the web or Mac app for development |
 | [docs/security.md](docs/security.md) | Security measures, server hardening, locking someone out, accepted risks |
@@ -120,3 +143,4 @@ The Mac app isn't built in CI; run its tests locally (`mac/AGENTS.md`, "Running 
 | [docs/backups.md](docs/backups.md) | Backup setup and the restore runbook |
 | [docs/shared-host.md](docs/shared-host.md) | Hosting next to other apps on a home server |
 | [docs/tailscale.md](docs/tailscale.md) | Serving the app on a tailnet-only host |
+| [AGENTS.md](AGENTS.md) | Requirements, scope and decisions; most folders have their own with local rules |
