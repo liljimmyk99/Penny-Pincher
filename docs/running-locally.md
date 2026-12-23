@@ -33,7 +33,7 @@ Add more users from the admin panel's **Users** tab, or with the API's CLI again
 DB_PATH=.local/spend.db .local/pp-api user add --username <name> --role member
 ```
 
-`user set-password --username <name>` resets a password the same way. The Docker stack (`--docker`) starts with no users; create the first admin as the README's "Signing in" section shows.
+`user set-password --username <name>` resets a password the same way. The Docker stack (`--docker`) starts with no users; create the first admin as [setup.md](setup.md#signing-in) shows.
 
 ## `scripts/web.sh`
 
